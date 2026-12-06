@@ -5,7 +5,7 @@ description: 정부지원사업·보조금·창업지원 공고를 기업마당�
 
 # 정부지원사업·보조금 조회
 
-택스허브의 `gov-support` MCP 커넥터(`connectors/gov-support-mcp`)로 공식 공공 API를 조회한다. 조회만 하며, 신청을 대신하지 않는다.
+세무인의 `gov-support` MCP 커넥터(`connectors/gov-support-mcp`)로 공식 공공 API를 조회한다. 조회만 하며, 신청을 대신하지 않는다.
 
 ## 데이터 소스
 

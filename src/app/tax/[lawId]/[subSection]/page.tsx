@@ -41,7 +41,7 @@ export async function generateMetadata({ params }: { params: Params }) {
   const law = taxLaws.find((l) => l.id === lawId);
   const section = law?.sections.find((s) => s.id === subSection);
   if (!law || !section) return {};
-  return { title: `${law.label} ${section.label} | 택스허브` };
+  return { title: `${law.label} ${section.label} | 세무인` };
 }
 
 export default async function TaxSubSectionPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {

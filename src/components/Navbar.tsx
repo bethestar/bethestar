@@ -232,7 +232,7 @@ function MobileMenu({
       <div className="fixed inset-0 bg-black/50" onClick={onClose} />
       <div className="fixed right-0 top-0 bottom-0 w-80 bg-white shadow-xl overflow-y-auto">
         <div className="flex items-center justify-between p-4 border-b border-gray-200">
-          <span className="text-lg font-bold text-blue-800">택스허브</span>
+          <span className="text-lg font-bold text-blue-800">세무인</span>
           <button onClick={onClose} className="p-2 text-gray-500 hover:text-gray-700">
             <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -495,7 +495,7 @@ export default function Navbar() {
                 <span className="text-white font-bold text-sm">TH</span>
               </div>
               <span className="text-xl font-bold text-blue-800 tracking-tight">
-                택스허브
+                세무인
               </span>
             </Link>
 

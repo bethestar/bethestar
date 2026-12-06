@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 국세청 기본통칙 PDF(data/tax-rules/*.pdf) → 택스허브용 JSON(src/data/tax-rules/*.json) 변환.
+// 국세청 기본통칙 PDF(data/tax-rules/*.pdf) → 세무인용 JSON(src/data/tax-rules/*.json) 변환.
 //
 // 사용법:  node scripts/build-tax-rules.mjs
 // 필요:    pdftotext (poppler-utils). Windows 에서는 별도 설치가 필요하다.

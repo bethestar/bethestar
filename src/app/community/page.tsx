@@ -2,7 +2,7 @@ import Link from "next/link";
 import { communityCategories } from "@/lib/menuData";
 
 export const metadata = {
-  title: "커뮤니티 | 택스허브",
+  title: "커뮤니티 | 세무인",
   description: "자격 인증 전문가 커뮤니티 - 세무사, 회계사, 감정평가사, 법무사, 노무사",
 };
 

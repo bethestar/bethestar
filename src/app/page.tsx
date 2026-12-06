@@ -15,7 +15,7 @@ function HeroSection() {
           <h1 className="text-4xl sm:text-5xl font-bold tracking-tight leading-tight mb-6">
             세무 실무의 모든 것,
             <br />
-            <span className="text-blue-300">택스허브</span>에서.
+            <span className="text-blue-300">세무인</span>에서.
           </h1>
           <p className="text-lg sm:text-xl text-blue-100 leading-relaxed mb-8">
             법령 조회부터 세액 계산, 실무 양식, 전문가 커뮤니티까지.

@@ -1,5 +1,5 @@
 export const metadata = {
-  title: "회계 | 택스허브",
+  title: "회계 | 세무인",
   description: "회계 관련 법령 및 기준 - 준비 중",
 };
 

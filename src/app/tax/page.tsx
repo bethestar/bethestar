@@ -2,7 +2,7 @@ import Link from "next/link";
 import { taxLaws } from "@/lib/menuData";
 
 export const metadata = {
-  title: "세무 | 택스허브",
+  title: "세무 | 세무인",
   description: "주요 개별세법 법령 조회 - 법, 시행령, 시행규칙, 통칙, 예규·판례, 집행기준",
 };
 

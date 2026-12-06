@@ -41,7 +41,7 @@ export default function SignupPage() {
             <span className="text-white font-bold text-lg">TH</span>
           </div>
           <h1 className="text-2xl font-bold text-gray-900">회원가입</h1>
-          <p className="text-gray-500 mt-2">택스허브와 함께 시작하세요</p>
+          <p className="text-gray-500 mt-2">세무인과 함께 시작하세요</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">

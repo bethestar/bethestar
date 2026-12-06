@@ -12,7 +12,7 @@ import {
 } from "@/lib/govSupport";
 
 export const metadata = {
-  title: "정부지원사업 | 택스허브",
+  title: "정부지원사업 | 세무인",
   description: "기업마당·K-Startup·보조금24의 정부지원사업과 보조금 정보를 한 곳에서 조회하세요.",
 };
 
@@ -240,7 +240,7 @@ function Disclaimer() {
   return (
     <p className="mt-10 text-xs text-gray-400 leading-relaxed">
       이 정보는 각 기관의 공개 API에서 가져온 목록이며 최대 1시간 늦게 반영될 수 있어요. 지원 자격·마감일·제외 조건은
-      반드시 공식 공고문에서 확인하세요. 택스허브는 신청을 대행하지 않아요.
+      반드시 공식 공고문에서 확인하세요. 세무인은 신청을 대행하지 않아요.
     </p>
   );
 }

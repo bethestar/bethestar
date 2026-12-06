@@ -87,7 +87,7 @@ node src/cli.mjs kstartup --target 예비창업자 --limit 5
 node src/cli.mjs gov24-detail 000000465790
 ```
 
-## 6. 택스허브 사이트 (`/support`)
+## 6. 세무인 사이트 (`/support`)
 
 `src/lib/govSupport.ts`가 이 커넥터 코드를 그대로 가져다 쓰고, `src/app/support/page.tsx`가 화면을 그려요.
 

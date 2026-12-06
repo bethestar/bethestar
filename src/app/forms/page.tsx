@@ -2,7 +2,7 @@ import Link from "next/link";
 import { taxLaws } from "@/lib/menuData";
 
 export const metadata = {
-  title: "양식 | 택스허브",
+  title: "양식 | 세무인",
   description: "세법별 실무 양식 다운로드 - PDF, HWP, Excel",
 };
 

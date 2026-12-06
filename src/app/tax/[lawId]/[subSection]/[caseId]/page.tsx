@@ -7,7 +7,7 @@ import { casePublicUrl, getCase, lawApiConfigured } from "@/lib/lawGoKr";
 
 type Params = Promise<{ lawId: string; subSection: string; caseId: string }>;
 
-export const metadata = { title: "판례 | 택스허브" };
+export const metadata = { title: "판례 | 세무인" };
 
 /** 판례 상세: /tax/[lawId]/rulings/[caseId] */
 export default async function CasePage({ params }: { params: Params }) {

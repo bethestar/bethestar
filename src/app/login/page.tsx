@@ -19,7 +19,7 @@ export default function LoginPage() {
             <span className="text-white font-bold text-lg">TH</span>
           </div>
           <h1 className="text-2xl font-bold text-gray-900">로그인</h1>
-          <p className="text-gray-500 mt-2">택스허브에 오신 것을 환영합니다</p>
+          <p className="text-gray-500 mt-2">세무인에 오신 것을 환영합니다</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
