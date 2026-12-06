@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "택스허브 | 세무 전문가를 위한 통합 플랫폼",
+  title: "세무인 | 세무 전문가를 위한 통합 플랫폼",
   description:
     "세법, 회계, 계산기, 양식, 커뮤니티까지 — 세무 실무에 필요한 모든 것을 한 곳에서.",
 };

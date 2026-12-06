@@ -11,7 +11,7 @@ export default function Footer() {
               <div className="w-7 h-7 bg-blue-600 rounded-lg flex items-center justify-center">
                 <span className="text-white font-bold text-xs">TH</span>
               </div>
-              <span className="text-lg font-bold text-white">택스허브</span>
+              <span className="text-lg font-bold text-white">세무인</span>
             </div>
             <p className="text-sm leading-relaxed">
               세무 전문가를 위한
@@ -69,7 +69,7 @@ export default function Footer() {
         </div>
 
         <div className="mt-10 pt-8 border-t border-gray-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-xs">&copy; 2024 택스허브. All rights reserved.</p>
+          <p className="text-xs">&copy; 2024 세무인. All rights reserved.</p>
           <div className="flex gap-6 text-xs">
             <Link href="/privacy" className="hover:text-white transition-colors">
               개인정보처리방침

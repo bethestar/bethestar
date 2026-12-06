@@ -2,7 +2,7 @@ import Link from "next/link";
 import { otherLawCategories } from "@/lib/menuData";
 
 export const metadata = {
-  title: "기타법 | 택스허브",
+  title: "기타법 | 세무인",
   description: "세법과 관련된 민사법, 상사법, 부동산법, 행정법, 금융법 등 관련 법령",
 };
 
