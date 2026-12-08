@@ -32,12 +32,15 @@ export async function GET(req: NextRequest) {
       const cmp = svc?.["위임조문삼단비교"] as Record<string, unknown> | undefined;
       out.thdCmpKeys = cmp ? Object.keys(cmp) : null;
       const rows = cmp?.["법률조문"];
-      const first = Array.isArray(rows) ? rows[0] : rows;
-      out.thdFirstRow = first ? JSON.stringify(first).slice(0, 800) : null;
+      const list = Array.isArray(rows) ? rows : rows ? [rows] : [];
+      const first = list.find((r) => (r as Record<string, unknown>)["시행령조문"]) ?? list[0];
+      out.thdBaseList = JSON.stringify(svc?.["기준법령목록"] ?? null).slice(0, 600);
+      out.thdFirstRow = first ? JSON.stringify(first).slice(0, 1500) : null;
       try {
         const parsed = parseThreeTier(json);
         out.parsedRows = parsed.rows.length;
         out.parsedSample = parsed.rows.slice(0, 5);
+        out.parsedNames = [parsed.lawName, parsed.decreeName, parsed.ruleName];
       } catch (e) {
         out.parseError = e instanceof Error ? e.message : String(e);
       }
