@@ -93,7 +93,26 @@ export function lawApiConfigured(): boolean {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function drf(path: "lawService.do" | "lawSearch.do", params: Record<string, string | number>): Promise<unknown> {
+/** law.go.kr 동시 호출 수 제한 (빌드 때 여러 페이지를 한꺼번에 만들 때 몰리지 않게). */
+const MAX_CONCURRENT = 3;
+let active = 0;
+const waiting: (() => void)[] = [];
+async function withSlot<T>(run: () => Promise<T>): Promise<T> {
+  if (active >= MAX_CONCURRENT) await new Promise<void>((r) => waiting.push(r));
+  active++;
+  try {
+    return await run();
+  } finally {
+    active--;
+    waiting.shift()?.();
+  }
+}
+
+function drf(path: "lawService.do" | "lawSearch.do", params: Record<string, string | number>): Promise<unknown> {
+  return withSlot(() => drfOnce(path, params));
+}
+
+async function drfOnce(path: "lawService.do" | "lawSearch.do", params: Record<string, string | number>): Promise<unknown> {
   const oc = process.env.LAW_GO_KR_OC?.trim();
   if (!oc) throw new LawApiError("LAW_GO_KR_OC 환경변수가 설정되지 않았습니다.");
   const qs = new URLSearchParams({ OC: oc, type: "JSON" });

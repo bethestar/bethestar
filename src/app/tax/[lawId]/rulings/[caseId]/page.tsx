@@ -5,15 +5,15 @@ import { connection } from "next/server";
 import { taxLaws } from "@/lib/menuData";
 import { casePublicUrl, getCase, lawApiConfigured } from "@/lib/lawGoKr";
 
-type Params = Promise<{ lawId: string; subSection: string; caseId: string }>;
+type Params = Promise<{ lawId: string; caseId: string }>;
 
 export const metadata = { title: "판례 | 세무인" };
 
 /** 판례 상세: /tax/[lawId]/rulings/[caseId] */
 export default async function CasePage({ params }: { params: Params }) {
-  const { lawId, subSection, caseId } = await params;
+  const { lawId, caseId } = await params;
   const law = taxLaws.find((l) => l.id === lawId);
-  if (!law || subSection !== "rulings" || !/^\d{1,12}$/.test(caseId)) notFound();
+  if (!law || !/^\d{1,12}$/.test(caseId)) notFound();
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-12">
