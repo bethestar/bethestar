@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { LawArticle, LawDocument, LawHeading } from "@/lib/lawGoKr";
 import type { RuleRef } from "@/lib/taxRules";
+import MobileToc from "./MobileToc";
 import { displayLineText, type DelegateLevel, type DelegationMap, type PhraseLink } from "@/lib/lawDelegation";
 import DelegatedLine from "./DelegatedLine";
 
@@ -33,13 +34,17 @@ export default function LawText({
   const articles = doc.items.filter((i): i is LawArticle => i.kind === "article");
   return (
     <div className="lg:grid lg:grid-cols-[16rem_1fr] lg:gap-10">
-      <aside className="mb-6 lg:mb-0">
-        <details className="lg:hidden rounded-lg border border-gray-200 bg-gray-50">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-gray-700">목차 ({articles.length}개 조문)</summary>
-          <div className="max-h-80 overflow-y-auto px-4 pb-4">
-            <Toc items={doc.items} />
-          </div>
-        </details>
+      {/* 폰: 상단에 붙어 따라오는 현재 위치 줄 + 목록 팝업 */}
+      <MobileToc
+        entries={doc.items
+          .filter((i) => i.kind === "heading" || !i.deleted)
+          .map((i) =>
+            i.kind === "heading"
+              ? { kind: "heading" as const, level: i.level, text: i.text }
+              : { kind: "article" as const, anchor: i.anchor, label: i.label, title: i.title },
+          )}
+      />
+      <aside className="hidden lg:block">
         <nav aria-label="조문 목차" className="hidden lg:block sticky top-36 max-h-[calc(100vh-10rem)] overflow-y-auto pr-2">
           <p className="text-xs font-semibold text-gray-400 mb-2">목차 · {articles.length}개 조문</p>
           <Toc items={doc.items} />
@@ -106,13 +111,13 @@ function Article({
 }) {
   if (item.deleted) {
     return (
-      <section id={item.anchor} className="scroll-mt-40 lg:scroll-mt-36 py-2 text-sm text-gray-400">
+      <section id={item.anchor} className="scroll-mt-48 lg:scroll-mt-36 py-2 text-sm text-gray-400">
         {item.lines[0]?.text ?? `${item.label} 삭제`}
       </section>
     );
   }
   return (
-    <section id={item.anchor} className="scroll-mt-40 lg:scroll-mt-36 border-b border-gray-100 py-5">
+    <section id={item.anchor} className="scroll-mt-48 lg:scroll-mt-36 border-b border-gray-100 py-5">
       <h3 className="mb-2 font-semibold text-gray-900">
         <a href={`#${item.anchor}`} className="hover:text-brand-700">
           {item.label}
