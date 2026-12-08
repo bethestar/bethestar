@@ -63,6 +63,9 @@ function resolveAnchor(gap, old, level, anchor, opts) {
   return { anchor, renumbered: since ? citedBefore(gap, old, since, opts.date) : false };
 }
 
+/** 앵커 a104-3 → "제104조의3" */
+const joLabel = (anchor) => { const [n, m] = anchor.slice(1).split("-"); return `제${n}조${m ? `의${m}` : ""}`; };
+
 /** 앵커 a104-3 → 조 표기 104의3 */
 const articleOf = (anchor) => anchor.slice(1).replace("-", "의");
 
@@ -79,7 +82,7 @@ function skipGap(s, i) {
  * 조·항 뒤 괄호 설명 "(현행 제76조 제9항 참조)" 를 건너뛴다.
  * 괄호 안에 "현행 소득세법 제81조의9" 처럼 이 법령 묶음 이름이 있으면 그 조문도 (지금 법으로) 함께 담는다.
  */
-function takeNote(s, i, names, out, level) {
+function takeNote(s, i, names, out, level, opts) {
   let j = i;
   while (s[j] === " ") j++;
   if (s[j] !== "(") return i;
@@ -90,7 +93,10 @@ function takeNote(s, i, names, out, level) {
   // "(현행 제104조 제4항 제1호 참조)" 처럼 법령명이 없으면 지금 인용 중인 법령의 현행 조문
   if (/^현행\s*제\d/.test(inner)) inner = `${names[level]} ${inner.replace(/^현행\s*/, "")}`;
   if (Object.values(names).some((n) => inner.includes(n))) {
-    for (const r of parsePrecRefs(inner.replace(/^현행\s*/, ""), names)) out.push({ ...r, old: false, renumbered: false });
+    // "현행"은 판결 선고 당시의 현행이다. 그 뒤 법령이 전부개정됐거나 조문이 옮겨졌으면 지금 번호와 다르므로
+    // 선고일 판본을 인용한 것으로 보고 같은 기준(cutoffs·moved·since)을 적용한다. 선고일이 없으면 지금 법으로 본다.
+    const sub = opts?.date ? { ...opts, asOf: opts.date } : {};
+    for (const r of parsePrecRefs(inner.replace(/^현행\s*/, ""), names, sub)) out.push(r);
   }
   return end;
 }
@@ -104,6 +110,8 @@ function normalize(s, names) {
     const loose = name.split(" ").map(esc).join("\\s*");
     out = out.replace(new RegExp(loose, "g"), name);
   }
+  // "제34조의 2" → "제34조의2"
+  out = out.replace(/조의\s+(\d)/g, "조의$1");
   return out.replace(/(?:동법|같은\s*법)\s*(시행령|시행규칙)?/g, (_, sub) => (sub ? `같은 법 ${sub}` : "같은 법"));
 }
 
@@ -154,6 +162,8 @@ export function parsePrecRefs(text, names, opts = {}) {
     let level = /** @type {Level} */ (hit[0]);
     let j = skipGap(s, i + hit[1].length);
     let gap = s.slice(i + hit[1].length, j);
+    // 판본 표시 없는 "현행" 인용(takeNote): 선고일 판본 → "(YYYY. M. D. 현행)" 으로 보고 판단
+    if (opts.asOf && !/\d{4}/.test(gap)) gap = `(${opts.asOf.replace(/-/g, ". ")}. 현행)`;
     /** 인용한 판본이 지금 번호 체계보다 앞서는지 */
     /** 인용 한 건을 담는다 (옮겨진 조문이면 지금 위치로) */
     const push = (lv, anchor, detail) => {
@@ -164,7 +174,7 @@ export function parsePrecRefs(text, names, opts = {}) {
         level: lv,
         article: articleOf(r.anchor),
         anchor: r.anchor,
-        detail: moved ? `종전 제${articleOf(anchor)}조${detail ? ` ${detail}` : ""}` : detail,
+        detail: moved ? `종전 ${joLabel(anchor)}${detail ? ` ${detail}` : ""}` : detail,
         old: old || moved,
         renumbered: r.renumbered,
       });
@@ -181,12 +191,12 @@ export function parsePrecRefs(text, names, opts = {}) {
         const detail = sub ? cleanDetail(sub[0]) : "";
         if (sub) j += sub[0].length;
         push(level, current.anchor, detail);
-        j = takeNote(s, j, names, out, level);
+        j = takeNote(s, j, names, out, level, opts);
       } else if (current && /^제\d+(?:항|호)/.test(rest)) {
         const sub = SUB.exec(rest);
         if (!sub) break;
         push(level, current.anchor, cleanDetail(sub[0]));
-        j = takeNote(s, j + sub[0].length, names, out, level);
+        j = takeNote(s, j + sub[0].length, names, out, level, opts);
       } else {
         break;
       }
