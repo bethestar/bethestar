@@ -40,6 +40,8 @@ export async function GET(req: NextRequest) {
     .map((s) => parseInt(s, 10))
     .filter((n) => Number.isInteger(n) && n >= 0);
   const hang = sp.get("h") ? parseInt(sp.get("h")!, 10) : undefined;
+  const ho = /^\d+(?:-\d+)?$/.test(sp.get("ho") ?? "") ? sp.get("ho")! : undefined;
+  const mok = /^[가-하]$/.test(sp.get("mok") ?? "") ? sp.get("mok")! : undefined;
   let id = sp.get("id") ?? "";
   if (!/^a\d+(?:-\d+)?$/.test(anchor)) return Response.json({ error: "잘못된 요청" }, { status: 400 });
   if (name) {
@@ -59,17 +61,37 @@ export async function GET(req: NextRequest) {
     if (!art) return Response.json({ error: `${doc.name}에서 조문을 찾지 못했어요` }, { status: 404 });
     const all = articleUnits(art);
     let picked = want.length ? want.filter((n) => n < all.length).map((n) => all[n]) : all;
+    let part = "";
     if (hang !== undefined) {
       const h = all.filter((u) => u.hang === hang);
-      if (h.length) picked = h;
+      if (h.length) {
+        picked = h;
+        part = `제${hang}항`;
+      }
     }
+    // 호·목까지 인용했으면 그 호(목)만. 못 찾으면 위 단계(항·조) 그대로.
+    if (ho) {
+      const pick = (withMok: boolean) =>
+        picked
+          .map((u) => ({ ...u, lines: u.lines.filter(({ line }) => line.loc?.ho === ho && (!withMok || line.loc?.mok === mok)) }))
+          .filter((u) => u.lines.length);
+      const byMok = mok ? pick(true) : [];
+      const byHo = byMok.length ? byMok : pick(false);
+      if (byHo.length) {
+        picked = byHo;
+        const [n, b] = ho.split("-");
+        part += `제${n}호${b ? `의${b}` : ""}${byMok.length ? `${mok}목` : ""}`;
+      }
+    }
+    const minDepth = Math.min(...picked.flatMap((u) => u.lines.map(({ line }) => line.depth)));
     const body: LawArticleResponse = {
       docName: doc.name,
       label: art.label,
       title: art.title,
+      part: part || undefined,
       deleted: art.deleted || undefined,
       sitePath: SITE_PATHS.get(id),
-      units: picked.map((u) => ({ hang: u.hang, lines: u.lines.map(({ line, index }) => ({ depth: line.depth, text: displayLineText(line, index) })) })),
+      units: picked.map((u) => ({ hang: u.hang, lines: u.lines.map(({ line, index }) => ({ depth: line.depth - (Number.isFinite(minDepth) ? minDepth : 0), text: displayLineText(line, index) })) })),
     };
     return Response.json(body, { headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=86400" } });
   } catch (err) {

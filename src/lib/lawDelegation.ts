@@ -45,6 +45,8 @@ export interface LawArticleResponse {
   docName: string;
   label: string;
   title: string;
+  /** 조 안의 일부만 보일 때 그 위치 ("제1항제2호나목") */
+  part?: string;
   /** 삭제된 조문 */
   deleted?: boolean;
   /** 이 사이트에서 그 법령을 보는 주소 (메뉴에 있는 법령만) */

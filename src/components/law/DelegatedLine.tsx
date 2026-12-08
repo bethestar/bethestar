@@ -9,7 +9,7 @@ import { LawRefCtx, type LawRefInfo } from "./LawRefContext";
 const LINE_INDENT = ["", "pl-5", "pl-10"];
 const LEVEL_NAME: Record<DelegateLevel, string> = { decree: "시행령", rule: "시행규칙" };
 
-type Resolved = { docId?: string; name?: string; href?: string; anchor: string; hang?: number };
+type Resolved = { docId?: string; name?: string; href?: string; anchor: string; hang?: number; ho?: string; mok?: string };
 type Item = { start: number; end: number } & ({ kind: "d"; link: PhraseLink } | { kind: "r"; ref: Resolved });
 
 /** 후보 목록에서 본문까지 펼쳐 보이는 조문 수 (나머지는 제목 링크) */
@@ -20,6 +20,7 @@ const NORM = (s: string) => s.replace(/\s+/g, "");
 /** 인용이 가리키는 문서를 정한다. 지금 문서에 없는 조문이거나 문서를 모르면 undefined (링크 안 함). */
 function resolveRef(r: ArticleRef, ctx: LawRefInfo): Resolved | undefined {
   const anchor = `a${r.jo}`;
+  const pos = { hang: r.hang, ho: r.ho, mok: r.mok };
   let t = r.target;
   if (t.kind === "named") {
     const n = NORM(t.name);
@@ -29,14 +30,14 @@ function resolveRef(r: ArticleRef, ctx: LawRefInfo): Resolved | undefined {
       if (lv) t = { kind: "family", level: lv };
     }
   }
-  if (t.kind === "self") return ctx.anchors.has(anchor) ? { docId: ctx.self.id, href: "", anchor, hang: r.hang } : undefined;
+  if (t.kind === "self") return ctx.anchors.has(anchor) ? { docId: ctx.self.id, href: "", anchor, ...pos } : undefined;
   if (t.kind === "family") {
     const d = ctx.family[t.level];
     if (!d) return undefined;
-    if (d.id === ctx.self.id) return ctx.anchors.has(anchor) ? { docId: d.id, href: "", anchor, hang: r.hang } : undefined;
-    return { docId: d.id, href: d.href, anchor, hang: r.hang };
+    if (d.id === ctx.self.id) return ctx.anchors.has(anchor) ? { docId: d.id, href: "", anchor, ...pos } : undefined;
+    return { docId: d.id, href: d.href, anchor, ...pos };
   }
-  return { name: t.name, anchor, hang: r.hang };
+  return { name: t.name, anchor, ...pos };
 }
 
 /**
@@ -129,6 +130,8 @@ function RefBox({ target, indent }: { target: Resolved; indent: string }) {
     if (target.docId) qs.set("id", target.docId);
     else if (target.name) qs.set("name", target.name);
     if (target.hang !== undefined) qs.set("h", String(target.hang));
+    if (target.ho) qs.set("ho", target.ho);
+    if (target.mok) qs.set("mok", target.mok);
     fetch(`/api/law-article?${qs}`, { signal: ac.signal })
       .then(async (r) => {
         const j = await r.json();
@@ -139,7 +142,7 @@ function RefBox({ target, indent }: { target: Resolved; indent: string }) {
         if (!ac.signal.aborted) setError(e instanceof Error ? e.message : "불러오지 못했어요");
       });
     return () => ac.abort();
-  }, [target.docId, target.name, target.anchor, target.hang]);
+  }, [target.docId, target.name, target.anchor, target.hang, target.ho, target.mok]);
 
   const base = target.href !== undefined ? target.href : data?.sitePath;
   const full = base !== undefined ? `${base}#${target.anchor}` : undefined;
@@ -155,6 +158,7 @@ function RefBox({ target, indent }: { target: Resolved; indent: string }) {
             <h4 className="mb-1 flex flex-wrap items-baseline gap-x-2 font-semibold text-gray-900">
               <span>
                 {data.docName} {data.label}
+                {data.part}
                 {data.title && <span className="ml-1">({data.title})</span>}
               </span>
               {full && (
