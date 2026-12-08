@@ -277,6 +277,11 @@ export const OTHER_LAW_DOCS: Record<string, OtherLawDoc[]> = {
     { key: "law", label: "법", id: "001569", name: "농어촌특별세법" },
     { key: "decree", label: "시행령", id: "003233", name: "농어촌특별세법 시행령" },
   ],
+  "liquor-tax": [
+    { key: "law", label: "법", id: "001566", name: "주세법" },
+    { key: "decree", label: "시행령", id: "004938", name: "주세법 시행령" },
+    { key: "rule", label: "시행규칙", id: "008233", name: "주세법 시행규칙" },
+  ],
   "stamp-tax": [
     { key: "law", label: "법", id: "001568", name: "인지세법" },
     { key: "decree", label: "시행령", id: "004530", name: "인지세법 시행령" },
