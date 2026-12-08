@@ -1,29 +1,18 @@
-import Link from "next/link";
+import StickyChips from "@/components/StickyChips";
 import { communityCategories } from "@/lib/menuData";
 
-/** 게시판 이동 탭. current 가 없으면 "전체"가 선택된다. */
+/**
+ * 커뮤니티 게시판 칩 줄. 맨 앞 "인기"는 커뮤니티 첫 화면(오늘의 인기글·최신글).
+ * current 가 없으면 "인기"가 선택된다.
+ */
 export default function BoardTabs({ current }: { current?: string }) {
-  const tabs = [{ id: "", label: "전체" }, ...communityCategories];
   return (
-    <nav aria-label="게시판" className="-mx-4 overflow-x-auto border-b border-gray-200 px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
-      <ul className="flex gap-5 whitespace-nowrap">
-        {tabs.map((t) => {
-          const active = (current ?? "") === t.id;
-          return (
-            <li key={t.id || "all"}>
-              <Link
-                href={t.id ? `/community/${t.id}` : "/community"}
-                aria-current={active ? "page" : undefined}
-                className={`inline-block border-b-2 pb-2.5 pt-1 text-[15px] font-bold ${
-                  active ? "border-brand-600 text-brand-600" : "border-transparent text-gray-500 hover:text-gray-900"
-                }`}
-              >
-                {t.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <StickyChips
+      label="게시판"
+      chips={[
+        { href: "/community", label: "인기", flame: true, active: !current },
+        ...communityCategories.map((c) => ({ href: `/community/${c.id}`, label: c.label, active: current === c.id })),
+      ]}
+    />
   );
 }

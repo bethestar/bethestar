@@ -118,7 +118,8 @@ export default function DelegatedLine({
   };
 
   const active = open !== null ? items[open] : undefined;
-  const indent = className.match(/pl-\d+/)?.[0] ?? "";
+  // 상자는 항·호 들여쓰기와 상관없이 본문 폭 그대로 펼친다.
+  const indent = "";
   return (
     <>
       <LawLineText text={text} className={className} renderText={renderText} />
@@ -130,12 +131,14 @@ export default function DelegatedLine({
   );
 }
 
-/** 1단 상자는 둥근 카드, 2단 상자는 왼쪽 주황 줄로 구분한다 (폰에서 상자 속 상자가 좁아지지 않게). */
-function boxClass(depth: number, tone: "gray" | "brand") {
-  if (depth >= 2) return "my-2 rounded-r-xl border-l-[3px] border-brand-500 bg-white px-3 py-2.5 text-[14px] leading-relaxed text-gray-700";
-  return tone === "brand"
-    ? "my-2 rounded-2xl border border-brand-200 bg-brand-50/50 px-4 py-3 text-[14px] leading-relaxed text-gray-700 shadow-sm"
-    : "my-2 rounded-2xl border border-gray-200 bg-gray-50/70 px-4 py-3 text-[14px] leading-relaxed text-gray-700 shadow-sm";
+/**
+ * 펼친 상자. 항·호 어디서 펼치든 폭은 본문 폭 그대로(들여쓰기 없음).
+ * 2단 상자는 1단 상자 안쪽 여백만큼 바깥으로 넓혀 같은 폭으로 보이고, 색(주황 기운)으로 구분한다.
+ */
+function boxClass(depth: number) {
+  return depth >= 2
+    ? "-mx-[17px] my-2 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-[14px] leading-relaxed text-gray-700"
+    : "my-2 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-[14px] leading-relaxed text-gray-700 shadow-sm";
 }
 
 /** 상자 안 조문 줄. 아직 더 펼칠 수 있으면 인용·위임 문구에 링크를 건다. */
@@ -193,7 +196,7 @@ function RefBox({ target, indent, depth }: { target: Resolved; indent: string; d
   const full = base !== undefined ? `${base}#${target.anchor}` : undefined;
   return (
     <div className={indent}>
-      <div className={boxClass(depth, "gray")}>
+      <div className={boxClass(depth)}>
         {error ? (
           <p className="text-sm text-red-700">{error}</p>
         ) : !data ? (
@@ -240,7 +243,7 @@ function DelegationBox({
   const levelName = LEVEL_NAME[link.level];
   return (
     <div className={indent}>
-      <div className={boxClass(depth, "brand")}>
+      <div className={boxClass(depth)}>
         {link.status === "matched" ? (
           <div className="space-y-4">
             {link.targets.map((t) => (

@@ -6,6 +6,7 @@ import { otherLawCategories } from "@/lib/menuData";
 import { OTHER_LAW_DOCS, type OtherLawDoc } from "@/lib/otherLawIds";
 import { getLawDocument, lawApiConfigured, type LawDocument } from "@/lib/lawGoKr";
 import LawText from "@/components/law/LawText";
+import LawPageHeader from "@/components/law/LawPageHeader";
 import AppendixList from "@/components/law/AppendixList";
 import { getDelegationMap } from "@/lib/lawDelegationData";
 import type { DelegationMap } from "@/lib/lawDelegation";
@@ -50,40 +51,16 @@ export default async function OtherLawDetailPage({ params, searchParams }: { par
   const current = tabs.find((t) => t.key === tab);
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-12">
-      <nav className="flex items-center gap-2 text-sm text-gray-400 mb-6">
-        <Link href="/other-laws" className="hover:text-brand-700">
-          기타법
-        </Link>
-        <span>/</span>
-        <Link href={`/other-laws/${category.id}`} className="hover:text-brand-700">
-          {category.label}
-        </Link>
-        <span>/</span>
-        <span className="text-gray-900 font-medium">{law.label}</span>
-      </nav>
-
-      <h1 className="text-3xl font-bold text-gray-900 mb-5">
-        {law.label}
-        {current && current.key !== "law" && <span className="text-brand-700"> {current.label}</span>}
-      </h1>
-
-      {tabs.length > 0 && (
-        <div className="mb-8 -mx-1 flex gap-1 overflow-x-auto border-b border-gray-200 px-1">
-          {tabs.map((t) => (
-            <Link
-              key={t.key}
-              href={t.key === "law" ? basePath : `${basePath}?tab=${t.key}`}
-              aria-current={t.key === tab ? "page" : undefined}
-              className={`shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
-                t.key === tab ? "border-brand-600 text-brand-700" : "border-transparent text-gray-500 hover:text-gray-800"
-              }`}
-            >
-              {t.label}
-            </Link>
-          ))}
-        </div>
-      )}
+    <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
+      <LawPageHeader
+        crumbs={[
+          { href: "/tax", label: "법령" },
+          { href: `/other-laws/${category.id}`, label: category.label },
+        ]}
+        title={law.label}
+        sub={current && current.key !== "law" ? current.label : undefined}
+        chips={tabs.map((t) => ({ href: t.key === "law" ? basePath : `${basePath}?tab=${t.key}`, label: t.label, active: t.key === tab }))}
+      />
 
       {docs.length === 0 ? (
         <NoSingleLawNotice label={law.label} />
