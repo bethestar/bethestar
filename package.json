@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "precs": "node --env-file=.env.local scripts/build-law-precs.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
