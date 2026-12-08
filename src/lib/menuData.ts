@@ -267,7 +267,7 @@ export interface MenuItem {
 }
 
 export const mainMenuItems: MenuItem[] = [
-  { id: "tax", label: "세무", href: "/tax" },
+  { id: "tax", label: "법령", href: "/tax" },
   { id: "accounting", label: "회계", href: "/accounting" },
   { id: "other-laws", label: "기타법", href: "/other-laws" },
   { id: "calculator", label: "계산기", href: "/calculator" },

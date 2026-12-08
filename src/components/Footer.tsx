@@ -16,7 +16,7 @@ export default function Footer() {
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold text-gray-900 mb-3">세무</h3>
+            <h3 className="text-sm font-semibold text-gray-900 mb-3">법령</h3>
             <ul className="space-y-2 text-sm">
               {taxLaws.slice(0, 5).map((law) => (
                 <li key={law.id}>
