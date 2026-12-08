@@ -21,10 +21,16 @@ export interface ArticleRef {
   /** "20" 또는 "20-2" (앵커 a20 / a20-2) */
   jo: string;
   hang?: number;
+  /** "2" 또는 "22-2" */
+  ho?: string;
+  /** "나" */
+  mok?: string;
   target: RefTarget;
 }
 
-const TOKEN = /제(\d+)조(?:의(\d+))?(?:\s?제(\d+)항)?/g;
+const TOKEN = /제(\d+)조(?:의(\d+))?(?:\s?제(\d+)항)?(?:\s?제(\d+)호(?:의(\d+))?)?(?:\s?([가-하])목)?/g;
+// "나목·다목", "제1호 및 제2호", "제1항부터 제3항까지"처럼 같은 단계가 여럿이면 한 단계 위(호·항·조)를 보여 준다.
+const SIB = /^\s*(?:,|ㆍ|·|및|또는|부터|와|과|이나)\s*/;
 // 앞 인용과 이 인용 사이에 이것들만 있으면 이어지는 인용으로 본다.
 const CHAIN_GAP = /^(?:\s|,|ㆍ|·|및|또는|부터|까지|와|과|이나|나|제\d+항|제\d+호(?:의\d+)?|[가-하]목|각\s?호|본문|단서|전단|후단)*$/;
 
@@ -45,7 +51,19 @@ export function findArticleRefs(text: string, pageLevel: RefLevel): ArticleRef[]
     }
     prev = { end, target };
     if (!target) continue;
-    out.push({ start, end, jo: m[2] ? `${m[1]}-${m[2]}` : m[1], hang: m[3] ? Number(m[3]) : undefined, target });
+    let hang = m[3] ? Number(m[3]) : undefined;
+    let ho = m[4] ? (m[5] ? `${m[4]}-${m[5]}` : m[4]) : undefined;
+    let mok = m[6] || undefined;
+    const after = text.slice(end).replace(SIB, (g) => (g ? "\u0000" : g));
+    const sib = after.startsWith("\u0000") ? after.slice(1) : "";
+    if (sib) {
+      if (mok) {
+        if (/^[가-하]목/.test(sib)) mok = undefined;
+      } else if (ho) {
+        if (/^제\d+호/.test(sib)) ho = undefined;
+      } else if (hang !== undefined && /^제\d+항/.test(sib)) hang = undefined;
+    }
+    out.push({ start, end, jo: m[2] ? `${m[1]}-${m[2]}` : m[1], hang, ho, mok, target });
   }
   return out;
 }
