@@ -32,7 +32,7 @@ export default function LawText({
             <Toc items={doc.items} />
           </div>
         </details>
-        <nav aria-label="조문 목차" className="hidden lg:block sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pr-2">
+        <nav aria-label="조문 목차" className="hidden lg:block sticky top-36 max-h-[calc(100vh-10rem)] overflow-y-auto pr-2">
           <p className="text-xs font-semibold text-gray-400 mb-2">목차 · {articles.length}개 조문</p>
           <Toc items={doc.items} />
         </nav>
@@ -79,13 +79,13 @@ function Heading({ item }: { item: LawHeading }) {
 function Article({ item, rules, rulesPath }: { item: LawArticle; rules?: RuleRef[]; rulesPath?: string }) {
   if (item.deleted) {
     return (
-      <section id={item.anchor} className="scroll-mt-28 py-2 text-sm text-gray-400">
+      <section id={item.anchor} className="scroll-mt-40 lg:scroll-mt-36 py-2 text-sm text-gray-400">
         {item.lines[0]?.text ?? `${item.label} 삭제`}
       </section>
     );
   }
   return (
-    <section id={item.anchor} className="scroll-mt-28 border-b border-gray-100 py-5">
+    <section id={item.anchor} className="scroll-mt-40 lg:scroll-mt-36 border-b border-gray-100 py-5">
       <h3 className="mb-2 font-semibold text-gray-900">
         <a href={`#${item.anchor}`} className="hover:text-brand-700">
           {item.label}

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   taxLaws,
   otherLawCategories,
@@ -28,7 +29,8 @@ const entries: Entry[] = [
 
 const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();
 
-export default function QuickSearch() {
+export default function QuickSearch({ compact = false }: { compact?: boolean }) {
+  const router = useRouter();
   const [q, setQ] = useState("");
   const results = useMemo(() => {
     const k = norm(q);
@@ -42,21 +44,29 @@ export default function QuickSearch() {
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
-          if (results[0]) window.location.href = results[0].href;
+          if (results[0]) {
+            router.push(results[0].href);
+            setQ("");
+          }
         }}
-        className="flex items-center gap-3 rounded-full border-2 border-brand-600 bg-white py-1.5 pl-5 pr-1.5"
+        className="flex items-center gap-3 rounded-full border-2 border-brand-600 bg-white py-0.5 pl-5 pr-0.5"
       >
-        <span className="hidden sm:block shrink-0 text-sm font-bold text-brand-600">법령·계산기 찾기</span>
+        {!compact && (
+          <span className="hidden sm:block shrink-0 text-sm font-bold text-brand-600">법령·계산기 찾기</span>
+        )}
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setQ("");
+          }}
           aria-label="찾을 법령이나 계산기 이름"
           placeholder="법령·계산기·서식 이름 (예: 양도소득세)"
-          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-gray-400 h-11"
+          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-gray-400 h-10"
         />
         <button
           type="submit"
-          className="shrink-0 h-11 rounded-full bg-brand-600 px-6 font-bold text-white hover:bg-brand-700 transition-colors"
+          className="shrink-0 h-10 rounded-full bg-brand-600 px-6 font-bold text-white hover:bg-brand-700 transition-colors"
         >
           찾기
         </button>
@@ -69,7 +79,7 @@ export default function QuickSearch() {
           ) : (
             results.map((r) => (
               <li key={r.href}>
-                <Link href={r.href} className="flex items-center gap-3 px-5 py-3 hover:bg-gray-50">
+                <Link href={r.href} onClick={() => setQ("")} className="flex items-center gap-3 px-5 py-3 hover:bg-gray-50">
                   <span className="shrink-0 rounded bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700">
                     {r.kind}
                   </span>

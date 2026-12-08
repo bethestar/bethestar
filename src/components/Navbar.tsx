@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import QuickSearch from "@/components/home/QuickSearch";
 import {
   mainMenuItems,
   taxLaws,
@@ -465,7 +466,7 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="bg-white/95 backdrop-blur border-b border-gray-200 sticky top-0 z-40" ref={navRef}>
+      <header className="bg-white border-b border-gray-200 sticky top-0 z-40" ref={navRef}>
         {/* Logo row */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="flex items-center justify-between h-16">
@@ -499,8 +500,8 @@ export default function Navbar() {
         </div>
 
         {/* Desktop menu row */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 hidden lg:block">
-          <nav className="flex items-center gap-8 h-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 hidden lg:flex items-center justify-between gap-8">
+          <nav className="flex items-center gap-8 h-14">
             {mainMenuItems.map((item) => (
               <div
                 key={item.id}
@@ -521,6 +522,15 @@ export default function Navbar() {
               </div>
             ))}
           </nav>
+          {/* 검색창(PC): 메뉴 줄 오른쪽, 모든 페이지에서 상단에 고정 */}
+          <div className="w-[440px] shrink-0">
+            <QuickSearch compact />
+          </div>
+        </div>
+
+        {/* 검색창(휴대폰·태블릿): 로고 줄 아래, 모든 페이지에서 상단에 고정 */}
+        <div className="lg:hidden max-w-7xl mx-auto px-4 sm:px-6 pb-3">
+          <QuickSearch />
         </div>
 
         {/* Mega menu dropdown */}
