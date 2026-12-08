@@ -459,8 +459,11 @@ export function parseThreeTier(json: unknown): ThreeTier {
   const svc = (json as Raw)?.["LspttnThdCmpLawXService"] as Raw | undefined;
   if (!svc) throw new LawApiError("3단비교 정보를 찾지 못했습니다.");
   const info = (svc["기본정보"] ?? {}) as Raw;
-  const decreeName = String(info["시행령명"] ?? "").trim();
-  const ruleName = String(info["시행규칙명"] ?? "").trim();
+  // 운영 응답(2026-12 실호출)의 기본정보에는 시행령명·시행규칙명이 없고 법령명만 있다.
+  // 그때는 "{법령명} 시행령/시행규칙"으로 본다. 실제 하위 법령 문서 이름과 다르면 getDelegationMap 이 링크를 만들지 않는다.
+  const lawName = String(info["법령명"] ?? info["기준법령명"] ?? "").trim();
+  const decreeName = String(info["시행령명"] ?? "").trim() || (lawName ? `${lawName} 시행령` : "");
+  const ruleName = String(info["시행규칙명"] ?? "").trim() || (lawName ? `${lawName} 시행규칙` : "");
   const rows = new Map<string, { decree: Set<string>; rule: Set<string> }>();
   const sameLaw = (item: Raw, expected: string) => {
     const name = String(item["법령명"] ?? "").trim();
@@ -482,7 +485,7 @@ export function parseThreeTier(json: unknown): ThreeTier {
     }
   }
   return {
-    lawName: String(info["법령명"] ?? ""),
+    lawName,
     decreeName,
     ruleName,
     rows: [...rows].map(([law, r]) => ({ law, decree: [...r.decree], rule: [...r.rule] })),
@@ -496,7 +499,7 @@ export function getThreeTier(lawId: string): Promise<ThreeTier> {
 
 const threeTierShared = unstable_cache(
   async (lawId: string): Promise<ThreeTier> => parseThreeTier(await drf("lawService.do", { target: "thdCmp", ID: lawId, knd: 2 })),
-  ["law-go-kr", "thdcmp", "v1"],
+  ["law-go-kr", "thdcmp", "v2"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
