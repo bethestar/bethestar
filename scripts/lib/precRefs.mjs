@@ -25,26 +25,46 @@ function cleanDetail(d) {
 }
 
 /**
- * 지금 조문 번호 체계보다 앞선 판본인가.
+ * 인용한 판본이 start(YYYY-MM-DD) 보다 앞서는가.
  * gap: 법령명 뒤 괄호 부분 "(2009. 12. 31. 법률 제9897호로 개정되기 전의 것)" / "(1974.12.24.법률 제2705호)"
  */
-function isRenumbered(gap, old, level, opts) {
-  const cutoff = opts.cutoffs?.[level];
-  if (!cutoff) return false;
-  if (/전(?:문|부)\s*개정되기\s*전/.test(gap)) return true;
-  const m = /(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/.exec(gap);
+function citedBefore(gap, old, start, date) {
+  // 날짜가 여럿이면 마지막 것: "(1994. 12. 22. … 전문 개정되어 1995. 12. 29. … 개정되기 전의 것)"
+  const m = [...gap.matchAll(/(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/g)].pop();
   if (m) {
     const d = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
-    // "…개정되기 전의 것": 그 날짜 전날까지의 판본 → 날짜가 체계 시작일 이하면 옛 체계
-    // "(1974.12.24. 법률 …)": 그날 공포된 판본 → 시작일보다 앞이면 옛 체계
-    return /전의\s*것/.test(gap) ? d <= cutoff : d < cutoff;
+    // "…개정되기 전의 것": 그 날짜 전날까지의 판본 → 날짜가 시작일 이하면 앞섬
+    // "(1974.12.24. 법률 …)": 그날 공포된 판본 → 시작일보다 앞이면 앞섬
+    return /전의\s*것/.test(gap) ? d <= start : d < start;
   }
-  if (!opts.date) return false;
-  // 판본 표시가 없으면 선고일로 가늠한다. 체계가 바뀐 직후 선고된 판례는 바뀌기 전 사건(옛 법)이 많아 보수적으로 뺀다:
-  // 표시 없음은 시작일 + 2년, "구" 만 붙은 경우는 시작일 + 5년 전에 선고됐으면 옛 체계로 본다.
-  const y = Number(cutoff.slice(0, 4)) + (old ? 5 : 2);
-  return opts.date < `${y}${cutoff.slice(4)}`;
+  if (!date) return false;
+  // 판본 표시가 없으면 선고일로 가늠한다. 바뀐 직후 선고된 판례는 바뀌기 전 사건(옛 법)이 많아 보수적으로 뺀다:
+  // 표시 없음은 시작일 + 2년, "구" 만 붙은 경우는 시작일 + 5년 전에 선고됐으면 앞선 판본으로 본다.
+  const y = Number(start.slice(0, 4)) + (old ? 5 : 2);
+  return date < `${y}${start.slice(4)}`;
 }
+
+/**
+ * 인용한 조문이 지금 어느 조문인가.
+ * (1) 법령 전체의 번호 체계가 바뀌기 전(opts.cutoffs[level]) 판본 → 알 수 없음(renumbered)
+ * (2) 그 번호의 조문이 다른 번호로 옮겨졌고("[제1조에서 이동 <2009. 12. 31.>]", opts.moved) 옮기기 전 판본 → 옮겨 간 조문
+ * (3) 지금 그 번호의 조문이 새로 생긴 날("[본조신설 …]", "[…에서 이동 …]", opts.since) 전 판본 → 다른 조문(renumbered)
+ *     예: 소득세법 제1조(목적)는 2009. 12. 31. 신설되고 종전 제1조는 제2조로 옮겨졌다.
+ * @returns {{ anchor: string, renumbered: boolean }}
+ */
+function resolveAnchor(gap, old, level, anchor, opts) {
+  const cutoff = opts.cutoffs?.[level];
+  if (cutoff && (/전(?:문|부)\s*개정되기\s*전/.test(gap) || citedBefore(gap, old, cutoff, opts.date))) {
+    return { anchor, renumbered: true };
+  }
+  const move = opts.moved?.[level]?.[anchor];
+  if (move && citedBefore(gap, old, move.date, opts.date)) return { anchor: move.to, renumbered: false };
+  const since = opts.since?.[level]?.[anchor];
+  return { anchor, renumbered: since ? citedBefore(gap, old, since, opts.date) : false };
+}
+
+/** 앵커 a104-3 → 조 표기 104의3 */
+const articleOf = (anchor) => anchor.slice(1).replace("-", "의");
 
 /** 법령명 뒤 공백·괄호(개정 연혁)·공백을 건너뛴다. */
 function skipGap(s, i) {
@@ -59,12 +79,16 @@ function skipGap(s, i) {
  * 조·항 뒤 괄호 설명 "(현행 제76조 제9항 참조)" 를 건너뛴다.
  * 괄호 안에 "현행 소득세법 제81조의9" 처럼 이 법령 묶음 이름이 있으면 그 조문도 (지금 법으로) 함께 담는다.
  */
-function takeNote(s, i, names, out) {
+function takeNote(s, i, names, out, level) {
   let j = i;
   while (s[j] === " ") j++;
   if (s[j] !== "(") return i;
   const end = skipParen(s, j);
-  const inner = s.slice(j + 1, end - 1);
+  let inner = s.slice(j + 1, end - 1).trim();
+  // "(현행 삭제)": 지금은 없는 조항이므로 바로 앞 인용을 뺀다
+  if (/^현행\s*삭제/.test(inner) && out.length) out[out.length - 1] = { ...out[out.length - 1], renumbered: true };
+  // "(현행 제104조 제4항 제1호 참조)" 처럼 법령명이 없으면 지금 인용 중인 법령의 현행 조문
+  if (/^현행\s*제\d/.test(inner)) inner = `${names[level]} ${inner.replace(/^현행\s*/, "")}`;
   if (Object.values(names).some((n) => inner.includes(n))) {
     for (const r of parsePrecRefs(inner.replace(/^현행\s*/, ""), names)) out.push({ ...r, old: false, renumbered: false });
   }
@@ -94,12 +118,13 @@ function skipParen(s, i) {
 }
 
 const ART = /^제(\d+)조(?:의(\d+))?/;
-const SUB = /^(?:\s*제\d+항|\s*제\d+호|\s*\(?[가-힣]\)?목|\s*(?:본문|단서|후단|전단|각\s*호(?:\s*외의\s*부분)?|괄호\s*부분))+/;
+const SUB = /^(?:\s*제\d+항(?:의\d+)?|\s*제\d+호(?:의\d+)?|\s*\(?[가-힣]\)?목|\s*(?:본문|단서|후단|전단|각\s*호(?:\s*외의\s*부분)?|괄호\s*부분))+/;
 
 /**
  * @param {string} text 참조조문 원문
  * @param {Record<Level, string>} names 법령 묶음 이름 { law: "소득세법", decree: "소득세법 시행령", rule: "소득세법 시행규칙" }
- * @param {{ date?: string, cutoffs?: Partial<Record<Level, string>> }} [opts] date: 선고일 YYYY-MM-DD, cutoffs: 지금 조문 번호 체계가 시작된 날
+ * @param {{ date?: string, cutoffs?: Partial<Record<Level, string>>, since?: Partial<Record<Level, Record<string, string>>>, moved?: Partial<Record<Level, Record<string, { to: string, date: string }>>> }} [opts]
+ *   date: 선고일 YYYY-MM-DD, cutoffs: 지금 조문 번호 체계가 시작된 날, since: 조문 앵커 → 그 번호로 생긴 날, moved: 옛 앵커 → 옮겨 간 앵커·날
  * @returns {PrecRef[]}
  */
 export function parsePrecRefs(text, names, opts = {}) {
@@ -130,26 +155,38 @@ export function parsePrecRefs(text, names, opts = {}) {
     let j = skipGap(s, i + hit[1].length);
     let gap = s.slice(i + hit[1].length, j);
     /** 인용한 판본이 지금 번호 체계보다 앞서는지 */
-    const renumberedFor = (lv) => isRenumbered(gap, old, lv, opts);
+    /** 인용 한 건을 담는다 (옮겨진 조문이면 지금 위치로) */
+    const push = (lv, anchor, detail) => {
+      const r = resolveAnchor(gap, old, lv, anchor, opts);
+      // 옮겨진 조문은 옛 번호를 함께 적는다 (항·호 번호는 옛 조문 기준이라 지금과 다를 수 있음)
+      const moved = r.anchor !== anchor;
+      out.push({
+        level: lv,
+        article: articleOf(r.anchor),
+        anchor: r.anchor,
+        detail: moved ? `종전 제${articleOf(anchor)}조${detail ? ` ${detail}` : ""}` : detail,
+        old: old || moved,
+        renumbered: r.renumbered,
+      });
+    };
     let current = null; // 지금 조 { article, anchor }
     // 항목 반복
     for (;;) {
       const rest = s.slice(j);
       const art = ART.exec(rest);
       if (art) {
-        const article = art[2] ? `${art[1]}의${art[2]}` : art[1];
-        current = { article, anchor: `a${art[1]}${art[2] ? `-${art[2]}` : ""}` };
+        current = { anchor: `a${art[1]}${art[2] ? `-${art[2]}` : ""}` };
         j += art[0].length;
         const sub = SUB.exec(s.slice(j));
         const detail = sub ? cleanDetail(sub[0]) : "";
         if (sub) j += sub[0].length;
-        j = takeNote(s, j, names, out);
-        out.push({ level, article, anchor: current.anchor, detail, old, renumbered: renumberedFor(level) });
+        push(level, current.anchor, detail);
+        j = takeNote(s, j, names, out, level);
       } else if (current && /^제\d+(?:항|호)/.test(rest)) {
         const sub = SUB.exec(rest);
         if (!sub) break;
-        out.push({ level, article: current.article, anchor: current.anchor, detail: cleanDetail(sub[0]), old, renumbered: renumberedFor(level) });
-        j = takeNote(s, j + sub[0].length, names, out);
+        push(level, current.anchor, cleanDetail(sub[0]));
+        j = takeNote(s, j + sub[0].length, names, out, level);
       } else {
         break;
       }
@@ -196,8 +233,12 @@ export function mergeRefs(refs) {
       e = { level: r.level, anchor: r.anchor, article: r.article, details: [], old: true, current: false };
       map.set(key, e);
     }
-    if (r.detail && !e.details.includes(r.detail)) e.details.push(r.detail);
-    if (!r.old) e.current = true;
+    if (!r.old && !e.current) {
+      // 지금 법 인용이 있으면 항·호도 지금 법 기준으로만 보인다 (옛 판본의 항·호 번호는 다를 수 있음)
+      e.current = true;
+      e.details = [];
+    }
+    if (r.detail && (r.old ? !e.current : true) && !e.details.includes(r.detail)) e.details.push(r.detail);
     e.old = e.old && r.old;
   }
   // "제1항 제1호" 와 "제1항 제1호 가목" 이 함께 있으면 더 자세한 쪽만 남긴다
