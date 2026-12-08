@@ -3,7 +3,7 @@ import type { TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900",
-  "text-lg font-bold text-blue-900",
+  "text-lg font-bold text-brand-900",
   "text-base font-semibold text-gray-800",
   "text-sm font-semibold text-gray-700",
 ];
@@ -36,7 +36,7 @@ export default function TaxRuleText({ doc, lawPath }: { doc: TaxRuleDoc; lawPath
           <span className="ml-3">현행 {live.length}개{deletedCount > 0 && ` (삭제된 통칙 ${deletedCount}개는 숨김)`}</span>
           <p className="mt-1 text-xs text-gray-500">
             국세청 국세법령정보시스템에서 내려받은 {doc.year}년 기본통칙 PDF를 바탕으로 만들었어요. 그 뒤의 개정은 반영되지 않았을 수 있으니, 실무 적용 전에{" "}
-            <a href="https://taxlaw.nts.go.kr" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+            <a href="https://taxlaw.nts.go.kr" target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">
               국세법령정보시스템
             </a>
             에서 최신 내용을 확인하세요.
@@ -60,7 +60,7 @@ function Toc({ items }: { items: (TaxRuleHeading | TaxRule)[] }) {
           </li>
         ) : (
           <li key={item.anchor}>
-            <a href={`#${item.anchor}`} className="block truncate rounded px-2 py-1 text-gray-600 hover:bg-blue-50 hover:text-blue-700">
+            <a href={`#${item.anchor}`} className="block truncate rounded px-2 py-1 text-gray-600 hover:bg-brand-50 hover:text-brand-700">
               <span className="text-gray-400 mr-1">{item.no}</span>
               {item.title}
             </a>
@@ -81,12 +81,12 @@ function Rule({ item, lawPath }: { item: TaxRule; lawPath: string }) {
     <section id={item.anchor} className="scroll-mt-28 border-b border-gray-100 py-5">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 className="font-semibold text-gray-900">
-          <a href={`#${item.anchor}`} className="hover:text-blue-700">
-            <span className="mr-2 text-blue-700">{item.no}</span>
+          <a href={`#${item.anchor}`} className="hover:text-brand-700">
+            <span className="mr-2 text-brand-700">{item.no}</span>
             {item.title}
           </a>
         </h3>
-        <Link href={`${lawPath}#${item.lawAnchor}`} className="shrink-0 text-xs text-gray-500 hover:text-blue-700">
+        <Link href={`${lawPath}#${item.lawAnchor}`} className="shrink-0 text-xs text-gray-500 hover:text-brand-700">
           관련 법 {lawArticleLabel} &rarr;
         </Link>
       </div>

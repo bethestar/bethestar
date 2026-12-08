@@ -3,7 +3,7 @@ import type { SupportItem } from "@/lib/govSupport";
 // 지원사업 공고 카드 — /support 페이지와 홈 화면에서 함께 쓴다.
 
 const STATUS_LABEL: Record<SupportItem["status"], { text: string; cls: string }> = {
-  open: { text: "모집중", cls: "bg-blue-50 text-blue-700" },
+  open: { text: "모집중", cls: "bg-brand-50 text-brand-700" },
   upcoming: { text: "접수예정", cls: "bg-purple-50 text-purple-700" },
   closed: { text: "마감", cls: "bg-gray-100 text-gray-500" },
   always: { text: "상시", cls: "bg-green-50 text-green-700" },
@@ -30,7 +30,7 @@ export default function SupportCard({ item, hideOnMobile = false }: { item: Supp
   const left = item.status === "open" ? daysLeft(item.applyEnd) : null;
   const href = safeUrl(item.url);
   return (
-    <li className={`${hideOnMobile ? "hidden md:flex" : "flex"} flex-col rounded-xl border border-gray-200 bg-white p-5 hover:border-blue-300 hover:shadow-md transition-all`}>
+    <li className={`${hideOnMobile ? "hidden md:flex" : "flex"} flex-col rounded-xl border border-gray-200 bg-white p-5 hover:border-brand-300 hover:shadow-md transition-all`}>
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <span className="text-xs font-semibold text-gray-500">{item.sourceName}</span>
         <span className={`px-2 py-0.5 rounded text-xs font-medium ${status.cls}`}>{status.text}</span>
@@ -68,7 +68,7 @@ export default function SupportCard({ item, hideOnMobile = false }: { item: Supp
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-800"
+          className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800"
         >
           공식 공고 보기
           <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

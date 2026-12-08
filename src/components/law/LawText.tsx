@@ -4,7 +4,7 @@ import type { RuleRef } from "@/lib/taxRules";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900", // 편
-  "text-lg font-bold text-blue-900", // 장
+  "text-lg font-bold text-brand-900", // 장
   "text-base font-semibold text-gray-800", // 절
   "text-sm font-semibold text-gray-700", // 관
 ];
@@ -61,7 +61,7 @@ function Toc({ items }: { items: (LawHeading | LawArticle)[] }) {
           </li>
         ) : item.deleted ? null : (
           <li key={item.key}>
-            <a href={`#${item.anchor}`} className="block truncate rounded px-2 py-1 text-gray-600 hover:bg-blue-50 hover:text-blue-700">
+            <a href={`#${item.anchor}`} className="block truncate rounded px-2 py-1 text-gray-600 hover:bg-brand-50 hover:text-brand-700">
               <span className="text-gray-400 mr-1">{item.label}</span>
               {item.title}
             </a>
@@ -87,7 +87,7 @@ function Article({ item, rules, rulesPath }: { item: LawArticle; rules?: RuleRef
   return (
     <section id={item.anchor} className="scroll-mt-28 border-b border-gray-100 py-5">
       <h3 className="mb-2 font-semibold text-gray-900">
-        <a href={`#${item.anchor}`} className="hover:text-blue-700">
+        <a href={`#${item.anchor}`} className="hover:text-brand-700">
           {item.label}
           {item.title && <span className="ml-1">({item.title})</span>}
         </a>
@@ -102,13 +102,13 @@ function Article({ item, rules, rulesPath }: { item: LawArticle; rules?: RuleRef
       </div>
       {item.note && <p className="mt-2 text-xs text-gray-400">{item.note}</p>}
       {rules && rules.length > 0 && rulesPath && (
-        <details className="mt-3 rounded-lg bg-blue-50/60 px-3 py-2 text-sm">
-          <summary className="cursor-pointer text-blue-800">관련 기본통칙 {rules.length}개</summary>
+        <details className="mt-3 rounded-lg bg-brand-50/60 px-3 py-2 text-sm">
+          <summary className="cursor-pointer text-brand-800">관련 기본통칙 {rules.length}개</summary>
           <ul className="mt-2 space-y-1">
             {rules.map((r) => (
               <li key={r.anchor}>
-                <Link href={`${rulesPath}#${r.anchor}`} className="text-gray-700 hover:text-blue-700">
-                  <span className="mr-2 text-blue-700">{r.no}</span>
+                <Link href={`${rulesPath}#${r.anchor}`} className="text-gray-700 hover:text-brand-700">
+                  <span className="mr-2 text-brand-700">{r.no}</span>
                   {r.title}
                 </Link>
               </li>

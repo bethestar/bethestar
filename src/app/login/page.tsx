@@ -15,9 +15,7 @@ export default function LoginPage() {
     <div className="min-h-[calc(100vh-200px)] flex items-center justify-center px-6 py-16">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="w-12 h-12 bg-blue-700 rounded-xl flex items-center justify-center mx-auto mb-4">
-            <span className="text-white font-bold text-lg">TH</span>
-          </div>
+          <div className="text-3xl font-extrabold tracking-tight text-brand-600 mb-4">세무인</div>
           <h1 className="text-2xl font-bold text-gray-900">로그인</h1>
           <p className="text-gray-500 mt-2">세무인에 오신 것을 환영합니다</p>
         </div>
@@ -33,7 +31,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="example@email.com"
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               required
             />
           </div>
@@ -47,7 +45,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="비밀번호를 입력하세요"
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               required
             />
           </div>
@@ -57,14 +55,14 @@ export default function LoginPage() {
               <input type="checkbox" className="rounded border-gray-300" />
               로그인 유지
             </label>
-            <Link href="/forgot-password" className="text-blue-600 hover:text-blue-800">
+            <Link href="/forgot-password" className="text-brand-700 hover:text-brand-800">
               비밀번호 찾기
             </Link>
           </div>
 
           <button
             type="submit"
-            className="w-full py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors"
+            className="w-full py-3 bg-brand-600 text-white font-semibold rounded-lg hover:bg-brand-700 transition-colors"
           >
             로그인
           </button>
@@ -72,7 +70,7 @@ export default function LoginPage() {
 
         <div className="mt-6 text-center text-sm text-gray-500">
           아직 회원이 아니신가요?{" "}
-          <Link href="/signup" className="text-blue-600 font-medium hover:text-blue-800">
+          <Link href="/signup" className="text-brand-700 font-medium hover:text-brand-800">
             회원가입
           </Link>
         </div>

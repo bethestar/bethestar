@@ -1,292 +1,109 @@
 import Link from "next/link";
 import SupportHighlights from "@/components/SupportHighlights";
-import {
-  taxLaws,
-  calculatorCategories,
-  communityCategories,
-} from "@/lib/menuData";
+import QuickSearch from "@/components/home/QuickSearch";
+import HomeTabs from "@/components/home/HomeTabs";
+import TaxCalendar from "@/components/home/TaxCalendar";
 
-function HeroSection() {
+const ICON_PATHS: Record<string, string> = {
+  law: "M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h6",
+  scale: "M12 4v16M5 20h14M6 8h12M6 8l-3 6a3 3 0 0 0 6 0zM18 8l-3 6a3 3 0 0 0 6 0z",
+  home: "M4 11l8-7 8 7v9H4zM10 20v-6h4v6",
+  calc: "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v4",
+  form: "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 8h6M9 12h6M9 16h3",
+  chat: "M4 5h16v11H9l-5 4z",
+  book: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5",
+  gift: "M4 10h16v10H4zM2 7h20v3H2zM12 7v13",
+};
+
+const SHORTCUTS = [
+  { label: "세법 법령", href: "/tax", icon: "law" },
+  { label: "기타 법령", href: "/other-laws", icon: "scale" },
+  { label: "양도세 계산기", href: "/calculator/capital-gains-calc", icon: "home" },
+  { label: "세액 계산기", href: "/calculator", icon: "calc" },
+  { label: "실무 서식", href: "/forms", icon: "form" },
+  { label: "커뮤니티", href: "/community", icon: "chat" },
+  { label: "회계", href: "/accounting", icon: "book" },
+  { label: "지원사업", href: "/support", icon: "gift" },
+];
+
+function Hero() {
   return (
-    <section className="relative bg-gradient-to-br from-blue-900 via-blue-800 to-indigo-900 text-white overflow-hidden">
-      <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmZmZmYiIGZpbGwtb3BhY2l0eT0iMC4wMyI+PHBhdGggZD0iTTM2IDM0djZoLTZWMzRoNnptMC0zMHY2aC02VjRoNnptMCAxMHY2aC02VjE0aDZ6bTAgMTB2NmgtNlYyNGg2em0wIDIwdjZoLTZWNDRoNnptMCAxMHY2aC02VjU0aDZ6Ii8+PC9nPjwvZz48L3N2Zz4=')] opacity-50" />
-      <div className="max-w-7xl mx-auto px-6 py-20 sm:py-28 relative">
-        <div className="max-w-2xl">
-          <h1 className="text-4xl sm:text-5xl font-bold tracking-tight leading-tight mb-6">
-            세무 실무의 모든 것,
-            <br />
-            <span className="text-blue-300">세무인</span>에서.
-          </h1>
-          <p className="text-lg sm:text-xl text-blue-100 leading-relaxed mb-8">
-            법령 조회부터 세액 계산, 실무 양식, 전문가 커뮤니티까지.
-            <br />
-            세무사, 회계사, 실무자를 위한 원스톱 플랫폼입니다.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Link
-              href="/tax"
-              className="px-6 py-3 bg-white text-blue-900 font-semibold rounded-lg hover:bg-blue-50 transition-colors"
-            >
-              법령 조회
-            </Link>
-            <Link
-              href="/calculator"
-              className="px-6 py-3 bg-blue-700 text-white font-semibold rounded-lg border border-blue-500 hover:bg-blue-600 transition-colors"
-            >
-              세액 계산기
-            </Link>
-          </div>
-        </div>
-
-        <div className="mt-16 grid grid-cols-2 sm:grid-cols-4 gap-6">
-          {[
-            { num: "9+", label: "개별세법" },
-            { num: "16+", label: "세액 계산기" },
-            { num: "50+", label: "관련 법령" },
-            { num: "7+", label: "전문직 커뮤니티" },
-          ].map((stat) => (
-            <div key={stat.label} className="text-center">
-              <div className="text-3xl font-bold text-white">{stat.num}</div>
-              <div className="text-sm text-blue-200 mt-1">{stat.label}</div>
-            </div>
-          ))}
-        </div>
+    <section className="flex flex-col justify-center rounded-2xl bg-brand-50 p-7 sm:p-8">
+      <h1 className="mb-3 text-[28px] font-extrabold leading-tight tracking-tight text-gray-900 sm:text-[34px] text-balance">
+        세무 실무의 모든 것,
+        <br />
+        세무인에서.
+      </h1>
+      <p className="mb-6 text-[15px] leading-relaxed text-gray-600 sm:text-base">
+        법령 조회부터 세액 계산, 실무 서식, 동료 커뮤니티까지.
+        <br className="hidden sm:block" />
+        세무사·세무사무소 직원·경리 실무자를 위한 한 곳.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/tax"
+          className="inline-flex h-11 items-center rounded-xl bg-ink px-5 font-semibold text-white hover:bg-black transition-colors"
+        >
+          법령 조회
+        </Link>
+        <Link
+          href="/calculator/capital-gains-calc"
+          className="inline-flex h-11 items-center rounded-xl border border-brand-200 bg-white px-5 font-semibold text-gray-900 hover:border-brand-400 transition-colors"
+        >
+          양도세 계산기
+        </Link>
       </div>
     </section>
   );
 }
 
-function TaxLawSection() {
+function Shortcuts() {
   return (
-    <section className="py-16 sm:py-20 bg-white">
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold text-gray-900 mb-3">세법 법령</h2>
-          <p className="text-gray-500 text-lg">
-            주요 개별세법의 법령, 시행령, 시행규칙, 통칙, 예규·판례, 집행기준을
-            한 곳에서 조회하세요.
-          </p>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {taxLaws.map((law) => (
-            <Link
-              key={law.id}
-              href={`/tax/${law.id}`}
-              className="group flex items-center gap-4 p-5 rounded-xl border border-gray-200 hover:border-blue-300 hover:shadow-lg transition-all"
+    <nav
+      aria-label="바로가기"
+      className="grid grid-cols-4 content-center gap-x-2 gap-y-5 rounded-2xl border border-gray-200 bg-white p-6"
+    >
+      {SHORTCUTS.map((s) => (
+        <Link key={s.href} href={s.href} className="group flex flex-col items-center gap-2 text-center">
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gray-100 text-brand-600 transition-colors group-hover:bg-brand-50">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-6 w-6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
             >
-              <div className="w-12 h-12 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center text-sm font-bold shrink-0 group-hover:bg-blue-100 transition-colors">
-                {law.shortLabel || law.label.slice(0, 2)}
-              </div>
-              <div>
-                <div className="font-semibold text-gray-900 group-hover:text-blue-700 transition-colors">
-                  {law.label}
-                </div>
-                <div className="text-xs text-gray-400 mt-0.5">
-                  법 · 시행령 · 시행규칙 · 통칙 · 예규·판례
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function CalculatorSection() {
-  const featured = calculatorCategories.slice(0, 6);
-  return (
-    <section className="py-16 sm:py-20 bg-gray-50">
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold text-gray-900 mb-3">세액 계산기</h2>
-          <p className="text-gray-500 text-lg">
-            전문가용 정밀 계산기와 일반인을 위한 간편 계산기를 제공합니다.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-10">
-          <div className="bg-white rounded-2xl p-8 border border-gray-200 shadow-sm">
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-semibold mb-4">
-              전문가용
-            </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">
-              전문가용 계산기
-            </h3>
-            <p className="text-gray-500 mb-6">
-              세무사, 회계사 등 업계 종사자를 위한 완성도 높은 세액 계산기.
-              세부 항목별 입력과 정밀한 결과를 제공합니다.
-            </p>
-            <Link
-              href="/calculator?mode=professional"
-              className="inline-flex items-center gap-1 text-blue-600 font-medium text-sm hover:text-blue-800"
-            >
-              전문가용 계산기 바로가기 &rarr;
-            </Link>
-          </div>
-
-          <div className="bg-white rounded-2xl p-8 border border-gray-200 shadow-sm">
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-green-100 text-green-700 rounded-full text-xs font-semibold mb-4">
-              간편
-            </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">
-              간편 계산기
-            </h3>
-            <p className="text-gray-500 mb-6">
-              일반인도 간단한 정보 입력만으로 대략적인 세액을 빠르게 확인할 수
-              있는 간편 계산기입니다.
-            </p>
-            <Link
-              href="/calculator?mode=simple"
-              className="inline-flex items-center gap-1 text-green-600 font-medium text-sm hover:text-green-800"
-            >
-              간편 계산기 바로가기 &rarr;
-            </Link>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {featured.map((calc) => (
-            <Link
-              key={calc.id}
-              href={`/calculator/${calc.id}`}
-              className="text-center p-4 rounded-xl bg-white border border-gray-200 hover:border-blue-300 hover:shadow transition-all group"
-            >
-              <div className="text-sm font-medium text-gray-700 group-hover:text-blue-700">
-                {calc.label.replace(" 계산기", "")}
-              </div>
-            </Link>
-          ))}
-        </div>
-
-        <div className="text-center mt-6">
-          <Link
-            href="/calculator"
-            className="text-sm text-gray-500 hover:text-blue-600 transition-colors"
-          >
-            전체 계산기 보기 &rarr;
-          </Link>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function FormsSection() {
-  return (
-    <section className="py-16 sm:py-20 bg-white">
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="flex flex-col md:flex-row items-center gap-12">
-          <div className="flex-1">
-            <h2 className="text-3xl font-bold text-gray-900 mb-3">
-              실무 양식
-            </h2>
-            <p className="text-gray-500 text-lg mb-6">
-              각 개별세법별 실무에서 사용하는 양식을 PDF, HWP, Excel 파일로
-              제공합니다.
-            </p>
-            <div className="flex gap-3 mb-6">
-              {["PDF", "HWP", "Excel"].map((format) => (
-                <span
-                  key={format}
-                  className="px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-sm font-medium"
-                >
-                  {format}
-                </span>
-              ))}
-            </div>
-            <Link
-              href="/forms"
-              className="inline-flex items-center gap-1 text-blue-600 font-medium hover:text-blue-800"
-            >
-              양식 다운로드 &rarr;
-            </Link>
-          </div>
-
-          <div className="flex-1 grid grid-cols-3 gap-3">
-            {taxLaws.slice(0, 6).map((law) => (
-              <Link
-                key={law.id}
-                href={`/forms/${law.id}`}
-                className="p-4 bg-gray-50 rounded-xl text-center hover:bg-blue-50 transition-colors group"
-              >
-                <div className="text-2xl mb-2">
-                  <svg className="w-8 h-8 mx-auto text-gray-400 group-hover:text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                </div>
-                <div className="text-xs font-medium text-gray-600 group-hover:text-blue-700">
-                  {law.shortLabel || law.label.slice(0, 4)}
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function CommunitySection() {
-  return (
-    <section className="py-16 sm:py-20 bg-gray-50">
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold text-gray-900 mb-3">
-            전문가 커뮤니티
-          </h2>
-          <p className="text-gray-500 text-lg">
-            자격 인증된 전문가들만의 커뮤니티. 세무사를 시작으로 다양한
-            전문직으로 확장합니다.
-          </p>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-          {communityCategories.map((cat, i) => (
-            <Link
-              key={cat.id}
-              href={`/community/${cat.id}`}
-              className={`p-6 rounded-xl border text-center transition-all group ${
-                i === 0
-                  ? "bg-blue-600 text-white border-blue-600 hover:bg-blue-700 col-span-2 sm:col-span-1"
-                  : "bg-white border-gray-200 hover:border-blue-300 hover:shadow-lg"
-              }`}
-            >
-              <div
-                className={`text-lg font-bold mb-1 ${
-                  i === 0 ? "text-white" : "text-gray-900 group-hover:text-blue-700"
-                }`}
-              >
-                {cat.label}
-              </div>
-              <div
-                className={`text-sm ${
-                  i === 0 ? "text-blue-100" : "text-gray-400"
-                }`}
-              >
-                {cat.description}
-              </div>
-              {i === 0 && (
-                <div className="mt-3 inline-flex items-center gap-1 text-sm text-blue-100 font-medium">
-                  바로가기 &rarr;
-                </div>
-              )}
-            </Link>
-          ))}
-        </div>
-      </div>
-    </section>
+              <path d={ICON_PATHS[s.icon]} />
+            </svg>
+          </span>
+          <span className="text-[13px] font-medium text-gray-800 sm:text-sm">{s.label}</span>
+        </Link>
+      ))}
+    </nav>
   );
 }
 
 export default function Home() {
   return (
     <>
-      <HeroSection />
-      <TaxLawSection />
+      {/* 검색창: 상단 메뉴 바로 아래에 붙어 스크롤해도 그 자리에 남는다 (메뉴 높이: 휴대폰 65px, PC 113px) */}
+      <div className="sticky top-[65px] z-30 bg-white/95 backdrop-blur lg:top-[113px]">
+        <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 sm:py-4">
+          <QuickSearch />
+        </div>
+      </div>
+      <div className="mx-auto max-w-7xl px-4 pb-14 pt-3 sm:px-6 sm:pt-4">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <Hero />
+          <Shortcuts />
+          <HomeTabs />
+          <TaxCalendar />
+        </div>
+      </div>
       <SupportHighlights />
-      <CalculatorSection />
-      <FormsSection />
-      <CommunitySection />
     </>
   );
 }

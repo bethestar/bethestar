@@ -37,9 +37,7 @@ export default function SignupPage() {
     <div className="min-h-[calc(100vh-200px)] flex items-center justify-center px-6 py-16">
       <div className="w-full max-w-lg">
         <div className="text-center mb-8">
-          <div className="w-12 h-12 bg-blue-700 rounded-xl flex items-center justify-center mx-auto mb-4">
-            <span className="text-white font-bold text-lg">TH</span>
-          </div>
+          <div className="text-3xl font-extrabold tracking-tight text-brand-600 mb-4">세무인</div>
           <h1 className="text-2xl font-bold text-gray-900">회원가입</h1>
           <p className="text-gray-500 mt-2">세무인과 함께 시작하세요</p>
         </div>
@@ -55,7 +53,7 @@ export default function SignupPage() {
               value={formData.name}
               onChange={(e) => updateField("name", e.target.value)}
               placeholder="이름을 입력하세요"
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               required
             />
           </div>
@@ -70,7 +68,7 @@ export default function SignupPage() {
               value={formData.email}
               onChange={(e) => updateField("email", e.target.value)}
               placeholder="example@email.com"
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               required
             />
           </div>
@@ -85,7 +83,7 @@ export default function SignupPage() {
               value={formData.password}
               onChange={(e) => updateField("password", e.target.value)}
               placeholder="8자 이상 입력하세요"
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               required
               minLength={8}
             />
@@ -101,7 +99,7 @@ export default function SignupPage() {
               value={formData.passwordConfirm}
               onChange={(e) => updateField("passwordConfirm", e.target.value)}
               placeholder="비밀번호를 다시 입력하세요"
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               required
               minLength={8}
             />
@@ -119,7 +117,7 @@ export default function SignupPage() {
                   onClick={() => updateField("professionalType", type.id)}
                   className={`px-4 py-2.5 text-sm rounded-lg border transition-colors ${
                     formData.professionalType === type.id
-                      ? "border-blue-500 bg-blue-50 text-blue-700 font-medium"
+                      ? "border-brand-500 bg-brand-50 text-brand-700 font-medium"
                       : "border-gray-200 text-gray-600 hover:border-gray-300"
                   }`}
                 >
@@ -139,7 +137,7 @@ export default function SignupPage() {
                 required
               />
               <span>
-                <Link href="/terms" className="text-blue-600 underline">이용약관</Link>에
+                <Link href="/terms" className="text-brand-700 underline">이용약관</Link>에
                 동의합니다 (필수)
               </span>
             </label>
@@ -152,7 +150,7 @@ export default function SignupPage() {
                 required
               />
               <span>
-                <Link href="/privacy" className="text-blue-600 underline">개인정보처리방침</Link>에
+                <Link href="/privacy" className="text-brand-700 underline">개인정보처리방침</Link>에
                 동의합니다 (필수)
               </span>
             </label>
@@ -160,7 +158,7 @@ export default function SignupPage() {
 
           <button
             type="submit"
-            className="w-full py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors mt-4"
+            className="w-full py-3 bg-brand-600 text-white font-semibold rounded-lg hover:bg-brand-700 transition-colors mt-4"
           >
             회원가입
           </button>
@@ -168,7 +166,7 @@ export default function SignupPage() {
 
         <div className="mt-6 text-center text-sm text-gray-500">
           이미 회원이신가요?{" "}
-          <Link href="/login" className="text-blue-600 font-medium hover:text-blue-800">
+          <Link href="/login" className="text-brand-700 font-medium hover:text-brand-800">
             로그인
           </Link>
         </div>

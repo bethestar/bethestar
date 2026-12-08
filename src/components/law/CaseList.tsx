@@ -27,12 +27,12 @@ export default function CaseList({ data, basePath }: { data: CaseListData; baseP
           return (
             <li key={c.id}>
               {c.hasDetail ? (
-                <Link href={`${basePath}/${c.id}`} className="block px-4 py-3 hover:bg-blue-50/50">
+                <Link href={`${basePath}/${c.id}`} className="block px-4 py-3 hover:bg-brand-50/50">
                   {meta}
                 </Link>
               ) : (
                 // 본문을 API 로 받을 수 없는 판례는 국가법령정보센터 공개 페이지로 바로 연결
-                <a href={c.publicUrl} target="_blank" rel="noopener noreferrer" className="block px-4 py-3 hover:bg-blue-50/50">
+                <a href={c.publicUrl} target="_blank" rel="noopener noreferrer" className="block px-4 py-3 hover:bg-brand-50/50">
                   {meta}
                 </a>
               )}
@@ -43,7 +43,7 @@ export default function CaseList({ data, basePath }: { data: CaseListData; baseP
       {lastPage > 1 && (
         <nav aria-label="페이지" className="mt-6 flex items-center justify-center gap-2 text-sm">
           {data.page > 1 && (
-            <Link href={`${basePath}?page=${data.page - 1}`} className="rounded-lg border border-gray-200 px-3 py-1.5 hover:border-blue-300">
+            <Link href={`${basePath}?page=${data.page - 1}`} className="rounded-lg border border-gray-200 px-3 py-1.5 hover:border-brand-300">
               &larr; 이전
             </Link>
           )}
@@ -51,7 +51,7 @@ export default function CaseList({ data, basePath }: { data: CaseListData; baseP
             {data.page} / {lastPage.toLocaleString()}
           </span>
           {data.page < lastPage && (
-            <Link href={`${basePath}?page=${data.page + 1}`} className="rounded-lg border border-gray-200 px-3 py-1.5 hover:border-blue-300">
+            <Link href={`${basePath}?page=${data.page + 1}`} className="rounded-lg border border-gray-200 px-3 py-1.5 hover:border-brand-300">
               다음 &rarr;
             </Link>
           )}

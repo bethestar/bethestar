@@ -66,7 +66,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Sear
           <Link
             key={k}
             href={`/support?keyword=${encodeURIComponent(k)}`}
-            className="px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-100 rounded-full hover:bg-blue-50 hover:text-blue-700 transition-colors"
+            className="px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-100 rounded-full hover:bg-brand-50 hover:text-brand-700 transition-colors"
           >
             #{k}
           </Link>
@@ -88,7 +88,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Sear
 
 function SearchForm({ query }: { query: SupportQuery }) {
   const inputCls =
-    "w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500";
+    "w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500";
   return (
     <Form action="/support" className="rounded-xl border border-gray-200 bg-gray-50 p-5">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
@@ -126,7 +126,7 @@ function SearchForm({ query }: { query: SupportQuery }) {
         <div className="md:col-span-2 flex items-end">
           <button
             type="submit"
-            className="w-full px-4 py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
+            className="w-full px-4 py-2.5 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
           >
             검색
           </button>
@@ -223,7 +223,7 @@ function SetupNotice() {
               href={SOURCE_INFO[s].portal}
               target="_blank"
               rel="noopener noreferrer"
-              className="block rounded-lg bg-white border border-amber-100 p-4 hover:border-blue-300 transition-colors"
+              className="block rounded-lg bg-white border border-amber-100 p-4 hover:border-brand-300 transition-colors"
             >
               <div className="font-medium text-gray-900">{SOURCE_INFO[s].label}</div>
               <div className="text-xs text-gray-500 mt-0.5">{SOURCE_INFO[s].description}</div>

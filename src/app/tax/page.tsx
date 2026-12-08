@@ -22,8 +22,8 @@ export default function TaxPage() {
             key={law.id}
             className="rounded-xl border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow"
           >
-            <div className="bg-blue-50 px-6 py-4 border-b border-blue-100">
-              <Link href={`/tax/${law.id}`} className="text-lg font-bold text-blue-800 hover:text-blue-600">
+            <div className="bg-brand-50 px-6 py-4 border-b border-brand-100">
+              <Link href={`/tax/${law.id}`} className="text-lg font-bold text-brand-800 hover:text-brand-700">
                 {law.label}
               </Link>
             </div>
@@ -33,7 +33,7 @@ export default function TaxPage() {
                   <Link
                     key={section.id}
                     href={`/tax/${law.id}/${section.id}`}
-                    className="px-3 py-2 text-sm text-gray-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
+                    className="px-3 py-2 text-sm text-gray-600 hover:text-brand-700 hover:bg-brand-50 rounded-lg transition-colors"
                   >
                     {section.label}
                   </Link>

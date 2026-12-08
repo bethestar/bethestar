@@ -27,13 +27,13 @@ export default async function OtherLawDetailPage({
   return (
     <div className="max-w-7xl mx-auto px-6 py-12">
       <nav className="flex items-center gap-2 text-sm text-gray-400 mb-8">
-        <Link href="/other-laws" className="hover:text-blue-600">
+        <Link href="/other-laws" className="hover:text-brand-700">
           기타법
         </Link>
         <span>/</span>
         <Link
           href={`/other-laws/${category.id}`}
-          className="hover:text-blue-600"
+          className="hover:text-brand-700"
         >
           {category.label}
         </Link>
@@ -55,10 +55,10 @@ export default async function OtherLawDetailPage({
         {["법령 원문", "시행령", "시행규칙"].map((section) => (
           <div
             key={section}
-            className="p-6 rounded-xl border border-gray-200 text-center hover:border-blue-300 hover:shadow-lg transition-all group cursor-pointer"
+            className="p-6 rounded-xl border border-gray-200 text-center hover:border-brand-300 hover:shadow-lg transition-all group cursor-pointer"
           >
             <svg
-              className="w-8 h-8 mx-auto text-gray-300 group-hover:text-blue-500 mb-3 transition-colors"
+              className="w-8 h-8 mx-auto text-gray-300 group-hover:text-brand-600 mb-3 transition-colors"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -70,7 +70,7 @@ export default async function OtherLawDetailPage({
                 d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
               />
             </svg>
-            <div className="text-sm font-semibold text-gray-700 group-hover:text-blue-700 transition-colors">
+            <div className="text-sm font-semibold text-gray-700 group-hover:text-brand-700 transition-colors">
               {section}
             </div>
             <div className="text-xs text-gray-400 mt-1">준비 중</div>
@@ -108,7 +108,7 @@ export default async function OtherLawDetailPage({
               <Link
                 key={l.id}
                 href={`/other-laws/${category.id}/${l.id}`}
-                className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:border-blue-300 hover:text-blue-700 transition-colors"
+                className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:border-brand-300 hover:text-brand-700 transition-colors"
               >
                 {l.label}
               </Link>

@@ -32,7 +32,7 @@ export default function OtherLawsPage() {
                   <li key={law.id}>
                     <Link
                       href={`/other-laws/${category.id}/${law.id}`}
-                      className="block px-3 py-2 text-sm text-gray-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors leading-snug"
+                      className="block px-3 py-2 text-sm text-gray-600 hover:text-brand-700 hover:bg-brand-50 rounded-lg transition-colors leading-snug"
                     >
                       {law.label}
                     </Link>

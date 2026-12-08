@@ -1,21 +1,58 @@
 @import "tailwindcss";
 
+/*
+ * 세무인 디자인 기준 (B안: 흰 바탕 + 주황 포인트)
+ * - 바탕은 흰색, 글자는 먹색. 주황(brand)은 로고·검색창·버튼·탭 표시처럼 좁은 곳에만 쓴다.
+ * - 회색(gray)은 푸른 기가 없는 중립 회색으로 바꿔 전체 톤을 맞춘다.
+ * - 글꼴은 Pretendard.
+ */
+
 :root {
   --background: #ffffff;
-  --foreground: #111827;
+  --foreground: #1d1d1f;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system,
+    BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR",
+    "Malgun Gothic", sans-serif;
   --font-mono: var(--font-geist-mono);
+}
+
+@theme {
+  /* 포인트 색: 주황 */
+  --color-brand-50: #fff6ef;
+  --color-brand-100: #ffe9d9;
+  --color-brand-200: #fdd0b0;
+  --color-brand-300: #f9ad7e;
+  --color-brand-400: #f2834a;
+  --color-brand-500: #ec6a26;
+  --color-brand-600: #e8590c;
+  --color-brand-700: #c2410c;
+  --color-brand-800: #9a3412;
+  --color-brand-900: #7c2d12;
+
+  /* 먹색: 진한 버튼·제목 */
+  --color-ink: #2b2b2b;
+
+  /* 회색: 중립 회색 */
+  --color-gray-50: #f7f7f7;
+  --color-gray-100: #f2f2f2;
+  --color-gray-200: #e8e8e8;
+  --color-gray-300: #d6d6d6;
+  --color-gray-400: #a3a3a3;
+  --color-gray-500: #737373;
+  --color-gray-600: #555555;
+  --color-gray-700: #404040;
+  --color-gray-800: #2b2b2b;
+  --color-gray-900: #1d1d1f;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), "Pretendard", -apple-system, BlinkMacSystemFont,
-    system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo",
-    "Noto Sans KR", "Malgun Gothic", sans-serif;
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
 }
