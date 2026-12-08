@@ -82,7 +82,7 @@ export default function MobileToc({ entries, unit = "조문" }: { entries: TocEn
     const onScroll = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const line = (barRef.current?.getBoundingClientRect().bottom ?? 0) + 8;
+        const line = (barRef.current?.getBoundingClientRect().bottom ?? 0) + 48;
         let lo = 0;
         let hi = els.length - 1;
         let found = -1;

@@ -94,7 +94,7 @@ function Rule({ item, lawPath }: { item: TaxRule; lawPath: string }) {
           관련 법 {lawArticleLabel} &rarr;
         </Link>
       </div>
-      <div className="space-y-1.5 text-[15px] leading-relaxed text-gray-700">
+      <div className="space-y-1.5 text-[15px] leading-relaxed text-gray-700 [overflow-wrap:anywhere]">
         {item.paragraphs.map((p, i) => (
           <p key={i} className={/^\d+(?:의\d+)?\.\s|^[가-힣]\.\s|^\(\d+\)/.test(p) ? "pl-5" : ""}>
             {renderParagraph(p)}
