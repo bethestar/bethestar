@@ -49,7 +49,7 @@ export default async function BoardPage({
         </div>
         <Link
           href="/login"
-          className="hidden h-10 shrink-0 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 sm:inline-flex"
+          className="hidden h-10 shrink-0 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 lg:inline-flex"
         >
           {isQna ? "질문하기" : "글쓰기"}
         </Link>
@@ -86,7 +86,7 @@ export default async function BoardPage({
 
       <Link
         href="/login"
-        className="fixed bottom-5 right-5 inline-flex h-12 items-center rounded-full bg-brand-600 px-5 text-sm font-bold text-white shadow-lg hover:bg-brand-700 sm:hidden"
+        className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-12 items-center rounded-full bg-brand-600 px-5 text-sm font-bold text-white shadow-lg hover:bg-brand-700 lg:hidden"
       >
         {isQna ? "질문하기" : "글쓰기"}
       </Link>
