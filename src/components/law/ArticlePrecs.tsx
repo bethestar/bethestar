@@ -138,7 +138,7 @@ export function PrecBox({ target, anchor, articleLabel }: { target: PrecTarget; 
                 <button type="button" onClick={() => setOpenId(on ? null : it.id)} aria-expanded={on} className="group block w-full text-left">
                   <span className={`block font-medium ${on ? "text-brand-800" : "text-gray-900 group-hover:text-brand-700"}`}>{it.name || it.no}</span>
                   {/* 사건명은 "양도소득세부과처분취소" 처럼 비슷해 판시사항 첫 줄을 미리 보여 준다 */}
-                  {!on && it.holdings && <span className="mt-0.5 line-clamp-2 block text-[13px] text-gray-600">{firstHolding(it.holdings)}</span>}
+                  {!on && it.holdings && <span className="mt-0.5 line-clamp-2 text-[13px] text-gray-600">{firstHolding(it.holdings)}</span>}
                   <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
                     <span>
                       {it.court || "대법원"} {fmtDate(it.date)} {it.no}
@@ -183,7 +183,7 @@ export function PrecBox({ target, anchor, articleLabel }: { target: PrecTarget; 
       )}
       {data && (
         <p className="mt-2 text-[11px] text-gray-400">
-          국가법령정보센터 대법원 판례의 참조조문 기준 · {fmtDate(data.builtAt.slice(0, 10))} 갱신
+          국가법령정보센터 대법원 판례의 참조조문 기준 · 전문개정 전 옛 조문 번호를 인용한 판례는 제외 · {fmtDate(data.builtAt.slice(0, 10))} 갱신
         </p>
       )}
     </div>

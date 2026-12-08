@@ -9,6 +9,7 @@
 //   npm run precs -- income-tax            소득세법 묶음(법·시행령·시행규칙)
 //   npm run precs -- income-tax --max 50   시험 삼아 판례 50건만 상세 조회
 //   npm run precs -- all                   9개 세목 전부
+//   npm run precs -- income-tax --reindex  API 를 부르지 않고 저장된 참조조문으로 색인만 다시 만들기 (파서를 고친 뒤)
 //   (Windows PowerShell 은 npm.cmd)
 
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
@@ -33,6 +34,17 @@ const FAMILIES = {
   "international-tax": ["국제조세조정에 관한 법률", "국제조세조정에 관한 법률 시행령", "국제조세조정에 관한 법률 시행규칙"],
 };
 
+/**
+ * 지금 조문 번호 체계가 시작된 날 (전문·전부개정). 이보다 앞선 판본을 인용한 판례는 번호가 같아도 다른 조문이라 색인에서 뺀다.
+ * 세목을 새로 색인하기 전에 korean-law(국가법령정보센터 연혁법령)로 확인해 채운다. 없으면 이 세목은 실행하지 않는다.
+ * - 소득세법: 1994. 12. 22. 법률 제4803호 전문개정. 1994. 3. 24. 시행본 제45조=양도소득 필요경비, 1995. 1. 1. 시행본 제45조=결손금 공제(연혁법령 조회).
+ * - 소득세법 시행령: 1994. 12. 31. 대통령령 제14467호 전문개정 (판례 참조조문 "…전문 개정되기 전의 것" 표기).
+ * - 소득세법 시행규칙: 1994. 5. 13. 시행본과 1996. 1. 1. 시행본의 제71조가 다름(연혁법령 조회). 정확한 전문개정일은 확인하지 못해 1996. 1. 1.로 보수적으로 둠.
+ */
+const CUTOFFS = {
+  "income-tax": { law: "1995-01-01", decree: "1995-01-01", rule: "1996-01-01" },
+};
+
 const SUPREME_COURT = "400201"; // 판례 목록 org: 대법원
 const PER_PAGE = 100;
 const CONCURRENCY = 3;
@@ -41,14 +53,20 @@ const CONCURRENCY = 3;
 const args = process.argv.slice(2);
 const maxIdx = args.indexOf("--max");
 const MAX_DETAILS = maxIdx >= 0 ? Number(args[maxIdx + 1]) || 0 : Infinity;
+const REINDEX = args.includes("--reindex");
 const targets = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--max");
 const menuIds = targets.includes("all") ? Object.keys(FAMILIES) : targets;
+const noCutoff = menuIds.filter((id) => FAMILIES[id] && !CUTOFFS[id]);
+if (noCutoff.length) {
+  console.error(`조문 번호 체계 시작일(CUTOFFS)이 없는 세목: ${noCutoff.join(", ")}. 연혁법령으로 확인해 넣은 뒤 실행하세요.`);
+  process.exit(1);
+}
 if (menuIds.length === 0 || menuIds.some((id) => !FAMILIES[id])) {
   console.error(`사용법: npm run precs -- <세목 id…|all> [--max N]\n세목 id: ${Object.keys(FAMILIES).join(", ")}`);
   process.exit(1);
 }
 const OC = process.env.LAW_GO_KR_OC?.trim();
-if (!OC) {
+if (!OC && !REINDEX) {
   console.error("LAW_GO_KR_OC 환경변수가 없습니다. .env.local 에 넣고 npm run precs 로 실행하세요.");
   process.exit(1);
 }
@@ -132,11 +150,11 @@ async function loadExisting(file) {
 }
 
 /** 판례 → 조문 색인 (원문 참조조문에서 매번 다시 만든다: 파서를 고치면 다시 부르지 않고 반영된다) */
-function buildIndex(cases, names) {
+function buildIndex(cases, names, cutoffs) {
   const index = { law: {}, decree: {}, rule: {} };
   const levels = { law: names[0], decree: names[1], rule: names[2] };
   for (const [id, c] of Object.entries(cases)) {
-    for (const r of mergeRefs(parsePrecRefs(c.refs, levels))) {
+    for (const r of mergeRefs(parsePrecRefs(c.refs, levels, { date: c.date, cutoffs }))) {
       (index[r.level][r.anchor] ??= []).push([id, r.details.join(" · "), r.current ? 0 : 1]);
     }
   }
@@ -160,6 +178,16 @@ async function buildFamily(menuId) {
   const cases = prev?.cases ?? {}; // 이 법령 묶음을 인용한 판례
   const others = prev?.others ?? {}; // 받아 봤지만 이 묶음 인용이 없던 판례 (id → 참조조문)
   console.log(`\n[${menuId}] ${names[0]} — 기존 판례 ${Object.keys(cases).length}건`);
+  const levels = { law: names[0], decree: names[1], rule: names[2] };
+
+  if (REINDEX) {
+    if (!prev) throw new Error(`${file} 이 없습니다.`);
+    const data = { ...prev, index: buildIndex(cases, names, CUTOFFS[menuId]) };
+    await save(file, data);
+    const again = Object.entries(others).filter(([, r]) => parsePrecRefs(r, levels).length > 0).length;
+    console.log(`  색인만 다시 만듦. 이제 연결되는 미수록 판례 ${again}건은 다음 실행(--reindex 없이)에서 받습니다.`);
+    return;
+  }
 
   const allSupreme = await supremeTotal();
   const ids = new Set();
@@ -172,10 +200,12 @@ async function buildFamily(menuId) {
     totals[jo] = total;
     got.forEach((id) => ids.add(id));
   }
-  const todo = [...ids].filter((id) => !cases[id] && !(id in others)).slice(0, MAX_DETAILS);
+  // 처음 보는 판례 + 예전엔 연결이 없었지만 파서를 고친 뒤 연결되는 판례
+  const todo = [...ids]
+    .filter((id) => !cases[id] && (!(id in others) || parsePrecRefs(others[id], levels).length > 0))
+    .slice(0, MAX_DETAILS);
   console.log(`  목록 합계 ${ids.size}건, 새로 받을 판례 ${todo.length}건`);
 
-  const levels = { law: names[0], decree: names[1], rule: names[2] };
   let done = 0;
   let failed = 0;
   let next = 0;
@@ -187,6 +217,7 @@ async function buildFamily(menuId) {
         const d = json.PrecService;
         const refs = d ? plain(d["참조조문"]) : "";
         if (d && parsePrecRefs(refs, levels).length > 0) {
+          delete others[id];
           cases[id] = {
             no: String(d["사건번호"] ?? ""),
             name: plain(d["사건명"]),
@@ -213,7 +244,8 @@ async function buildFamily(menuId) {
     names: levels,
     builtAt: new Date().toISOString(),
     source: { api: "국가법령정보센터 Open API lawSearch target=prec, JO=참조법령명, org=400201(대법원)", listTotals: totals },
-    index: buildIndex(cases, names),
+    cutoffs: CUTOFFS[menuId],
+    index: buildIndex(cases, names, CUTOFFS[menuId]),
     cases,
     others,
   });
