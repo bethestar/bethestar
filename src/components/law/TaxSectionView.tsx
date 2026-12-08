@@ -20,6 +20,7 @@ import AppendixList from "@/components/law/AppendixList";
 import CaseList from "@/components/law/CaseList";
 import { getDelegationMap } from "@/lib/lawDelegationData";
 import type { DelegationMap } from "@/lib/lawDelegation";
+import { getPrecCounts } from "@/lib/lawPrecs";
 
 
 const LEVEL_BY_SECTION: Record<string, LawLevel> = {
@@ -94,7 +95,13 @@ async function SectionContent({
 
   // 데이터만 try 안에서 가져오고, 렌더링은 try 밖에서 한다.
   type Loaded =
-    | { kind: "law"; doc: LawDocument; rulesByArticle?: Awaited<ReturnType<typeof getRulesByLawArticle>>; delegations?: DelegationMap }
+    | {
+        kind: "law";
+        doc: LawDocument;
+        rulesByArticle?: Awaited<ReturnType<typeof getRulesByLawArticle>>;
+        delegations?: DelegationMap;
+        precCounts?: Record<string, number>;
+      }
     | { kind: "appendix"; type: "별표" | "서식"; docs: LawDocument[] }
     | { kind: "cases"; data: Awaited<ReturnType<typeof searchCases>> };
   let loaded: Loaded;
@@ -107,7 +114,9 @@ async function SectionContent({
       // 법률·시행령의 위임 문구 → 시행령·시행규칙 조문 (실패해도 본문은 보인다)
       const delegations =
         level === "rule" ? undefined : await getDelegationMap(doc, level, { law: ids.law.id, decree: ids.decree.id, rule: ids.rule.id });
-      loaded = { kind: "law", doc, rulesByArticle, delegations };
+      // 조문별 판례 색인 (src/data/law-precs, 없으면 칩을 띄우지 않음)
+      const precCounts = await getPrecCounts(lawId, level);
+      loaded = { kind: "law", doc, rulesByArticle, delegations, precCounts };
     } else if (subSection === "appendix" || subSection === "forms") {
       const docs = await Promise.all((["law", "decree", "rule"] as LawLevel[]).map((l) => getLawDocument(ids[l].id)));
       loaded = { kind: "appendix", type: subSection === "appendix" ? "별표" : "서식", docs };
@@ -132,6 +141,7 @@ async function SectionContent({
           rulesByArticle={loaded.rulesByArticle}
           rulesPath={`/tax/${lawId}/general-rules`}
           delegations={loaded.delegations}
+          precs={loaded.precCounts ? { target: { menuId: lawId, level: LEVEL_BY_SECTION[subSection] }, counts: loaded.precCounts } : undefined}
           delegationHrefs={{ decree: `/tax/${lawId}/enforcement-decree`, rule: `/tax/${lawId}/enforcement-rules` }}
           refs={{
             level: LEVEL_BY_SECTION[subSection],

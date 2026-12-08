@@ -6,6 +6,7 @@ import { displayLineText, type DelegateLevel, type DelegationMap, type PhraseLin
 import DelegatedLine from "./DelegatedLine";
 import { LawRefProvider, type LawRefDoc } from "./LawRefContext";
 import type { RefLevel } from "@/lib/lawRefs";
+import { ArticlePrecProvider, PrecBox, PrecChip, type PrecTarget } from "./ArticlePrecs";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900", // 편
@@ -24,8 +25,11 @@ export default function LawText({
   delegations,
   delegationHrefs = {},
   refs,
+  precs,
 }: {
   doc: LawDocument;
+  /** 조문별 판례 (색인이 있는 세법만): 조문 앵커 → 판례 수 */
+  precs?: { target: PrecTarget; counts: Record<string, number> };
   /** 조문 인용 링크: 지금 문서의 단계와 같은 법령 묶음(법률·시행령·시행규칙) */
   refs?: { level: RefLevel; family: Partial<Record<RefLevel, LawRefDoc>> };
   /** 위임 문구 링크 (조문 앵커 → 줄 번호 → 링크) */
@@ -74,6 +78,7 @@ export default function LawText({
               rulesPath={rulesPath}
               links={delegations?.[item.anchor]}
               hrefs={delegationHrefs}
+              precs={precs && precs.counts[item.anchor] ? { target: precs.target, count: precs.counts[item.anchor] } : undefined}
             />
           ),
         )}
@@ -114,8 +119,10 @@ function Article({
   rulesPath,
   links,
   hrefs,
+  precs,
 }: {
   item: LawArticle;
+  precs?: { target: PrecTarget; count: number };
   rules?: RuleRef[];
   rulesPath?: string;
   links?: Record<number, PhraseLink[]>;
@@ -128,14 +135,17 @@ function Article({
       </section>
     );
   }
-  return (
+  const section = (
     <section id={item.anchor} className="scroll-mt-48 lg:scroll-mt-36 border-b border-gray-100 py-5">
       <h3 className="mb-2 font-semibold text-gray-900">
         <a href={`#${item.anchor}`} className="hover:text-brand-700">
           {item.label}
           {item.title && <span className="ml-1">({item.title})</span>}
         </a>
+        {precs && <PrecChip />}
       </h3>
+      {/* 칩 바로 아래에 펼쳐 긴 조문에서도 누른 자리에서 바로 보이게 한다 */}
+      {precs && <PrecBox target={precs.target} anchor={item.anchor} articleLabel={item.label} />}
       <div className="space-y-1.5 text-[15px] leading-relaxed text-gray-700 [overflow-wrap:anywhere]">
         {item.lines.map((line, i) => {
           // 첫 줄의 "제n조(제목)" 머리말은 위 제목과 겹치므로 뺀다
@@ -161,6 +171,13 @@ function Article({
         </details>
       )}
     </section>
+  );
+  return precs ? (
+    <ArticlePrecProvider count={precs.count} anchor={item.anchor}>
+      {section}
+    </ArticlePrecProvider>
+  ) : (
+    section
   );
 }
 
