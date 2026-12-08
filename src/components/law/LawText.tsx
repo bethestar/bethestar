@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { LawArticle, LawDocument, LawHeading } from "@/lib/lawGoKr";
 import type { RuleRef } from "@/lib/taxRules";
+import { displayLineText, type DelegateLevel, type DelegationMap, type PhraseLink } from "@/lib/lawDelegation";
+import DelegatedLine from "./DelegatedLine";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900", // 편
@@ -16,8 +18,14 @@ export default function LawText({
   doc,
   rulesByArticle,
   rulesPath,
+  delegations,
+  delegationHrefs = {},
 }: {
   doc: LawDocument;
+  /** 위임 문구 링크 (조문 앵커 → 줄 번호 → 링크) */
+  delegations?: DelegationMap;
+  /** 시행령·시행규칙 탭 주소 */
+  delegationHrefs?: Partial<Record<DelegateLevel, string>>;
   /** 법 조문 앵커 → 관련 기본통칙 (법률 페이지에서만) */
   rulesByArticle?: Record<string, RuleRef[]>;
   rulesPath?: string;
@@ -43,7 +51,14 @@ export default function LawText({
           item.kind === "heading" ? (
             <Heading key={item.key} item={item} />
           ) : (
-            <Article key={item.key} item={item} rules={rulesByArticle?.[item.anchor]} rulesPath={rulesPath} />
+            <Article
+              key={item.key}
+              item={item}
+              rules={rulesByArticle?.[item.anchor]}
+              rulesPath={rulesPath}
+              links={delegations?.[item.anchor]}
+              hrefs={delegationHrefs}
+            />
           ),
         )}
       </article>
@@ -76,7 +91,19 @@ function Heading({ item }: { item: LawHeading }) {
   return <h2 className={`${HEADING_CLS[item.level] ?? HEADING_CLS[1]} mt-10 mb-4 first:mt-0`}>{item.text}</h2>;
 }
 
-function Article({ item, rules, rulesPath }: { item: LawArticle; rules?: RuleRef[]; rulesPath?: string }) {
+function Article({
+  item,
+  rules,
+  rulesPath,
+  links,
+  hrefs,
+}: {
+  item: LawArticle;
+  rules?: RuleRef[];
+  rulesPath?: string;
+  links?: Record<number, PhraseLink[]>;
+  hrefs: Partial<Record<DelegateLevel, string>>;
+}) {
   if (item.deleted) {
     return (
       <section id={item.anchor} className="scroll-mt-40 lg:scroll-mt-36 py-2 text-sm text-gray-400">
@@ -93,12 +120,19 @@ function Article({ item, rules, rulesPath }: { item: LawArticle; rules?: RuleRef
         </a>
       </h3>
       <div className="space-y-1.5 text-[15px] leading-relaxed text-gray-700">
-        {item.lines.map((line, i) => (
-          <p key={i} className={`whitespace-pre-line ${LINE_INDENT[line.depth] ?? ""}`}>
-            {/* 첫 줄의 "제n조(제목)" 머리말은 위 제목과 겹치므로 뺀다 */}
-            {i === 0 ? stripArticleHead(line.text) : line.text}
-          </p>
-        ))}
+        {item.lines.map((line, i) => {
+          // 첫 줄의 "제n조(제목)" 머리말은 위 제목과 겹치므로 뺀다
+          const text = displayLineText(line, i);
+          const cls = `whitespace-pre-line ${LINE_INDENT[line.depth] ?? ""}`;
+          const lineLinks = links?.[i];
+          return lineLinks?.length ? (
+            <DelegatedLine key={i} text={text} className={cls} links={lineLinks} hrefs={hrefs} articleLabel={item.label} />
+          ) : (
+            <p key={i} className={cls}>
+              {text}
+            </p>
+          );
+        })}
       </div>
       {item.note && <p className="mt-2 text-xs text-gray-400">{item.note}</p>}
       {rules && rules.length > 0 && rulesPath && (
@@ -118,10 +152,6 @@ function Article({ item, rules, rulesPath }: { item: LawArticle; rules?: RuleRef
       )}
     </section>
   );
-}
-
-function stripArticleHead(text: string): string {
-  return text.replace(/^제\d+조(?:의\d+)?\s*(?:\([^)]*\))?\s*/, "");
 }
 
 function stripAmendNote(text: string): string {

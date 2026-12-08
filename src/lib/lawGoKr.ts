@@ -194,9 +194,17 @@ export interface LawHeading {
   text: string;
 }
 
+/** 줄이 속한 항·호·목 (위임 문구 연결에 쓴다). 항이 하나뿐인 조문은 hang 이 없다. */
+export interface LawLoc {
+  hang?: number; // ① → 1
+  ho?: string; // "6", "22-2" (제22호의2)
+  mok?: string; // "가"
+}
+
 export interface LawLine {
   depth: number; // 0 조문/항, 1 호, 2 목
   text: string;
+  loc?: LawLoc;
 }
 
 export interface LawArticle {
@@ -251,22 +259,48 @@ function headingLevel(text: string): number {
   return m ? { 편: 0, 장: 1, 절: 2, 관: 3 }[m[1] as "편" | "장" | "절" | "관"] : 1;
 }
 
+/** 항번호 "①" → 1 (①~⑳, ㉑~㉟, ㊱~㊿). */
+function hangNo(v: unknown): number | undefined {
+  const c = String(v ?? "").trim().codePointAt(0);
+  if (c === undefined) return undefined;
+  if (c >= 0x2460 && c <= 0x2473) return c - 0x2460 + 1;
+  if (c >= 0x3251 && c <= 0x325f) return c - 0x3251 + 21;
+  if (c >= 0x32b1 && c <= 0x32bf) return c - 0x32b1 + 36;
+  // ⑳ 다음은 "<21>"·"(21)" 처럼 올 수 있어 숫자만 읽는다.
+  const m = String(v).match(/\d+/);
+  return m ? parseInt(m[0], 10) : undefined;
+}
+
+/** 호번호 "6." / "22의2." → "6" / "22-2". */
+function hoNo(v: unknown): string | undefined {
+  const m = String(v ?? "").trim().match(/^(\d+)(?:의(\d+))?/);
+  return m ? `${parseInt(m[1], 10)}${m[2] ? `-${parseInt(m[2], 10)}` : ""}` : undefined;
+}
+
+/** 목번호 "가." → "가". */
+function mokNo(v: unknown): string | undefined {
+  const m = String(v ?? "").trim().match(/^([가-힣])/);
+  return m ? m[1] : undefined;
+}
+
 function parseArticle(u: Raw): LawArticle {
   const no = String(u["조문번호"] ?? "");
   const branch = String(u["조문가지번호"] ?? "").replace(/^0+/, "");
   const label = `제${no}조${branch ? `의${branch}` : ""}`;
   const lines: LawLine[] = [];
   const head = lawText(u["조문내용"]);
-  if (head) lines.push({ depth: 0, text: head });
+  if (head) lines.push({ depth: 0, text: head, loc: {} });
   for (const hang of asArray(u["항"] as Raw | Raw[])) {
+    const h = hangNo(hang["항번호"]);
     const t = lawText(hang["항내용"]);
-    if (t) lines.push({ depth: 0, text: t });
+    if (t) lines.push({ depth: 0, text: t, loc: { hang: h } });
     for (const ho of asArray(hang["호"] as Raw | Raw[])) {
+      const hn = hoNo(ho["호번호"]);
       const ht = lawText(ho["호내용"]);
-      if (ht) lines.push({ depth: 1, text: ht });
+      if (ht) lines.push({ depth: 1, text: ht, loc: { hang: h, ho: hn } });
       for (const mok of asArray(ho["목"] as Raw | Raw[])) {
         const mt = lawText(mok["목내용"]);
-        if (mt) lines.push({ depth: 2, text: mt });
+        if (mt) lines.push({ depth: 2, text: mt, loc: { hang: h, ho: hn, mok: mokNo(mok["목번호"]) } });
       }
     }
   }
@@ -360,7 +394,7 @@ const lawIndexCache = unstable_cache(
     const { json, version } = await loadLawJson(lawId);
     return { version, parts: Math.ceil(json.length / PART_CHARS) };
   },
-  ["law-go-kr", "law-index", "v1"],
+  ["law-go-kr", "law-index", "v2"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -371,7 +405,7 @@ const lawPartCache = unstable_cache(
     if (loaded.version !== version) throw new Error("law version changed");
     return loaded.json.slice(part * PART_CHARS, (part + 1) * PART_CHARS);
   },
-  ["law-go-kr", "law-part", "v1"],
+  ["law-go-kr", "law-part", "v2"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -391,6 +425,80 @@ async function getLawDocumentShared(lawId: string): Promise<LawDocument> {
 export function getLawDocument(lawId: string): Promise<LawDocument> {
   return cached(`law:${lawId}`, DAY, () => getLawDocumentShared(lawId));
 }
+
+// ───────────────────────── 3단비교 (위임조문) ─────────────────────────
+
+/** 법률 조 하나와, 국가법령정보센터 3단비교가 그 조의 위임을 받았다고 표시한 시행령·시행규칙 조. 조 키는 "20", "9-2"(제9조의2). */
+export interface ThreeTierRow {
+  law: string;
+  decree: string[];
+  rule: string[];
+}
+
+export interface ThreeTier {
+  lawName: string;
+  decreeName: string;
+  ruleName: string;
+  rows: ThreeTierRow[];
+}
+
+function joKey(no: unknown, branch: unknown): string | undefined {
+  const n = parseInt(String(no ?? ""), 10);
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  const b = parseInt(String(branch ?? "0"), 10) || 0;
+  return b ? `${n}-${b}` : String(n);
+}
+
+/**
+ * 3단비교 응답(target=thdCmp, knd=2 위임조문) 파싱.
+ * 구조: { LspttnThdCmpLawXService: { 기본정보: { 법령명, 시행령명, 시행규칙명 }, 위임조문삼단비교: { 법률조문: [{ 조번호, 조가지번호, 시행령조문, 시행규칙조문 }] } } }
+ * 시행령조문·시행규칙조문은 객체 하나 또는 배열이고, 각 항목에 조번호·조가지번호·법령명이 있다.
+ * 같은 법률 조가 여러 번 나올 수 있어 합친다. 법령명이 이 법의 시행령·시행규칙과 다른 항목(다른 법령)은 뺀다.
+ */
+export function parseThreeTier(json: unknown): ThreeTier {
+  const svc = (json as Raw)?.["LspttnThdCmpLawXService"] as Raw | undefined;
+  if (!svc) throw new LawApiError("3단비교 정보를 찾지 못했습니다.");
+  const info = (svc["기본정보"] ?? {}) as Raw;
+  const decreeName = String(info["시행령명"] ?? "").trim();
+  const ruleName = String(info["시행규칙명"] ?? "").trim();
+  const rows = new Map<string, { decree: Set<string>; rule: Set<string> }>();
+  const sameLaw = (item: Raw, expected: string) => {
+    const name = String(item["법령명"] ?? "").trim();
+    return !name || !expected || name.replace(/\s+/g, "") === expected.replace(/\s+/g, "");
+  };
+  const raw = ((svc["위임조문삼단비교"] ?? {}) as Raw)["법률조문"] as Raw | Raw[] | undefined;
+  for (const a of asArray(raw)) {
+    const key = joKey(a["조번호"], a["조가지번호"]);
+    if (!key) continue;
+    const row = rows.get(key) ?? { decree: new Set<string>(), rule: new Set<string>() };
+    rows.set(key, row);
+    for (const d of asArray(a["시행령조문"] as Raw | Raw[])) {
+      const k = joKey(d["조번호"], d["조가지번호"]);
+      if (k && sameLaw(d, decreeName)) row.decree.add(k);
+    }
+    for (const r of asArray(a["시행규칙조문"] as Raw | Raw[])) {
+      const k = joKey(r["조번호"], r["조가지번호"]);
+      if (k && sameLaw(r, ruleName)) row.rule.add(k);
+    }
+  }
+  return {
+    lawName: String(info["법령명"] ?? ""),
+    decreeName,
+    ruleName,
+    rows: [...rows].map(([law, r]) => ({ law, decree: [...r.decree], rule: [...r.rule] })),
+  };
+}
+
+/** 법률의 3단비교(위임조문). 응답이 최대 2MB 라 파싱한 작은 결과만 캐시한다 (메모리 + 데이터 캐시, 하루). */
+export function getThreeTier(lawId: string): Promise<ThreeTier> {
+  return cached(`thdcmp:${lawId}`, DAY, () => threeTierShared(lawId));
+}
+
+const threeTierShared = unstable_cache(
+  async (lawId: string): Promise<ThreeTier> => parseThreeTier(await drf("lawService.do", { target: "thdCmp", ID: lawId, knd: 2 })),
+  ["law-go-kr", "thdcmp", "v1"],
+  { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
+);
 
 // ───────────────────────── 판례 ─────────────────────────
 

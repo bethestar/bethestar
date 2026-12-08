@@ -7,6 +7,8 @@ import { OTHER_LAW_DOCS, type OtherLawDoc } from "@/lib/otherLawIds";
 import { getLawDocument, lawApiConfigured, type LawDocument } from "@/lib/lawGoKr";
 import LawText from "@/components/law/LawText";
 import AppendixList from "@/components/law/AppendixList";
+import { getDelegationMap } from "@/lib/lawDelegationData";
+import type { DelegationMap } from "@/lib/lawDelegation";
 
 type Params = Promise<{ categoryId: string; lawId: string }>;
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -87,7 +89,7 @@ export default async function OtherLawDetailPage({ params, searchParams }: { par
         <NoSingleLawNotice label={law.label} />
       ) : (
         <Suspense key={tab} fallback={<LoadingText />}>
-          <TabContent tab={tab} docs={docs} />
+          <TabContent tab={tab} docs={docs} basePath={basePath} />
         </Suspense>
       )}
 
@@ -111,20 +113,28 @@ export default async function OtherLawDetailPage({ params, searchParams }: { par
   );
 }
 
-async function TabContent({ tab, docs }: { tab: string; docs: OtherLawDoc[] }) {
+async function TabContent({ tab, docs, basePath }: { tab: string; docs: OtherLawDoc[]; basePath: string }) {
   // 빌드 시점이 아니라 요청 시점에 조회한다 (OC 는 런타임 환경변수).
   await connection();
   if (!lawApiConfigured()) return <SetupNotice />;
 
   const main = docs[0];
   // 데이터만 try 안에서 가져오고, 렌더링은 try 밖에서 한다.
-  let loaded: { kind: "law"; doc: LawDocument } | { kind: "appendix"; docs: LawDocument[] };
+  let loaded: { kind: "law"; doc: LawDocument; delegations?: DelegationMap } | { kind: "appendix"; docs: LawDocument[] };
+  const decree = docs.find((d) => d.key === "decree");
+  const rule = docs.find((d) => d.key === "rule");
   try {
     if (tab === APPENDIX_TAB.key) {
       loaded = { kind: "appendix", docs: await Promise.all(docs.map((d) => getLawDocument(d.id))) };
     } else {
       const target = docs.find((d) => d.key === tab) ?? main;
-      loaded = { kind: "law", doc: await getLawDocument(target.id) };
+      const doc = await getLawDocument(target.id);
+      // 법률·시행령의 위임 문구 → 시행령·시행규칙 조문 (3단비교 기준, 실패해도 본문은 보인다)
+      const delegations =
+        main.key === "law" && (target.key === "law" || target.key === "decree")
+          ? await getDelegationMap(doc, target.key, { law: main.id, decree: decree?.id, rule: rule?.id })
+          : undefined;
+      loaded = { kind: "law", doc, delegations };
     }
   } catch (err) {
     return <ErrorNotice message={err instanceof Error ? err.message : String(err)} lawName={main.name} />;
@@ -134,7 +144,11 @@ async function TabContent({ tab, docs }: { tab: string; docs: OtherLawDoc[] }) {
     return (
       <>
         <LawMeta doc={loaded.doc} />
-        <LawText doc={loaded.doc} />
+        <LawText
+          doc={loaded.doc}
+          delegations={loaded.delegations}
+          delegationHrefs={{ decree: `${basePath}?tab=decree`, rule: `${basePath}?tab=rule` }}
+        />
       </>
     );
   }
