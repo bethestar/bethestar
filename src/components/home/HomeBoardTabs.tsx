@@ -1,0 +1,50 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import PostList from "@/components/community/PostList";
+import type { Post } from "@/lib/community";
+
+interface BoardLatest {
+  id: string;
+  label: string;
+  posts: Post[];
+}
+
+/** 홈 화면: 게시판별 최신글 탭 */
+export default function HomeBoardTabs({ boards }: { boards: BoardLatest[] }) {
+  const [active, setActive] = useState(0);
+  const board = boards[active];
+
+  return (
+    <div>
+      <div role="tablist" aria-label="게시판 최신글" className="-mx-1 flex gap-4 overflow-x-auto px-1 whitespace-nowrap">
+        {boards.map((b, i) => (
+          <button
+            key={b.id}
+            type="button"
+            role="tab"
+            aria-selected={i === active}
+            onClick={() => setActive(i)}
+            className={`border-b-2 pb-2 text-[15px] font-bold ${
+              i === active ? "border-brand-600 text-brand-600" : "border-transparent text-gray-500 hover:text-gray-900"
+            }`}
+          >
+            {b.label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" className="border-t border-gray-100">
+        <PostList
+          posts={board.posts}
+          compact
+          emptyText={board.id === "qna" ? "아직 올라온 질문이 없어요." : "아직 올라온 글이 없어요."}
+          writeHref={`/community/${board.id}`}
+        />
+      </div>
+      <Link href={`/community/${board.id}`} className="mt-1 inline-block text-sm text-gray-500 hover:text-brand-700">
+        {`${board.label} 전체 보기 →`}
+      </Link>
+    </div>
+  );
+}

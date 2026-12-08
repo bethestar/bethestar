@@ -1,6 +1,6 @@
 import Link from "next/link";
 import SupportHighlights from "@/components/SupportHighlights";
-import HomeTabs from "@/components/home/HomeTabs";
+import HomeCommunity from "@/components/home/HomeCommunity";
 import TaxCalendar from "@/components/home/TaxCalendar";
 
 const ICON_PATHS: Record<string, string> = {
@@ -15,72 +15,46 @@ const ICON_PATHS: Record<string, string> = {
 };
 
 const SHORTCUTS = [
+  { label: "세무 Q&A", href: "/community/qna", icon: "chat" },
   { label: "세법 법령", href: "/tax", icon: "law" },
   { label: "기타 법령", href: "/other-laws", icon: "scale" },
   { label: "양도세 계산기", href: "/calculator/capital-gains-calc", icon: "home" },
   { label: "세액 계산기", href: "/calculator", icon: "calc" },
   { label: "실무 서식", href: "/forms", icon: "form" },
-  { label: "커뮤니티", href: "/community", icon: "chat" },
   { label: "회계", href: "/accounting", icon: "book" },
   { label: "지원사업", href: "/support", icon: "gift" },
 ];
 
-function Hero() {
-  return (
-    <section className="flex flex-col justify-center rounded-2xl bg-brand-50 p-7 sm:p-8">
-      <h1 className="mb-3 text-[28px] font-extrabold leading-tight tracking-tight text-gray-900 sm:text-[34px] text-balance">
-        세무 실무의 모든 것,
-        <br />
-        세무인에서.
-      </h1>
-      <p className="mb-6 text-[15px] leading-relaxed text-gray-600 sm:text-base">
-        법령 조회부터 세액 계산, 실무 서식, 동료 커뮤니티까지.
-        <br className="hidden sm:block" />
-        세무사·세무사무소 직원·경리 실무자를 위한 한 곳.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Link
-          href="/tax"
-          className="inline-flex h-11 items-center rounded-xl bg-ink px-5 font-semibold text-white hover:bg-black transition-colors"
-        >
-          법령 조회
-        </Link>
-        <Link
-          href="/calculator/capital-gains-calc"
-          className="inline-flex h-11 items-center rounded-xl border border-brand-200 bg-white px-5 font-semibold text-gray-900 hover:border-brand-400 transition-colors"
-        >
-          양도세 계산기
-        </Link>
-      </div>
-    </section>
-  );
-}
-
 function Shortcuts() {
   return (
-    <nav
-      aria-label="바로가기"
-      className="grid grid-cols-4 content-center gap-x-2 gap-y-5 rounded-2xl border border-gray-200 bg-white p-6"
-    >
-      {SHORTCUTS.map((s) => (
-        <Link key={s.href} href={s.href} className="group flex flex-col items-center gap-2 text-center">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gray-100 text-brand-600 transition-colors group-hover:bg-brand-50">
-            <svg
-              viewBox="0 0 24 24"
-              className="h-6 w-6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d={ICON_PATHS[s.icon]} />
-            </svg>
-          </span>
-          <span className="text-[13px] font-medium text-gray-800 sm:text-sm">{s.label}</span>
-        </Link>
-      ))}
+    <nav aria-label="바로가기" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <ul className="flex gap-1 sm:grid sm:grid-cols-8 sm:gap-2">
+        {SHORTCUTS.map((s) => (
+          <li key={s.href} className="w-[72px] shrink-0 sm:w-auto">
+            <Link href={s.href} className="group flex flex-col items-center gap-1.5 py-1 text-center">
+              <span
+                className={`grid h-12 w-12 place-items-center rounded-2xl transition-colors group-hover:bg-brand-50 ${
+                  s.href.startsWith("/community") ? "bg-brand-50 text-brand-600" : "bg-gray-100 text-gray-700"
+                }`}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-6 w-6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d={ICON_PATHS[s.icon]} />
+                </svg>
+              </span>
+              <span className="text-[12px] font-medium text-gray-800 sm:text-sm">{s.label}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </nav>
   );
 }
@@ -88,11 +62,10 @@ function Shortcuts() {
 export default function Home() {
   return (
     <>
-      <div className="mx-auto max-w-7xl px-4 pb-14 pt-6 sm:px-6 sm:pt-8">
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <Hero />
-          <Shortcuts />
-          <HomeTabs />
+      <div className="mx-auto max-w-7xl px-4 pb-14 pt-5 sm:px-6 sm:pt-8">
+        <Shortcuts />
+        <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <HomeCommunity />
           <TaxCalendar />
         </div>
       </div>

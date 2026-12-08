@@ -1,0 +1,58 @@
+import Link from "next/link";
+import { ANSWER_LABEL, type Post } from "@/lib/community";
+
+/** 게시판 글 목록(제목 한 줄씩). 글이 없으면 emptyText 를 보여 준다. */
+export default function PostList({
+  posts,
+  emptyText,
+  writeHref,
+  ranked = false,
+  compact = false,
+}: {
+  posts: Post[];
+  emptyText: string;
+  writeHref?: string;
+  ranked?: boolean;
+  compact?: boolean;
+}) {
+  if (posts.length === 0) {
+    return (
+      <div className={`flex flex-col items-center justify-center gap-3 text-center ${compact ? "py-8" : "py-16"}`}>
+        <p className="text-sm text-gray-500">{emptyText}</p>
+        {writeHref && (
+          <Link
+            href={writeHref}
+            className="inline-flex h-10 items-center rounded-lg border border-brand-200 px-4 text-sm font-semibold text-brand-700 hover:border-brand-400"
+          >
+            첫 글 쓰기
+          </Link>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <ol>
+      {posts.map((p, i) => (
+        <li key={p.id} className="border-b border-gray-100 last:border-0">
+          <Link href={`/community/${p.boardId}/${p.id}`} className="flex gap-2 py-2.5 hover:text-brand-700">
+            {ranked && <span className="w-4 shrink-0 font-extrabold text-brand-600">{i + 1}</span>}
+            <span className="min-w-0 flex-1">
+              <span className="text-[15px] text-gray-900">
+                {p.tag && <span className="text-gray-400">[{p.tag}] </span>}
+                {p.title}
+                {p.comments > 0 && <span className="ml-1 text-xs font-bold text-brand-600">[{p.comments}]</span>}
+              </span>
+              {!compact && (
+                <span className="mt-0.5 block text-xs text-gray-400">
+                  {p.answer && <>{ANSWER_LABEL[p.answer]} · </>}
+                  {p.authorRole} · {p.createdAt} · 추천 {p.likes}
+                </span>
+              )}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ol>
+  );
+}
