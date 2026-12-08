@@ -1,4 +1,6 @@
 import "server-only";
+import { createHash } from "node:crypto";
+import { unstable_cache } from "next/cache";
 
 // 국가법령정보센터 Open API (법제처) — https://open.law.go.kr
 // 인증값 OC 는 서버 환경변수 LAW_GO_KR_OC 에서만 읽고, 화면·링크에 노출하지 않는다.
@@ -6,7 +8,10 @@ import "server-only";
 // 2026-11 실제 호출로 확인한 내용:
 // - 법령 본문: /DRF/lawService.do?target=law&type=JSON&ID=<법령ID> → { 법령: { 기본정보, 조문: { 조문단위[] }, 별표: { 별표단위[] }, ... } }
 // - 조문단위.조문여부: "전문"(편·장·절 제목) | "조문". 항·호·목은 객체 하나 또는 배열로 온다.
-// - 응답이 최대 5MB 정도라 Next.js 데이터 캐시(2MB 제한)에 넣지 않고, 필요한 부분만 추려 서버 메모리에 하루 동안 캐시한다.
+// - 응답이 최대 5MB 정도라 fetch 캐시(2MB 제한)에는 넣지 않는다. 필요한 부분만 추린 결과를
+//   (1) 서버 메모리에 하루, (2) Next.js 데이터 캐시(unstable_cache)에 1MB 조각으로 나눠 하루 동안 둔다.
+//   Vercel 은 요청마다 다른 서버 인스턴스가 뜰 수 있어 메모리 캐시만으로는 자주 비어 있었다.
+//   데이터 캐시는 인스턴스·배포가 바뀌어도 남으므로 두 번째 방문부터는 law.go.kr 을 부르지 않는다.
 // - 판례 목록: /DRF/lawSearch.do?target=prec, 상세: /DRF/lawService.do?target=prec (대법원 출처만 JSON 상세가 온다).
 // - 기본통칙·집행기준은 이 API(행정규칙 포함)에서 찾을 수 없었다.
 // - law.go.kr 은 해외 IP 에서 간헐적으로 연결이 끊겨 재시도한다.
@@ -314,9 +319,58 @@ export function parseLawDocument(json: unknown, fallbackId: string): LawDocument
   };
 }
 
-/** 현행 법령 본문 (하루 캐시). */
+// ───────────────────────── 공유 캐시 (Next.js 데이터 캐시) ─────────────────────────
+
+/** 데이터 캐시 갱신 주기(초). 지나면 먼저 저장된 값을 보여 주고 뒤에서 새로 받아 온다. */
+const CACHE_SECONDS = 86400;
+/** 데이터 캐시 항목 하나의 크기 제한(2MB)보다 작게 자른다. 한글은 UTF-8 로 3바이트라 글자 수 50만(약 1.5MB) 이하. */
+const PART_CHARS = 500_000;
+
+/** law.go.kr 에서 받아 파싱한 법령 (메모리 캐시: 같은 인스턴스 안에서 동시 요청을 하나로 합침). */
+function loadLawDocument(lawId: string): Promise<LawDocument> {
+  return cached(`law-raw:${lawId}`, DAY, async () => parseLawDocument(await drf("lawService.do", { target: "law", ID: lawId }), lawId));
+}
+
+async function loadLawJson(lawId: string): Promise<{ json: string; version: string }> {
+  const json = JSON.stringify(await loadLawDocument(lawId));
+  return { json, version: createHash("sha1").update(json).digest("hex").slice(0, 16) };
+}
+
+const lawIndexCache = unstable_cache(
+  async (lawId: string) => {
+    const { json, version } = await loadLawJson(lawId);
+    return { version, parts: Math.ceil(json.length / PART_CHARS) };
+  },
+  ["law-go-kr", "law-index", "v1"],
+  { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
+);
+
+const lawPartCache = unstable_cache(
+  async (lawId: string, version: string, part: number) => {
+    const loaded = await loadLawJson(lawId);
+    // 그 사이 법령이 바뀌었으면 다른 버전 조각이 섞이지 않게 실패시킨다 (실패는 캐시되지 않는다).
+    if (loaded.version !== version) throw new Error("law version changed");
+    return loaded.json.slice(part * PART_CHARS, (part + 1) * PART_CHARS);
+  },
+  ["law-go-kr", "law-part", "v1"],
+  { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
+);
+
+async function getLawDocumentShared(lawId: string): Promise<LawDocument> {
+  try {
+    const { version, parts } = await lawIndexCache(lawId);
+    const chunks = await Promise.all(Array.from({ length: parts }, (_, i) => lawPartCache(lawId, version, i)));
+    return JSON.parse(chunks.join("")) as LawDocument;
+  } catch (err) {
+    if (err instanceof LawApiError) throw err;
+    // 공유 캐시에 문제가 있으면 직접 받아 온다.
+    return loadLawDocument(lawId);
+  }
+}
+
+/** 현행 법령 본문 (메모리 + 공유 데이터 캐시, 하루). */
 export function getLawDocument(lawId: string): Promise<LawDocument> {
-  return cached(`law:${lawId}`, DAY, async () => parseLawDocument(await drf("lawService.do", { target: "law", ID: lawId }), lawId));
+  return cached(`law:${lawId}`, DAY, () => getLawDocumentShared(lawId));
 }
 
 // ───────────────────────── 판례 ─────────────────────────
@@ -345,7 +399,11 @@ export interface CaseList {
 }
 
 export function searchCases(query: string, page = 1, perPage = 20): Promise<CaseList> {
-  return cached(`prec:${query}:${page}:${perPage}`, 6 * 60 * 60 * 1000, async () => {
+  return cached(`prec:${query}:${page}:${perPage}`, 6 * 60 * 60 * 1000, () => searchCasesShared(query, page, perPage));
+}
+
+const searchCasesShared = unstable_cache(
+  async (query: string, page: number, perPage: number): Promise<CaseList> => {
     const json = (await drf("lawSearch.do", { target: "prec", query, display: perPage, page })) as Raw;
     const root = (json["PrecSearch"] ?? {}) as Raw;
     const items = asArray(root["prec"] as Raw | Raw[]).map((p) => {
@@ -367,8 +425,10 @@ export function searchCases(query: string, page = 1, perPage = 20): Promise<Case
       };
     });
     return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
-  });
-}
+  },
+  ["law-go-kr", "prec-search", "v1"],
+  { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
+);
 
 export interface CaseDetail {
   id: string;
@@ -388,7 +448,11 @@ export interface CaseDetail {
 
 /** 판례 상세. 국세법령정보시스템 출처 등 상세가 제공되지 않으면 null. */
 export function getCase(id: string): Promise<CaseDetail | null> {
-  return cached(`prec-detail:${id}`, DAY, async () => {
+  return cached(`prec-detail:${id}`, DAY, () => getCaseShared(id));
+}
+
+const getCaseShared = unstable_cache(
+  async (id: string): Promise<CaseDetail | null> => {
     const json = (await drf("lawService.do", { target: "prec", ID: id })) as Raw;
     const d = json["PrecService"] as Raw | undefined;
     if (!d) return null;
@@ -407,8 +471,10 @@ export function getCase(id: string): Promise<CaseDetail | null> {
       body: lawText(d["판례내용"]),
       sourceUrl: casePublicUrl(id),
     };
-  });
-}
+  },
+  ["law-go-kr", "prec-detail", "v1"],
+  { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
+);
 
 /** 국가법령정보센터 공개 판례 페이지. API 의 HTML 상세(type=HTML)가 이 주소를 iframe 으로 띄운다 (실호출 확인). */
 export function casePublicUrl(id: string): string {
