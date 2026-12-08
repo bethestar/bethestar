@@ -5,6 +5,7 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import BottomTabBar from "@/components/BottomTabBar";
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -31,6 +32,9 @@ export default function RootLayout({
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />
+        {/* 폰 하단 탭바 높이만큼 아래를 비워 푸터가 가려지지 않게 한다 */}
+        <div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] lg:hidden" aria-hidden="true" />
+        <BottomTabBar />
       </body>
     </html>
   );
