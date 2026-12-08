@@ -175,6 +175,8 @@ async function fetchArticleHistory(lawId) {
   if (units.length === 0) throw new Error(`법령 ${lawId} 본문을 받지 못했습니다.`);
   const since = {};
   const moved = {};
+  const samples = [];
+  let moveWords = 0;
   const date = (y, m, d) => `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
   const later = (a, b) => (!a || b > a ? b : a);
   for (const u of units) {
@@ -183,13 +185,31 @@ async function fetchArticleHistory(lawId) {
     const branch = String(u["조문가지번호"] ?? "").replace(/^0+/, "");
     const anchor = `a${no}${branch ? `-${branch}` : ""}`;
     const text = plain(JSON.stringify(u)).replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    if (/이동/.test(text)) moveWords++;
     for (const m of text.matchAll(/본조신설\s*(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/g)) since[anchor] = later(since[anchor], date(m[1], m[2], m[3]));
-    for (const m of text.matchAll(/제(\d+)조(?:의(\d+))?에서\s*이동\s*<?\s*(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/g)) {
-      const d = date(m[3], m[4], m[5]);
-      const from = `a${m[1]}${m[2] ? `-${m[2]}` : ""}`;
-      since[anchor] = later(since[anchor], d);
-      if (from !== anchor && (!moved[from] || d > moved[from].date)) moved[from] = { to: anchor, date: d };
+    const addMove = (from, to, d) => {
+      if (from === to) return;
+      since[to] = later(since[to], d);
+      if (!moved[from] || d > moved[from].date) moved[from] = { to, date: d };
+      if (samples.length < 5) samples.push(`${anchor}: ${from}→${to} ${d}`);
+    };
+    const a = (n, b) => `a${n}${b ? `-${b}` : ""}`;
+    const D = "<?\\s*(\\d{4})\\s*\\.\\s*(\\d{1,2})\\s*\\.\\s*(\\d{1,2})";
+    // 옮겨 간 자리에 붙는 표시: "[제1조에서 이동 <2009. 12. 31.>]"
+    for (const m of text.matchAll(new RegExp(`제(\\d+)조(?:의(\\d+))?에서\\s*이동\\s*${D}`, "g"))) {
+      addMove(a(m[1], m[2]), anchor, date(m[3], m[4], m[5]));
     }
+    // 옛 자리에 붙는 표시: "[종전 제1조는 제2조로 이동 <2009. 12. 31.>]" (국가법령정보센터 소득세법 제1조에서 확인)
+    for (const m of text.matchAll(new RegExp(`종전\\s*제(\\d+)조(?:의(\\d+))?는\\s*제(\\d+)조(?:의(\\d+))?로\\s*이동\\s*${D}`, "g"))) {
+      addMove(a(m[1], m[2]), a(m[3], m[4]), date(m[5], m[6], m[7]));
+    }
+  }
+  // 이동 표시를 제대로 읽었는지 확인용
+  console.log(`  ${lawId}: "이동" 이 있는 조 ${moveWords}개, 읽은 이동 ${Object.keys(moved).length}건 ${samples.join(" | ")}`);
+  if (moveWords > 0 && Object.keys(moved).length === 0) {
+    const ex = units.map((u) => plain(JSON.stringify(u))).find((t) => /이동/.test(t)) ?? "";
+    const i = ex.indexOf("이동");
+    console.log(`  읽지 못한 이동 표시 예: …${ex.slice(Math.max(0, i - 60), i + 40)}…`);
   }
   return { since, moved };
 }
