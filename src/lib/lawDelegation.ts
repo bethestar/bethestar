@@ -51,7 +51,15 @@ export interface LawArticleResponse {
   deleted?: boolean;
   /** 이 사이트에서 그 법령을 보는 주소 (메뉴에 있는 법령만) */
   sitePath?: string;
-  units: { hang?: number; lines: { depth: number; text: string }[] }[];
+  units: { hang?: number; lines: { depth: number; text: string; links?: PhraseLink[] }[] }[];
+  /** 펼친 상자 안에서 한 번 더 펼치기 위한 정보 (조문 인용·위임 문구 링크) */
+  nest?: {
+    level: "law" | "decree" | "rule";
+    self: { id: string; name: string };
+    anchors: string[];
+    family: Partial<Record<"law" | "decree" | "rule", { id: string; name: string; href: string }>>;
+    hrefs: Partial<Record<DelegateLevel, string>>;
+  };
 }
 
 /** 조문 앵커 → 줄 번호 → 위임 문구 링크 */

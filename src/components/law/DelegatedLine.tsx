@@ -4,7 +4,7 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import LawLineText from "./LawLineText";
 import type { DelegateLevel, DelegationTarget, LawArticleResponse, PhraseLink } from "@/lib/lawDelegation";
 import { findArticleRefs, type ArticleRef, type RefLevel } from "@/lib/lawRefs";
-import { LawRefCtx, type LawRefInfo } from "./LawRefContext";
+import { LawRefCtx, LawRefProvider, type LawRefInfo } from "./LawRefContext";
 
 const LINE_INDENT = ["", "pl-5", "pl-10"];
 const LEVEL_NAME: Record<DelegateLevel, string> = { decree: "시행령", rule: "시행규칙" };
@@ -14,6 +14,8 @@ type Item = { start: number; end: number } & ({ kind: "d"; link: PhraseLink } | 
 
 /** 후보 목록에서 본문까지 펼쳐 보이는 조문 수 (나머지는 제목 링크) */
 const MAX_LIST = 6;
+/** 몇 번까지 펼칠 수 있나: 본문 → 1단 상자 → 2단 상자 (법·영·규칙 3단을 한 화면에서) */
+const MAX_DEPTH = 2;
 
 const NORM = (s: string) => s.replace(/\s+/g, "");
 
@@ -30,11 +32,13 @@ function resolveRef(r: ArticleRef, ctx: LawRefInfo): Resolved | undefined {
       if (lv) t = { kind: "family", level: lv };
     }
   }
-  if (t.kind === "self") return ctx.anchors.has(anchor) ? { docId: ctx.self.id, href: "", anchor, ...pos } : undefined;
+  // 본문에서 같은 문서면 이 페이지 안 이동(""), 펼친 상자 안이면 그 문서 주소
+  const selfHref = ctx.nested ? ctx.selfHref : "";
+  if (t.kind === "self") return ctx.anchors.has(anchor) ? { docId: ctx.self.id, href: selfHref, anchor, ...pos } : undefined;
   if (t.kind === "family") {
     const d = ctx.family[t.level];
     if (!d) return undefined;
-    if (d.id === ctx.self.id) return ctx.anchors.has(anchor) ? { docId: d.id, href: "", anchor, ...pos } : undefined;
+    if (d.id === ctx.self.id) return ctx.anchors.has(anchor) ? { docId: d.id, href: selfHref, anchor, ...pos } : undefined;
     return { docId: d.id, href: d.href, anchor, ...pos };
   }
   return { name: t.name, anchor, ...pos };
@@ -50,7 +54,10 @@ export default function DelegatedLine({
   links = [],
   hrefs,
   articleLabel,
+  depth = 0,
 }: {
+  /** 0 = 본문, 1 = 펼친 상자 안 */
+  depth?: number;
   text: string;
   className: string;
   links?: PhraseLink[];
@@ -115,13 +122,50 @@ export default function DelegatedLine({
   return (
     <>
       <LawLineText text={text} className={className} renderText={renderText} />
-      {active?.kind === "d" && <DelegationBox link={active.link} hrefs={hrefs} articleLabel={articleLabel} indent={indent} />}
-      {active?.kind === "r" && <RefBox target={active.ref} indent={indent} />}
+      {active?.kind === "d" && (
+        <DelegationBox link={active.link} hrefs={hrefs} articleLabel={articleLabel} indent={indent} depth={depth + 1} />
+      )}
+      {active?.kind === "r" && <RefBox target={active.ref} indent={indent} depth={depth + 1} />}
     </>
   );
 }
 
-function RefBox({ target, indent }: { target: Resolved; indent: string }) {
+/** 1단 상자는 둥근 카드, 2단 상자는 왼쪽 주황 줄로 구분한다 (폰에서 상자 속 상자가 좁아지지 않게). */
+function boxClass(depth: number, tone: "gray" | "brand") {
+  if (depth >= 2) return "my-2 rounded-r-xl border-l-[3px] border-brand-500 bg-white px-3 py-2.5 text-[14px] leading-relaxed text-gray-700";
+  return tone === "brand"
+    ? "my-2 rounded-2xl border border-brand-200 bg-brand-50/50 px-4 py-3 text-[14px] leading-relaxed text-gray-700 shadow-sm"
+    : "my-2 rounded-2xl border border-gray-200 bg-gray-50/70 px-4 py-3 text-[14px] leading-relaxed text-gray-700 shadow-sm";
+}
+
+/** 상자 안 조문 줄. 아직 더 펼칠 수 있으면 인용·위임 문구에 링크를 건다. */
+function BoxLines({ data, depth, label }: { data: LawArticleResponse; depth: number; label: string }) {
+  const lines = data.units.flatMap((u, ui) =>
+    u.lines.map((l, li) => {
+      const cls = `whitespace-pre-line ${LINE_INDENT[l.depth] ?? ""}`;
+      return depth < MAX_DEPTH && data.nest ? (
+        <DelegatedLine key={`${ui}-${li}`} text={l.text} className={cls} links={l.links} hrefs={data.nest.hrefs} articleLabel={label} depth={depth} />
+      ) : (
+        <LawLineText key={`${ui}-${li}`} text={l.text} className={cls} />
+      );
+    }),
+  );
+  if (depth >= MAX_DEPTH || !data.nest) return <div className="space-y-1">{lines}</div>;
+  return (
+    <LawRefProvider
+      level={data.nest.level}
+      self={data.nest.self}
+      anchors={data.nest.anchors}
+      family={data.nest.family}
+      nested
+      selfHref={data.sitePath}
+    >
+      <div className="space-y-1">{lines}</div>
+    </LawRefProvider>
+  );
+}
+
+function RefBox({ target, indent, depth }: { target: Resolved; indent: string; depth: number }) {
   const [data, setData] = useState<LawArticleResponse | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -132,6 +176,7 @@ function RefBox({ target, indent }: { target: Resolved; indent: string }) {
     if (target.hang !== undefined) qs.set("h", String(target.hang));
     if (target.ho) qs.set("ho", target.ho);
     if (target.mok) qs.set("mok", target.mok);
+    if (depth < MAX_DEPTH) qs.set("nest", "1");
     fetch(`/api/law-article?${qs}`, { signal: ac.signal })
       .then(async (r) => {
         const j = await r.json();
@@ -142,13 +187,13 @@ function RefBox({ target, indent }: { target: Resolved; indent: string }) {
         if (!ac.signal.aborted) setError(e instanceof Error ? e.message : "불러오지 못했어요");
       });
     return () => ac.abort();
-  }, [target.docId, target.name, target.anchor, target.hang, target.ho, target.mok]);
+  }, [target.docId, target.name, target.anchor, target.hang, target.ho, target.mok, depth]);
 
   const base = target.href !== undefined ? target.href : data?.sitePath;
   const full = base !== undefined ? `${base}#${target.anchor}` : undefined;
   return (
     <div className={indent}>
-      <div className="my-2 rounded-2xl border border-gray-200 bg-gray-50/70 px-4 py-3 text-[14px] leading-relaxed text-gray-700 shadow-sm">
+      <div className={boxClass(depth, "gray")}>
         {error ? (
           <p className="text-sm text-red-700">{error}</p>
         ) : !data ? (
@@ -170,13 +215,7 @@ function RefBox({ target, indent }: { target: Resolved; indent: string }) {
             {data.deleted ? (
               <p className="text-sm text-gray-500">삭제된 조문이에요.</p>
             ) : (
-              <div className="space-y-1">
-                {data.units.flatMap((u, ui) =>
-                  u.lines.map((l, li) => (
-                    <LawLineText key={`${ui}-${li}`} text={l.text} className={`whitespace-pre-line ${LINE_INDENT[l.depth] ?? ""}`} />
-                  )),
-                )}
-              </div>
+              <BoxLines data={data} depth={depth} label={data.label} />
             )}
           </section>
         )}
@@ -190,20 +229,22 @@ function DelegationBox({
   hrefs,
   articleLabel,
   indent,
+  depth,
 }: {
   link: PhraseLink;
   hrefs: Partial<Record<DelegateLevel, string>>;
   articleLabel: string;
   indent: string;
+  depth: number;
 }) {
   const levelName = LEVEL_NAME[link.level];
   return (
     <div className={indent}>
-      <div className="my-2 rounded-2xl border border-brand-200 bg-brand-50/50 px-4 py-3 text-[14px] leading-relaxed text-gray-700 shadow-sm">
+      <div className={boxClass(depth, "brand")}>
         {link.status === "matched" ? (
           <div className="space-y-4">
             {link.targets.map((t) => (
-              <TargetArticle key={t.anchor} target={t} href={hrefs[t.level]} />
+              <TargetArticle key={t.anchor} target={t} href={hrefs[t.level]} depth={depth} />
             ))}
           </div>
         ) : (
@@ -215,7 +256,7 @@ function DelegationBox({
             </p>
             <div className="space-y-4">
               {link.targets.slice(0, MAX_LIST).map((t) => (
-                <TargetArticle key={t.anchor} target={t} href={hrefs[t.level]} />
+                <TargetArticle key={t.anchor} target={t} href={hrefs[t.level]} depth={depth} />
               ))}
             </div>
             {link.targets.length > MAX_LIST && (
@@ -237,12 +278,13 @@ function DelegationBox({
   );
 }
 
-function TargetArticle({ target, href }: { target: DelegationTarget; href?: string }) {
+function TargetArticle({ target, href, depth }: { target: DelegationTarget; href?: string; depth: number }) {
   const [data, setData] = useState<LawArticleResponse | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     const ac = new AbortController();
     const qs = new URLSearchParams({ id: target.docId, a: target.anchor, u: target.units.join(",") });
+    if (depth < MAX_DEPTH) qs.set("nest", "1");
     fetch(`/api/law-article?${qs}`, { signal: ac.signal })
       .then(async (r) => {
         const j = await r.json();
@@ -253,7 +295,7 @@ function TargetArticle({ target, href }: { target: DelegationTarget; href?: stri
         if (!ac.signal.aborted) setError(e instanceof Error ? e.message : "불러오지 못했어요");
       });
     return () => ac.abort();
-  }, [target.docId, target.anchor, target.units]);
+  }, [target.docId, target.anchor, target.units, depth]);
 
   return (
     <section>
@@ -273,13 +315,7 @@ function TargetArticle({ target, href }: { target: DelegationTarget; href?: stri
       ) : !data ? (
         <p className="text-sm text-gray-400">불러오는 중…</p>
       ) : (
-        <div className="space-y-1">
-          {data.units.flatMap((u, ui) =>
-            u.lines.map((l, li) => (
-              <LawLineText key={`${ui}-${li}`} text={l.text} className={`whitespace-pre-line ${LINE_INDENT[l.depth] ?? ""}`} />
-            )),
-          )}
-        </div>
+        <BoxLines data={data} depth={depth} label={target.label} />
       )}
       {target.cites.length > 0 && (
         <p className="mt-1.5 text-xs text-gray-400">{target.cites.join(", ")} 인용 · 국가법령정보센터 3단비교 기준</p>

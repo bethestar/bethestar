@@ -3,6 +3,7 @@ import { findLawIdByName, getLawDocument, lawApiConfigured, TAX_LAW_IDS, type La
 import { OTHER_LAW_DOCS } from "@/lib/otherLawIds";
 import { otherLawCategories } from "@/lib/menuData";
 import { articleUnits, displayLineText, type LawArticleResponse } from "@/lib/lawDelegation";
+import { getDelegationMap, type LawFamily } from "@/lib/lawDelegationData";
 
 // 위임 문구·조문 인용을 눌렀을 때 펼쳐 보일 조문.
 // GET /api/law-article?id=<법령ID>&a=<앵커 a38>&u=<항 순번 0,2>  — 이 사이트 메뉴에 있는 법령
@@ -30,6 +31,44 @@ for (const cat of otherLawCategories) {
   }
 }
 
+type Level = "law" | "decree" | "rule";
+type FamilyInfo = {
+  level: Level;
+  family: NonNullable<LawArticleResponse["nest"]>["family"];
+  /** 위임 문구 연결에 쓰는 법령ID 묶음 (법률이 있을 때만) */
+  ids?: LawFamily;
+};
+/** 메뉴에 있는 법령: 법령ID → 단계와 같은 법령 묶음 (펼친 상자 안에서 한 번 더 펼칠 때 씀) */
+const FAMILIES = new Map<string, FamilyInfo>();
+for (const [key, fam] of Object.entries(TAX_LAW_IDS)) {
+  const family = Object.fromEntries(
+    Object.entries(fam).map(([lv, d]) => [lv, { ...d, href: `/tax/${key}/${TAB_SECTION[lv as Level]}` }]),
+  ) as FamilyInfo["family"];
+  for (const [lv, d] of Object.entries(fam)) {
+    FAMILIES.set(d.id, { level: lv as Level, family, ids: { law: fam.law.id, decree: fam.decree?.id, rule: fam.rule?.id } });
+  }
+}
+for (const cat of otherLawCategories) {
+  for (const law of cat.laws) {
+    const docs = OTHER_LAW_DOCS[law.id] ?? [];
+    const base = `/other-laws/${cat.id}/${law.id}`;
+    const family = Object.fromEntries(docs.map((d) => [d.key, { id: d.id, name: d.name, href: `${base}?tab=${d.key}` }])) as FamilyInfo["family"];
+    const main = docs[0];
+    const ids =
+      main?.key === "law"
+        ? { law: main.id, decree: docs.find((d) => d.key === "decree")?.id, rule: docs.find((d) => d.key === "rule")?.id }
+        : undefined;
+    for (const d of docs) if (!FAMILIES.has(d.id)) FAMILIES.set(d.id, { level: d.key, family, ids });
+  }
+}
+
+/** 메뉴 밖 법령은 이름으로 단계만 짐작한다 (같은 묶음 링크 없음). */
+function levelByName(name: string): Level {
+  if (/시행령$/.test(name)) return "decree";
+  if (/(시행규칙|규칙)$/.test(name)) return "rule";
+  return "law";
+}
+
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const name = (sp.get("name") ?? "").trim();
@@ -46,7 +85,8 @@ export async function GET(req: NextRequest) {
   if (!/^a\d+(?:-\d+)?$/.test(anchor)) return Response.json({ error: "잘못된 요청" }, { status: 400 });
   if (name) {
     if (name.length > 60 || !/^[가-힣A-Za-z0-9·ㆍ\s.,()]+$/.test(name)) return Response.json({ error: "잘못된 요청" }, { status: 400 });
-  } else if (!SITE_PATHS.has(id)) {
+  } else if (!SITE_PATHS.has(id) && !/^\d{6}$/.test(id)) {
+    // 메뉴 밖 법령도 펼친 상자 안에서 같은 법 조문을 다시 펼칠 수 있게 6자리 법령ID 는 받는다.
     return Response.json({ error: "잘못된 요청" }, { status: 400 });
   }
   if (!lawApiConfigured()) return Response.json({ error: "법령 API 설정이 필요해요" }, { status: 503 });
@@ -83,6 +123,23 @@ export async function GET(req: NextRequest) {
         part += `제${n}호${b ? `의${b}` : ""}${byMok.length ? `${mok}목` : ""}`;
       }
     }
+    // 펼친 상자 안에서 한 번 더 펼칠 수 있게 링크 정보를 함께 보낸다 (nest=1 일 때만).
+    let nest: LawArticleResponse["nest"];
+    let delegations: Awaited<ReturnType<typeof getDelegationMap>>;
+    if (sp.get("nest") === "1") {
+      const fam = FAMILIES.get(id);
+      const level = fam?.level ?? levelByName(doc.name);
+      const family = fam?.family ?? {};
+      nest = {
+        level,
+        self: { id: doc.id, name: doc.name },
+        anchors: doc.items.filter((i): i is LawArticle => i.kind === "article").map((i) => i.anchor),
+        family,
+        hrefs: { decree: family.decree?.href, rule: family.rule?.href },
+      };
+      if (fam?.ids && (level === "law" || level === "decree")) delegations = await getDelegationMap(doc, level, fam.ids);
+    }
+    const lineLinks = delegations?.[anchor];
     const minDepth = Math.min(...picked.flatMap((u) => u.lines.map(({ line }) => line.depth)));
     const body: LawArticleResponse = {
       docName: doc.name,
@@ -91,7 +148,13 @@ export async function GET(req: NextRequest) {
       part: part || undefined,
       deleted: art.deleted || undefined,
       sitePath: SITE_PATHS.get(id),
-      units: picked.map((u) => ({ hang: u.hang, lines: u.lines.map(({ line, index }) => ({ depth: line.depth - (Number.isFinite(minDepth) ? minDepth : 0), text: displayLineText(line, index) })) })),
+      units: picked.map((u) => ({ hang: u.hang, lines: u.lines.map(({ line, index }) => ({
+          depth: line.depth - (Number.isFinite(minDepth) ? minDepth : 0),
+          text: displayLineText(line, index),
+          links: lineLinks?.[index]?.length ? lineLinks[index] : undefined,
+        })),
+      })),
+      nest,
     };
     return Response.json(body, { headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=86400" } });
   } catch (err) {
