@@ -46,7 +46,7 @@ export default async function CommunityPage() {
       <section className="mt-8">
         <h2 className="text-lg font-extrabold text-gray-900">최신글</h2>
         <div className="mt-2 border-t border-gray-200">
-          <PostList posts={latest} emptyText="아직 올라온 글이 없어요." writeHref="/community/qna" />
+          <PostList posts={latest} emptyText="아직 올라온 글이 없어요." writeHref="/community/qna/write" />
         </div>
       </section>
     </div>

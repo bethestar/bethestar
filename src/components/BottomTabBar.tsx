@@ -29,8 +29,8 @@ const TABS = [
   },
   {
     label: "내 정보",
-    href: "/login",
-    match: (p: string) => p.startsWith("/login") || p.startsWith("/signup"),
+    href: "/me",
+    match: (p: string) => p.startsWith("/me") || p.startsWith("/login") || p.startsWith("/signup"),
     icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   },
 ];

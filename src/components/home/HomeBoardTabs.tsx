@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import PostList from "@/components/community/PostList";
-import type { Post } from "@/lib/community";
+import type { Post } from "@/lib/communityShared";
 
 interface BoardLatest {
   id: string;
@@ -39,7 +39,7 @@ export default function HomeBoardTabs({ boards }: { boards: BoardLatest[] }) {
           posts={board.posts}
           compact
           emptyText={board.id === "qna" ? "아직 올라온 질문이 없어요." : "아직 올라온 글이 없어요."}
-          writeHref={`/community/${board.id}`}
+          writeHref={`/community/${board.id}/write`}
         />
       </div>
       <Link href={`/community/${board.id}`} className="mt-1 inline-block text-sm text-gray-500 hover:text-brand-700">

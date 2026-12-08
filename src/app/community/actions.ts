@@ -1,0 +1,93 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { communityCategories } from "@/lib/menuData";
+import { QNA_TAGS } from "@/lib/community";
+
+export interface FormState {
+  error?: string;
+}
+
+async function requireUser() {
+  const supabase = await createClient();
+  if (!supabase) return { supabase: null, user: null } as const;
+  const { data } = await supabase.auth.getUser();
+  return { supabase, user: data.user } as const;
+}
+
+export async function createPost(_prev: FormState, form: FormData): Promise<FormState> {
+  const boardId = String(form.get("boardId") ?? "");
+  const title = String(form.get("title") ?? "").trim();
+  const body = String(form.get("body") ?? "").trim();
+  const tagRaw = String(form.get("tag") ?? "");
+  if (!communityCategories.some((c) => c.id === boardId)) return { error: "게시판을 찾을 수 없어요." };
+  if (title.length < 2 || title.length > 100) return { error: "제목은 2~100자로 써 주세요." };
+  if (body.length < 2 || body.length > 20000) return { error: "본문을 2자 이상 써 주세요." };
+  const tag = boardId === "qna" && (QNA_TAGS as readonly string[]).includes(tagRaw) ? tagRaw : null;
+  if (boardId === "qna" && !tag) return { error: "세목(말머리)을 골라 주세요." };
+
+  const { supabase, user } = await requireUser();
+  if (!supabase) return { error: "회원 기능 준비 중이에요." };
+  if (!user) redirect(`/login?next=/community/${boardId}/write`);
+
+  const { data, error } = await supabase
+    .from("posts")
+    .insert({ board_id: boardId, tag, title, body, author_id: user.id })
+    .select("id")
+    .single();
+  if (error || !data) return { error: "글을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
+
+  revalidatePath("/community", "layout");
+  revalidatePath("/");
+  redirect(`/community/${boardId}/${data.id}`);
+}
+
+export async function addComment(_prev: FormState, form: FormData): Promise<FormState> {
+  const postId = String(form.get("postId") ?? "");
+  const boardId = String(form.get("boardId") ?? "");
+  const body = String(form.get("body") ?? "").trim();
+  if (!/^\d+$/.test(postId)) return { error: "글을 찾을 수 없어요." };
+  if (body.length < 1 || body.length > 5000) return { error: "댓글을 써 주세요." };
+
+  const { supabase, user } = await requireUser();
+  if (!supabase) return { error: "회원 기능 준비 중이에요." };
+  if (!user) redirect(`/login?next=/community/${boardId}/${postId}`);
+
+  const { error } = await supabase.from("comments").insert({ post_id: Number(postId), body, author_id: user.id });
+  if (error) return { error: "댓글을 저장하지 못했어요." };
+  revalidatePath(`/community/${boardId}/${postId}`);
+  return {};
+}
+
+export async function toggleLike(form: FormData) {
+  const postId = String(form.get("postId") ?? "");
+  const boardId = String(form.get("boardId") ?? "");
+  if (!/^\d+$/.test(postId)) return;
+  const { supabase, user } = await requireUser();
+  if (!supabase) return;
+  if (!user) redirect(`/login?next=/community/${boardId}/${postId}`);
+
+  const id = Number(postId);
+  const { data } = await supabase
+    .from("post_likes")
+    .select("post_id")
+    .eq("post_id", id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (data) await supabase.from("post_likes").delete().eq("post_id", id).eq("user_id", user.id);
+  else await supabase.from("post_likes").insert({ post_id: id, user_id: user.id });
+  revalidatePath(`/community/${boardId}/${postId}`);
+}
+
+export async function deletePost(form: FormData) {
+  const postId = String(form.get("postId") ?? "");
+  const boardId = String(form.get("boardId") ?? "");
+  if (!/^\d+$/.test(postId)) return;
+  const { supabase, user } = await requireUser();
+  if (!supabase || !user) return;
+  await supabase.from("posts").delete().eq("id", Number(postId)).eq("author_id", user.id);
+  revalidatePath("/community", "layout");
+  redirect(`/community/${boardId}`);
+}
