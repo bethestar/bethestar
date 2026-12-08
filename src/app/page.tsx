@@ -1,6 +1,5 @@
 import Link from "next/link";
 import SupportHighlights from "@/components/SupportHighlights";
-import QuickSearch from "@/components/home/QuickSearch";
 import HomeTabs from "@/components/home/HomeTabs";
 import TaxCalendar from "@/components/home/TaxCalendar";
 
@@ -89,13 +88,7 @@ function Shortcuts() {
 export default function Home() {
   return (
     <>
-      {/* 검색창: 상단 메뉴 바로 아래에 붙어 스크롤해도 그 자리에 남는다 (메뉴 높이: 휴대폰 65px, PC 113px) */}
-      <div className="sticky top-[65px] z-30 bg-white/95 backdrop-blur lg:top-[113px]">
-        <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 sm:py-4">
-          <QuickSearch />
-        </div>
-      </div>
-      <div className="mx-auto max-w-7xl px-4 pb-14 pt-3 sm:px-6 sm:pt-4">
+      <div className="mx-auto max-w-7xl px-4 pb-14 pt-6 sm:px-6 sm:pt-8">
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Hero />
           <Shortcuts />
