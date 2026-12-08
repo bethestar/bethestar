@@ -35,6 +35,8 @@ export interface PhraseLink {
   level: DelegateLevel;
   /** matched: 인용으로 특정함, list: 특정하지 못해 3단비교 후보 목록만 */
   status: "matched" | "list";
+  /** 시행령 화면의 후보: 같은 법률 조문에 함께 묶인 시행규칙 조문 */
+  sibling?: boolean;
   targets: DelegationTarget[];
 }
 
@@ -43,6 +45,10 @@ export interface LawArticleResponse {
   docName: string;
   label: string;
   title: string;
+  /** 삭제된 조문 */
+  deleted?: boolean;
+  /** 이 사이트에서 그 법령을 보는 주소 (메뉴에 있는 법령만) */
+  sitePath?: string;
   units: { hang?: number; lines: { depth: number; text: string }[] }[];
 }
 
@@ -423,9 +429,10 @@ export function buildDelegationMap(input: DelegationInput): DelegationMap {
           .map((ck) => targetArticles[p.level]?.get(ck))
           .filter((a): a is LawArticle => Boolean(a))
           .map((a) => ({ level: p.level, docId: doc.id, docName: doc.name, anchor: a.anchor, label: a.label, title: a.title, units: [], cites: [] }));
-        // 시행령 화면: 3단비교는 법률 조 단위로 묶여 있어 "이 시행령 조의 위임을 받은 시행규칙"을 말할 수 없으므로 목록도 내지 않는다.
-        if (!list.length || input.pageLevel === "decree") continue;
-        link = { start: p.start, end: p.end, level: p.level, status: "list", targets: list };
+        if (!list.length) continue;
+        // 시행령 화면: 3단비교는 법률 조 단위로 묶여 있어 "이 시행령 조의 위임을 받은 시행규칙"이 아니라
+        // "같은 법률 조문에 함께 묶인 시행규칙"이다. 화면에서 그렇게 밝힌다 (사용자 요청 2026-12-08: 후보라도 보여 주기).
+        link = { start: p.start, end: p.end, level: p.level, status: "list", targets: list, sibling: input.pageLevel === "decree" || undefined };
       }
       ((map[p.article] ??= {})[p.line] ??= []).push(link);
     }

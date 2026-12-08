@@ -1,0 +1,80 @@
+// 법령 본문 속 조문 인용("제20조제1항", 「법인세법」 제52조, 법 제20조, 영 제38조)을 찾는다. 런타임 의존성 없음.
+//
+// 어느 법령의 조문인지 확실할 때만 링크한다.
+// - 바로 앞이 「법령명」 → 그 법령 (단, 「…」 뒤 괄호에 "개정되기 전" 등이 있거나 앞에 "종전의"가 있으면 옛 법이라 링크하지 않음)
+// - "같은 법"·"같은 영"·"같은 법 시행령" → 같은 줄에서 바로 앞에 나온 법령
+// - "법" / "영" (시행령·시행규칙에서) → 상위 법률 / 시행령, "이 법"·"이 영"·"이 규칙" → 지금 문서
+// - "제20조 및 제21조", "제20조부터 제22조까지"처럼 이어지는 인용 → 앞 인용과 같은 법령
+// - 바로 앞 낱말이 "부칙"이거나 "…법·…령·…규칙" 등으로 끝나면 (어느 법인지 모름) 링크하지 않음
+// - 그 밖의 "제n조" → 지금 문서
+
+export type RefLevel = "law" | "decree" | "rule";
+
+export type RefTarget =
+  | { kind: "self" }
+  | { kind: "family"; level: RefLevel }
+  | { kind: "named"; name: string };
+
+export interface ArticleRef {
+  start: number;
+  end: number;
+  /** "20" 또는 "20-2" (앵커 a20 / a20-2) */
+  jo: string;
+  hang?: number;
+  target: RefTarget;
+}
+
+const TOKEN = /제(\d+)조(?:의(\d+))?(?:\s?제(\d+)항)?/g;
+// 앞 인용과 이 인용 사이에 이것들만 있으면 이어지는 인용으로 본다.
+const CHAIN_GAP = /^(?:\s|,|ㆍ|·|및|또는|부터|까지|와|과|이나|나|제\d+항|제\d+호(?:의\d+)?|[가-하]목|각\s?호|본문|단서|전단|후단)*$/;
+
+export function findArticleRefs(text: string, pageLevel: RefLevel): ArticleRef[] {
+  const out: ArticleRef[] = [];
+  let prev: { end: number; target: RefTarget | null } | null = null;
+  let lastQualified: RefTarget | null = null;
+  for (const m of text.matchAll(TOKEN)) {
+    const start = m.index!;
+    const end = start + m[0].length;
+    // 바로 앞이 한글 낱말에 붙어 있으면(예: "동법제3조") 건너뛴다. "제"로 시작하는 토큰만 본다.
+    let target: RefTarget | null;
+    if (prev && CHAIN_GAP.test(text.slice(prev.end, start))) {
+      target = prev.target;
+    } else {
+      target = qualify(text.slice(0, start), pageLevel, lastQualified);
+      if (target && target.kind !== "self") lastQualified = target;
+    }
+    prev = { end, target };
+    if (!target) continue;
+    out.push({ start, end, jo: m[2] ? `${m[1]}-${m[2]}` : m[1], hang: m[3] ? Number(m[3]) : undefined, target });
+  }
+  return out;
+}
+
+/** 인용 바로 앞 글로 어느 법령인지 정한다. 모르면 null (링크 안 함). */
+function qualify(pre: string, pageLevel: RefLevel, last: RefTarget | null): RefTarget | null {
+  const p = pre.replace(/\s+$/, "");
+  // 「법령명」 (뒤에 괄호가 붙을 수 있음)
+  const named = p.match(/(종전의\s*|구\s*)?「([^「」]+)」(\s*\(([^()]*)\))?$/);
+  if (named) {
+    if (named[1]) return null;
+    if (named[4] && /전의|전\s?것|폐지|법률\s?제\d+호|대통령령\s?제\d+호/.test(named[4])) return null;
+    return { kind: "named", name: named[2].replace(/\s+/g, " ").trim() };
+  }
+  const same = p.match(/같은\s?(법|영)(\s?시행령|\s?시행규칙)?$/);
+  if (same) {
+    if (!last) return null;
+    if (!same[2]) return last;
+    // "같은 법 시행령" — 앞 법령이 법률 이름일 때만
+    const lower = same[2].trim();
+    if (last.kind === "named" && !/시행령|시행규칙/.test(last.name)) return { kind: "named", name: `${last.name} ${lower}` };
+    if (last.kind === "family" && last.level === "law") return { kind: "family", level: lower === "시행령" ? "decree" : "rule" };
+    return null;
+  }
+  if (/(?:^|[^가-힣])이\s?(법|영|규칙)$/.test(p)) return { kind: "self" };
+  if (/(?:^|[^가-힣])법$/.test(p)) return pageLevel === "law" ? null : { kind: "family", level: "law" };
+  if (/(?:^|[^가-힣])영$/.test(p)) return pageLevel === "rule" ? { kind: "family", level: "decree" } : null;
+  if (/(?:^|[^가-힣])(규칙|시행령|시행규칙)$/.test(p)) return null;
+  const word = p.match(/([가-힣]+)$/)?.[1];
+  if (word && (word === "부칙" || word === "구" || /(법|령|규칙|규정|조례|협약|조약|법률)$/.test(word))) return null;
+  return { kind: "self" };
+}

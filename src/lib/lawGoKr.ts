@@ -503,6 +503,29 @@ const threeTierShared = unstable_cache(
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
+// ───────────────────────── 법령명 → 법령ID ─────────────────────────
+
+/**
+ * 본문에 「법령명」으로 인용된 법령의 법령ID. 현행 법령 검색(lawSearch target=law)에서 이름이 정확히 같은 것만 쓴다.
+ * 못 찾으면 null.
+ */
+export function findLawIdByName(name: string): Promise<string | null> {
+  const clean = name.replace(/\s+/g, " ").trim();
+  return cached(`lawid:${clean}`, DAY, () => lawIdShared(clean));
+}
+
+const lawIdShared = unstable_cache(
+  async (clean: string): Promise<string | null> => {
+    const norm = clean.replace(/\s+/g, "");
+    const json = (await drf("lawSearch.do", { target: "law", query: clean, display: 100 })) as Raw;
+    const list = asArray(((json?.["LawSearch"] ?? {}) as Raw)["law"] as Raw | Raw[] | undefined);
+    const hit = list.find((l) => String(l["법령명한글"] ?? "").replace(/\s+/g, "") === norm && String(l["현행연혁코드"] ?? "현행") === "현행");
+    return hit ? String(hit["법령ID"] ?? "") || null : null;
+  },
+  ["law-go-kr", "lawid", "v1"],
+  { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
+);
+
 // ───────────────────────── 판례 ─────────────────────────
 
 export interface CaseSummary {

@@ -120,7 +120,7 @@ async function TabContent({ tab, docs, basePath }: { tab: string; docs: OtherLaw
 
   const main = docs[0];
   // 데이터만 try 안에서 가져오고, 렌더링은 try 밖에서 한다.
-  let loaded: { kind: "law"; doc: LawDocument; delegations?: DelegationMap } | { kind: "appendix"; docs: LawDocument[] };
+  let loaded: { kind: "law"; doc: LawDocument; level: OtherLawDoc["key"]; delegations?: DelegationMap } | { kind: "appendix"; docs: LawDocument[] };
   const decree = docs.find((d) => d.key === "decree");
   const rule = docs.find((d) => d.key === "rule");
   try {
@@ -134,7 +134,7 @@ async function TabContent({ tab, docs, basePath }: { tab: string; docs: OtherLaw
         main.key === "law" && (target.key === "law" || target.key === "decree")
           ? await getDelegationMap(doc, target.key, { law: main.id, decree: decree?.id, rule: rule?.id })
           : undefined;
-      loaded = { kind: "law", doc, delegations };
+      loaded = { kind: "law", doc, level: target.key, delegations };
     }
   } catch (err) {
     return <ErrorNotice message={err instanceof Error ? err.message : String(err)} lawName={main.name} />;
@@ -148,6 +148,10 @@ async function TabContent({ tab, docs, basePath }: { tab: string; docs: OtherLaw
           doc={loaded.doc}
           delegations={loaded.delegations}
           delegationHrefs={{ decree: `${basePath}?tab=decree`, rule: `${basePath}?tab=rule` }}
+          refs={{
+            level: loaded.level,
+            family: Object.fromEntries(docs.map((d) => [d.key, { id: d.id, name: d.name, href: `${basePath}?tab=${d.key}` }])),
+          }}
         />
       </>
     );
