@@ -55,7 +55,7 @@ export default async function BoardPage({
       </div>
 
       {isQna && (
-        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="거르기">
+        <ul className="mt-2 flex flex-wrap gap-0.5" aria-label="거르기">
           {QNA_FILTERS.map((c) => {
             const active = f === c.id;
             return (
@@ -63,8 +63,8 @@ export default async function BoardPage({
                 <Link
                   href={c.id ? `/community/qna?f=${encodeURIComponent(c.id)}` : "/community/qna"}
                   aria-current={active ? "true" : undefined}
-                  className={`inline-flex h-8 items-center rounded-full px-3 text-[13px] ${
-                    active ? "bg-ink text-white" : "border border-gray-200 text-gray-700 hover:border-gray-400"
+                  className={`inline-flex h-8 items-center rounded-md px-2.5 text-[13px] ${
+                    active ? "bg-gray-100 font-semibold text-gray-900" : "text-gray-500 hover:text-gray-900"
                   }`}
                 >
                   {c.label}
