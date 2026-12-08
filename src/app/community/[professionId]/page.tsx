@@ -31,7 +31,7 @@ export default async function CommunityDetailPage({
   return (
     <div className="max-w-7xl mx-auto px-6 py-12">
       <nav className="flex items-center gap-2 text-sm text-gray-400 mb-8">
-        <Link href="/community" className="hover:text-blue-600">
+        <Link href="/community" className="hover:text-brand-700">
           커뮤니티
         </Link>
         <span>/</span>
@@ -47,7 +47,7 @@ export default async function CommunityDetailPage({
         </div>
         <Link
           href="/signup"
-          className="shrink-0 px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
+          className="shrink-0 px-5 py-2.5 bg-brand-600 text-white rounded-lg text-sm font-medium hover:bg-brand-700 transition-colors"
         >
           자격 인증 &amp; 가입
         </Link>
@@ -82,10 +82,10 @@ export default async function CommunityDetailPage({
         {sampleBoards.map((board) => (
           <div
             key={board.id}
-            className="p-6 rounded-xl border border-gray-200 hover:border-blue-300 hover:shadow-lg transition-all group cursor-pointer"
+            className="p-6 rounded-xl border border-gray-200 hover:border-brand-300 hover:shadow-lg transition-all group cursor-pointer"
           >
             <div className="flex items-center justify-between mb-2">
-              <h3 className="font-semibold text-gray-900 group-hover:text-blue-700 transition-colors">
+              <h3 className="font-semibold text-gray-900 group-hover:text-brand-700 transition-colors">
                 {board.label}
               </h3>
               <span className="text-xs text-gray-400">
@@ -128,7 +128,7 @@ export default async function CommunityDetailPage({
             <Link
               key={c.id}
               href={`/community/${c.id}`}
-              className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:border-blue-300 hover:text-blue-700 transition-colors"
+              className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:border-brand-300 hover:text-brand-700 transition-colors"
             >
               {c.label}
             </Link>

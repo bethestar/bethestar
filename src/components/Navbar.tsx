@@ -19,7 +19,7 @@ function TaxMegaMenu() {
             <div key={law.id} className="group">
               <Link
                 href={`/tax/${law.id}`}
-                className="block text-sm font-bold text-gray-900 mb-3 group-hover:text-blue-700 transition-colors"
+                className="block text-sm font-bold text-gray-900 mb-3 group-hover:text-brand-700 transition-colors"
               >
                 {law.label}
               </Link>
@@ -28,7 +28,7 @@ function TaxMegaMenu() {
                   <li key={section.id}>
                     <Link
                       href={`/tax/${law.id}/${section.id}`}
-                      className="text-sm text-gray-500 hover:text-blue-600 transition-colors"
+                      className="text-sm text-gray-500 hover:text-brand-700 transition-colors"
                     >
                       {section.label}
                     </Link>
@@ -58,7 +58,7 @@ function OtherLawsMegaMenu() {
                   <li key={law.id}>
                     <Link
                       href={`/other-laws/${category.id}/${law.id}`}
-                      className="text-sm text-gray-500 hover:text-blue-600 transition-colors leading-snug block"
+                      className="text-sm text-gray-500 hover:text-brand-700 transition-colors leading-snug block"
                     >
                       {law.label}
                     </Link>
@@ -87,9 +87,9 @@ function CalculatorMegaMenu() {
                 <Link
                   key={calc.id}
                   href={`/calculator/${calc.id}?mode=professional`}
-                  className="group p-3 rounded-lg hover:bg-blue-50 transition-colors"
+                  className="group p-3 rounded-lg hover:bg-brand-50 transition-colors"
                 >
-                  <div className="text-sm font-medium text-gray-900 group-hover:text-blue-700">
+                  <div className="text-sm font-medium text-gray-900 group-hover:text-brand-700">
                     {calc.label}
                   </div>
                   <div className="text-xs text-gray-400 mt-0.5">
@@ -109,7 +109,7 @@ function CalculatorMegaMenu() {
             </p>
             <Link
               href="/calculator?mode=simple"
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-brand-600 text-white rounded-lg text-sm font-medium hover:bg-brand-700 transition-colors"
             >
               간편 계산기 바로가기
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -135,7 +135,7 @@ function CommunityMegaMenu() {
                 href={`/community/${cat.id}`}
                 className="flex items-center justify-between p-2.5 rounded-lg hover:bg-gray-50 transition-colors group"
               >
-                <span className="text-sm font-medium text-gray-700 group-hover:text-blue-700">
+                <span className="text-sm font-medium text-gray-700 group-hover:text-brand-700">
                   {cat.label}
                 </span>
                 <span className="text-xs text-gray-400">{cat.description}</span>
@@ -158,7 +158,7 @@ function FormsMegaMenu() {
             <li key={law.id}>
               <Link
                 href={`/forms/${law.id}`}
-                className="text-sm text-gray-600 hover:text-blue-600 transition-colors block py-1"
+                className="text-sm text-gray-600 hover:text-brand-700 transition-colors block py-1"
               >
                 {law.label}
               </Link>
@@ -204,7 +204,7 @@ function SupportMegaMenu() {
           {links.map((l) => (
             <li key={l.href}>
               <Link href={l.href} className="block p-2.5 rounded-lg hover:bg-gray-50 transition-colors group">
-                <span className="block text-sm font-medium text-gray-700 group-hover:text-blue-700">{l.label}</span>
+                <span className="block text-sm font-medium text-gray-700 group-hover:text-brand-700">{l.label}</span>
                 <span className="block text-xs text-gray-400">{l.desc}</span>
               </Link>
             </li>
@@ -232,7 +232,7 @@ function MobileMenu({
       <div className="fixed inset-0 bg-black/50" onClick={onClose} />
       <div className="fixed right-0 top-0 bottom-0 w-80 bg-white shadow-xl overflow-y-auto">
         <div className="flex items-center justify-between p-4 border-b border-gray-200">
-          <span className="text-lg font-bold text-blue-800">세무인</span>
+          <span className="text-xl font-extrabold tracking-tight text-brand-600">세무인</span>
           <button onClick={onClose} className="p-2 text-gray-500 hover:text-gray-700">
             <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -251,7 +251,7 @@ function MobileMenu({
           <Link
             href="/signup"
             onClick={onClose}
-            className="flex-1 text-center py-2.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+            className="flex-1 text-center py-2.5 text-sm font-medium text-white bg-brand-600 rounded-lg hover:bg-brand-700"
           >
             회원가입
           </Link>
@@ -304,7 +304,7 @@ function MobileMenu({
                               key={section.id}
                               href={`/tax/${law.id}/${section.id}`}
                               onClick={onClose}
-                              className="block px-4 py-1.5 text-xs text-gray-500 hover:text-blue-600"
+                              className="block px-4 py-1.5 text-xs text-gray-500 hover:text-brand-700"
                             >
                               {section.label}
                             </Link>
@@ -323,7 +323,7 @@ function MobileMenu({
                       key={cat.id}
                       href={`/other-laws/${cat.id}`}
                       onClick={onClose}
-                      className="block px-4 py-2 text-sm text-gray-600 hover:text-blue-600"
+                      className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
                     >
                       {cat.label}
                     </Link>
@@ -338,7 +338,7 @@ function MobileMenu({
                       key={calc.id}
                       href={`/calculator/${calc.id}`}
                       onClick={onClose}
-                      className="block px-4 py-2 text-sm text-gray-600 hover:text-blue-600"
+                      className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
                     >
                       {calc.label}
                     </Link>
@@ -346,7 +346,7 @@ function MobileMenu({
                   <Link
                     href="/calculator"
                     onClick={onClose}
-                    className="block px-4 py-2 text-sm text-blue-600 font-medium"
+                    className="block px-4 py-2 text-sm text-brand-700 font-medium"
                   >
                     전체보기 &rarr;
                   </Link>
@@ -360,7 +360,7 @@ function MobileMenu({
                       key={cat.id}
                       href={`/community/${cat.id}`}
                       onClick={onClose}
-                      className="block px-4 py-2 text-sm text-gray-600 hover:text-blue-600"
+                      className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
                     >
                       {cat.label}
                     </Link>
@@ -375,7 +375,7 @@ function MobileMenu({
                       key={law.id}
                       href={`/forms/${law.id}`}
                       onClick={onClose}
-                      className="block px-4 py-2 text-sm text-gray-600 hover:text-blue-600"
+                      className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
                     >
                       {law.label}
                     </Link>
@@ -388,14 +388,14 @@ function MobileMenu({
                   <Link
                     href="/support"
                     onClick={onClose}
-                    className="block px-4 py-2 text-sm text-gray-600 hover:text-blue-600"
+                    className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
                   >
                     전체 지원사업
                   </Link>
                   <Link
                     href="/support?source=kstartup&target=예비창업자"
                     onClick={onClose}
-                    className="block px-4 py-2 text-sm text-gray-600 hover:text-blue-600"
+                    className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
                   >
                     창업지원
                   </Link>
@@ -465,72 +465,62 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-40" ref={navRef}>
-        {/* Top bar */}
+      <header className="bg-white/95 backdrop-blur border-b border-gray-200 sticky top-0 z-40" ref={navRef}>
+        {/* Logo row */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex items-center justify-between h-10 text-xs border-b border-gray-100">
-            <div className="text-gray-400">세무 전문가를 위한 통합 플랫폼</div>
-            <div className="hidden sm:flex items-center gap-4">
-              <Link
-                href="/login"
-                className="text-gray-500 hover:text-gray-700 transition-colors"
-              >
+          <div className="flex items-center justify-between h-16">
+            <Link href="/" className="text-2xl font-extrabold tracking-tight text-brand-600" aria-label="세무인 홈">
+              세무인
+            </Link>
+
+            <div className="hidden sm:flex items-center gap-4 text-sm">
+              <Link href="/login" className="text-gray-600 hover:text-gray-900 transition-colors">
                 로그인
               </Link>
               <Link
                 href="/signup"
-                className="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
+                className="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg hover:bg-brand-700 transition-colors"
               >
                 회원가입
               </Link>
             </div>
-          </div>
-        </div>
-
-        {/* Main nav */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex items-center justify-between h-14">
-            <Link href="/" className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-blue-700 rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-sm">TH</span>
-              </div>
-              <span className="text-xl font-bold text-blue-800 tracking-tight">
-                세무인
-              </span>
-            </Link>
-
-            {/* Desktop menu */}
-            <nav className="hidden lg:flex items-center gap-1">
-              {mainMenuItems.map((item) => (
-                <div
-                  key={item.id}
-                  onMouseEnter={() => handleMenuEnter(item.id)}
-                  onMouseLeave={handleMenuLeave}
-                >
-                  <Link
-                    href={item.href}
-                    className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
-                      activeMenu === item.id
-                        ? "text-blue-700 bg-blue-50"
-                        : "text-gray-700 hover:text-blue-700 hover:bg-gray-50"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                </div>
-              ))}
-            </nav>
 
             {/* Mobile hamburger */}
             <button
               onClick={() => setMobileOpen(true)}
               className="lg:hidden p-2 text-gray-600 hover:text-gray-900"
+              aria-label="메뉴 열기"
             >
               <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             </button>
           </div>
+        </div>
+
+        {/* Desktop menu row */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 hidden lg:block">
+          <nav className="flex items-center gap-8 h-12">
+            {mainMenuItems.map((item) => (
+              <div
+                key={item.id}
+                className="h-full"
+                onMouseEnter={() => handleMenuEnter(item.id)}
+                onMouseLeave={handleMenuLeave}
+              >
+                <Link
+                  href={item.href}
+                  className={`h-full inline-flex items-center text-[15px] font-semibold transition-colors border-b-2 ${
+                    activeMenu === item.id
+                      ? "text-brand-600 border-brand-600"
+                      : "text-gray-800 border-transparent hover:text-brand-600"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              </div>
+            ))}
+          </nav>
         </div>
 
         {/* Mega menu dropdown */}

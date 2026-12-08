@@ -18,11 +18,11 @@ export default async function CasePage({ params }: { params: Params }) {
   return (
     <div className="max-w-4xl mx-auto px-6 py-12">
       <nav className="flex flex-wrap items-center gap-2 text-sm text-gray-400 mb-8">
-        <Link href="/tax" className="hover:text-blue-600">세무</Link>
+        <Link href="/tax" className="hover:text-brand-700">세무</Link>
         <span>/</span>
-        <Link href={`/tax/${law.id}`} className="hover:text-blue-600">{law.label}</Link>
+        <Link href={`/tax/${law.id}`} className="hover:text-brand-700">{law.label}</Link>
         <span>/</span>
-        <Link href={`/tax/${law.id}/rulings`} className="hover:text-blue-600">예규·판례</Link>
+        <Link href={`/tax/${law.id}/rulings`} className="hover:text-brand-700">예규·판례</Link>
         <span>/</span>
         <span className="text-gray-900 font-medium">판례</span>
       </nav>
@@ -73,7 +73,7 @@ async function CaseDetailView({ caseId }: { caseId: string }) {
             <div className="whitespace-pre-line text-[15px] leading-relaxed text-gray-700">{text}</div>
           </section>
         ))}
-      <a href={detail.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline">
+      <a href={detail.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-brand-700 hover:underline">
         국가법령정보센터에서 보기 &rarr;
       </a>
     </article>
@@ -88,7 +88,7 @@ function ExternalOnly({ caseId, reason }: { caseId: string; reason: string }) {
         href={casePublicUrl(caseId)}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
+        className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700"
       >
         국가법령정보센터에서 열기 &rarr;
       </a>

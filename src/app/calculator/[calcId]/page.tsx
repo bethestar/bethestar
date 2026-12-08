@@ -19,7 +19,7 @@ export default function CalculatorDetailPage({
     return (
       <div className="max-w-7xl mx-auto px-6 py-12 text-center">
         <p className="text-gray-500">존재하지 않는 계산기입니다.</p>
-        <Link href="/calculator" className="text-blue-600 hover:text-blue-800 mt-4 inline-block">
+        <Link href="/calculator" className="text-brand-700 hover:text-brand-800 mt-4 inline-block">
           계산기 목록으로 돌아가기
         </Link>
       </div>
@@ -32,7 +32,7 @@ export default function CalculatorDetailPage({
   return (
     <div className="max-w-4xl mx-auto px-6 py-12">
       <nav className="flex items-center gap-2 text-sm text-gray-400 mb-8">
-        <Link href="/calculator" className="hover:text-blue-600">
+        <Link href="/calculator" className="hover:text-brand-700">
           계산기
         </Link>
         <span>/</span>
@@ -44,7 +44,7 @@ export default function CalculatorDetailPage({
           <span
             className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${
               isProfessional
-                ? "bg-blue-100 text-blue-700"
+                ? "bg-brand-100 text-brand-700"
                 : "bg-green-100 text-green-700"
             }`}
           >
@@ -52,7 +52,7 @@ export default function CalculatorDetailPage({
           </span>
           <Link
             href={`/calculator/${calcId}?mode=${isProfessional ? "simple" : "professional"}`}
-            className="text-xs text-gray-400 hover:text-blue-600 transition-colors"
+            className="text-xs text-gray-400 hover:text-brand-700 transition-colors"
           >
             {isProfessional ? "간편 계산기로 전환" : "전문가용으로 전환"} &rarr;
           </Link>
@@ -80,7 +80,7 @@ export default function CalculatorDetailPage({
             <Link
               key={c.id}
               href={`/calculator/${c.id}?mode=${mode}`}
-              className="px-4 py-3 text-sm border border-gray-200 rounded-lg text-gray-600 hover:border-blue-300 hover:text-blue-700 transition-colors text-center"
+              className="px-4 py-3 text-sm border border-gray-200 rounded-lg text-gray-600 hover:border-brand-300 hover:text-brand-700 transition-colors text-center"
             >
               {c.label.replace(" 계산기", "")}
             </Link>
@@ -108,7 +108,7 @@ function ProfessionalCalculatorPlaceholder({ name }: { name: string }) {
               <input
                 type="text"
                 placeholder="금액을 입력하세요"
-                className="flex-1 px-4 py-3 border border-gray-300 rounded-l-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="flex-1 px-4 py-3 border border-gray-300 rounded-l-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               />
               <span className="px-4 py-3 bg-gray-50 border border-l-0 border-gray-300 rounded-r-lg text-sm text-gray-500">
                 원
@@ -119,7 +119,7 @@ function ProfessionalCalculatorPlaceholder({ name }: { name: string }) {
             <label className="block text-sm font-medium text-gray-700 mb-1.5">
               세율 구간
             </label>
-            <select className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+            <select className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm text-gray-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent">
               <option>자동 계산</option>
             </select>
           </div>
@@ -134,7 +134,7 @@ function ProfessionalCalculatorPlaceholder({ name }: { name: string }) {
               <input
                 type="text"
                 placeholder="0"
-                className="flex-1 px-4 py-3 border border-gray-300 rounded-l-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="flex-1 px-4 py-3 border border-gray-300 rounded-l-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               />
               <span className="px-4 py-3 bg-gray-50 border border-l-0 border-gray-300 rounded-r-lg text-sm text-gray-500">
                 원
@@ -149,7 +149,7 @@ function ProfessionalCalculatorPlaceholder({ name }: { name: string }) {
               <input
                 type="text"
                 placeholder="0"
-                className="flex-1 px-4 py-3 border border-gray-300 rounded-l-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="flex-1 px-4 py-3 border border-gray-300 rounded-l-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               />
               <span className="px-4 py-3 bg-gray-50 border border-l-0 border-gray-300 rounded-r-lg text-sm text-gray-500">
                 원
@@ -159,7 +159,7 @@ function ProfessionalCalculatorPlaceholder({ name }: { name: string }) {
         </div>
 
         <div className="flex gap-3 pt-2">
-          <button className="px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-colors">
+          <button className="px-6 py-3 bg-brand-600 text-white font-semibold rounded-lg hover:bg-brand-700 transition-colors">
             계산하기
           </button>
           <button className="px-6 py-3 border border-gray-300 text-gray-600 font-medium rounded-lg hover:bg-gray-50 transition-colors">

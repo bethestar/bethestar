@@ -42,7 +42,7 @@ const sampleForms: Record<
 
 const formatIcons: Record<string, string> = {
   PDF: "text-red-600 bg-red-50",
-  HWP: "text-sky-600 bg-sky-50",
+  HWP: "text-brand-700 bg-brand-50",
   Excel: "text-green-600 bg-green-50",
 };
 
@@ -61,7 +61,7 @@ export default async function FormsDetailPage({
   return (
     <div className="max-w-7xl mx-auto px-6 py-12">
       <nav className="flex items-center gap-2 text-sm text-gray-400 mb-8">
-        <Link href="/forms" className="hover:text-blue-600">
+        <Link href="/forms" className="hover:text-brand-700">
           양식
         </Link>
         <span>/</span>
@@ -148,7 +148,7 @@ export default async function FormsDetailPage({
             <Link
               key={l.id}
               href={`/forms/${l.id}`}
-              className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:border-blue-300 hover:text-blue-700 transition-colors"
+              className="px-4 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:border-brand-300 hover:text-brand-700 transition-colors"
             >
               {l.shortLabel || l.label}
             </Link>

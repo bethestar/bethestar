@@ -21,7 +21,7 @@ export default function CalculatorPage() {
           onClick={() => setMode("professional")}
           className={`px-5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
             mode === "professional"
-              ? "bg-blue-600 text-white"
+              ? "bg-brand-600 text-white"
               : "bg-gray-100 text-gray-600 hover:bg-gray-200"
           }`}
         >
@@ -49,15 +49,15 @@ export default function CalculatorPage() {
               <Link
                 key={calc.id}
                 href={`/calculator/${calc.id}?mode=professional`}
-                className="p-6 rounded-xl border border-gray-200 hover:border-blue-300 hover:shadow-lg transition-all group"
+                className="p-6 rounded-xl border border-gray-200 hover:border-brand-300 hover:shadow-lg transition-all group"
               >
                 <div className="flex items-center gap-3 mb-2">
-                  <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center group-hover:bg-blue-100">
+                  <div className="w-10 h-10 rounded-lg bg-brand-50 text-brand-700 flex items-center justify-center group-hover:bg-brand-100">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                     </svg>
                   </div>
-                  <div className="font-semibold text-gray-900 group-hover:text-blue-700">
+                  <div className="font-semibold text-gray-900 group-hover:text-brand-700">
                     {calc.label}
                   </div>
                 </div>

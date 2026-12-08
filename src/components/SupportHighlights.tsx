@@ -9,7 +9,7 @@ const MAX_ITEMS = 6;
 /** 홈 화면 "정부지원사업" 섹션: 마감 임박 공고를 보여 주고 /support 로 안내한다. */
 export default function SupportHighlights() {
   return (
-    <section className="py-16 sm:py-20 bg-blue-50/60">
+    <section className="py-14 sm:py-16 bg-gray-50">
       <div className="max-w-7xl mx-auto px-6">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-10">
           <div>
@@ -20,7 +20,7 @@ export default function SupportHighlights() {
           </div>
           <Link
             href="/support"
-            className="inline-flex items-center gap-1 self-start sm:self-auto px-5 py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
+            className="inline-flex items-center gap-1 self-start sm:self-auto px-5 py-2.5 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
           >
             전체 지원사업 검색 &rarr;
           </Link>
@@ -71,11 +71,11 @@ function PortalLinks() {
         <Link
           key={s}
           href={`/support?source=${s}`}
-          className="group rounded-xl bg-white border border-gray-200 p-6 hover:border-blue-300 hover:shadow-md transition-all"
+          className="group rounded-xl bg-white border border-gray-200 p-6 hover:border-brand-300 hover:shadow-md transition-all"
         >
-          <div className="text-lg font-bold text-gray-900 group-hover:text-blue-700">{SOURCE_INFO[s].label}</div>
+          <div className="text-lg font-bold text-gray-900 group-hover:text-brand-700">{SOURCE_INFO[s].label}</div>
           <div className="text-sm text-gray-500 mt-1">{SOURCE_INFO[s].description}</div>
-          <div className="mt-4 text-sm font-medium text-blue-600">공고 보기 &rarr;</div>
+          <div className="mt-4 text-sm font-medium text-brand-700">공고 보기 &rarr;</div>
         </Link>
       ))}
     </div>

@@ -53,15 +53,15 @@ export default async function TaxSubSectionPage({ params, searchParams }: { para
   return (
     <div className="max-w-7xl mx-auto px-6 py-12">
       <nav className="flex items-center gap-2 text-sm text-gray-400 mb-6">
-        <Link href="/tax" className="hover:text-blue-600">세무</Link>
+        <Link href="/tax" className="hover:text-brand-700">세무</Link>
         <span>/</span>
-        <Link href={`/tax/${law.id}`} className="hover:text-blue-600">{law.label}</Link>
+        <Link href={`/tax/${law.id}`} className="hover:text-brand-700">{law.label}</Link>
         <span>/</span>
         <span className="text-gray-900 font-medium">{section.label}</span>
       </nav>
 
       <h1 className="text-3xl font-bold text-gray-900 mb-5">
-        {law.label} <span className="text-blue-700">{section.label}</span>
+        {law.label} <span className="text-brand-700">{section.label}</span>
       </h1>
 
       <div className="mb-8 -mx-1 flex gap-1 overflow-x-auto border-b border-gray-200 px-1">
@@ -71,7 +71,7 @@ export default async function TaxSubSectionPage({ params, searchParams }: { para
             href={`/tax/${law.id}/${s.id}`}
             aria-current={s.id === subSection ? "page" : undefined}
             className={`shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
-              s.id === subSection ? "border-blue-600 text-blue-700" : "border-transparent text-gray-500 hover:text-gray-800"
+              s.id === subSection ? "border-brand-600 text-brand-700" : "border-transparent text-gray-500 hover:text-gray-800"
             }`}
           >
             {s.label}
@@ -155,7 +155,7 @@ async function SectionContent({
     <>
       <p className="mb-4 text-sm text-gray-500">
         국가법령정보센터에서 &lsquo;{CASE_QUERY[lawId] ?? ids.law.name}&rsquo;(으)로 검색한 판례예요. 국세청 예규·질의회신은{" "}
-        <a href={NTS_TAXLAW_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+        <a href={NTS_TAXLAW_URL} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">
           국세법령정보시스템
         </a>
         에서 볼 수 있어요.
@@ -174,7 +174,7 @@ function LawMeta({ doc }: { doc: LawDocument }) {
       </span>
       <span>시행 {doc.effectiveAt}</span>
       {doc.ministry && <span>{doc.ministry}</span>}
-      <a href={doc.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-blue-600 hover:underline">
+      <a href={doc.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-brand-700 hover:underline">
         국가법령정보센터 원문 &rarr;
       </a>
     </div>
@@ -196,7 +196,7 @@ function NtsNotice({ lawId, what, lawName }: { lawId: string; what: string; lawN
         href={NTS_TAXLAW_URL}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
+        className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700"
       >
         국세법령정보시스템 열기 &rarr;
       </a>
@@ -224,7 +224,7 @@ function ErrorNotice({ message, lawName }: { message: string; lawName: string })
         href={`https://www.law.go.kr/법령/${encodeURIComponent(lawName)}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-blue-700 underline"
+        className="text-brand-700 underline"
       >
         국가법령정보센터에서 직접 보기
       </a>

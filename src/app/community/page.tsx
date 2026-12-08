@@ -16,16 +16,16 @@ export default function CommunityPage() {
         </p>
       </div>
 
-      <div className="bg-blue-50 rounded-xl p-6 mb-8 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+      <div className="bg-brand-50 rounded-xl p-6 mb-8 flex flex-col sm:flex-row items-start sm:items-center gap-4">
         <div className="flex-1">
-          <h3 className="font-semibold text-blue-900">자격 인증 필요</h3>
-          <p className="text-sm text-blue-700 mt-1">
+          <h3 className="font-semibold text-brand-900">자격 인증 필요</h3>
+          <p className="text-sm text-brand-700 mt-1">
             커뮤니티 이용을 위해서는 해당 자격증 인증이 필요합니다.
           </p>
         </div>
         <Link
           href="/signup"
-          className="px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors shrink-0"
+          className="px-5 py-2.5 bg-brand-600 text-white rounded-lg text-sm font-medium hover:bg-brand-700 transition-colors shrink-0"
         >
           회원가입 &amp; 인증
         </Link>
@@ -38,18 +38,18 @@ export default function CommunityPage() {
             href={`/community/${cat.id}`}
             className={`rounded-xl border p-8 transition-all group ${
               i === 0
-                ? "bg-blue-600 text-white border-blue-600 hover:bg-blue-700 sm:col-span-2 lg:col-span-1"
-                : "bg-white border-gray-200 hover:border-blue-300 hover:shadow-lg"
+                ? "bg-brand-600 text-white border-brand-600 hover:bg-brand-700 sm:col-span-2 lg:col-span-1"
+                : "bg-white border-gray-200 hover:border-brand-300 hover:shadow-lg"
             }`}
           >
             <div
               className={`text-xl font-bold mb-2 ${
-                i === 0 ? "text-white" : "text-gray-900 group-hover:text-blue-700"
+                i === 0 ? "text-white" : "text-gray-900 group-hover:text-brand-700"
               }`}
             >
               {cat.label}
             </div>
-            <p className={`text-sm ${i === 0 ? "text-blue-100" : "text-gray-500"}`}>
+            <p className={`text-sm ${i === 0 ? "text-brand-100" : "text-gray-500"}`}>
               {cat.description}
             </p>
             {i === 0 && (
@@ -58,7 +58,7 @@ export default function CommunityPage() {
               </div>
             )}
             {i > 0 && (
-              <div className="mt-4 text-xs text-gray-400 group-hover:text-blue-500">
+              <div className="mt-4 text-xs text-gray-400 group-hover:text-brand-600">
                 바로가기 &rarr;
               </div>
             )}
