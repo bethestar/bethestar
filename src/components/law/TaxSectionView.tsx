@@ -18,6 +18,8 @@ import TaxRuleText from "@/components/law/TaxRuleText";
 import { getRulesByLawArticle, getTaxRules } from "@/lib/taxRules";
 import AppendixList from "@/components/law/AppendixList";
 import CaseList from "@/components/law/CaseList";
+import { getDelegationMap } from "@/lib/lawDelegationData";
+import type { DelegationMap } from "@/lib/lawDelegation";
 
 
 const LEVEL_BY_SECTION: Record<string, LawLevel> = {
@@ -109,7 +111,7 @@ async function SectionContent({
 
   // 데이터만 try 안에서 가져오고, 렌더링은 try 밖에서 한다.
   type Loaded =
-    | { kind: "law"; doc: LawDocument; rulesByArticle?: Awaited<ReturnType<typeof getRulesByLawArticle>> }
+    | { kind: "law"; doc: LawDocument; rulesByArticle?: Awaited<ReturnType<typeof getRulesByLawArticle>>; delegations?: DelegationMap }
     | { kind: "appendix"; type: "별표" | "서식"; docs: LawDocument[] }
     | { kind: "cases"; data: Awaited<ReturnType<typeof searchCases>> };
   let loaded: Loaded;
@@ -118,7 +120,11 @@ async function SectionContent({
     if (level) {
       // 법(법률) 조문에는 관련 기본통칙을 함께 표시한다.
       const rulesByArticle = level === "law" ? await getRulesByLawArticle(lawId) : undefined;
-      loaded = { kind: "law", doc: await getLawDocument(ids[level].id), rulesByArticle };
+      const doc = await getLawDocument(ids[level].id);
+      // 법률·시행령의 위임 문구 → 시행령·시행규칙 조문 (실패해도 본문은 보인다)
+      const delegations =
+        level === "rule" ? undefined : await getDelegationMap(doc, level, { law: ids.law.id, decree: ids.decree.id, rule: ids.rule.id });
+      loaded = { kind: "law", doc, rulesByArticle, delegations };
     } else if (subSection === "appendix" || subSection === "forms") {
       const docs = await Promise.all((["law", "decree", "rule"] as LawLevel[]).map((l) => getLawDocument(ids[l].id)));
       loaded = { kind: "appendix", type: subSection === "appendix" ? "별표" : "서식", docs };
@@ -138,7 +144,13 @@ async function SectionContent({
     return (
       <>
         <LawMeta doc={loaded.doc} />
-        <LawText doc={loaded.doc} rulesByArticle={loaded.rulesByArticle} rulesPath={`/tax/${lawId}/general-rules`} />
+        <LawText
+          doc={loaded.doc}
+          rulesByArticle={loaded.rulesByArticle}
+          rulesPath={`/tax/${lawId}/general-rules`}
+          delegations={loaded.delegations}
+          delegationHrefs={{ decree: `/tax/${lawId}/enforcement-decree`, rule: `/tax/${lawId}/enforcement-rules` }}
+        />
       </>
     );
   }
