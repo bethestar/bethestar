@@ -42,11 +42,10 @@ export default async function BoardPage({
     <div className="mx-auto max-w-4xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
       <BoardTabs current={board.id} />
 
-      <div className="mt-5 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-gray-900">{board.label}</h1>
-          <p className="mt-1 text-sm text-gray-500">{board.description}</p>
-        </div>
+      {/* 게시판 이름은 위 탭에 이미 있으므로 화면에선 숨기고, 설명 한 줄과 PC용 글쓰기 버튼만 둔다 */}
+      <h1 className="sr-only">{board.label}</h1>
+      <div className="mt-4 flex items-center justify-between gap-4">
+        <p className="text-sm text-gray-500">{board.description}</p>
         <Link
           href={`/community/${board.id}/write`}
           className="hidden h-10 shrink-0 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 lg:inline-flex"
@@ -56,7 +55,7 @@ export default async function BoardPage({
       </div>
 
       {isQna && (
-        <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="거르기">
+        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="거르기">
           {QNA_FILTERS.map((c) => {
             const active = f === c.id;
             return (

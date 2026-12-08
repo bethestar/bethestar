@@ -18,7 +18,7 @@ export default function HomeBoardTabs({ boards }: { boards: BoardLatest[] }) {
 
   return (
     <div>
-      <div role="tablist" aria-label="게시판 최신글" className="-mx-1 flex gap-4 overflow-x-auto px-1 whitespace-nowrap">
+      <div role="tablist" aria-label="게시판 최신글" className="-mx-1 flex gap-4 overflow-x-auto px-1 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {boards.map((b, i) => (
           <button
             key={b.id}
