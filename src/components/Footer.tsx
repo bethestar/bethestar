@@ -16,7 +16,7 @@ export default function Footer() {
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold text-gray-900 mb-3">법령</h3>
+            <h3 className="text-sm font-semibold text-gray-900 mb-3">세법</h3>
             <ul className="space-y-2 text-sm">
               {taxLaws.slice(0, 5).map((law) => (
                 <li key={law.id}>
@@ -31,7 +31,7 @@ export default function Footer() {
           <div>
             <h3 className="text-sm font-semibold text-gray-900 mb-3">서비스</h3>
             <ul className="space-y-2 text-sm">
-              {mainMenuItems.slice(2).map((item) => (
+              {mainMenuItems.filter((item) => item.id !== "tax" && item.id !== "accounting").map((item) => (
                 <li key={item.id}>
                   <Link href={item.href} className="hover:text-brand-700 transition-colors">
                     {item.label}

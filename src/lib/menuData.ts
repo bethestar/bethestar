@@ -267,11 +267,12 @@ export interface MenuItem {
 }
 
 export const mainMenuItems: MenuItem[] = [
-  { id: "tax", label: "법령", href: "/tax" },
-  { id: "accounting", label: "회계", href: "/accounting" },
+  { id: "tax", label: "세법", href: "/tax" },
   { id: "other-laws", label: "기타법", href: "/other-laws" },
   { id: "calculator", label: "계산기", href: "/calculator" },
   { id: "forms", label: "양식", href: "/forms" },
   { id: "community", label: "커뮤니티", href: "/community" },
   { id: "support", label: "지원사업", href: "/support" },
+  // 회계는 아직 준비 중이라 맨 뒤
+  { id: "accounting", label: "회계", href: "/accounting" },
 ];
