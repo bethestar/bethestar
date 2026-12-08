@@ -29,7 +29,8 @@ function cleanDetail(d) {
  * gap: 법령명 뒤 괄호 부분 "(2009. 12. 31. 법률 제9897호로 개정되기 전의 것)" / "(1974.12.24.법률 제2705호)"
  */
 function citedBefore(gap, old, start, date) {
-  const m = /(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/.exec(gap);
+  // 날짜가 여럿이면 마지막 것: "(1994. 12. 22. … 전문 개정되어 1995. 12. 29. … 개정되기 전의 것)"
+  const m = [...gap.matchAll(/(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/g)].pop();
   if (m) {
     const d = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
     // "…개정되기 전의 것": 그 날짜 전날까지의 판본 → 날짜가 시작일 이하면 앞섬
@@ -84,6 +85,8 @@ function takeNote(s, i, names, out, level) {
   if (s[j] !== "(") return i;
   const end = skipParen(s, j);
   let inner = s.slice(j + 1, end - 1).trim();
+  // "(현행 삭제)": 지금은 없는 조항이므로 바로 앞 인용을 뺀다
+  if (/^현행\s*삭제/.test(inner) && out.length) out[out.length - 1] = { ...out[out.length - 1], renumbered: true };
   // "(현행 제104조 제4항 제1호 참조)" 처럼 법령명이 없으면 지금 인용 중인 법령의 현행 조문
   if (/^현행\s*제\d/.test(inner)) inner = `${names[level]} ${inner.replace(/^현행\s*/, "")}`;
   if (Object.values(names).some((n) => inner.includes(n))) {
@@ -177,8 +180,8 @@ export function parsePrecRefs(text, names, opts = {}) {
         const sub = SUB.exec(s.slice(j));
         const detail = sub ? cleanDetail(sub[0]) : "";
         if (sub) j += sub[0].length;
-        j = takeNote(s, j, names, out, level);
         push(level, current.anchor, detail);
+        j = takeNote(s, j, names, out, level);
       } else if (current && /^제\d+(?:항|호)/.test(rest)) {
         const sub = SUB.exec(rest);
         if (!sub) break;
