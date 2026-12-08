@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import LawLineText from "./LawLineText";
 import type { DelegateLevel, DelegationTarget, LawArticleResponse, PhraseLink } from "@/lib/lawDelegation";
 
 const LINE_INDENT = ["", "pl-5", "pl-10"];
@@ -23,32 +24,38 @@ export default function DelegatedLine({
 }) {
   const [open, setOpen] = useState<number | null>(null);
   const sorted = [...links].sort((a, b) => a.start - b.start);
-  const parts: React.ReactNode[] = [];
-  let pos = 0;
-  sorted.forEach((l, i) => {
-    if (l.start < pos) return;
-    parts.push(text.slice(pos, l.start));
-    parts.push(
-      <button
-        key={i}
-        type="button"
-        aria-expanded={open === i}
-        onClick={() => setOpen(open === i ? null : i)}
-        className={`inline rounded-sm px-0.5 font-medium underline decoration-brand-300 decoration-2 underline-offset-4 transition-colors hover:bg-brand-50 hover:text-brand-800 ${
-          open === i ? "bg-brand-50 text-brand-800" : "text-brand-700"
-        }`}
-      >
-        {text.slice(l.start, l.end)}
-      </button>,
-    );
-    pos = l.end;
-  });
-  parts.push(text.slice(pos));
+  // 일반 글 조각(원래 줄의 offset 부터)에 들어 있는 위임 문구만 버튼으로 바꾼다. 표 안의 문구는 링크하지 않는다.
+  const renderText = (seg: string, offset: number) => {
+    const parts: React.ReactNode[] = [];
+    let pos = 0;
+    sorted.forEach((l, i) => {
+      const s0 = l.start - offset;
+      const e0 = l.end - offset;
+      if (s0 < pos || e0 > seg.length) return;
+      parts.push(seg.slice(pos, s0));
+      parts.push(
+        <button
+          key={i}
+          type="button"
+          aria-expanded={open === i}
+          onClick={() => setOpen(open === i ? null : i)}
+          className={`inline rounded-sm px-0.5 font-medium underline decoration-brand-300 decoration-2 underline-offset-4 transition-colors hover:bg-brand-50 hover:text-brand-800 ${
+            open === i ? "bg-brand-50 text-brand-800" : "text-brand-700"
+          }`}
+        >
+          {seg.slice(s0, e0)}
+        </button>,
+      );
+      pos = e0;
+    });
+    parts.push(seg.slice(pos));
+    return parts;
+  };
 
   const active = open !== null ? sorted[open] : undefined;
   return (
     <>
-      <p className={className}>{parts}</p>
+      <LawLineText text={text} className={className} renderText={renderText} />
       {active && <DelegationBox link={active} hrefs={hrefs} articleLabel={articleLabel} indent={className.match(/pl-\d+/)?.[0] ?? ""} />}
     </>
   );
@@ -136,9 +143,7 @@ function TargetArticle({ target, href }: { target: DelegationTarget; href?: stri
         <div className="space-y-1">
           {data.units.flatMap((u, ui) =>
             u.lines.map((l, li) => (
-              <p key={`${ui}-${li}`} className={`whitespace-pre-line ${LINE_INDENT[l.depth] ?? ""}`}>
-                {l.text}
-              </p>
+              <LawLineText key={`${ui}-${li}`} text={l.text} className={`whitespace-pre-line ${LINE_INDENT[l.depth] ?? ""}`} />
             )),
           )}
         </div>

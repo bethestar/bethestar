@@ -4,6 +4,7 @@ import type { RuleRef } from "@/lib/taxRules";
 import MobileToc from "./MobileToc";
 import { displayLineText, type DelegateLevel, type DelegationMap, type PhraseLink } from "@/lib/lawDelegation";
 import DelegatedLine from "./DelegatedLine";
+import LawLineText from "./LawLineText";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900", // 편
@@ -124,7 +125,7 @@ function Article({
           {item.title && <span className="ml-1">({item.title})</span>}
         </a>
       </h3>
-      <div className="space-y-1.5 text-[15px] leading-relaxed text-gray-700">
+      <div className="space-y-1.5 text-[15px] leading-relaxed text-gray-700 [overflow-wrap:anywhere]">
         {item.lines.map((line, i) => {
           // 첫 줄의 "제n조(제목)" 머리말은 위 제목과 겹치므로 뺀다
           const text = displayLineText(line, i);
@@ -133,9 +134,7 @@ function Article({
           return lineLinks?.length ? (
             <DelegatedLine key={i} text={text} className={cls} links={lineLinks} hrefs={hrefs} articleLabel={item.label} />
           ) : (
-            <p key={i} className={cls}>
-              {text}
-            </p>
+            <LawLineText key={i} text={text} className={cls} />
           );
         })}
       </div>
