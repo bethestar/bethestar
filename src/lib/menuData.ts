@@ -157,6 +157,12 @@ export const otherLawCategories: OtherLawCategory[] = [
       { id: "national-tax-collection", label: "국세징수법" },
       { id: "tax-crime-punishment", label: "조세범 처벌법" },
       { id: "tax-crime-procedure", label: "조세범 처벌절차법" },
+    ],
+  },
+  {
+    id: "local-tax",
+    label: "지방세",
+    laws: [
       { id: "local-tax-basic", label: "지방세기본법" },
       { id: "local-tax-collection", label: "지방세징수법" },
       { id: "local-tax-incentive", label: "지방세특례제한법" },
@@ -207,7 +213,6 @@ export const otherLawCategories: OtherLawCategory[] = [
     id: "international-trade",
     label: "국제거래법",
     laws: [
-      { id: "customs", label: "관세법" },
       { id: "foreign-trade", label: "대외무역법" },
       { id: "foreign-investment-promotion", label: "외국인투자 촉진법" },
     ],
@@ -222,6 +227,7 @@ export const otherLawCategories: OtherLawCategory[] = [
       { id: "rural-special-tax", label: "농어촌특별세법" },
       { id: "stamp-tax", label: "인지세법" },
       { id: "securities-transaction-tax", label: "증권거래세법" },
+      { id: "customs", label: "관세법" },
     ],
   },
 ];

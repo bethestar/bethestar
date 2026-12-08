@@ -1,7 +1,7 @@
 import { otherLawCategories } from "@/lib/menuData";
 
 /** 법령 첫 화면 칩 순서: 세법, 그다음 세무와 가까운 분야부터. */
-const FIRST = ["other-tax-related", "tax-procedure-law"];
+const FIRST = ["other-tax-related", "local-tax", "tax-procedure-law"];
 
 export const lawHubCategories = [
   ...FIRST.map((id) => otherLawCategories.find((c) => c.id === id)!).filter(Boolean),
