@@ -1,7 +1,7 @@
 import { otherLawCategories } from "@/lib/menuData";
 
 /**
- * 법령 첫 화면 칩 순서: 국세 → 지방세 → 기타 세법 → 조세절차·처벌법 → 그 밖의 분야 (menuData otherLawCategories 순서).
+ * 법령 첫 화면 칩 순서: 국세 → 지방세 → 기타 국세 → 조세절차·처벌법 → 그 밖의 분야 (menuData otherLawCategories 순서).
  * "국세" 칩(/tax)은 지방세법을 뺀 세목 법령, 지방세법은 "지방세" 칩(/other-laws/local-tax) 맨 앞에 나온다.
  */
 export const lawHubCategories = otherLawCategories;

@@ -109,15 +109,16 @@ export const otherLawCategories: OtherLawCategory[] = [
   },
   {
     id: "other-tax-related",
-    label: "기타 세법",
+    // 국세기본법 제2조 제1호의 국세 가운데 세법 칩 8개 외 세목 (같은 호 순서). 관세는 국세가 아니라 국제거래법에 둔다.
+    label: "기타 국세",
     laws: [
       { id: "individual-consumption-tax", label: "개별소비세법" },
-      { id: "education-tax", label: "교육세법" },
       { id: "transportation-energy-environment-tax", label: "교통·에너지·환경세법" },
-      { id: "rural-special-tax", label: "농어촌특별세법" },
+      { id: "liquor-tax", label: "주세법" },
       { id: "stamp-tax", label: "인지세법" },
       { id: "securities-transaction-tax", label: "증권거래세법" },
-      { id: "customs", label: "관세법" },
+      { id: "education-tax", label: "교육세법" },
+      { id: "rural-special-tax", label: "농어촌특별세법" },
     ],
   },
   {
@@ -228,6 +229,7 @@ export const otherLawCategories: OtherLawCategory[] = [
     label: "국제거래법",
     laws: [
       { id: "foreign-trade", label: "대외무역법" },
+      { id: "customs", label: "관세법" },
       { id: "foreign-investment-promotion", label: "외국인투자 촉진법" },
     ],
   },
