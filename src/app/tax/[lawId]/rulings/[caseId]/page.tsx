@@ -18,7 +18,7 @@ export default async function CasePage({ params }: { params: Params }) {
   return (
     <div className="max-w-4xl mx-auto px-6 py-12">
       <nav className="flex flex-wrap items-center gap-2 text-sm text-gray-400 mb-8">
-        <Link href="/tax" className="hover:text-brand-700">법령</Link>
+        <Link href="/tax" className="hover:text-brand-700">세법</Link>
         <span>/</span>
         <Link href={`/tax/${law.id}`} className="hover:text-brand-700">{law.label}</Link>
         <span>/</span>
