@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { otherLawCategories } from "@/lib/menuData";
 import { OTHER_LAW_DOCS, type OtherLawDoc } from "@/lib/otherLawIds";
@@ -28,7 +28,12 @@ export function generateStaticParams() {
 function resolve(categoryId: string, lawId: string) {
   const category = otherLawCategories.find((c) => c.id === categoryId);
   const law = category?.laws.find((l) => l.id === lawId);
-  if (!category || !law) notFound();
+  if (!category || !law) {
+    // 분야를 옮긴 법령의 예전 주소는 새 분야로 보낸다.
+    const moved = otherLawCategories.find((c) => c.laws.some((l) => l.id === lawId));
+    if (moved) redirect(`/other-laws/${moved.id}/${lawId}`);
+    notFound();
+  }
   return { category, law, docs: OTHER_LAW_DOCS[lawId] ?? [] };
 }
 
