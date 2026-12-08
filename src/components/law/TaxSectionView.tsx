@@ -53,7 +53,7 @@ export default async function TaxSectionView({ lawId, subSection, page = 1 }: { 
       <LawPageHeader
         crumbs={[
           { href: "/tax", label: "법령" },
-          { href: "/tax#tax", label: "세법" },
+          law.id === "local-tax" ? { href: "/other-laws/local-tax", label: "지방세" } : { href: "/tax", label: "국세" },
         ]}
         title={law.label}
         sub={subSection === "law" ? undefined : section.label}

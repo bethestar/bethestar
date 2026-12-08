@@ -77,12 +77,6 @@ export const taxLaws: TaxLaw[] = [
     sections: lawSubSections,
   },
   {
-    id: "local-tax",
-    label: "지방세법",
-    shortLabel: "지방세",
-    sections: lawSubSections,
-  },
-  {
     id: "national-tax-basic",
     label: "국세기본법",
     shortLabel: "국기법",
@@ -94,9 +88,47 @@ export const taxLaws: TaxLaw[] = [
     shortLabel: "국조법",
     sections: lawSubSections,
   },
+  // 지방세법은 국세가 아니라 맨 뒤 (법령 첫 화면에서는 '지방세' 칩에 나온다)
+  {
+    id: "local-tax",
+    label: "지방세법",
+    shortLabel: "지방세",
+    sections: lawSubSections,
+  },
 ];
 
 export const otherLawCategories: OtherLawCategory[] = [
+  {
+    id: "local-tax",
+    label: "지방세",
+    laws: [
+      { id: "local-tax-basic", label: "지방세기본법" },
+      { id: "local-tax-collection", label: "지방세징수법" },
+      { id: "local-tax-incentive", label: "지방세특례제한법" },
+    ],
+  },
+  {
+    id: "other-tax-related",
+    label: "기타 세법",
+    laws: [
+      { id: "individual-consumption-tax", label: "개별소비세법" },
+      { id: "education-tax", label: "교육세법" },
+      { id: "transportation-energy-environment-tax", label: "교통·에너지·환경세법" },
+      { id: "rural-special-tax", label: "농어촌특별세법" },
+      { id: "stamp-tax", label: "인지세법" },
+      { id: "securities-transaction-tax", label: "증권거래세법" },
+      { id: "customs", label: "관세법" },
+    ],
+  },
+  {
+    id: "tax-procedure-law",
+    label: "조세절차·처벌법",
+    laws: [
+      { id: "national-tax-collection", label: "국세징수법" },
+      { id: "tax-crime-punishment", label: "조세범 처벌법" },
+      { id: "tax-crime-procedure", label: "조세범 처벌절차법" },
+    ],
+  },
   {
     id: "civil-law",
     label: "민사법",
@@ -151,24 +183,6 @@ export const otherLawCategories: OtherLawCategory[] = [
     ],
   },
   {
-    id: "tax-procedure-law",
-    label: "조세절차·처벌법",
-    laws: [
-      { id: "national-tax-collection", label: "국세징수법" },
-      { id: "tax-crime-punishment", label: "조세범 처벌법" },
-      { id: "tax-crime-procedure", label: "조세범 처벌절차법" },
-    ],
-  },
-  {
-    id: "local-tax",
-    label: "지방세",
-    laws: [
-      { id: "local-tax-basic", label: "지방세기본법" },
-      { id: "local-tax-collection", label: "지방세징수법" },
-      { id: "local-tax-incentive", label: "지방세특례제한법" },
-    ],
-  },
-  {
     id: "finance-forex-law",
     label: "금융·외환법",
     laws: [
@@ -215,19 +229,6 @@ export const otherLawCategories: OtherLawCategory[] = [
     laws: [
       { id: "foreign-trade", label: "대외무역법" },
       { id: "foreign-investment-promotion", label: "외국인투자 촉진법" },
-    ],
-  },
-  {
-    id: "other-tax-related",
-    label: "기타 세법",
-    laws: [
-      { id: "individual-consumption-tax", label: "개별소비세법" },
-      { id: "education-tax", label: "교육세법" },
-      { id: "transportation-energy-environment-tax", label: "교통·에너지·환경세법" },
-      { id: "rural-special-tax", label: "농어촌특별세법" },
-      { id: "stamp-tax", label: "인지세법" },
-      { id: "securities-transaction-tax", label: "증권거래세법" },
-      { id: "customs", label: "관세법" },
     ],
   },
 ];
