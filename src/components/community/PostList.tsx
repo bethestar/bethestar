@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ANSWER_LABEL, type Post } from "@/lib/community";
+import { ANSWER_LABEL, type Post } from "@/lib/communityShared";
 
 /** 게시판 글 목록(제목 한 줄씩). 글이 없으면 emptyText 를 보여 준다. */
 export default function PostList({
@@ -46,7 +46,7 @@ export default function PostList({
               {!compact && (
                 <span className="mt-0.5 block text-xs text-gray-400">
                   {p.answer && <>{ANSWER_LABEL[p.answer]} · </>}
-                  {p.authorRole} · {p.createdAt} · 추천 {p.likes}
+                  {p.authorName && <>{p.authorName} · </>}{p.authorRole} · {p.createdAt} · 추천 {p.likes}
                 </span>
               )}
             </span>

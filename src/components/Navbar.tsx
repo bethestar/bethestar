@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import QuickSearch from "@/components/home/QuickSearch";
+import AuthLinks from "@/components/auth/AuthLinks";
 import {
   mainMenuItems,
   taxLaws,
@@ -475,15 +476,7 @@ export default function Navbar() {
             </Link>
 
             <div className="hidden sm:flex items-center gap-4 text-sm">
-              <Link href="/login" className="text-gray-600 hover:text-gray-900 transition-colors">
-                로그인
-              </Link>
-              <Link
-                href="/signup"
-                className="px-4 py-2 bg-brand-600 text-white font-semibold rounded-lg hover:bg-brand-700 transition-colors"
-              >
-                회원가입
-              </Link>
+              <AuthLinks />
             </div>
 
             {/* Mobile hamburger */}

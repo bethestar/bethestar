@@ -35,7 +35,7 @@ export default async function BoardPage({
   const board = communityCategories.find((c) => c.id === boardId);
   if (!board) notFound();
 
-  const posts = await getLatestPosts(board.id);
+  const posts = await getLatestPosts(board.id, 50, board.id === "qna" ? f : "");
   const isQna = board.id === "qna";
 
   return (
@@ -48,7 +48,7 @@ export default async function BoardPage({
           <p className="mt-1 text-sm text-gray-500">{board.description}</p>
         </div>
         <Link
-          href="/login"
+          href={`/community/${board.id}/write`}
           className="hidden h-10 shrink-0 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 lg:inline-flex"
         >
           {isQna ? "질문하기" : "글쓰기"}
@@ -80,12 +80,12 @@ export default async function BoardPage({
         <PostList
           posts={posts}
           emptyText={isQna ? "아직 올라온 질문이 없어요." : "아직 올라온 글이 없어요."}
-          writeHref="/login"
+          writeHref={`/community/${board.id}/write`}
         />
       </div>
 
       <Link
-        href="/login"
+        href={`/community/${board.id}/write`}
         className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-12 items-center rounded-full bg-brand-600 px-5 text-sm font-bold text-white shadow-lg hover:bg-brand-700 lg:hidden"
       >
         {isQna ? "질문하기" : "글쓰기"}

@@ -1,42 +1,148 @@
 /**
- * 커뮤니티 글 데이터.
- * 아직 글 저장소(DB)와 로그인이 없어서 모든 목록이 빈 배열이다.
- * 저장소를 붙이면 이 파일의 함수만 바꾸면 화면은 그대로 쓴다.
+ * 커뮤니티 글 데이터(Supabase). 테이블 구조: supabase/migrations/0001_community.sql
+ * Supabase 연결 값이 없으면 모든 목록이 빈 배열이다.
  */
+import { createClient } from "@/lib/supabase/server";
 
-export type AnswerState = "waiting" | "answered" | "accepted";
+import { QNA_TAGS, type AnswerState, type Comment, type Post, type PostDetail } from "@/lib/communityShared";
+export * from "@/lib/communityShared";
 
-export interface Post {
-  id: string;
-  boardId: string;
-  /** 말머리(세목 등). 세무 Q&A는 양도·상증·법인·소득·부가 */
-  tag?: string;
-  title: string;
-  /** 글쓴이 구분: 세무사 / 사무소 직원 / 경리 */
-  authorRole: string;
-  createdAt: string;
-  comments: number;
-  likes: number;
-  /** 세무 Q&A 글만 쓴다 */
-  answer?: AnswerState;
+const POST_COLUMNS =
+  "id, board_id, tag, title, answer_state, comment_count, like_count, created_at, author:profiles(nickname, role)";
+
+/** "3분 전", "2시간 전", "12.3" 처럼 짧게. 한국 시간 기준 */
+export function timeAgo(iso: string, now = Date.now()): string {
+  const diff = Math.max(0, now - new Date(iso).getTime());
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return "방금";
+  if (min < 60) return `${min}분 전`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h}시간 전`;
+  const d = new Date(new Date(iso).getTime() + 9 * 3600000);
+  return `${d.getUTCMonth() + 1}.${d.getUTCDate()}`;
 }
 
-/** 세무 Q&A 말머리 */
-export const QNA_TAGS = ["양도", "상증", "법인", "소득", "부가"] as const;
-
-export const ANSWER_LABEL: Record<AnswerState, string> = {
-  waiting: "답변 대기",
-  answered: "답변 있음",
-  accepted: "답변 채택",
+type Row = {
+  id: number;
+  board_id: string;
+  tag: string | null;
+  title: string;
+  answer_state: AnswerState | null;
+  comment_count: number;
+  like_count: number;
+  created_at: string;
+  body?: string;
+  author_id?: string;
+  author: { nickname: string; role: string } | { nickname: string; role: string }[] | null;
 };
 
-export async function getLatestPosts(boardId?: string, limit = 20): Promise<Post[]> {
-  void boardId;
-  void limit;
-  return [];
+function one<T>(v: T | T[] | null): T | null {
+  return Array.isArray(v) ? (v[0] ?? null) : v;
 }
 
+function toPost(r: Row): Post {
+  const a = one(r.author);
+  return {
+    id: String(r.id),
+    boardId: r.board_id,
+    tag: r.tag ?? undefined,
+    title: r.title,
+    authorRole: a?.role ?? "",
+    authorName: a?.nickname ?? "",
+    createdAt: timeAgo(r.created_at),
+    comments: r.comment_count,
+    likes: r.like_count,
+    answer: r.answer_state ?? undefined,
+  };
+}
+
+/**
+ * 최신글. filter: "" 전체 / "popular" 추천 1개 이상 추천순 / "waiting" 답변 대기 / 말머리(양도 등)
+ */
+export async function getLatestPosts(boardId?: string, limit = 20, filter = ""): Promise<Post[]> {
+  const supabase = await createClient();
+  if (!supabase) return [];
+  let q = supabase.from("posts").select(POST_COLUMNS);
+  if (boardId) q = q.eq("board_id", boardId);
+  if (filter === "popular") q = q.gt("like_count", 0).order("like_count", { ascending: false });
+  else if (filter === "waiting") q = q.eq("answer_state", "waiting");
+  else if ((QNA_TAGS as readonly string[]).includes(filter)) q = q.eq("tag", filter);
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(limit);
+  if (error || !data) return [];
+  return (data as unknown as Row[]).map(toPost);
+}
+
+/** 오늘의 인기글: 최근 7일 글 중 추천 1개 이상, 추천·댓글 많은 순 */
 export async function getPopularPosts(limit = 5): Promise<Post[]> {
-  void limit;
-  return [];
+  const supabase = await createClient();
+  if (!supabase) return [];
+  const since = new Date(Date.now() - 7 * 86400000).toISOString();
+  const { data, error } = await supabase
+    .from("posts")
+    .select(POST_COLUMNS)
+    .gte("created_at", since)
+    .gt("like_count", 0)
+    .order("like_count", { ascending: false })
+    .order("comment_count", { ascending: false })
+    .limit(limit);
+  if (error || !data) return [];
+  return (data as unknown as Row[]).map(toPost);
+}
+
+export async function getPost(id: string): Promise<PostDetail | null> {
+  if (!/^\d+$/.test(id)) return null;
+  const supabase = await createClient();
+  if (!supabase) return null;
+  const { data } = await supabase
+    .from("posts")
+    .select(`${POST_COLUMNS}, body, author_id`)
+    .eq("id", Number(id))
+    .maybeSingle();
+  if (!data) return null;
+  const r = data as unknown as Row;
+  return { ...toPost(r), body: r.body ?? "", authorId: r.author_id ?? "", createdAtIso: r.created_at };
+}
+
+export async function getComments(postId: string): Promise<Comment[]> {
+  const supabase = await createClient();
+  if (!supabase) return [];
+  const { data } = await supabase
+    .from("comments")
+    .select("id, body, author_id, created_at, author:profiles(nickname, role)")
+    .eq("post_id", Number(postId))
+    .order("created_at", { ascending: true })
+    .limit(500);
+  if (!data) return [];
+  return (
+    data as unknown as {
+      id: number;
+      body: string;
+      author_id: string;
+      created_at: string;
+      author: Row["author"];
+    }[]
+  ).map((c) => {
+    const a = one(c.author);
+    return {
+      id: String(c.id),
+      body: c.body,
+      authorId: c.author_id,
+      authorName: a?.nickname ?? "",
+      authorRole: a?.role ?? "",
+      createdAt: timeAgo(c.created_at),
+    };
+  });
+}
+
+/** 지금 사용자가 이 글을 추천했는지 */
+export async function hasLiked(postId: string, userId: string): Promise<boolean> {
+  const supabase = await createClient();
+  if (!supabase) return false;
+  const { data } = await supabase
+    .from("post_likes")
+    .select("post_id")
+    .eq("post_id", Number(postId))
+    .eq("user_id", userId)
+    .maybeSingle();
+  return Boolean(data);
 }

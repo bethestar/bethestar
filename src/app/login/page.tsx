@@ -1,79 +1,50 @@
-"use client";
-
 import Link from "next/link";
-import { useState } from "react";
+import { redirect } from "next/navigation";
+import { supabaseReady } from "@/lib/supabase/config";
+import { getMe } from "@/lib/supabase/server";
+import KakaoButton from "@/components/auth/KakaoButton";
+import NotReady from "@/components/auth/NotReady";
+import LoginForm from "./LoginForm";
 
-export default function LoginPage() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+export const metadata = { title: "로그인 | 세무인" };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-  };
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string; error?: string }>;
+}) {
+  const { next: nextRaw = "/community", error } = await searchParams;
+  const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/community";
+  if (await getMe()) redirect(next);
 
   return (
-    <div className="min-h-[calc(100vh-200px)] flex items-center justify-center px-6 py-16">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="text-3xl font-extrabold tracking-tight text-brand-600 mb-4">세무인</div>
-          <h1 className="text-2xl font-bold text-gray-900">로그인</h1>
-          <p className="text-gray-500 mt-2">세무인에 오신 것을 환영합니다</p>
-        </div>
+    <div className="mx-auto w-full max-w-sm px-4 py-12">
+      <h1 className="text-2xl font-extrabold text-gray-900">로그인</h1>
+      <p className="mt-1 text-sm text-gray-500">로그인하면 글과 댓글을 쓰고 추천할 수 있어요.</p>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1.5">
-              이메일
-            </label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="example@email.com"
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
-              required
-            />
-          </div>
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1.5">
-              비밀번호
-            </label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="비밀번호를 입력하세요"
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
-              required
-            />
-          </div>
-
-          <div className="flex items-center justify-between text-sm">
-            <label className="flex items-center gap-2 text-gray-600">
-              <input type="checkbox" className="rounded border-gray-300" />
-              로그인 유지
-            </label>
-            <Link href="/forgot-password" className="text-brand-700 hover:text-brand-800">
-              비밀번호 찾기
-            </Link>
-          </div>
-
-          <button
-            type="submit"
-            className="w-full py-3 bg-brand-600 text-white font-semibold rounded-lg hover:bg-brand-700 transition-colors"
-          >
-            로그인
-          </button>
-        </form>
-
-        <div className="mt-6 text-center text-sm text-gray-500">
-          아직 회원이 아니신가요?{" "}
-          <Link href="/signup" className="text-brand-700 font-medium hover:text-brand-800">
-            회원가입
-          </Link>
-        </div>
+      <div className="mt-8 space-y-6">
+        {!supabaseReady ? (
+          <NotReady />
+        ) : (
+          <>
+            {error && (
+              <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
+                로그인하지 못했어요. 다시 시도해 주세요.
+              </p>
+            )}
+            <KakaoButton next={next} label="카카오로 로그인" />
+            <div className="flex items-center gap-3 text-xs text-gray-400">
+              <span className="h-px flex-1 bg-gray-200" />또는<span className="h-px flex-1 bg-gray-200" />
+            </div>
+            <LoginForm next={next} />
+            <p className="text-center text-sm text-gray-500">
+              아직 회원이 아니신가요?{" "}
+              <Link href="/signup" className="font-semibold text-brand-700 hover:text-brand-800">
+                회원가입
+              </Link>
+            </p>
+          </>
+        )}
       </div>
     </div>
   );
