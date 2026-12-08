@@ -5,7 +5,7 @@ import { communityCategories } from "@/lib/menuData";
 export default function BoardTabs({ current }: { current?: string }) {
   const tabs = [{ id: "", label: "전체" }, ...communityCategories];
   return (
-    <nav aria-label="게시판" className="-mx-4 overflow-x-auto border-b border-gray-200 px-4 sm:mx-0 sm:px-0">
+    <nav aria-label="게시판" className="-mx-4 overflow-x-auto border-b border-gray-200 px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
       <ul className="flex gap-5 whitespace-nowrap">
         {tabs.map((t) => {
           const active = (current ?? "") === t.id;
