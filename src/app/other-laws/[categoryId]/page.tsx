@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { otherLawCategories } from "@/lib/menuData";
+import { OTHER_LAW_DOCS } from "@/lib/otherLawIds";
 
 export function generateStaticParams() {
   return otherLawCategories.map((cat) => ({ categoryId: cat.id }));
@@ -65,7 +66,7 @@ export default async function OtherLawCategoryPage({
                 {law.label}
               </div>
               <div className="text-xs text-gray-400 mt-0.5">
-                법령 · 시행령 · 시행규칙
+                {OTHER_LAW_DOCS[law.id]?.map((d) => d.label).join(" · ") || "부처별 규칙"}
               </div>
             </div>
           </Link>

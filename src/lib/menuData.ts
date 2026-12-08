@@ -198,7 +198,7 @@ export const otherLawCategories: OtherLawCategory[] = [
     label: "기업관련법",
     laws: [
       { id: "sme-basic", label: "중소기업기본법" },
-      { id: "venture-business", label: "벤처기업육성에 관한 특별조치법" },
+      { id: "venture-business", label: "벤처기업육성에 관한 특별법" },
       { id: "debtor-rehabilitation", label: "채무자 회생 및 파산에 관한 법률" },
       { id: "small-business-promotion", label: "소상공인 보호 및 지원에 관한 법률" },
     ],
