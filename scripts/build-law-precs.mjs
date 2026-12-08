@@ -41,6 +41,19 @@ const FAMILIES = {
  * - 소득세법 시행령: 1994. 12. 31. 대통령령 제14467호 전문개정 (판례 참조조문 "…전문 개정되기 전의 것" 표기).
  * - 소득세법 시행규칙: 1994. 5. 13. 시행본과 1996. 1. 1. 시행본의 제71조가 다름(연혁법령 조회). 정확한 전문개정일은 확인하지 못해 1996. 1. 1.로 보수적으로 둠.
  */
+/** 현행 법령ID (src/lib/lawGoKr.ts TAX_LAW_IDS 와 같음): 법·시행령·시행규칙. 조문별 본조신설일을 읽는 데 쓴다. */
+const LAW_IDS = {
+  "corporate-tax": ["001563", "003608", "007229"],
+  "income-tax": ["001565", "003956", "007507"],
+  vat: ["001571", "003666", "007289"],
+  "tax-incentive": ["001584", "004920", "008218"],
+  "inheritance-gift-tax": ["001561", "003814", "007388"],
+  "comprehensive-real-estate-tax": ["009873", "009968", "009967"],
+  "local-tax": ["001649", "005077", "008334"],
+  "national-tax-basic": ["001586", "002884", "006741"],
+  "international-tax": ["000603", "002942", "006780"],
+};
+
 const CUTOFFS = {
   "income-tax": { law: "1995-01-01", decree: "1995-01-01", rule: "1996-01-01" },
 };
@@ -150,11 +163,42 @@ async function loadExisting(file) {
 }
 
 /** 판례 → 조문 색인 (원문 참조조문에서 매번 다시 만든다: 파서를 고치면 다시 부르지 않고 반영된다) */
-function buildIndex(cases, names, cutoffs) {
+/**
+ * 현행 법령 본문에서 조문이 그 번호로 생긴 날과 옮겨진 내역을 읽는다.
+ * - "[본조신설 2009. 12. 31.]" → since[a1] = 2009-12-31 (여럿이면 가장 늦은 날)
+ * - "[제1조에서 이동 <2009. 12. 31.>]" (제2조에 붙은 표시) → since[a2] = 2009-12-31, moved[a1] = { to: a2, date }
+ * 그날 전 판본을 인용한 판례는 옮겨 간 조문으로 붙이거나(moved), 같은 번호의 다른 조문이라 뺀다(since).
+ */
+async function fetchArticleHistory(lawId) {
+  const json = await drf("lawService.do", { target: "law", ID: lawId });
+  const units = asArray(json?.["법령"]?.["조문"]?.["조문단위"]);
+  if (units.length === 0) throw new Error(`법령 ${lawId} 본문을 받지 못했습니다.`);
+  const since = {};
+  const moved = {};
+  const date = (y, m, d) => `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+  const later = (a, b) => (!a || b > a ? b : a);
+  for (const u of units) {
+    if (u["조문여부"] !== "조문") continue;
+    const no = String(u["조문번호"] ?? "");
+    const branch = String(u["조문가지번호"] ?? "").replace(/^0+/, "");
+    const anchor = `a${no}${branch ? `-${branch}` : ""}`;
+    const text = plain(JSON.stringify(u)).replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    for (const m of text.matchAll(/본조신설\s*(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/g)) since[anchor] = later(since[anchor], date(m[1], m[2], m[3]));
+    for (const m of text.matchAll(/제(\d+)조(?:의(\d+))?에서\s*이동\s*<?\s*(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/g)) {
+      const d = date(m[3], m[4], m[5]);
+      const from = `a${m[1]}${m[2] ? `-${m[2]}` : ""}`;
+      since[anchor] = later(since[anchor], d);
+      if (from !== anchor && (!moved[from] || d > moved[from].date)) moved[from] = { to: anchor, date: d };
+    }
+  }
+  return { since, moved };
+}
+
+function buildIndex(cases, names, cutoffs, history = {}) {
   const index = { law: {}, decree: {}, rule: {} };
   const levels = { law: names[0], decree: names[1], rule: names[2] };
   for (const [id, c] of Object.entries(cases)) {
-    for (const r of mergeRefs(parsePrecRefs(c.refs, levels, { date: c.date, cutoffs }))) {
+    for (const r of mergeRefs(parsePrecRefs(c.refs, levels, { date: c.date, cutoffs, since: history.since, moved: history.moved }))) {
       (index[r.level][r.anchor] ??= []).push([id, r.details.join(" · "), r.current ? 0 : 1]);
     }
   }
@@ -182,12 +226,23 @@ async function buildFamily(menuId) {
 
   if (REINDEX) {
     if (!prev) throw new Error(`${file} 이 없습니다.`);
-    const data = { ...prev, index: buildIndex(cases, names, CUTOFFS[menuId]) };
+    const data = { ...prev, cutoffs: CUTOFFS[menuId], index: buildIndex(cases, names, CUTOFFS[menuId], prev.history) };
     await save(file, data);
     const again = Object.entries(others).filter(([, r]) => parsePrecRefs(r, levels).length > 0).length;
     console.log(`  색인만 다시 만듦. 이제 연결되는 미수록 판례 ${again}건은 다음 실행(--reindex 없이)에서 받습니다.`);
     return;
   }
+
+  const [lawId, decreeId, ruleId] = LAW_IDS[menuId];
+  const hist = { law: await fetchArticleHistory(lawId), decree: await fetchArticleHistory(decreeId), rule: await fetchArticleHistory(ruleId) };
+  const history = {
+    since: { law: hist.law.since, decree: hist.decree.since, rule: hist.rule.since },
+    moved: { law: hist.law.moved, decree: hist.decree.moved, rule: hist.rule.moved },
+  };
+  const n = (o) => Object.keys(o).length;
+  console.log(
+    `  조문 연혁: 신설·이동일 법 ${n(history.since.law)}조 · 시행령 ${n(history.since.decree)}조 · 시행규칙 ${n(history.since.rule)}조 / 옮겨진 조 법 ${n(history.moved.law)} · 시행령 ${n(history.moved.decree)} · 시행규칙 ${n(history.moved.rule)}`,
+  );
 
   const allSupreme = await supremeTotal();
   const ids = new Set();
@@ -245,7 +300,8 @@ async function buildFamily(menuId) {
     builtAt: new Date().toISOString(),
     source: { api: "국가법령정보센터 Open API lawSearch target=prec, JO=참조법령명, org=400201(대법원)", listTotals: totals },
     cutoffs: CUTOFFS[menuId],
-    index: buildIndex(cases, names, CUTOFFS[menuId]),
+    history,
+    index: buildIndex(cases, names, CUTOFFS[menuId], history),
     cases,
     others,
   });
