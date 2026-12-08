@@ -18,6 +18,9 @@ export interface LawRefInfo {
   anchors: Set<string>;
   /** 같은 법령 묶음의 법률·시행령·시행규칙 */
   family: Partial<Record<RefLevel, LawRefDoc>>;
+  /** 펼친 상자 안처럼 지금 페이지가 아닌 문서면 그 문서의 주소 (없으면 모름). 본문이면 undefined 가 아니라 nested=false. */
+  nested?: boolean;
+  selfHref?: string;
 }
 
 export const LawRefCtx = createContext<LawRefInfo | null>(null);
@@ -28,14 +31,21 @@ export function LawRefProvider({
   self,
   anchors,
   family,
+  nested,
+  selfHref,
   children,
 }: {
+  nested?: boolean;
+  selfHref?: string;
   level: RefLevel;
   self: { id: string; name: string };
   anchors: string[];
   family: Partial<Record<RefLevel, LawRefDoc>>;
   children: React.ReactNode;
 }) {
-  const value = useMemo(() => ({ level, self, anchors: new Set(anchors), family }), [level, self, anchors, family]);
+  const value = useMemo(
+    () => ({ level, self, anchors: new Set(anchors), family, nested, selfHref }),
+    [level, self, anchors, family, nested, selfHref],
+  );
   return <LawRefCtx.Provider value={value}>{children}</LawRefCtx.Provider>;
 }

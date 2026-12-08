@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { taxLaws } from "@/lib/menuData";
@@ -14,6 +13,7 @@ import {
   type LawLevel,
 } from "@/lib/lawGoKr";
 import LawText from "@/components/law/LawText";
+import LawPageHeader from "@/components/law/LawPageHeader";
 import TaxRuleText from "@/components/law/TaxRuleText";
 import { getRulesByLawArticle, getTaxRules } from "@/lib/taxRules";
 import AppendixList from "@/components/law/AppendixList";
@@ -48,33 +48,16 @@ export default async function TaxSectionView({ lawId, subSection, page = 1 }: { 
   const { law, section, ids } = resolve(lawId, subSection);
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-12">
-      <nav className="flex items-center gap-2 text-sm text-gray-400 mb-6">
-        <Link href="/tax" className="hover:text-brand-700">세무</Link>
-        <span>/</span>
-        <Link href={`/tax/${law.id}`} className="hover:text-brand-700">{law.label}</Link>
-        <span>/</span>
-        <span className="text-gray-900 font-medium">{section.label}</span>
-      </nav>
-
-      <h1 className="text-3xl font-bold text-gray-900 mb-5">
-        {law.label} <span className="text-brand-700">{section.label}</span>
-      </h1>
-
-      <div className="mb-8 -mx-1 flex gap-1 overflow-x-auto border-b border-gray-200 px-1">
-        {law.sections.map((s) => (
-          <Link
-            key={s.id}
-            href={`/tax/${law.id}/${s.id}`}
-            aria-current={s.id === subSection ? "page" : undefined}
-            className={`shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
-              s.id === subSection ? "border-brand-600 text-brand-700" : "border-transparent text-gray-500 hover:text-gray-800"
-            }`}
-          >
-            {s.label}
-          </Link>
-        ))}
-      </div>
+    <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
+      <LawPageHeader
+        crumbs={[
+          { href: "/tax", label: "법령" },
+          { href: "/tax#tax", label: "세법" },
+        ]}
+        title={law.label}
+        sub={subSection === "law" ? undefined : section.label}
+        chips={law.sections.map((s) => ({ href: `/tax/${law.id}/${s.id}`, label: s.label, active: s.id === subSection }))}
+      />
 
       <Suspense key={`${subSection}-${page}`} fallback={<LoadingText />}>
         <SectionContent lawId={law.id} subSection={subSection} page={page} ids={ids} />
