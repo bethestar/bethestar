@@ -245,14 +245,13 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "tax-refund-calc", label: "환급세액 계산기", description: "부가세·소득세 환급세액 계산" },
 ];
 
+/** 커뮤니티 게시판. 세무사·세무사무소 직원·경리 실무자가 함께 쓴다(직종별로 나누지 않는다). */
 export const communityCategories: CommunityCategory[] = [
-  { id: "tax-accountant", label: "세무사", description: "세무사 전용 커뮤니티" },
-  { id: "cpa", label: "회계사", description: "공인회계사 전용 커뮤니티" },
-  { id: "appraiser", label: "감정평가사", description: "감정평가사 전용 커뮤니티" },
-  { id: "judicial-scrivener", label: "법무사", description: "법무사 전용 커뮤니티" },
-  { id: "labor-attorney", label: "공인노무사", description: "공인노무사 전용 커뮤니티" },
-  { id: "customs-broker", label: "관세사", description: "관세사 전용 커뮤니티" },
-  { id: "licensed-realtor", label: "공인중개사", description: "공인중개사 전용 커뮤니티" },
+  { id: "qna", label: "세무 Q&A", description: "세목별 실무 질문과 답변" },
+  { id: "free", label: "자유", description: "실무자끼리 자유롭게 나누는 이야기" },
+  { id: "office", label: "사무소 운영", description: "수임·기장료·직원·프로그램 등 사무소 운영 이야기" },
+  { id: "bookkeeping", label: "경리 실무", description: "급여·4대보험·증빙·결산 등 경리 업무" },
+  { id: "jobs", label: "구인·구직", description: "세무사무소·경리 채용과 구직" },
 ];
 
 export interface MenuItem {
