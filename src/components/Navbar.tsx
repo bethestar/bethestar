@@ -12,9 +12,14 @@ import {
   communityCategories,
 } from "@/lib/menuData";
 
+// 펼침 메뉴 최대 높이: 화면 높이 - 상단 메뉴 아래 끝(--nav-bottom). 넘치면 메뉴 안에서 스크롤.
+const MENU_MAX_HEIGHT = "calc(100vh - var(--nav-bottom, 121px) - 8px)";
+// 화면 폭 전체로 펼치는 메뉴. 나머지는 해당 메뉴 바로 아래에 작은 상자로 뜬다.
+const WIDE_MENUS = new Set(["tax", "other-laws", "calculator"]);
+
 function TaxMegaMenu() {
   return (
-    <div className="absolute left-0 top-full w-screen bg-white shadow-xl border-t border-gray-200 z-50">
+    <div className="absolute inset-x-0 top-full bg-white shadow-xl border-t border-gray-200 z-50 overflow-y-auto overscroll-contain" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="max-w-7xl mx-auto px-6 py-8">
         <div className="grid grid-cols-3 gap-6 lg:grid-cols-4 xl:grid-cols-5">
           {taxLaws.map((law) => (
@@ -47,7 +52,7 @@ function TaxMegaMenu() {
 
 function OtherLawsMegaMenu() {
   return (
-    <div className="absolute left-0 top-full w-screen bg-white shadow-xl border-t border-gray-200 z-50">
+    <div className="absolute inset-x-0 top-full bg-white shadow-xl border-t border-gray-200 z-50 overflow-y-auto overscroll-contain" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="max-w-7xl mx-auto px-6 py-8">
         <div className="grid grid-cols-2 gap-8 lg:grid-cols-3 xl:grid-cols-4">
           {otherLawCategories.map((category) => (
@@ -77,7 +82,7 @@ function OtherLawsMegaMenu() {
 
 function CalculatorMegaMenu() {
   return (
-    <div className="absolute left-0 top-full w-screen bg-white shadow-xl border-t border-gray-200 z-50">
+    <div className="absolute inset-x-0 top-full bg-white shadow-xl border-t border-gray-200 z-50 overflow-y-auto overscroll-contain" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="max-w-7xl mx-auto px-6 py-8">
         <div className="flex gap-12">
           <div className="flex-1">
@@ -127,7 +132,7 @@ function CalculatorMegaMenu() {
 
 function CommunityMegaMenu() {
   return (
-    <div className="absolute left-0 top-full bg-white shadow-xl border-t border-gray-200 z-50 rounded-b-lg min-w-[320px]">
+    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain min-w-[400px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="p-6">
         <h3 className="text-sm font-bold text-gray-900 mb-4">전문가 커뮤니티</h3>
         <ul className="space-y-2">
@@ -137,10 +142,10 @@ function CommunityMegaMenu() {
                 href={`/community/${cat.id}`}
                 className="flex items-center justify-between p-2.5 rounded-lg hover:bg-gray-50 transition-colors group"
               >
-                <span className="text-sm font-medium text-gray-700 group-hover:text-brand-700">
+                <span className="text-sm font-medium text-gray-700 group-hover:text-brand-700 whitespace-nowrap">
                   {cat.label}
                 </span>
-                <span className="text-xs text-gray-400">{cat.description}</span>
+                <span className="text-xs text-gray-400 ml-4 text-right">{cat.description}</span>
               </Link>
             </li>
           ))}
@@ -152,7 +157,7 @@ function CommunityMegaMenu() {
 
 function FormsMegaMenu() {
   return (
-    <div className="absolute left-0 top-full bg-white shadow-xl border-t border-gray-200 z-50 rounded-b-lg min-w-[280px]">
+    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain min-w-[280px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="p-6">
         <h3 className="text-sm font-bold text-gray-900 mb-4">세법별 양식</h3>
         <ul className="space-y-1.5">
@@ -177,7 +182,7 @@ function FormsMegaMenu() {
 
 function AccountingMegaMenu() {
   return (
-    <div className="absolute left-0 top-full bg-white shadow-xl border-t border-gray-200 z-50 rounded-b-lg min-w-[280px]">
+    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain min-w-[280px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="p-6">
         <h3 className="text-sm font-bold text-gray-900 mb-3">회계</h3>
         <p className="text-sm text-gray-500">
@@ -199,7 +204,7 @@ function SupportMegaMenu() {
     { href: "/support?source=gov24", label: "보조금·혜택", desc: "보조금24 공공서비스" },
   ];
   return (
-    <div className="absolute right-0 top-full bg-white shadow-xl border-t border-gray-200 z-50 rounded-b-lg min-w-[320px]">
+    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain min-w-[360px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="p-6">
         <h3 className="text-sm font-bold text-gray-900 mb-4">정부지원사업</h3>
         <ul className="space-y-2">
@@ -435,6 +440,10 @@ export default function Navbar() {
 
   const handleMenuEnter = (menuId: string) => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    if (navRef.current) {
+      const bottom = Math.max(0, navRef.current.getBoundingClientRect().bottom);
+      document.documentElement.style.setProperty("--nav-bottom", `${bottom}px`);
+    }
     setActiveMenu(menuId);
   };
 
@@ -498,7 +507,7 @@ export default function Navbar() {
             {mainMenuItems.map((item) => (
               <div
                 key={item.id}
-                className="h-full"
+                className="relative h-full"
                 onMouseEnter={() => handleMenuEnter(item.id)}
                 onMouseLeave={handleMenuLeave}
               >
@@ -512,6 +521,7 @@ export default function Navbar() {
                 >
                   {item.label}
                 </Link>
+                {activeMenu === item.id && !WIDE_MENUS.has(item.id) && renderMegaMenu()}
               </div>
             ))}
           </nav>
@@ -528,7 +538,7 @@ export default function Navbar() {
 
         {/* Mega menu dropdown */}
         <div onMouseEnter={() => { if (timeoutRef.current) clearTimeout(timeoutRef.current); }} onMouseLeave={handleMenuLeave}>
-          {renderMegaMenu()}
+          {activeMenu && WIDE_MENUS.has(activeMenu) && renderMegaMenu()}
         </div>
       </header>
 
