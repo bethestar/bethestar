@@ -4,7 +4,8 @@ import type { RuleRef } from "@/lib/taxRules";
 import MobileToc from "./MobileToc";
 import { displayLineText, type DelegateLevel, type DelegationMap, type PhraseLink } from "@/lib/lawDelegation";
 import DelegatedLine from "./DelegatedLine";
-import LawLineText from "./LawLineText";
+import { LawRefProvider, type LawRefDoc } from "./LawRefContext";
+import type { RefLevel } from "@/lib/lawRefs";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900", // 편
@@ -22,8 +23,11 @@ export default function LawText({
   rulesPath,
   delegations,
   delegationHrefs = {},
+  refs,
 }: {
   doc: LawDocument;
+  /** 조문 인용 링크: 지금 문서의 단계와 같은 법령 묶음(법률·시행령·시행규칙) */
+  refs?: { level: RefLevel; family: Partial<Record<RefLevel, LawRefDoc>> };
   /** 위임 문구 링크 (조문 앵커 → 줄 번호 → 링크) */
   delegations?: DelegationMap;
   /** 시행령·시행규칙 탭 주소 */
@@ -53,6 +57,12 @@ export default function LawText({
       </aside>
 
       <article className="min-w-0">
+        <LawRefProvider
+          level={refs?.level ?? "law"}
+          self={{ id: doc.id, name: doc.name }}
+          anchors={articles.map((a) => a.anchor)}
+          family={refs?.family ?? {}}
+        >
         {doc.items.map((item) =>
           item.kind === "heading" ? (
             <Heading key={item.key} item={item} />
@@ -67,6 +77,7 @@ export default function LawText({
             />
           ),
         )}
+        </LawRefProvider>
       </article>
     </div>
   );
@@ -130,12 +141,7 @@ function Article({
           // 첫 줄의 "제n조(제목)" 머리말은 위 제목과 겹치므로 뺀다
           const text = displayLineText(line, i);
           const cls = `whitespace-pre-line ${LINE_INDENT[line.depth] ?? ""}`;
-          const lineLinks = links?.[i];
-          return lineLinks?.length ? (
-            <DelegatedLine key={i} text={text} className={cls} links={lineLinks} hrefs={hrefs} articleLabel={item.label} />
-          ) : (
-            <LawLineText key={i} text={text} className={cls} />
-          );
+          return <DelegatedLine key={i} text={text} className={cls} links={links?.[i]} hrefs={hrefs} articleLabel={item.label} />;
         })}
       </div>
       {item.note && <p className="mt-2 text-xs text-gray-400">{item.note}</p>}

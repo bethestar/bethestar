@@ -150,6 +150,14 @@ async function SectionContent({
           rulesPath={`/tax/${lawId}/general-rules`}
           delegations={loaded.delegations}
           delegationHrefs={{ decree: `/tax/${lawId}/enforcement-decree`, rule: `/tax/${lawId}/enforcement-rules` }}
+          refs={{
+            level: LEVEL_BY_SECTION[subSection],
+            family: {
+              law: { ...ids.law, href: `/tax/${lawId}/law` },
+              decree: { ...ids.decree, href: `/tax/${lawId}/enforcement-decree` },
+              rule: { ...ids.rule, href: `/tax/${lawId}/enforcement-rules` },
+            },
+          }}
         />
       </>
     );
