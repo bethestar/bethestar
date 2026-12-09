@@ -19,6 +19,7 @@ import {
   hasTaxRules,
   type ArticleRelated,
 } from "@/lib/taxRules";
+import LawBodyFallbackNotice from "@/components/law/LawBodyFallbackNotice";
 
 type Params = Promise<{ categoryId: string; lawId: string }>;
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -205,17 +206,20 @@ async function TabContent({
 
 function LawMeta({ doc }: { doc: LawDocument }) {
   return (
-    <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
-      <span className="font-semibold text-gray-900">{doc.name}</span>
-      <span>
-        {doc.kind} 제{doc.promulgationNo}호 · {doc.promulgatedAt} {doc.amendType}
-      </span>
-      <span>시행 {doc.effectiveAt}</span>
-      {doc.ministry && <span>{doc.ministry}</span>}
-      <a href={doc.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-brand-700 hover:underline">
-        국가법령정보센터 원문 &rarr;
-      </a>
-    </div>
+    <>
+      <LawBodyFallbackNotice doc={doc} />
+      <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
+        <span className="font-semibold text-gray-900">{doc.name}</span>
+        <span>
+          {doc.kind} 제{doc.promulgationNo}호 · {doc.promulgatedAt} {doc.amendType}
+        </span>
+        <span>시행 {doc.effectiveAt}</span>
+        {doc.ministry && <span>{doc.ministry}</span>}
+        <a href={doc.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-brand-700 hover:underline">
+          국가법령정보센터 원문 &rarr;
+        </a>
+      </div>
+    </>
   );
 }
 

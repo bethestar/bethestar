@@ -38,6 +38,8 @@ export function findArticleRefs(text: string, pageLevel: RefLevel): ArticleRef[]
   const out: ArticleRef[] = [];
   let prev: { end: number; target: RefTarget | null } | null = null;
   let lastQualified: RefTarget | null = null;
+  /** lastQualified 인용이 끝난 위치 ("같은 법"이 그보다 뒤에 나온 「법령명」을 가리키는지 가리는 데 씀) */
+  let lastQualifiedAt = -1;
   for (const m of text.matchAll(TOKEN)) {
     const start = m.index!;
     const end = start + m[0].length;
@@ -46,8 +48,11 @@ export function findArticleRefs(text: string, pageLevel: RefLevel): ArticleRef[]
     if (prev && CHAIN_GAP.test(text.slice(prev.end, start))) {
       target = prev.target;
     } else {
-      target = qualify(text.slice(0, start), pageLevel, lastQualified);
-      if (target && target.kind !== "self") lastQualified = target;
+      target = qualify(text.slice(0, start), pageLevel, lastQualified, lastQualifiedAt);
+      if (target && target.kind !== "self") {
+        lastQualified = target;
+        lastQualifiedAt = end;
+      }
     }
     prev = { end, target };
     if (!target) continue;
@@ -69,7 +74,7 @@ export function findArticleRefs(text: string, pageLevel: RefLevel): ArticleRef[]
 }
 
 /** 인용 바로 앞 글로 어느 법령인지 정한다. 모르면 null (링크 안 함). */
-function qualify(pre: string, pageLevel: RefLevel, last: RefTarget | null): RefTarget | null {
+function qualify(pre: string, pageLevel: RefLevel, lastRef: RefTarget | null, lastAt: number): RefTarget | null {
   const p = pre.replace(/\s+$/, "");
   // 「법령명」 (뒤에 괄호가 붙을 수 있음)
   const named = p.match(/(종전의\s*|구\s*)?「([^「」]+)」(\s*\(([^()]*)\))?$/);
@@ -80,6 +85,16 @@ function qualify(pre: string, pageLevel: RefLevel, last: RefTarget | null): RefT
   }
   const same = p.match(/같은\s?(법|영)(\s?시행령|\s?시행규칙)?$/);
   if (same) {
+    // "같은 법"은 바로 앞에 나온 법령. 조문 인용 없이 이름만 나온 「법령명」(예: 「조세특례제한법」에 따른 조세특례(같은 법 제104조의8…))이
+    // 마지막 조문 인용보다 뒤에 있으면 그 법령으로 본다.
+    let last = lastRef;
+    const head = p.slice(0, p.length - same[0].length);
+    const names = [...head.matchAll(/(종전의\s*|구\s*)?「([^「」]+)」/g)];
+    const lastName = names[names.length - 1];
+    if (lastName && lastName.index! + lastName[0].length > lastAt) {
+      if (lastName[1]) return null;
+      last = { kind: "named", name: lastName[2].replace(/\s+/g, " ").trim() };
+    }
     if (!last) return null;
     if (!same[2]) return last;
     // "같은 법 시행령" — 앞 법령이 법률 이름일 때만

@@ -21,6 +21,7 @@ import CaseList from "@/components/law/CaseList";
 import { getDelegationMap } from "@/lib/lawDelegationData";
 import type { DelegationMap } from "@/lib/lawDelegation";
 import { getPrecCounts } from "@/lib/lawPrecs";
+import LawBodyFallbackNotice from "@/components/law/LawBodyFallbackNotice";
 
 
 const LEVEL_BY_SECTION: Record<string, LawLevel> = {
@@ -184,17 +185,20 @@ async function SectionContent({
 
 function LawMeta({ doc }: { doc: LawDocument }) {
   return (
-    <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
-      <span className="font-semibold text-gray-900">{doc.name}</span>
-      <span>
-        {doc.kind} 제{doc.promulgationNo}호 · {doc.promulgatedAt} {doc.amendType}
-      </span>
-      <span>시행 {doc.effectiveAt}</span>
-      {doc.ministry && <span>{doc.ministry}</span>}
-      <a href={doc.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-brand-700 hover:underline">
-        국가법령정보센터 원문 &rarr;
-      </a>
-    </div>
+    <>
+      <LawBodyFallbackNotice doc={doc} />
+      <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
+        <span className="font-semibold text-gray-900">{doc.name}</span>
+        <span>
+          {doc.kind} 제{doc.promulgationNo}호 · {doc.promulgatedAt} {doc.amendType}
+        </span>
+        <span>시행 {doc.effectiveAt}</span>
+        {doc.ministry && <span>{doc.ministry}</span>}
+        <a href={doc.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-brand-700 hover:underline">
+          국가법령정보센터 원문 &rarr;
+        </a>
+      </div>
+    </>
   );
 }
 

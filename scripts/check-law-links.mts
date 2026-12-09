@@ -6,7 +6,7 @@
 // 결과: data/law-links-report.json (문제 링크 목록, OC 값은 넣지 않는다), 화면에 요약
 // 받은 법령 원문은 data/.law-cache/ 에 두고 다시 쓴다 (지우면 새로 받음, 깃에는 안 올림).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { parseLawDocument, TAX_LAW_IDS, type LawArticle, type LawDocument } from "../src/lib/lawGoKr.ts";
+import { parseLawDocument, TAX_LAW_IDS, withBodyFallback, type LawArticle, type LawDocument } from "../src/lib/lawGoKr.ts";
 import { OTHER_LAW_DOCS } from "../src/lib/otherLawIds.ts";
 import { findArticleRefs, type RefLevel } from "../src/lib/lawRefs.ts";
 import { resolveRef, type RefDocInfo } from "../src/lib/lawRefResolve.ts";
@@ -51,7 +51,15 @@ function getDoc(id: string): Promise<LawDocument | null> {
           writeFileSync(f, JSON.stringify(json));
         }
         try {
-          return parseLawDocument(json, id);
+          const doc = parseLawDocument(json, id);
+          // lawGoKr.loadLawDocument 와 같이: 현행본에 조문이 없으면 본문이 있는 마지막 판으로.
+          return await withBodyFallback(doc, async (path, params) => {
+            const key = `${CACHE}/${id}.fb.${path}.${Object.values(params).join("_").replace(/[^\w가-힣]/g, "")}.json`;
+            if (existsSync(key)) return JSON.parse(readFileSync(key, "utf8"));
+            const j = await drf(path, params);
+            writeFileSync(key, JSON.stringify(j));
+            return j;
+          });
         } catch {
           return null;
         }
