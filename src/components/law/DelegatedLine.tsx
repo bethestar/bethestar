@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import LawLineText from "./LawLineText";
 import type { DelegateLevel, DelegationTarget, LawArticleResponse, PhraseLink } from "@/lib/lawDelegation";
 import { findArticleRefs } from "@/lib/lawRefs";
@@ -44,6 +44,20 @@ export default function DelegatedLine({
 }) {
   const ctx = useContext(LawRefCtx);
   const [open, setOpen] = useState<number | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  // 상자는 그 줄(긴 항이면 문단 전체) 아래에 열린다. 폰에서는 화면 밖에 열려 "안 열린다"고 느끼기 쉬워서
+  // 상자 머리가 화면 아래쪽(하단 탭바 근처)보다 밑이면 상자 머리가 화면 40% 높이에 오도록 내려 준다.
+  useEffect(() => {
+    if (open === null) return;
+    const id = requestAnimationFrame(() => {
+      const el = boxRef.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top;
+      if (top > window.innerHeight - 140) window.scrollBy({ top: top - window.innerHeight * 0.4, behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [open]);
   const items = useMemo(() => {
     const all: Item[] = links.map((l) => ({ start: l.start, end: l.end, kind: "d" as const, link: l }));
     if (ctx) {
@@ -100,10 +114,15 @@ export default function DelegatedLine({
   return (
     <>
       <LawLineText text={text} className={className} renderText={renderText} />
-      {active?.kind === "d" && (
-        <DelegationBox link={active.link} hrefs={hrefs} articleLabel={articleLabel} indent={indent} depth={depth + 1} flush={flush} onClose={() => setOpen(null)} />
+      {active && (
+        // 상자가 열렸을 때만 감싼다 (빈 div 가 줄 사이 간격(space-y)을 늘리지 않게)
+        <div ref={boxRef}>
+          {active.kind === "d" && (
+            <DelegationBox link={active.link} hrefs={hrefs} articleLabel={articleLabel} indent={indent} depth={depth + 1} flush={flush} onClose={() => setOpen(null)} />
+          )}
+          {active.kind === "r" && <RefBox target={active.ref} indent={indent} depth={depth + 1} flush={flush} onClose={() => setOpen(null)} />}
+        </div>
       )}
-      {active?.kind === "r" && <RefBox target={active.ref} indent={indent} depth={depth + 1} flush={flush} onClose={() => setOpen(null)} />}
     </>
   );
 }
