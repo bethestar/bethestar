@@ -45,7 +45,7 @@ function pathIndex(root: Group): Map<string, Group[]> {
 
 /**
  * 폰 화면용 조문 목차 (lg 미만에서만 보인다).
- * - 상단 고정 영역 바로 밑에 "제2장 › 제20조 근로소득"처럼 지금 읽는 위치가 붙어 따라온다.
+ * - 상단 고정 영역(법령 칩 덩어리가 있으면 그 밑) 바로 밑에 "제2장 › 제20조 근로소득"처럼 지금 읽는 위치가 붙어 따라온다.
  * - 누르면 아래에서 목록이 올라온다. 장·절·관을 접고 펴고, 맨 위 검색칸에 조 번호나 제목을 치면 바로 찾는다.
  * - 조문을 누르면 목록이 내려가고 그 조문으로 이동한다.
  */
@@ -136,7 +136,9 @@ export default function MobileToc({ entries, unit = "조문" }: { entries: TocEn
     requestAnimationFrame(() => {
       const el = document.getElementById(anchor);
       if (!el) return;
-      const y = el.getBoundingClientRect().top + window.scrollY - top - (barRef.current?.offsetHeight ?? 0) - 8;
+      // 위에 붙어 있는 것들(상단 메뉴·법령 칩 덩어리·이 줄) 밑으로 보이게 맞춘다.
+      const stuck = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--law-sticky-bottom")) || top;
+      const y = el.getBoundingClientRect().top + window.scrollY - stuck - (barRef.current?.offsetHeight ?? 0) - 8;
       window.scrollTo({ top: y });
       history.replaceState(null, "", `#${anchor}`);
     });
@@ -166,7 +168,11 @@ export default function MobileToc({ entries, unit = "조문" }: { entries: TocEn
   // 감싸는 div 를 두면 sticky 가 그 div 안에서만 붙어 있으므로 바로 본문 블록의 자식으로 둔다.
   return (
     <>
-      <div ref={barRef} className="lg:hidden sticky z-30 -mx-6 border-b border-gray-200 bg-white/95 px-6 backdrop-blur" style={{ top }}>
+      <div
+        ref={barRef}
+        className="lg:hidden sticky z-20 -mx-4 border-b border-gray-200 bg-white/95 px-4 backdrop-blur sm:-mx-6 sm:px-6"
+        style={{ top: `var(--law-sticky-bottom, ${top}px)` }}
+      >
         <button
           type="button"
           onClick={openSheet}

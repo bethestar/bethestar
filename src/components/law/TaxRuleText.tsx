@@ -92,7 +92,7 @@ function Heading({ item }: { item: TaxRuleHeading }) {
 
 function Rule({ item, lawPath, decreePath }: { item: TaxRule; lawPath: string; decreePath?: string }) {
   return (
-    <section id={item.anchor} className="scroll-mt-48 lg:scroll-mt-36 border-b border-gray-100 py-5">
+    <section id={item.anchor} className="scroll-mt-[calc(var(--law-sticky-bottom,8rem)+3.5rem)] lg:scroll-mt-36 border-b border-gray-100 py-5">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 className="font-semibold text-gray-900">
           <a href={`#${item.anchor}`} className="hover:text-brand-700">
