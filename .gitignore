@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 국세청 집행기준 PDF (scripts/fetch-nts-rules.mjs 가 받음, 크기 때문에 커밋 안 함)
+/data/nts/exe/*.pdf

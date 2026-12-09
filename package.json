@@ -9,7 +9,8 @@
     "lint": "eslint",
     "precs": "node --env-file=.env.local scripts/build-law-precs.mjs",
     "boxes": "node --env-file=.env.local scripts/scan-law-boxes.mjs",
-    "boxes:check": "node --experimental-strip-types --no-warnings scripts/check-law-boxes.mts"
+    "boxes:check": "node --experimental-strip-types --no-warnings scripts/check-law-boxes.mts",
+    "nts:fetch": "node --env-file=.env.local scripts/fetch-nts-rules.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
