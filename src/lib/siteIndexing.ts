@@ -3,7 +3,7 @@
  *
  * 정식 오픈 전에는 구글·네이버·다음 등 모든 검색엔진에 사이트를 숨긴다.
  * 접속 자체는 막지 않는다. 숨기는 방법은 세 겹이다.
- *   1) robots.txt  : 모든 로봇 Disallow: /          (src/app/robots.ts)
+ *   1) robots.txt  : 구글 외 모든 로봇 Disallow: / (구글은 noindex 를 읽도록 허용, src/app/robots.ts)
  *   2) 메타 태그    : <meta name="robots" content="noindex, nofollow"> (src/app/layout.tsx)
  *   3) 응답 헤더    : X-Robots-Tag: noindex, nofollow  (next.config.ts, API·이미지 포함 전 경로)
  *
