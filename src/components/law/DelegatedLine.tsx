@@ -3,46 +3,20 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import LawLineText from "./LawLineText";
 import type { DelegateLevel, DelegationTarget, LawArticleResponse, PhraseLink } from "@/lib/lawDelegation";
-import { findArticleRefs, type ArticleRef, type RefLevel } from "@/lib/lawRefs";
-import { LawRefCtx, LawRefProvider, type LawRefInfo } from "./LawRefContext";
+import { findArticleRefs } from "@/lib/lawRefs";
+import { resolveRef, type ResolvedRef } from "@/lib/lawRefResolve";
+import { LawRefCtx, LawRefProvider } from "./LawRefContext";
 
 const LINE_INDENT = ["", "pl-5", "pl-10"];
 const LEVEL_NAME: Record<DelegateLevel, string> = { decree: "시행령", rule: "시행규칙" };
 
-type Resolved = { docId?: string; name?: string; href?: string; anchor: string; hang?: number; ho?: string; mok?: string };
+type Resolved = ResolvedRef;
 type Item = { start: number; end: number } & ({ kind: "d"; link: PhraseLink } | { kind: "r"; ref: Resolved });
 
 /** 후보 목록에서 본문까지 펼쳐 보이는 조문 수 (나머지는 제목 링크) */
 const MAX_LIST = 6;
-/** 몇 번까지 펼칠 수 있나: 본문 → 1단 상자 → 2단 상자 (법·영·규칙 3단을 한 화면에서) */
-const MAX_DEPTH = 2;
-
-const NORM = (s: string) => s.replace(/\s+/g, "");
-
-/** 인용이 가리키는 문서를 정한다. 지금 문서에 없는 조문이거나 문서를 모르면 undefined (링크 안 함). */
-function resolveRef(r: ArticleRef, ctx: LawRefInfo): Resolved | undefined {
-  const anchor = `a${r.jo}`;
-  const pos = { hang: r.hang, ho: r.ho, mok: r.mok };
-  let t = r.target;
-  if (t.kind === "named") {
-    const n = NORM(t.name);
-    if (n === NORM(ctx.self.name)) t = { kind: "self" };
-    else {
-      const lv = (Object.keys(ctx.family) as RefLevel[]).find((k) => NORM(ctx.family[k]!.name) === n);
-      if (lv) t = { kind: "family", level: lv };
-    }
-  }
-  // 본문에서 같은 문서면 이 페이지 안 이동(""), 펼친 상자 안이면 그 문서 주소
-  const selfHref = ctx.nested ? ctx.selfHref : "";
-  if (t.kind === "self") return ctx.anchors.has(anchor) ? { docId: ctx.self.id, href: selfHref, anchor, ...pos } : undefined;
-  if (t.kind === "family") {
-    const d = ctx.family[t.level];
-    if (!d) return undefined;
-    if (d.id === ctx.self.id) return ctx.anchors.has(anchor) ? { docId: d.id, href: selfHref, anchor, ...pos } : undefined;
-    return { docId: d.id, href: d.href, anchor, ...pos };
-  }
-  return { name: t.name, anchor, ...pos };
-}
+/** 몇 번까지 펼칠 수 있나: 본문 → 1단 상자 → … → 10단 상자 */
+const MAX_DEPTH = 10;
 
 /**
  * 법령 본문 한 줄. 위임 문구("대통령령으로 정하는")와 조문 인용("제20조", 「법인세법」 제52조)에 링크를 건다.
@@ -55,9 +29,12 @@ export default function DelegatedLine({
   hrefs,
   articleLabel,
   depth = 0,
+  flush = false,
 }: {
   /** 0 = 본문, 1 = 펼친 상자 안 */
   depth?: number;
+  /** 이 줄이 바깥 상자의 맨 끝이면 true: 여기서 펼친 상자의 아래 테두리를 바깥 상자 테두리에 겹쳐 꼬리가 계단처럼 쌓이지 않게 한다. */
+  flush?: boolean;
   text: string;
   className: string;
   links?: PhraseLink[];
@@ -124,30 +101,74 @@ export default function DelegatedLine({
     <>
       <LawLineText text={text} className={className} renderText={renderText} />
       {active?.kind === "d" && (
-        <DelegationBox link={active.link} hrefs={hrefs} articleLabel={articleLabel} indent={indent} depth={depth + 1} />
+        <DelegationBox link={active.link} hrefs={hrefs} articleLabel={articleLabel} indent={indent} depth={depth + 1} flush={flush} onClose={() => setOpen(null)} />
       )}
-      {active?.kind === "r" && <RefBox target={active.ref} indent={indent} depth={depth + 1} />}
+      {active?.kind === "r" && <RefBox target={active.ref} indent={indent} depth={depth + 1} flush={flush} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
 /**
  * 펼친 상자. 항·호 어디서 펼치든 폭은 본문 폭 그대로(들여쓰기 없음).
- * 2단 상자는 1단 상자 안쪽 여백만큼 바깥으로 넓혀 같은 폭으로 보이고, 색(주황 기운)으로 구분한다.
+ * 2단부터는 바깥 상자 안쪽 여백만큼 넓혀 모두 같은 폭으로 보이게 하고,
+ * 색은 흰색·주황 두 가지만 번갈아 써서 몇 단을 펼쳐도 바로 위 상자와 구분되게 한다 (단 번호는 머리의 작은 표시로).
  */
-function boxClass(depth: number) {
-  return depth >= 2
-    ? "-mx-[17px] my-2 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-[14px] leading-relaxed text-gray-700"
-    : "my-2 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-[14px] leading-relaxed text-gray-700 shadow-sm";
+function boxClass(depth: number, flush = false) {
+  if (depth <= 1) return "relative my-2 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-[14px] leading-relaxed text-gray-700 shadow-sm";
+  const tone = depth % 2 === 0 ? "border-brand-200 bg-brand-50" : "border-gray-200 bg-white";
+  // flush: 바깥 상자 아래 여백(12px)+테두리(1px)만큼 내려 바깥 상자와 아래 테두리를 같이 쓴다.
+  return `relative -mx-[17px] ${flush ? "mt-2 -mb-[13px]" : "my-2"} rounded-2xl border ${tone} px-4 py-3 text-[14px] leading-relaxed text-gray-700`;
+}
+
+/** 상자 머리의 단 번호 (2단부터). */
+function DepthBadge({ depth }: { depth: number }) {
+  if (depth < 2) return null;
+  return (
+    <span
+      title={`${depth}단째 펼침`}
+      className={`inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${
+        depth % 2 === 0 ? "bg-white text-brand-700 ring-1 ring-brand-200" : "bg-brand-50 text-brand-700"
+      }`}
+    >
+      {depth}단
+    </span>
+  );
+}
+
+/** 상자 오른쪽 위 접기 버튼. 아래쪽에 두면 여러 단을 펼쳤을 때 버튼이 계단처럼 쌓여서 위에 둔다. */
+function CloseButton({ onClose }: { onClose?: () => void }) {
+  if (!onClose) return null;
+  return (
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label="이 상자 접기"
+      className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-gray-400 hover:bg-black/5 hover:text-gray-600"
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
+      </svg>
+    </button>
+  );
 }
 
 /** 상자 안 조문 줄. 아직 더 펼칠 수 있으면 인용·위임 문구에 링크를 건다. */
-function BoxLines({ data, depth, label }: { data: LawArticleResponse; depth: number; label: string }) {
+function BoxLines({ data, depth, label, flush = false }: { data: LawArticleResponse; depth: number; label: string; flush?: boolean }) {
+  const lastU = data.units.length - 1;
   const lines = data.units.flatMap((u, ui) =>
     u.lines.map((l, li) => {
       const cls = `whitespace-pre-line ${LINE_INDENT[l.depth] ?? ""}`;
       return depth < MAX_DEPTH && data.nest ? (
-        <DelegatedLine key={`${ui}-${li}`} text={l.text} className={cls} links={l.links} hrefs={data.nest.hrefs} articleLabel={label} depth={depth} />
+        <DelegatedLine
+          key={`${ui}-${li}`}
+          text={l.text}
+          className={cls}
+          links={l.links}
+          hrefs={data.nest.hrefs}
+          articleLabel={label}
+          depth={depth}
+          flush={flush && ui === lastU && li === u.lines.length - 1}
+        />
       ) : (
         <LawLineText key={`${ui}-${li}`} text={l.text} className={cls} />
       );
@@ -168,7 +189,19 @@ function BoxLines({ data, depth, label }: { data: LawArticleResponse; depth: num
   );
 }
 
-function RefBox({ target, indent, depth }: { target: Resolved; indent: string; depth: number }) {
+function RefBox({
+  target,
+  indent,
+  depth,
+  flush,
+  onClose,
+}: {
+  target: Resolved;
+  indent: string;
+  depth: number;
+  flush?: boolean;
+  onClose?: () => void;
+}) {
   const [data, setData] = useState<LawArticleResponse | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -196,14 +229,16 @@ function RefBox({ target, indent, depth }: { target: Resolved; indent: string; d
   const full = base !== undefined ? `${base}#${target.anchor}` : undefined;
   return (
     <div className={indent}>
-      <div className={boxClass(depth)}>
+      <div className={boxClass(depth, flush)}>
+        <CloseButton onClose={onClose} />
         {error ? (
           <p className="text-sm text-red-700">{error}</p>
         ) : !data ? (
           <p className="text-sm text-gray-400">불러오는 중…</p>
         ) : (
           <section>
-            <h4 className="mb-1 flex flex-wrap items-baseline gap-x-2 font-semibold text-gray-900">
+            <h4 className="mb-1 flex flex-wrap items-baseline gap-x-2 pr-7 font-semibold text-gray-900">
+              <DepthBadge depth={depth} />
               <span>
                 {data.docName} {data.label}
                 {data.part}
@@ -218,7 +253,7 @@ function RefBox({ target, indent, depth }: { target: Resolved; indent: string; d
             {data.deleted ? (
               <p className="text-sm text-gray-500">삭제된 조문이에요.</p>
             ) : (
-              <BoxLines data={data} depth={depth} label={data.label} />
+              <BoxLines data={data} depth={depth} label={data.label} flush />
             )}
           </section>
         )}
@@ -233,7 +268,11 @@ function DelegationBox({
   articleLabel,
   indent,
   depth,
+  flush,
+  onClose,
 }: {
+  flush?: boolean;
+  onClose?: () => void;
   link: PhraseLink;
   hrefs: Partial<Record<DelegateLevel, string>>;
   articleLabel: string;
@@ -243,23 +282,30 @@ function DelegationBox({
   const levelName = LEVEL_NAME[link.level];
   return (
     <div className={indent}>
-      <div className={boxClass(depth)}>
+      <div className={boxClass(depth, flush)}>
+        <CloseButton onClose={onClose} />
         {link.status === "matched" ? (
           <div className="space-y-4">
-            {link.targets.map((t) => (
-              <TargetArticle key={t.anchor} target={t} href={hrefs[t.level]} depth={depth} />
+            {link.targets.map((t, i) => (
+              <TargetArticle key={t.anchor} target={t} href={hrefs[t.level]} depth={depth} last={i === link.targets.length - 1} />
             ))}
           </div>
         ) : (
           <div>
-            <p className="mb-3 rounded-lg bg-white/70 px-3 py-2 text-xs leading-relaxed text-gray-500">
+            <p className="mb-3 mr-7 rounded-lg bg-white/70 px-3 py-2 text-xs leading-relaxed text-gray-500">
               {link.sibling
                 ? `이 문구가 가리키는 ${levelName} 조문을 하나로 정하지 못했어요. 국가법령정보센터 3단비교에서 이 조문과 같은 법률 조문에 함께 묶인 ${levelName} 조문 ${link.targets.length}개를 모두 보여 드려요.`
                 : `이 문구가 가리키는 ${levelName} 조문을 하나로 정하지 못했어요. 국가법령정보센터 3단비교에서 ${articleLabel}의 위임을 받은 ${levelName} 조문 ${link.targets.length}개를 모두 보여 드려요.`}
             </p>
             <div className="space-y-4">
-              {link.targets.slice(0, MAX_LIST).map((t) => (
-                <TargetArticle key={t.anchor} target={t} href={hrefs[t.level]} depth={depth} />
+              {link.targets.slice(0, MAX_LIST).map((t, i, shown) => (
+                <TargetArticle
+                  key={t.anchor}
+                  target={t}
+                  href={hrefs[t.level]}
+                  depth={depth}
+                  last={i === shown.length - 1 && link.targets.length <= MAX_LIST}
+                />
               ))}
             </div>
             {link.targets.length > MAX_LIST && (
@@ -281,7 +327,7 @@ function DelegationBox({
   );
 }
 
-function TargetArticle({ target, href, depth }: { target: DelegationTarget; href?: string; depth: number }) {
+function TargetArticle({ target, href, depth, last = false }: { target: DelegationTarget; href?: string; depth: number; last?: boolean }) {
   const [data, setData] = useState<LawArticleResponse | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -302,7 +348,8 @@ function TargetArticle({ target, href, depth }: { target: DelegationTarget; href
 
   return (
     <section>
-      <h4 className="mb-1 flex flex-wrap items-baseline gap-x-2 font-semibold text-gray-900">
+      <h4 className="mb-1 flex flex-wrap items-baseline gap-x-2 pr-7 font-semibold text-gray-900">
+        <DepthBadge depth={depth} />
         <span>
           {target.docName} {target.label}
           {target.title && <span className="ml-1">({target.title})</span>}
@@ -318,7 +365,7 @@ function TargetArticle({ target, href, depth }: { target: DelegationTarget; href
       ) : !data ? (
         <p className="text-sm text-gray-400">불러오는 중…</p>
       ) : (
-        <BoxLines data={data} depth={depth} label={target.label} />
+        <BoxLines data={data} depth={depth} label={target.label} flush={last && target.cites.length === 0} />
       )}
       {target.cites.length > 0 && (
         <p className="mt-1.5 text-xs text-gray-400">{target.cites.join(", ")} 인용 · 국가법령정보센터 3단비교 기준</p>

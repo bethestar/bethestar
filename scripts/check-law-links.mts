@@ -1,0 +1,168 @@
+// 법령 본문 조문 인용 링크 전수 점검.
+// 사이트에 나오는 모든 법령(세법 9개 × 법·령·규칙 + 기타법)의 모든 줄에서 화면과 같은 규칙(lawRefs + lawRefResolve)으로
+// 링크를 찾고, 누르면 실제로 조문이 펼쳐지는지(/api/law-article 과 같은 조건) 확인한다.
+//
+// 실행: npm run links:check   (law.go.kr 에 닿는 PC에서, .env.local 의 LAW_GO_KR_OC 필요)
+// 결과: data/law-links-report.json (문제 링크 목록, OC 값은 넣지 않는다), 화면에 요약
+// 받은 법령 원문은 data/.law-cache/ 에 두고 다시 쓴다 (지우면 새로 받음, 깃에는 안 올림).
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { parseLawDocument, TAX_LAW_IDS, type LawArticle, type LawDocument } from "../src/lib/lawGoKr.ts";
+import { OTHER_LAW_DOCS } from "../src/lib/otherLawIds.ts";
+import { findArticleRefs, type RefLevel } from "../src/lib/lawRefs.ts";
+import { resolveRef, type RefDocInfo } from "../src/lib/lawRefResolve.ts";
+import { displayLineText } from "../src/lib/lawDelegation.ts";
+import { otherLawCategories } from "../src/lib/menuData.ts";
+
+const OC = process.env.LAW_GO_KR_OC?.trim();
+if (!OC) {
+  console.error("LAW_GO_KR_OC 가 없습니다 (.env.local).");
+  process.exit(1);
+}
+const CACHE = "data/.law-cache";
+mkdirSync(CACHE, { recursive: true });
+const NORM = (s: string) => s.replace(/\s+/g, "");
+
+async function drf(path: string, params: Record<string, string>): Promise<unknown> {
+  const qs = new URLSearchParams({ OC: OC!, type: "JSON", ...params });
+  let last: unknown;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const res = await fetch(`https://www.law.go.kr/DRF/${path}?${qs}`);
+      return JSON.parse(await res.text());
+    } catch (e) {
+      last = e;
+      await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+    }
+  }
+  throw new Error(`law.go.kr 호출 실패: ${last instanceof Error ? last.message : last}`);
+}
+
+const docCache = new Map<string, Promise<LawDocument | null>>();
+function getDoc(id: string): Promise<LawDocument | null> {
+  if (!docCache.has(id)) {
+    docCache.set(
+      id,
+      (async () => {
+        const f = `${CACHE}/${id}.json`;
+        let json: unknown;
+        if (existsSync(f)) json = JSON.parse(readFileSync(f, "utf8"));
+        else {
+          json = await drf("lawService.do", { target: "law", ID: id });
+          writeFileSync(f, JSON.stringify(json));
+        }
+        try {
+          return parseLawDocument(json, id);
+        } catch {
+          return null;
+        }
+      })(),
+    );
+  }
+  return docCache.get(id)!;
+}
+
+// /api/law-article 과 같은 순서: 메뉴에 있는 법령 이름 → 현행 법령 검색에서 이름이 정확히 같은 것
+const KNOWN = new Map<string, string>();
+const docs: { id: string; name: string; level: RefLevel; family: Partial<Record<RefLevel, RefDocInfo>>; path: string }[] = [];
+const TAB = { law: "law", decree: "enforcement-decree", rule: "enforcement-rules" } as const;
+for (const [key, fam] of Object.entries(TAX_LAW_IDS)) {
+  const family = Object.fromEntries(Object.entries(fam).map(([lv, d]) => [lv, { ...d, href: `/tax/${key}/${TAB[lv as RefLevel]}` }]));
+  for (const [lv, d] of Object.entries(fam)) {
+    KNOWN.set(NORM(d.name), d.id);
+    docs.push({ id: d.id, name: d.name, level: lv as RefLevel, family, path: `/tax/${key}/${TAB[lv as RefLevel]}` });
+  }
+}
+for (const cat of otherLawCategories) {
+  for (const law of cat.laws) {
+    const list = OTHER_LAW_DOCS[law.id] ?? [];
+    const base = `/other-laws/${cat.id}/${law.id}`;
+    const family = Object.fromEntries(list.map((d) => [d.key, { id: d.id, name: d.name, href: `${base}?tab=${d.key}` }]));
+    for (const d of list) {
+      if (!KNOWN.has(NORM(d.name))) KNOWN.set(NORM(d.name), d.id);
+      if (!docs.some((x) => x.id === d.id)) docs.push({ id: d.id, name: d.name, level: d.key, family, path: `${base}?tab=${d.key}` });
+    }
+  }
+}
+
+const nameCache = new Map<string, Promise<string | null>>();
+function idByName(name: string): Promise<string | null> {
+  const n = NORM(name);
+  if (KNOWN.has(n)) return Promise.resolve(KNOWN.get(n)!);
+  if (!nameCache.has(n)) {
+    nameCache.set(
+      n,
+      (async () => {
+        const json = (await drf("lawSearch.do", { target: "law", query: name.replace(/\s+/g, " ").trim(), display: "100" })) as Record<string, unknown>;
+        const raw = (json?.LawSearch as Record<string, unknown> | undefined)?.law;
+        const list = (Array.isArray(raw) ? raw : raw ? [raw] : []) as Record<string, unknown>[];
+        const hit = list.find((l) => NORM(String(l["법령명한글"] ?? "")) === n && String(l["현행연혁코드"] ?? "현행") === "현행");
+        return hit ? String(hit["법령ID"] ?? "") || null : null;
+      })(),
+    );
+  }
+  return nameCache.get(n)!;
+}
+
+type Problem = { reason: string; page: string; article: string; text: string; target: string };
+const problems: Problem[] = [];
+const counts: Record<string, number> = {};
+const add = (k: string) => (counts[k] = (counts[k] ?? 0) + 1);
+const NAME_OK = /^[가-힣A-Za-z0-9·ㆍ\s.,()]+$/;
+
+console.log(`사이트 법령 ${docs.length}개`);
+for (const [i, d] of docs.entries()) {
+  const doc = await getDoc(d.id);
+  if (!doc) {
+    problems.push({ reason: "본문을 못 읽음", page: d.path, article: "", text: "", target: d.name });
+    continue;
+  }
+  const arts = doc.items.filter((x): x is LawArticle => x.kind === "article");
+  const ctx = { level: d.level, self: { id: doc.id, name: doc.name }, anchors: new Set(arts.map((a) => a.anchor)), family: d.family };
+  for (const art of arts) {
+    if (art.deleted) continue;
+    for (const [li, line] of art.lines.entries()) {
+      const text = displayLineText(line, li);
+      for (const r of findArticleRefs(text, d.level)) {
+        const ref = resolveRef(r, ctx);
+        const quote = text.slice(Math.max(0, r.start - 15), r.end + 5);
+        if (!ref) {
+          add("링크 안 함 (같은 문서에 없는 조문 등)");
+          continue;
+        }
+        add("링크");
+        const p = (reason: string, target: string) => problems.push({ reason, page: d.path, article: art.label, text: quote, target });
+        let id = ref.docId ?? "";
+        if (!id && ref.name) {
+          if (ref.name.length > 60 || !NAME_OK.test(ref.name)) {
+            p("법령명에 API가 받지 않는 글자 (잘못된 요청)", ref.name);
+            continue;
+          }
+          id = (await idByName(ref.name)) ?? "";
+          if (!id) {
+            p("법령명을 현행 법령에서 못 찾음", ref.name);
+            continue;
+          }
+        }
+        const target = await getDoc(id);
+        const ta = target?.items.find((x): x is LawArticle => x.kind === "article" && x.anchor === ref.anchor);
+        const label = `${target?.name ?? ref.name ?? id} ${ref.anchor}`;
+        if (!target) p("대상 법령 본문을 못 읽음", label);
+        else if (!ta) p("대상 조문 없음", label);
+        else if (ta.deleted) p("삭제된 조문 (상자에 '삭제된 조문' 표시)", label);
+        else if (ref.hang !== undefined && !ta.lines.some((l) => l.loc?.hang === ref.hang)) p("항 없음 (조 전체를 보여 줌)", `${label} 제${ref.hang}항`);
+        else if (ref.ho && !ta.lines.some((l) => l.loc?.ho === ref.ho && (ref.hang === undefined || l.loc?.hang === ref.hang)))
+          p("호 없음 (항·조를 보여 줌)", `${label} 제${ref.ho}호`);
+      }
+    }
+  }
+  console.log(`[${i + 1}/${docs.length}] ${d.name} (문제 누계 ${problems.length})`);
+}
+
+const byReason: Record<string, number> = {};
+for (const p of problems) byReason[p.reason] = (byReason[p.reason] ?? 0) + 1;
+writeFileSync("data/law-links-report.json", JSON.stringify({ checkedAt: new Date().toISOString(), counts, byReason, problems }, null, 1));
+console.log("\n요약", counts, byReason);
+for (const [reason] of Object.entries(byReason)) {
+  console.log(`\n■ ${reason}`);
+  for (const p of problems.filter((x) => x.reason === reason).slice(0, 15)) console.log(`  ${p.page} ${p.article}: …${p.text}… → ${p.target}`);
+}
