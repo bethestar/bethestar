@@ -111,29 +111,13 @@ export default function DelegatedLine({
 /**
  * 펼친 상자. 항·호 어디서 펼치든 폭은 본문 폭 그대로(들여쓰기 없음).
  * 2단부터는 바깥 상자 안쪽 여백만큼 넓혀 모두 같은 폭으로 보이게 하고,
- * 색은 흰색·주황 두 가지만 번갈아 써서 몇 단을 펼쳐도 바로 위 상자와 구분되게 한다 (단 번호는 머리의 작은 표시로).
+ * 색은 연회색·흰색 두 가지만 번갈아 써서 몇 단을 펼쳐도 바로 위 상자와 구분되게 한다.
  */
 function boxClass(depth: number, flush = false) {
   if (depth <= 1) return "relative my-2 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-[14px] leading-relaxed text-gray-700 shadow-sm";
-  // 주황 단은 브랜드색보다 채도를 낮춘 아주 연한 살구색 (본문 링크·버튼의 주황과 겹쳐 눈이 피곤하지 않게)
-  const tone = depth % 2 === 0 ? "border-[#efe3d8] bg-[#fdf9f5]" : "border-gray-200 bg-white";
+  const tone = depth % 2 === 0 ? "border-gray-200 bg-white" : "border-gray-200 bg-gray-50";
   // flush: 바깥 상자 아래 여백(12px)+테두리(1px)만큼 내려 바깥 상자와 아래 테두리를 같이 쓴다.
   return `relative -mx-[17px] ${flush ? "mt-2 -mb-[13px]" : "my-2"} rounded-2xl border ${tone} px-4 py-3 text-[14px] leading-relaxed text-gray-700`;
-}
-
-/** 상자 머리의 단 번호 (2단부터). */
-function DepthBadge({ depth }: { depth: number }) {
-  if (depth < 2) return null;
-  return (
-    <span
-      title={`${depth}단째 펼침`}
-      className={`inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${
-        depth % 2 === 0 ? "bg-white text-[#a86a45] ring-1 ring-[#efe3d8]" : "bg-[#f7efe7] text-[#a86a45]"
-      }`}
-    >
-      {depth}단
-    </span>
-  );
 }
 
 /** 상자 오른쪽 위 접기 버튼. 아래쪽에 두면 여러 단을 펼쳤을 때 버튼이 계단처럼 쌓여서 위에 둔다. */
@@ -239,8 +223,7 @@ function RefBox({
         ) : (
           <section>
             <h4 className="mb-1 flex flex-wrap items-baseline gap-x-2 pr-7 font-semibold text-gray-900">
-              <DepthBadge depth={depth} />
-              <span>
+                            <span>
                 {data.docName} {data.label}
                 {data.part}
                 {data.title && <span className="ml-1">({data.title})</span>}
@@ -350,8 +333,7 @@ function TargetArticle({ target, href, depth, last = false }: { target: Delegati
   return (
     <section>
       <h4 className="mb-1 flex flex-wrap items-baseline gap-x-2 pr-7 font-semibold text-gray-900">
-        <DepthBadge depth={depth} />
-        <span>
+                <span>
           {target.docName} {target.label}
           {target.title && <span className="ml-1">({target.title})</span>}
         </span>
