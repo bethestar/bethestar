@@ -128,13 +128,13 @@ function Article({
 }) {
   if (item.deleted) {
     return (
-      <section id={item.anchor} className="scroll-mt-48 lg:scroll-mt-36 py-2 text-sm text-gray-400">
+      <section id={item.anchor} className="scroll-mt-[calc(var(--law-sticky-bottom,8rem)+3.5rem)] lg:scroll-mt-36 py-2 text-sm text-gray-400">
         {item.lines[0]?.text ?? `${item.label} 삭제`}
       </section>
     );
   }
   const section = (
-    <section id={item.anchor} className="scroll-mt-48 lg:scroll-mt-36 border-b border-gray-100 py-5">
+    <section id={item.anchor} className="scroll-mt-[calc(var(--law-sticky-bottom,8rem)+3.5rem)] lg:scroll-mt-36 border-b border-gray-100 py-5">
       <h3 className="mb-2 font-semibold text-gray-900">
         <a href={`#${item.anchor}`} className="hover:text-brand-700">
           {item.label}
