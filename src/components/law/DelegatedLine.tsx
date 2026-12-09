@@ -1,10 +1,13 @@
 "use client";
 
-import { useContext, useEffect, useMemo, useState } from "react";
-import LawLineText from "./LawLineText";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import LawLineText, { splitBoxTables } from "./LawLineText";
 import type { DelegateLevel, DelegationTarget, LawArticleResponse, PhraseLink } from "@/lib/lawDelegation";
 import { findArticleRefs } from "@/lib/lawRefs";
 import { resolveRef, type ResolvedRef } from "@/lib/lawRefResolve";
+import { LAW_REF_SKIP } from "@/data/lawRefSkip";
+
+const SKIP = { names: new Set(LAW_REF_SKIP.names), missing: new Set(LAW_REF_SKIP.missing) };
 import { LawRefCtx, LawRefProvider } from "./LawRefContext";
 
 const LINE_INDENT = ["", "pl-5", "pl-10"];
@@ -44,11 +47,25 @@ export default function DelegatedLine({
 }) {
   const ctx = useContext(LawRefCtx);
   const [open, setOpen] = useState<number | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  // 상자는 그 줄(긴 항이면 문단 전체) 아래에 열린다. 폰에서는 화면 밖에 열려 "안 열린다"고 느끼기 쉬워서
+  // 상자 머리가 화면 아래쪽(하단 탭바 근처)보다 밑이면 상자 머리가 화면 40% 높이에 오도록 내려 준다.
+  useEffect(() => {
+    if (open === null) return;
+    const id = requestAnimationFrame(() => {
+      const el = boxRef.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top;
+      if (top > window.innerHeight - 140) window.scrollBy({ top: top - window.innerHeight * 0.4, behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [open]);
   const items = useMemo(() => {
     const all: Item[] = links.map((l) => ({ start: l.start, end: l.end, kind: "d" as const, link: l }));
     if (ctx) {
       for (const r of findArticleRefs(text, ctx.level)) {
-        const ref = resolveRef(r, ctx);
+        const ref = resolveRef(r, ctx, SKIP);
         if (ref) all.push({ start: r.start, end: r.end, kind: "r", ref });
       }
     }
@@ -97,15 +114,51 @@ export default function DelegatedLine({
   const active = open !== null ? items[open] : undefined;
   // 상자는 항·호 들여쓰기와 상관없이 본문 폭 그대로 펼친다.
   const indent = "";
+  // 상자는 항·호 끝이 아니라 링크가 든 문장이 끝나는 곳("…한다.") 바로 아래에 연다. 표가 섞인 줄은 줄 끝에 연다.
+  const cut = active ? sentenceEnd(text, active.end) : -1;
+  // 문장 중간에서 열면 상자 뒤에 글이 이어지므로 바깥 상자와 아래 테두리를 같이 쓰지 않는다.
+  const flushBox = flush && cut < 0;
+  const box = active && (
+    // 상자가 열렸을 때만 감싼다 (빈 div 가 줄 사이 간격(space-y)을 늘리지 않게)
+    <div ref={boxRef}>
+      {active.kind === "d" && (
+        <DelegationBox link={active.link} hrefs={hrefs} articleLabel={articleLabel} indent={indent} depth={depth + 1} flush={flushBox} onClose={() => setOpen(null)} />
+      )}
+      {active.kind === "r" && <RefBox target={active.ref} indent={indent} depth={depth + 1} flush={flushBox} onClose={() => setOpen(null)} />}
+    </div>
+  );
+
+  if (box && cut > 0) {
+    const lead = text.slice(cut).match(/^\s*/)![0].length;
+    return (
+      <>
+        <p className={className}>{renderText(text.slice(0, cut), 0)}</p>
+        {box}
+        <p className={className}>{renderText(text.slice(cut + lead), cut + lead)}</p>
+      </>
+    );
+  }
   return (
     <>
       <LawLineText text={text} className={className} renderText={renderText} />
-      {active?.kind === "d" && (
-        <DelegationBox link={active.link} hrefs={hrefs} articleLabel={articleLabel} indent={indent} depth={depth + 1} flush={flush} onClose={() => setOpen(null)} />
-      )}
-      {active?.kind === "r" && <RefBox target={active.ref} indent={indent} depth={depth + 1} flush={flush} onClose={() => setOpen(null)} />}
+      {box}
     </>
   );
+}
+
+/**
+ * 링크(끝 위치 from) 뒤에서 문장이 끝나는 위치. 법령 문장은 "…다." 로 끝난다.
+ * 그 뒤에 붙은 <개정 …>·[본조신설 …] 같은 꼬리표는 문장에 붙인다. 줄 끝까지 더 쓸 글이 없거나 표가 섞인 줄이면 -1 (줄 끝에 연다).
+ */
+function sentenceEnd(text: string, from: number): number {
+  const segs = splitBoxTables(text);
+  if (segs.length !== 1 || segs[0].kind !== "text") return -1;
+  const re = /다\.(?:\s*(?:<[^>]*>|\[[^\]]*\]))*/g;
+  re.lastIndex = from;
+  const m = re.exec(text);
+  if (!m) return -1;
+  const cut = m.index + m[0].length;
+  return text.slice(cut).trim() ? cut : -1;
 }
 
 /**

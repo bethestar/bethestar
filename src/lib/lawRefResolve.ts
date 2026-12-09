@@ -17,12 +17,34 @@ export interface RefContextInfo {
   selfHref?: string;
 }
 
+/** 링크 점검에서 열리지 않는 것으로 나온 인용 (src/data/lawRefSkip.ts) */
+export interface RefSkip {
+  names: string[];
+  missing: string[];
+}
+
+/** /api/law-article 이 받는 법령명 (이 밖의 글자가 섞이면 400) */
+const NAME_OK = /^[가-힣A-Za-z0-9·ㆍ\s.,()]+$/;
+
 export type ResolvedRef = { docId?: string; name?: string; href?: string; anchor: string; hang?: number; ho?: string; mok?: string };
 
 const NORM = (s: string) => s.replace(/\s+/g, "");
 
-/** 인용이 가리키는 문서를 정한다. 지금 문서에 없는 조문이거나 문서를 모르면 undefined (링크 안 함). */
-export function resolveRef(r: ArticleRef, ctx: RefContextInfo): ResolvedRef | undefined {
+/**
+ * 인용이 가리키는 문서를 정한다. 지금 문서에 없는 조문이거나 문서를 모르면 undefined (링크 안 함).
+ * skip 을 주면 링크 점검에서 열리지 않는 것으로 나온 법령명·조문도 링크하지 않는다 (점검 스크립트는 주지 않는다).
+ */
+export function resolveRef(r: ArticleRef, ctx: RefContextInfo, skip?: { names: Set<string>; missing: Set<string> }): ResolvedRef | undefined {
+  const out = resolveRaw(r, ctx);
+  if (!out || !skip) return out;
+  const name = out.name ?? (out.docId === ctx.self.id ? ctx.self.name : Object.values(ctx.family).find((d) => d?.id === out.docId)?.name);
+  if (!name) return out;
+  const n = NORM(name);
+  if (skip.names.has(n) || skip.missing.has(`${n}|${out.anchor}`)) return undefined;
+  return out;
+}
+
+function resolveRaw(r: ArticleRef, ctx: RefContextInfo): ResolvedRef | undefined {
   const anchor = `a${r.jo}`;
   const pos = { hang: r.hang, ho: r.ho, mok: r.mok };
   let t = r.target;
@@ -43,5 +65,7 @@ export function resolveRef(r: ArticleRef, ctx: RefContextInfo): ResolvedRef | un
     if (d.id === ctx.self.id) return ctx.anchors.has(anchor) ? { docId: d.id, href: selfHref, anchor, ...pos } : undefined;
     return { docId: d.id, href: d.href, anchor, ...pos };
   }
+  // 표 안 글자(│)가 섞였거나 법령명이 아닌 긴 이름은 API 가 받지 않으므로 링크하지 않는다.
+  if (t.name.length > 60 || !NAME_OK.test(t.name)) return undefined;
   return { name: t.name, anchor, ...pos };
 }
