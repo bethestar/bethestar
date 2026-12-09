@@ -6,7 +6,7 @@
 // 결과: data/law-links-report.json (문제 링크 목록, OC 값은 넣지 않는다), 화면에 요약
 // 받은 법령 원문은 data/.law-cache/ 에 두고 다시 쓴다 (지우면 새로 받음, 깃에는 안 올림).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { parseLawDocument, TAX_LAW_IDS, type LawArticle, type LawDocument } from "../src/lib/lawGoKr.ts";
+import { parseLawDocument, TAX_LAW_IDS, withBodyFallback, type LawArticle, type LawDocument } from "../src/lib/lawGoKr.ts";
 import { OTHER_LAW_DOCS } from "../src/lib/otherLawIds.ts";
 import { findArticleRefs, type RefLevel } from "../src/lib/lawRefs.ts";
 import { resolveRef, type RefDocInfo } from "../src/lib/lawRefResolve.ts";
@@ -52,21 +52,14 @@ function getDoc(id: string): Promise<LawDocument | null> {
         }
         try {
           const doc = parseLawDocument(json, id);
-          if (doc.items.some((x) => x.kind === "article")) return doc;
-          // lawGoKr.loadLawDocument 와 같이: 폐지법률이 공포만 된 법은 현행본(MST)으로 다시 받는다.
-          const f2 = `${CACHE}/${id}.current.json`;
-          let cur: unknown;
-          if (existsSync(f2)) cur = JSON.parse(readFileSync(f2, "utf8"));
-          else {
-            const s = (await drf("lawSearch.do", { target: "law", query: doc.name, display: "100" })) as Record<string, unknown>;
-            const raw = (s?.LawSearch as Record<string, unknown> | undefined)?.law;
-            const list = (Array.isArray(raw) ? raw : raw ? [raw] : []) as Record<string, unknown>[];
-            const mst = String(list.find((l) => String(l["법령ID"]) === id && String(l["현행연혁코드"] ?? "현행") === "현행")?.["법령일련번호"] ?? "");
-            if (!mst) return doc;
-            cur = await drf("lawService.do", { target: "law", MST: mst });
-            writeFileSync(f2, JSON.stringify(cur));
-          }
-          return parseLawDocument(cur, id);
+          // lawGoKr.loadLawDocument 와 같이: 현행본에 조문이 없으면 본문이 있는 마지막 판으로.
+          return await withBodyFallback(doc, async (path, params) => {
+            const key = `${CACHE}/${id}.fb.${path}.${Object.values(params).join("_").replace(/[^\w가-힣]/g, "")}.json`;
+            if (existsSync(key)) return JSON.parse(readFileSync(key, "utf8"));
+            const j = await drf(path, params);
+            writeFileSync(key, JSON.stringify(j));
+            return j;
+          });
         } catch {
           return null;
         }

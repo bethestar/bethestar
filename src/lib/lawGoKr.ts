@@ -241,6 +241,8 @@ export interface LawDocument {
   items: (LawHeading | LawArticle)[];
   appendices: LawAppendix[];
   sourceUrl: string; // 국가법령정보센터 공개 페이지
+  /** 법제처 현행본에 조문이 없어 본문이 있는 마지막 판을 대신 보여 줄 때, 그 현행본의 정보. */
+  currentWithoutBody?: { promulgationNo: string; promulgatedAt: string; effectiveAt: string };
 }
 
 function ymd(s: unknown): string {
@@ -391,21 +393,38 @@ const PART_CHARS = 500_000;
 function loadLawDocument(lawId: string): Promise<LawDocument> {
   return cached(`law-raw:${lawId}`, DAY, async () => {
     const doc = parseLawDocument(await drf("lawService.do", { target: "law", ID: lawId }), lawId);
-    if (doc.items.some((i) => i.kind === "article")) return doc;
-    // 법령ID 로 부르면 가장 최근 공포본이 온다. 폐지법률이 공포돼 시행을 기다리는 법(예: 교통ㆍ에너지ㆍ환경세법,
-    // 2026-12 확인: 시행 2028-01-01 폐지)은 "…은 이를 폐지한다." 한 줄만 와서, 현행본 일련번호(MST)로 다시 받는다.
-    const mst = await currentMst(lawId, doc.name);
-    return mst ? parseLawDocument(await drf("lawService.do", { target: "law", MST: mst }), lawId) : doc;
+    return withBodyFallback(doc, (path, params) => drf(path, params));
   });
 }
 
-/** 현행 법령 검색에서 이 법령ID 의 현행본 법령일련번호(MST). */
-async function currentMst(lawId: string, name: string): Promise<string | null> {
-  if (!name) return null;
-  const json = (await drf("lawSearch.do", { target: "law", query: name, display: 100 })) as Raw;
+type DrfFetch = (path: "lawService.do" | "lawSearch.do", params: Record<string, string>) => Promise<unknown>;
+
+/**
+ * 법제처 현행본에 조문이 하나도 없으면(예: 교통ㆍ에너지ㆍ환경세법. 2026-12 확인: 현행본 시행 2026.1.2 에는
+ * "…은 이를 폐지한다." 한 줄뿐이지만, 부칙 <제4667호> 제2조에 따라 2027.12.31 까지 효력이 있다)
+ * 시행일자 연혁 목록에서 오늘 이전 시행본을 최근 것부터 받아, 조문이 있는 첫 판을 돌려준다.
+ * 그 판에는 currentWithoutBody 로 현행본 정보를 붙여 화면이 안내 문구를 띄우게 한다. 못 찾으면 원래 문서 그대로.
+ */
+export async function withBodyFallback(doc: LawDocument, fetchDrf: DrfFetch): Promise<LawDocument> {
+  if (doc.items.some((i) => i.kind === "article") || !doc.name) return doc;
+  const json = (await fetchDrf("lawSearch.do", { target: "eflaw", query: doc.name, nw: "1", display: "100" })) as Raw;
   const list = asArray(((json?.["LawSearch"] ?? {}) as Raw)["law"] as Raw | Raw[] | undefined);
-  const hit = list.find((l) => String(l["법령ID"] ?? "") === lawId && String(l["현행연혁코드"] ?? "현행") === "현행");
-  return hit ? String(hit["법령일련번호"] ?? "") || null : null;
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  const cands = list
+    .filter((l) => String(l["법령ID"] ?? "") === doc.id && String(l["시행일자"] ?? "") <= today)
+    .sort((a, b) => String(b["시행일자"]).localeCompare(String(a["시행일자"])) || Number(b["법령일련번호"]) - Number(a["법령일련번호"]));
+  for (const c of cands.slice(0, 4)) {
+    const mst = String(c["법령일련번호"] ?? "");
+    if (!mst) continue;
+    const prev = parseLawDocument(await fetchDrf("lawService.do", { target: "law", MST: mst }), doc.id);
+    if (prev.items.some((i) => i.kind === "article")) {
+      return {
+        ...prev,
+        currentWithoutBody: { promulgationNo: doc.promulgationNo, promulgatedAt: doc.promulgatedAt, effectiveAt: doc.effectiveAt },
+      };
+    }
+  }
+  return doc;
 }
 
 async function loadLawJson(lawId: string): Promise<{ json: string; version: string }> {
@@ -418,7 +437,7 @@ const lawIndexCache = unstable_cache(
     const { json, version } = await loadLawJson(lawId);
     return { version, parts: Math.ceil(json.length / PART_CHARS) };
   },
-  ["law-go-kr", "law-index", "v4"],
+  ["law-go-kr", "law-index", "v5"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -429,7 +448,7 @@ const lawPartCache = unstable_cache(
     if (loaded.version !== version) throw new Error("law version changed");
     return loaded.json.slice(part * PART_CHARS, (part + 1) * PART_CHARS);
   },
-  ["law-go-kr", "law-part", "v4"],
+  ["law-go-kr", "law-part", "v5"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
