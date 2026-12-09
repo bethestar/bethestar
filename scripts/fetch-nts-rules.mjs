@@ -147,6 +147,11 @@ async function fetchExe() {
   return summary;
 }
 
+/** 법령정보센터 응답의 상세 링크에 OC 가 그대로 들어 있어 저장 전에 지운다. */
+function scrubOc(obj, oc) {
+  return JSON.parse(JSON.stringify(obj).split(oc).join("").replace(/OC=[^&"\\]*/g, "OC="));
+}
+
 async function fetchLocal() {
   const oc = process.env.LAW_GO_KR_OC;
   if (!oc) throw new Error(".env.local 에 LAW_GO_KR_OC 가 없습니다");
@@ -154,18 +159,18 @@ async function fetchLocal() {
   const name = "지방세관계법 운영 예규";
   const q = new URLSearchParams({ OC: oc, target: "admrul", type: "JSON", query: name, display: "20" });
   const search = await (await fetch(`https://www.law.go.kr/DRF/lawSearch.do?${q}`)).json();
-  await writeFile(join(OUT, "local", "admrul-search.json"), JSON.stringify(search, null, 1));
+  await writeFile(join(OUT, "local", "admrul-search.json"), JSON.stringify(scrubOc(search, oc), null, 1));
   let rows = search?.AdmRulSearch?.admrul ?? [];
   if (!Array.isArray(rows)) rows = [rows];
   const hit = rows.find((r) => r["행정규칙명"] === name && (r["현행연혁구분"] ?? "현행") === "현행") ?? rows.find((r) => r["행정규칙명"] === name);
   // 검색 응답 모양이 다르면 2026-12-09 korean-law 로 확인한 현행 일련번호(2023.7.1. 제249호)를 쓴다.
   const id = hit?.["행정규칙일련번호"] ?? "2100000225764";
   const p = new URLSearchParams({ OC: oc, target: "admrul", type: "JSON", ID: id });
-  const body = await (await fetch(`https://www.law.go.kr/DRF/lawService.do?${p}`)).json();
+  const body = scrubOc(await (await fetch(`https://www.law.go.kr/DRF/lawService.do?${p}`)).json(), oc);
   const doc = {
     source: `https://www.law.go.kr/admRulInfoP.do?admRulSeq=${id}`,
     fetchedAt: new Date().toISOString(),
-    search: hit ?? null,
+    search: hit ? scrubOc(hit, oc) : null,
     body,
   };
   await writeFile(join(OUT, "local", "admrul.json"), JSON.stringify(doc, null, 1));

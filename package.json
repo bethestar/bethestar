@@ -10,7 +10,8 @@
     "precs": "node --env-file=.env.local scripts/build-law-precs.mjs",
     "boxes": "node --env-file=.env.local scripts/scan-law-boxes.mjs",
     "boxes:check": "node --experimental-strip-types --no-warnings scripts/check-law-boxes.mts",
-    "nts:fetch": "node --env-file=.env.local scripts/fetch-nts-rules.mjs"
+    "nts:fetch": "node --env-file=.env.local scripts/fetch-nts-rules.mjs",
+    "nts:pdf": "node scripts/pdf-pages.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -29,6 +30,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.9",
+    "pdfjs-dist": "^5.7.284",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
