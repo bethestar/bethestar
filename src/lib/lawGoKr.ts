@@ -389,7 +389,23 @@ const PART_CHARS = 500_000;
 
 /** law.go.kr 에서 받아 파싱한 법령 (메모리 캐시: 같은 인스턴스 안에서 동시 요청을 하나로 합침). */
 function loadLawDocument(lawId: string): Promise<LawDocument> {
-  return cached(`law-raw:${lawId}`, DAY, async () => parseLawDocument(await drf("lawService.do", { target: "law", ID: lawId }), lawId));
+  return cached(`law-raw:${lawId}`, DAY, async () => {
+    const doc = parseLawDocument(await drf("lawService.do", { target: "law", ID: lawId }), lawId);
+    if (doc.items.some((i) => i.kind === "article")) return doc;
+    // 법령ID 로 부르면 가장 최근 공포본이 온다. 폐지법률이 공포돼 시행을 기다리는 법(예: 교통ㆍ에너지ㆍ환경세법,
+    // 2026-12 확인: 시행 2028-01-01 폐지)은 "…은 이를 폐지한다." 한 줄만 와서, 현행본 일련번호(MST)로 다시 받는다.
+    const mst = await currentMst(lawId, doc.name);
+    return mst ? parseLawDocument(await drf("lawService.do", { target: "law", MST: mst }), lawId) : doc;
+  });
+}
+
+/** 현행 법령 검색에서 이 법령ID 의 현행본 법령일련번호(MST). */
+async function currentMst(lawId: string, name: string): Promise<string | null> {
+  if (!name) return null;
+  const json = (await drf("lawSearch.do", { target: "law", query: name, display: 100 })) as Raw;
+  const list = asArray(((json?.["LawSearch"] ?? {}) as Raw)["law"] as Raw | Raw[] | undefined);
+  const hit = list.find((l) => String(l["법령ID"] ?? "") === lawId && String(l["현행연혁코드"] ?? "현행") === "현행");
+  return hit ? String(hit["법령일련번호"] ?? "") || null : null;
 }
 
 async function loadLawJson(lawId: string): Promise<{ json: string; version: string }> {
@@ -402,7 +418,7 @@ const lawIndexCache = unstable_cache(
     const { json, version } = await loadLawJson(lawId);
     return { version, parts: Math.ceil(json.length / PART_CHARS) };
   },
-  ["law-go-kr", "law-index", "v3"],
+  ["law-go-kr", "law-index", "v4"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -413,7 +429,7 @@ const lawPartCache = unstable_cache(
     if (loaded.version !== version) throw new Error("law version changed");
     return loaded.json.slice(part * PART_CHARS, (part + 1) * PART_CHARS);
   },
-  ["law-go-kr", "law-part", "v3"],
+  ["law-go-kr", "law-part", "v4"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
