@@ -14,7 +14,9 @@
 //    있는 항목은 국세청이 전부개정 뒤에 고친 것으로 보고 현행 번호로 본다(국징 통칙 253개 중 223개에 "번호개정 2024.03.15").
 //    전부개정 전 날짜뿐인 항목은 조 번호·제목이 전후로 같은 것(SAME_BEFORE_AFTER)만 그대로 둔다. 부가가치세법(2013 전부개정)·주세법(2020 전부개정) 통칙은 날짜 표시가 하나도 없지만 번호가 현행 조문과
 //    맞아서(부가 3-0…1 납세의무자=현행 제3조 납세의무자, 주세 20-24…1 면세의 범위=현행 제20조 면세) 넣지 않았다.
-// 3) 예외: 같은 제목(공백·기호 무시하고 같음)의 국세청 집행기준이 통칙과 같은 법·시행령 번호를 쓰면 현행 번호로 본다.
+// 3) 국세청이 "<조문번호이동 날짜>"·"<번호개정 날짜>"를 단 항목은 그날 번호를 현행 조문에 맞춘 것으로 보고, 그 뒤의 이동만 따진다.
+//    ("<조문번호이동으로 삭제 날짜>"만 남은 항목은 다른 번호로 옮겨진 빈 항목이라 삭제로 본다: build-nts-rules.mjs isDeleted)
+// 4) 예외: 같은 제목(공백·기호 무시하고 같음)의 국세청 집행기준이 통칙과 같은 법·시행령 번호를 쓰면 현행 번호로 본다.
 
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -32,7 +34,7 @@ const normTitle = (s) => s.replace(/[\s·ㆍ・.,()（）「」『』｢｣"'“
 /** 항목에 적힌 "<개정·신설·제정·번호개정 날짜>" 들 (yyyy-mm-dd) */
 function revisionDates(rule) {
   const text = rule.paragraphs.map((p) => (typeof p === "string" ? p : p.sub ?? "")).join(" ");
-  return [...text.matchAll(/(?:개정|신설|제정)\s*(\d{2,4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/g)].map((m) => {
+  return [...text.matchAll(/(?:개정|신설|제정|이동)\s*(\d{2,4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/g)].map((m) => {
     let y = Number(m[1]);
     if (y < 100) y += y > 50 ? 1900 : 2000;
     return `${y}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
@@ -40,10 +42,23 @@ function revisionDates(rule) {
 }
 
 /**
- * 전부개정 전 날짜뿐인 항목 중 조 번호와 제목이 전부개정 전후로 같아 그대로 맞는 것 (국가법령정보센터 목차로 확인).
+ * 개정 전후 목차를 비교해 현행 조문 번호가 맞는다고 확인한 항목 (국가법령정보센터 목차로 확인).
+ * 전부개정 전 날짜뿐이지만 조 번호와 제목이 전후로 같은 것, 이동 전 법에는 없던 번호라 현행 번호일 수밖에 없는 것.
  * 국세징수법: 2020. 1. 1. 시행본(MST 213003)과 현행본 목차 비교.
  */
 const SAME_BEFORE_AFTER = {
+  // 조문 이동 전 법령에는 없던 번호 조합이라 현행 번호로 매긴 것 (국가법령정보센터 목차로 확인)
+  "corporate-tax": {
+    // 2018. 4. 1. 시행 시행령(MST 202174): 제2조 수익사업의 범위, 제3조 사업연도의 개시일 / 현행: 제3조 수익사업의 범위
+    // 법도 이동 전 제3조 과세소득의 범위 → 현행 제4조. "4-3"(법4·영3)은 현행 번호로만 맞는다.
+    "4-3…2": "현행 법 제4조 과세소득의 범위·시행령 제3조 수익사업의 범위",
+    "4-3…6": "현행 법 제4조 과세소득의 범위·시행령 제3조 수익사업의 범위",
+  },
+  "income-tax": {
+    // 2009. 5. 21. 시행본(MST 93521) 목차에 제2조의2가 없다 (제2조 납세의무의 범위, 제3조 과세소득의 범위).
+    "2의2-0…1": "이동 전 법에 제2조의2가 없음 → 현행 제2조의2 납세의무의 범위",
+    "2의2-0…2": "이동 전 법에 제2조의2가 없음 → 현행 제2조의2 납세의무의 범위",
+  },
   "national-tax-collection": {
     "1-0…1": "제1조 목적 (전후 같음)",
     "1-0…2": "제1조 목적 (전후 같음)",
@@ -53,13 +68,25 @@ const SAME_BEFORE_AFTER = {
   },
 };
 
-function movedSet(moved) {
-  const s = new Set();
+/** 조문 이동 기록 → 앵커별 가장 늦은 이동일 (옮겨 간 조와 옮겨 온 조 모두) */
+function moveDates(moved) {
+  const m = new Map();
+  const put = (a, d) => {
+    if (!m.has(a) || m.get(a) < d) m.set(a, d);
+  };
   for (const [from, v] of Object.entries(moved ?? {})) {
-    s.add(from);
-    s.add(v.to);
+    put(from, v.date);
+    put(v.to, v.date);
   }
-  return s;
+  return m;
+}
+
+/** "<조문번호이동 날짜>" (국세청이 통칙 번호를 현행 조문에 맞춘 날) */
+function renumberDates(rule) {
+  const text = rule.paragraphs.map((p) => (typeof p === "string" ? p : p.sub ?? "")).join(" ");
+  return [...text.matchAll(/(?:조문\s*번호\s*이동|번호\s*개정)\s*(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/g)].map(
+    (m) => `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`,
+  );
 }
 
 /**
@@ -71,8 +98,8 @@ function movedSet(moved) {
 export function markStaleLinks(doc, execDoc, root, report) {
   const precsFile = join(root, "src", "data", "law-precs", `${doc.id}.json`);
   const history = existsSync(precsFile) ? JSON.parse(readFileSync(precsFile, "utf8")).history : null;
-  const lawMoved = movedSet(history?.moved?.law);
-  const decMoved = movedSet(history?.moved?.decree);
+  const lawMoveDate = moveDates(history?.moved?.law);
+  const decMoveDate = moveDates(history?.moved?.decree);
   const full = FULL_REVISION[doc.id];
   const execByTitle = new Map();
   for (const e of execDoc?.items ?? []) if (e.kind === "rule") execByTitle.set(normTitle(e.title), e);
@@ -90,8 +117,14 @@ export function markStaleLinks(doc, execDoc, root, report) {
       lawWhy = `법이 ${full.replaceAll("-", ". ")}. 전부개정되기 전에 만든 번호`;
       if (r.decreeAnchor) decWhy = lawWhy;
     }
-    if (!lawWhy && lawMoved.has(r.lawAnchor)) lawWhy = `법 제${r.lawArticle}조가 옮겨지거나 다른 조가 옮겨 옴`;
-    if (!decWhy && r.decreeAnchor && decMoved.has(r.decreeAnchor)) decWhy = `시행령 제${r.decreeArticle}조가 옮겨지거나 다른 조가 옮겨 옴`;
+    // 국세청이 "<조문번호이동 날짜>"를 단 항목은 그날 번호를 현행 조문에 맞춘 것이다
+    const renumbered = renumberDates(r);
+    const after = (d) => renumbered.some((x) => x >= d);
+    const lawMove = lawMoveDate.get(r.lawAnchor);
+    const decMove = r.decreeAnchor ? decMoveDate.get(r.decreeAnchor) : undefined;
+    const confirmed = SAME_BEFORE_AFTER[doc.id]?.[r.no];
+    if (!lawWhy && !confirmed && lawMove && !after(lawMove)) lawWhy = `법 제${r.lawArticle}조가 ${lawMove.replaceAll("-", ". ")}. 옮겨지거나 다른 조가 옮겨 옴`;
+    if (!decWhy && !confirmed && decMove && !after(decMove)) decWhy = `시행령 제${r.decreeArticle}조가 ${decMove.replaceAll("-", ". ")}. 옮겨지거나 다른 조가 옮겨 옴`;
     if (lawWhy) {
       r.lawStale = lawWhy;
       lawN++;
