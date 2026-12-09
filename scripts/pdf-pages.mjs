@@ -23,7 +23,8 @@ const r1 = (n) => Math.round(n * 10) / 10;
 
 async function convert(file) {
   const data = new Uint8Array(await readFile(file));
-  const pdf = await getDocument({ data, useSystemFonts: false, isEvalSupported: false, verbosity: 0 }).promise;
+  const task = getDocument({ data, useSystemFonts: false, isEvalSupported: false, verbosity: 0 });
+  const pdf = await task.promise;
   const pages = [];
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n);
@@ -51,7 +52,7 @@ async function convert(file) {
     pages.push({ n, w: r1(vp.width), h: r1(vp.height), lines });
     page.cleanup();
   }
-  await pdf.destroy();
+  await task.destroy(); // pdfjs-dist 6: 문서 객체의 destroy()가 없어져 로딩 작업 쪽에서 정리한다
   return { file: basename(file), pages };
 }
 
