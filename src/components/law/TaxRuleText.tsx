@@ -101,14 +101,22 @@ function Rule({ item, lawPath, decreePath }: { item: TaxRule; lawPath: string; d
           </a>
         </h3>
         <span className="flex shrink-0 gap-3 text-xs text-gray-500">
-          <Link href={`${lawPath}#${item.lawAnchor}`} className="hover:text-brand-700">
-            관련 법 {articleLabel(item.lawArticle)} &rarr;
-          </Link>
-          {item.decreeAnchor && decreePath && (
-            <Link href={`${decreePath}#${item.decreeAnchor}`} className="hover:text-brand-700">
-              시행령 {articleLabel(item.decreeArticle ?? "")} &rarr;
+          {item.lawStale ? (
+            <StaleRef label={`법 ${articleLabel(item.lawArticle)}`} why={item.lawStale} />
+          ) : (
+            <Link href={`${lawPath}#${item.lawAnchor}`} className="hover:text-brand-700">
+              관련 법 {articleLabel(item.lawArticle)} &rarr;
             </Link>
           )}
+          {item.decreeAnchor &&
+            decreePath &&
+            (item.decreeStale ? (
+              <StaleRef label={`시행령 ${articleLabel(item.decreeArticle ?? "")}`} why={item.decreeStale} />
+            ) : (
+              <Link href={`${decreePath}#${item.decreeAnchor}`} className="hover:text-brand-700">
+                시행령 {articleLabel(item.decreeArticle ?? "")} &rarr;
+              </Link>
+            ))}
         </span>
       </div>
       <div className="space-y-1.5 text-[15px] leading-relaxed text-gray-700 [overflow-wrap:anywhere]">
@@ -196,5 +204,14 @@ export function NoRulesNotice({ what, lawName }: { what: string; lawName: string
         국세법령정보시스템 열기 &rarr;
       </a>
     </div>
+  );
+}
+
+/** 통칙 번호가 개정 전 조문 번호일 수 있어 현행 조문에 연결하지 않을 때 */
+function StaleRef({ label, why }: { label: string; why: string }) {
+  return (
+    <span title={why} className="text-gray-400">
+      {label}(통칙 번호 기준 · 현행 조문과 다를 수 있음)
+    </span>
   );
 }

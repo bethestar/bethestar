@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { splitExecItems } from "./lib/execPdf.mjs";
 import { parseLocalRules } from "./lib/localRules.mjs";
+import { markStaleLinks } from "./lib/staleLinks.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const RAW = join(ROOT, "data", "nts");
@@ -97,6 +98,8 @@ export function isDeleted(paragraphs) {
     .join(" ")
     .replace(/<[^<>]*\d{4}[^<>]*>/g, "")
     .replace(/\(\s*\d{4}\.\s*\d{1,2}\.\s*\d{1,2}\.?\s*(?:삭제|개정|신설)\s*\)/g, "")
+    // "삭제(2009. 2. 2)" 처럼 날짜를 뒤 괄호에 쓴 것
+    .replace(/(삭제)\s*\(\s*\d{4}\.\s*\d{1,2}\.\s*\d{1,2}\.?\s*\)/g, "$1")
     .replace(/[①-⑳\s.]/g, "");
   return rest === "" || /^삭제$/.test(rest);
 }
@@ -370,6 +373,11 @@ function buildLocal(report) {
 
 const report = [];
 const outs = [...buildBsc(report), ...buildExe(report), ...buildLocal(report)];
+report.push("", "[통칙 번호 점검] 개정 전 조문 번호일 수 있는 항목 (scripts/lib/staleLinks.mjs)");
+for (const o of outs.filter((x) => x.doc.kind === "bsc")) {
+  const exec = outs.find((x) => x.doc.kind === "exe" && x.site === o.site);
+  markStaleLinks(o.doc, exec?.doc, ROOT, report);
+}
 mkdirSync(OUT_RULES, { recursive: true });
 mkdirSync(OUT_EXEC, { recursive: true });
 for (const { dir, site, doc } of outs) writeFileSync(join(dir, `${site}.json`), JSON.stringify(doc) + "\n");

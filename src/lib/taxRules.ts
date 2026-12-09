@@ -18,6 +18,10 @@ export interface TaxRule {
   lawAnchor: string; // 법 조문 앵커 a2, a2-2
   decreeArticle?: string; // 관련 시행령 조문 (번호에 시행령 조문이 있을 때)
   decreeAnchor?: string;
+  /** 통칙 번호의 법 조문이 개정으로 옮겨져 현행 조문과 다를 수 있음 (이유). 있으면 조문 연결을 하지 않는다. scripts/lib/staleLinks.mjs */
+  lawStale?: string;
+  /** 같은 뜻, 시행령 조문 */
+  decreeStale?: string;
   ruleArticle?: string; // 운영예규 번호에 시행규칙 조문이 있을 때
   title: string;
   paragraphs: RuleParagraph[];
@@ -125,6 +129,8 @@ function byArticle(doc: TaxRuleDoc | null, level: "law" | "decree", into: Record
     if (it.kind !== "rule" || it.deleted) continue;
     const anchor = level === "law" ? it.lawAnchor : it.decreeAnchor;
     if (!anchor) continue;
+    // 개정 전 조문 번호일 수 있는 통칙은 현행 조문 아래에 붙이지 않는다
+    if (level === "law" ? it.lawStale : it.decreeStale) continue;
     ((into[anchor] ??= {})[key] ??= []).push({ no: it.no, title: it.title, anchor: it.anchor });
   }
 }
