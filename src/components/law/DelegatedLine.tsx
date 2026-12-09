@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import LawLineText from "./LawLineText";
+import LawLineText, { splitBoxTables } from "./LawLineText";
 import type { DelegateLevel, DelegationTarget, LawArticleResponse, PhraseLink } from "@/lib/lawDelegation";
 import { findArticleRefs } from "@/lib/lawRefs";
 import { resolveRef, type ResolvedRef } from "@/lib/lawRefResolve";
@@ -114,20 +114,51 @@ export default function DelegatedLine({
   const active = open !== null ? items[open] : undefined;
   // 상자는 항·호 들여쓰기와 상관없이 본문 폭 그대로 펼친다.
   const indent = "";
+  // 상자는 항·호 끝이 아니라 링크가 든 문장이 끝나는 곳("…한다.") 바로 아래에 연다. 표가 섞인 줄은 줄 끝에 연다.
+  const cut = active ? sentenceEnd(text, active.end) : -1;
+  // 문장 중간에서 열면 상자 뒤에 글이 이어지므로 바깥 상자와 아래 테두리를 같이 쓰지 않는다.
+  const flushBox = flush && cut < 0;
+  const box = active && (
+    // 상자가 열렸을 때만 감싼다 (빈 div 가 줄 사이 간격(space-y)을 늘리지 않게)
+    <div ref={boxRef}>
+      {active.kind === "d" && (
+        <DelegationBox link={active.link} hrefs={hrefs} articleLabel={articleLabel} indent={indent} depth={depth + 1} flush={flushBox} onClose={() => setOpen(null)} />
+      )}
+      {active.kind === "r" && <RefBox target={active.ref} indent={indent} depth={depth + 1} flush={flushBox} onClose={() => setOpen(null)} />}
+    </div>
+  );
+
+  if (box && cut > 0) {
+    const lead = text.slice(cut).match(/^\s*/)![0].length;
+    return (
+      <>
+        <p className={className}>{renderText(text.slice(0, cut), 0)}</p>
+        {box}
+        <p className={className}>{renderText(text.slice(cut + lead), cut + lead)}</p>
+      </>
+    );
+  }
   return (
     <>
       <LawLineText text={text} className={className} renderText={renderText} />
-      {active && (
-        // 상자가 열렸을 때만 감싼다 (빈 div 가 줄 사이 간격(space-y)을 늘리지 않게)
-        <div ref={boxRef}>
-          {active.kind === "d" && (
-            <DelegationBox link={active.link} hrefs={hrefs} articleLabel={articleLabel} indent={indent} depth={depth + 1} flush={flush} onClose={() => setOpen(null)} />
-          )}
-          {active.kind === "r" && <RefBox target={active.ref} indent={indent} depth={depth + 1} flush={flush} onClose={() => setOpen(null)} />}
-        </div>
-      )}
+      {box}
     </>
   );
+}
+
+/**
+ * 링크(끝 위치 from) 뒤에서 문장이 끝나는 위치. 법령 문장은 "…다." 로 끝난다.
+ * 그 뒤에 붙은 <개정 …>·[본조신설 …] 같은 꼬리표는 문장에 붙인다. 줄 끝까지 더 쓸 글이 없거나 표가 섞인 줄이면 -1 (줄 끝에 연다).
+ */
+function sentenceEnd(text: string, from: number): number {
+  const segs = splitBoxTables(text);
+  if (segs.length !== 1 || segs[0].kind !== "text") return -1;
+  const re = /다\.(?:\s*(?:<[^>]*>|\[[^\]]*\]))*/g;
+  re.lastIndex = from;
+  const m = re.exec(text);
+  if (!m) return -1;
+  const cut = m.index + m[0].length;
+  return text.slice(cut).trim() ? cut : -1;
 }
 
 /**
