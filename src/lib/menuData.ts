@@ -93,7 +93,8 @@ export const taxLaws: TaxLaw[] = [
     id: "local-tax",
     label: "지방세법",
     shortLabel: "지방세",
-    sections: lawSubSections,
+    // 지방세법 해석 기준은 국세청 통칙이 아니라 행정안전부 「지방세관계법 운영 예규」라 이름을 바꿔 보여 준다
+    sections: lawSubSections.map((s) => (s.id === "general-rules" ? { ...s, label: "운영예규" } : s)),
   },
 ];
 

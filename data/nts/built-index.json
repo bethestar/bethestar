@@ -1,0 +1,198 @@
+[
+ {
+  "id": "international-tax",
+  "kind": "bsc",
+  "file": "tax-rules/international-tax.json",
+  "ruleCount": 28,
+  "year": 2024
+ },
+ {
+  "id": "inheritance-gift-tax",
+  "kind": "bsc",
+  "file": "tax-rules/inheritance-gift-tax.json",
+  "ruleCount": 133,
+  "year": 2024
+ },
+ {
+  "id": "corporate-tax",
+  "kind": "bsc",
+  "file": "tax-rules/corporate-tax.json",
+  "ruleCount": 520,
+  "year": 2024
+ },
+ {
+  "id": "income-tax",
+  "kind": "bsc",
+  "file": "tax-rules/income-tax.json",
+  "ruleCount": 348,
+  "year": 2024
+ },
+ {
+  "id": "liquor-tax",
+  "kind": "bsc",
+  "file": "tax-rules/liquor-tax.json",
+  "ruleCount": 19,
+  "year": 2022
+ },
+ {
+  "id": "stamp-tax",
+  "kind": "bsc",
+  "file": "tax-rules/stamp-tax.json",
+  "ruleCount": 111,
+  "year": 2024
+ },
+ {
+  "id": "individual-consumption-tax",
+  "kind": "bsc",
+  "file": "tax-rules/individual-consumption-tax.json",
+  "ruleCount": 106,
+  "year": 2024
+ },
+ {
+  "id": "vat",
+  "kind": "bsc",
+  "file": "tax-rules/vat.json",
+  "ruleCount": 220,
+  "year": 2024
+ },
+ {
+  "id": "tax-incentive",
+  "kind": "bsc",
+  "file": "tax-rules/tax-incentive.json",
+  "ruleCount": 112,
+  "year": 2024
+ },
+ {
+  "id": "national-tax-collection",
+  "kind": "bsc",
+  "file": "tax-rules/national-tax-collection.json",
+  "ruleCount": 253,
+  "year": 2024
+ },
+ {
+  "id": "national-tax-basic",
+  "kind": "bsc",
+  "file": "tax-rules/national-tax-basic.json",
+  "ruleCount": 194,
+  "year": 2024
+ },
+ {
+  "id": "international-tax",
+  "kind": "exe",
+  "file": "exec-standards/international-tax.json",
+  "ruleCount": 242,
+  "year": 2026
+ },
+ {
+  "id": "securities-transaction-tax",
+  "kind": "exe",
+  "file": "exec-standards/securities-transaction-tax.json",
+  "ruleCount": 34,
+  "year": 2026
+ },
+ {
+  "id": "inheritance-gift-tax",
+  "kind": "exe",
+  "file": "exec-standards/inheritance-gift-tax.json",
+  "ruleCount": 483,
+  "year": 2026
+ },
+ {
+  "id": "corporate-tax",
+  "kind": "exe",
+  "file": "exec-standards/corporate-tax.json",
+  "ruleCount": 484,
+  "year": 2026
+ },
+ {
+  "id": "income-tax",
+  "kind": "exe",
+  "file": "exec-standards/income-tax.json",
+  "ruleCount": 903,
+  "year": 2026
+ },
+ {
+  "id": "liquor-tax",
+  "kind": "exe",
+  "file": "exec-standards/liquor-tax.json",
+  "ruleCount": 24,
+  "year": 2026
+ },
+ {
+  "id": "stamp-tax",
+  "kind": "exe",
+  "file": "exec-standards/stamp-tax.json",
+  "ruleCount": 77,
+  "year": 2026
+ },
+ {
+  "id": "individual-consumption-tax",
+  "kind": "exe",
+  "file": "exec-standards/individual-consumption-tax.json",
+  "ruleCount": 117,
+  "year": 2026
+ },
+ {
+  "id": "vat",
+  "kind": "exe",
+  "file": "exec-standards/vat.json",
+  "ruleCount": 272,
+  "year": 2026
+ },
+ {
+  "id": "tax-incentive",
+  "kind": "exe",
+  "file": "exec-standards/tax-incentive.json",
+  "ruleCount": 292,
+  "year": 2026
+ },
+ {
+  "id": "national-tax-collection",
+  "kind": "exe",
+  "file": "exec-standards/national-tax-collection.json",
+  "ruleCount": 180,
+  "year": 2026
+ },
+ {
+  "id": "national-tax-basic",
+  "kind": "exe",
+  "file": "exec-standards/national-tax-basic.json",
+  "ruleCount": 264,
+  "year": 2026
+ },
+ {
+  "id": "comprehensive-real-estate-tax",
+  "kind": "exe",
+  "file": "exec-standards/comprehensive-real-estate-tax.json",
+  "ruleCount": 109,
+  "year": 2026
+ },
+ {
+  "id": "local-tax-basic",
+  "kind": "local",
+  "file": "tax-rules/local-tax-basic.json",
+  "ruleCount": 157,
+  "year": 2023
+ },
+ {
+  "id": "local-tax-collection",
+  "kind": "local",
+  "file": "tax-rules/local-tax-collection.json",
+  "ruleCount": 241,
+  "year": 2023
+ },
+ {
+  "id": "local-tax",
+  "kind": "local",
+  "file": "tax-rules/local-tax.json",
+  "ruleCount": 112,
+  "year": 2023
+ },
+ {
+  "id": "local-tax-incentive",
+  "kind": "local",
+  "file": "tax-rules/local-tax-incentive.json",
+  "ruleCount": 21,
+  "year": 2023
+ }
+]

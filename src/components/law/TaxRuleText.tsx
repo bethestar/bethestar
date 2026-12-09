@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
+import type { RuleBoxLine, RuleKind, RuleParagraph, TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
 import MobileToc from "./MobileToc";
 
 const HEADING_CLS = [
@@ -9,8 +9,11 @@ const HEADING_CLS = [
   "text-sm font-semibold text-gray-700",
 ];
 
-/** 기본통칙 본문: 왼쪽 목차, 오른쪽 통칙. 통칙마다 #r{번호} 앵커와 관련 법 조문 링크가 있다. */
-export default function TaxRuleText({ doc, lawPath }: { doc: TaxRuleDoc; lawPath: string }) {
+const UNIT: Record<RuleKind, string> = { bsc: "통칙", exe: "집행기준", local: "운영예규" };
+
+/** 통칙·집행기준·운영예규 본문: 왼쪽 목차, 오른쪽 항목. 항목마다 #앵커와 관련 법·시행령 조문 링크가 있다. */
+export default function TaxRuleText({ doc, lawPath, decreePath }: { doc: TaxRuleDoc; lawPath: string; decreePath?: string }) {
+  const unit = UNIT[doc.kind ?? "bsc"];
   // 삭제된 통칙은 번호만 남아 있어 목록에서 뺀다.
   const items = doc.items.filter((i) => i.kind === "heading" || !i.deleted);
   const live = items.filter((i): i is TaxRule => i.kind === "rule");
@@ -20,7 +23,7 @@ export default function TaxRuleText({ doc, lawPath }: { doc: TaxRuleDoc; lawPath
     <div className="lg:grid lg:grid-cols-[16rem_1fr] lg:gap-10">
       {/* 폰: 상단에 붙어 따라오는 현재 위치 줄 + 목록 팝업 */}
       <MobileToc
-        unit="통칙"
+        unit={unit}
         entries={items.map((i) =>
           i.kind === "heading"
             ? { kind: "heading" as const, level: i.level, text: i.text }
@@ -28,8 +31,10 @@ export default function TaxRuleText({ doc, lawPath }: { doc: TaxRuleDoc; lawPath
         )}
       />
       <aside className="hidden lg:block">
-        <nav aria-label="통칙 목차" className="hidden lg:block sticky top-36 max-h-[calc(100vh-10rem)] overflow-y-auto pr-2">
-          <p className="text-xs font-semibold text-gray-400 mb-2">목차 · {live.length}개 통칙</p>
+        <nav aria-label={`${unit} 목차`} className="hidden lg:block sticky top-36 max-h-[calc(100vh-10rem)] overflow-y-auto pr-2">
+          <p className="text-xs font-semibold text-gray-400 mb-2">
+            목차 · {live.length}개 {unit}
+          </p>
           <Toc items={items} />
         </nav>
       </aside>
@@ -37,17 +42,23 @@ export default function TaxRuleText({ doc, lawPath }: { doc: TaxRuleDoc; lawPath
       <article className="min-w-0">
         <div className="mb-8 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
           <span className="font-semibold text-gray-900">{doc.title}</span>
-          <span className="ml-3">현행 {live.length}개{deletedCount > 0 && ` (삭제된 통칙 ${deletedCount}개는 숨김)`}</span>
+          <span className="ml-3">
+            현행 {live.length}개{deletedCount > 0 && ` (삭제된 ${unit} ${deletedCount}개는 숨김)`}
+          </span>
           <p className="mt-1 text-xs text-gray-500">
-            국세청 국세법령정보시스템에서 내려받은 {doc.year}년 기본통칙 PDF를 바탕으로 만들었어요. 그 뒤의 개정은 반영되지 않았을 수 있으니, 실무 적용 전에{" "}
-            <a href="https://taxlaw.nts.go.kr" target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">
-              국세법령정보시스템
+            {doc.source}에서 {doc.fetchedAt ? `${doc.fetchedAt}에 ` : ""}받은 자료예요. 그 뒤의 개정은 반영되지 않았을 수 있으니, 실무 적용 전에{" "}
+            <a href={doc.sourceUrl ?? "https://taxlaw.nts.go.kr"} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">
+              원문
             </a>
             에서 최신 내용을 확인하세요.
           </p>
         </div>
         {items.map((item, i) =>
-          item.kind === "heading" ? <Heading key={`h${i}`} item={item} /> : <Rule key={item.anchor} item={item} lawPath={lawPath} />,
+          item.kind === "heading" ? (
+            <Heading key={`h${i}`} item={item} />
+          ) : (
+            <Rule key={item.anchor} item={item} lawPath={lawPath} decreePath={decreePath} />
+          ),
         )}
       </article>
     </div>
@@ -79,8 +90,7 @@ function Heading({ item }: { item: TaxRuleHeading }) {
   return <h2 className={`${HEADING_CLS[item.level] ?? HEADING_CLS[1]} mt-10 mb-4 first:mt-0`}>{item.text}</h2>;
 }
 
-function Rule({ item, lawPath }: { item: TaxRule; lawPath: string }) {
-  const lawArticleLabel = `제${item.lawArticle}조`;
+function Rule({ item, lawPath, decreePath }: { item: TaxRule; lawPath: string; decreePath?: string }) {
   return (
     <section id={item.anchor} className="scroll-mt-48 lg:scroll-mt-36 border-b border-gray-100 py-5">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -90,18 +100,60 @@ function Rule({ item, lawPath }: { item: TaxRule; lawPath: string }) {
             {item.title}
           </a>
         </h3>
-        <Link href={`${lawPath}#${item.lawAnchor}`} className="shrink-0 text-xs text-gray-500 hover:text-brand-700">
-          관련 법 {lawArticleLabel} &rarr;
-        </Link>
+        <span className="flex shrink-0 gap-3 text-xs text-gray-500">
+          <Link href={`${lawPath}#${item.lawAnchor}`} className="hover:text-brand-700">
+            관련 법 {articleLabel(item.lawArticle)} &rarr;
+          </Link>
+          {item.decreeAnchor && decreePath && (
+            <Link href={`${decreePath}#${item.decreeAnchor}`} className="hover:text-brand-700">
+              시행령 {articleLabel(item.decreeArticle ?? "")} &rarr;
+            </Link>
+          )}
+        </span>
       </div>
       <div className="space-y-1.5 text-[15px] leading-relaxed text-gray-700 [overflow-wrap:anywhere]">
         {item.paragraphs.map((p, i) => (
-          <p key={i} className={/^\d+(?:의\d+)?\.\s|^[가-힣]\.\s|^\(\d+\)/.test(p) ? "pl-5" : ""}>
-            {renderParagraph(p)}
-          </p>
+          <Paragraph key={i} p={p} />
         ))}
       </div>
     </section>
+  );
+}
+
+function Paragraph({ p }: { p: RuleParagraph }) {
+  if (typeof p === "string") {
+    return <p className={/^\d+(?:의\d+)?\.\s|^[가-힣]\.\s|^\(\d+\)/.test(p) ? "pl-5" : ""}>{renderParagraph(p)}</p>;
+  }
+  if ("sub" in p) return <p className="pt-2 font-semibold text-gray-900">{p.sub}</p>;
+  return <BoxBlock lines={p.box} />;
+}
+
+/**
+ * 집행기준 표·사례 상자. PDF 의 칸 위치(x %)를 그대로 써서 표 모양을 살린다.
+ * 폰에서는 칸이 겹치지 않게 최소 폭을 두고 옆으로 밀어 보게 한다.
+ */
+function BoxBlock({ lines }: { lines: RuleBoxLine[] }) {
+  return (
+    <div className="my-2 overflow-x-auto rounded-lg border border-gray-200 bg-gray-50">
+      <div className="min-w-[36rem] px-3 py-2 text-[13px] leading-6 text-gray-700">
+        {lines.map((line, i) =>
+          line.length === 1 && line[0].x < 12 ? (
+            // 왼쪽에서 시작하는 줄은 글 흐름대로 (길게 이어지는 설명 줄)
+            <div key={i} style={{ paddingLeft: `${line[0].x}%` }}>
+              {line[0].s}
+            </div>
+          ) : (
+            <div key={i} className="relative h-6">
+              {line.map((c, j) => (
+                <span key={j} className="absolute whitespace-nowrap" style={{ left: `${c.x}%` }}>
+                  {c.s}
+                </span>
+              ))}
+            </div>
+          ),
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -116,5 +168,33 @@ function renderParagraph(text: string) {
     ) : (
       part
     ),
+  );
+}
+
+/** "12의2" → "제12조의2" */
+function articleLabel(article: string) {
+  const [n, b] = article.split("의");
+  return `제${n}조${b ? `의${b}` : ""}`;
+}
+
+/** 국세청·행정안전부 자료에 이 법의 통칙·집행기준이 없을 때 */
+export function NoRulesNotice({ what, lawName }: { what: string; lawName: string }) {
+  return (
+    <div className="rounded-xl border border-gray-200 bg-gray-50 p-8">
+      <h2 className="mb-2 text-lg font-semibold text-gray-900">
+        {lawName}은 {what}이 없어요
+      </h2>
+      <p className="mb-5 text-sm text-gray-600">
+        국세청 국세법령정보시스템의 {what} 목록에 {lawName}이 없어요 (2026년 12월 확인). 관련 해석은 국세법령정보시스템의 세법해석례에서 찾아 주세요.
+      </p>
+      <a
+        href="https://taxlaw.nts.go.kr"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700"
+      >
+        국세법령정보시스템 열기 &rarr;
+      </a>
+    </div>
   );
 }

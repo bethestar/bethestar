@@ -23,7 +23,7 @@
 
 ## 법령 데이터
 - 법령 본문은 국가법령정보센터 API(`src/lib/lawGoKr.ts`)에서 가져온다. 조문을 하드코딩하거나 기억으로 쓰지 않는다.
-- 기본통칙은 법령 API에 없다. 국세청 PDF → `scripts/build-tax-rules.mjs` → `src/data/tax-rules`로 만든다.
+- 기본통칙·집행기준은 법령 API에 없다. 국세청 국세법령정보시스템에서 받는다: `npm run nts:fetch`(통칙·집행기준 PDF·지방세 운영예규, law.go.kr·nts.go.kr이 열리는 사용자 PC에서) → `npm run nts:pdf`(집행기준 PDF → `data/nts/exe/*.pages.json.gz`) → `node scripts/build-nts-rules.mjs --report` → `src/data/tax-rules`(통칙·운영예규), `src/data/exec-standards`(집행기준). 옛 `scripts/build-tax-rules.mjs`(PDF 통칙)는 더 쓰지 않는다.
 - 사이트에 들어가는 세법 문구·계산 로직에는 근거 조문(법·시행령·시행규칙)을 주석이나 화면에 남긴다. 조문은 korean-law 도구로 현행본을 확인한 뒤 쓴다.
 - 세액 계산기는 [가정 → 과세표준 산식 → 세율 → 결과]를 테스트 케이스로 검증한다.
 - 확실하지 않은 세법 내용은 코드에 넣기 전에 묻는다.
