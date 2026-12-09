@@ -115,7 +115,8 @@ export default function DelegatedLine({
  */
 function boxClass(depth: number, flush = false) {
   if (depth <= 1) return "relative my-2 rounded-2xl border border-gray-200 bg-gray-50 px-4 py-3 text-[14px] leading-relaxed text-gray-700 shadow-sm";
-  const tone = depth % 2 === 0 ? "border-brand-200 bg-brand-50" : "border-gray-200 bg-white";
+  // 주황 단은 브랜드색보다 채도를 낮춘 아주 연한 살구색 (본문 링크·버튼의 주황과 겹쳐 눈이 피곤하지 않게)
+  const tone = depth % 2 === 0 ? "border-[#efe3d8] bg-[#fdf9f5]" : "border-gray-200 bg-white";
   // flush: 바깥 상자 아래 여백(12px)+테두리(1px)만큼 내려 바깥 상자와 아래 테두리를 같이 쓴다.
   return `relative -mx-[17px] ${flush ? "mt-2 -mb-[13px]" : "my-2"} rounded-2xl border ${tone} px-4 py-3 text-[14px] leading-relaxed text-gray-700`;
 }
@@ -127,7 +128,7 @@ function DepthBadge({ depth }: { depth: number }) {
     <span
       title={`${depth}단째 펼침`}
       className={`inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${
-        depth % 2 === 0 ? "bg-white text-brand-700 ring-1 ring-brand-200" : "bg-brand-50 text-brand-700"
+        depth % 2 === 0 ? "bg-white text-[#a86a45] ring-1 ring-[#efe3d8]" : "bg-[#f7efe7] text-[#a86a45]"
       }`}
     >
       {depth}단
