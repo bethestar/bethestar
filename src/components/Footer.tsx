@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { taxLaws, mainMenuItems } from "@/lib/menuData";
+import CopyrightYear from "@/components/CopyrightYear";
 
 export default function Footer() {
   return (
@@ -64,7 +65,7 @@ export default function Footer() {
         </div>
 
         <div className="mt-10 pt-8 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-xs">&copy; 2024 세무인. All rights reserved.</p>
+          <p className="text-xs">&copy; <CopyrightYear initialYear={new Date().getFullYear()} /> 세무인. All rights reserved.</p>
           <div className="flex gap-6 text-xs">
             <Link href="/privacy" className="hover:text-brand-700 transition-colors">
               개인정보처리방침
