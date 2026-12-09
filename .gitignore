@@ -42,3 +42,6 @@ next-env.d.ts
 
 # 국세청 집행기준 PDF (scripts/fetch-nts-rules.mjs 가 받음, 크기 때문에 커밋 안 함)
 /data/nts/exe/*.pdf
+
+# 링크 점검용 법령 원문 캐시
+/data/.law-cache/
