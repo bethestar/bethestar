@@ -6,6 +6,7 @@ import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import BottomTabBar from "@/components/BottomTabBar";
+import { siteIndexable } from "@/lib/siteIndexing";
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -16,6 +17,17 @@ export const metadata: Metadata = {
   title: "세무인 | 세무 전문가를 위한 통합 플랫폼",
   description:
     "세법, 회계, 계산기, 양식, 커뮤니티까지 — 세무 실무에 필요한 모든 것을 한 곳에서.",
+  // 정식 오픈 전에는 검색엔진 색인 금지 (src/lib/siteIndexing.ts)
+  ...(siteIndexable
+    ? {}
+    : {
+        robots: {
+          index: false,
+          follow: false,
+          nocache: true,
+          googleBot: { index: false, follow: false, noimageindex: true },
+        },
+      }),
 };
 
 export default function RootLayout({
