@@ -180,7 +180,8 @@ export function lawText(v: unknown): string {
       return ENTITIES[e.toLowerCase()] ?? m;
     })
     .split("\n")
-    .map((l) => l.replace(/[ \t　]+/g, " ").trim())
+    // 선 문자 표·계산식 상자 줄은 칸 맞춤 공백을 남긴다 (LawLineText 가 칸 위치로 표·계산식을 읽는다).
+    .map((l) => (/^\s*[┌├└│┃┏┣┗]/.test(l) ? l.replace(/\t/g, " ").trim() : l.replace(/[ \t　]+/g, " ").trim()))
     .filter(Boolean)
     .join("\n");
 }
