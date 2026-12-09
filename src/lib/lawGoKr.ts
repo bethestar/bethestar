@@ -272,10 +272,17 @@ function hangNo(v: unknown): number | undefined {
   return m ? parseInt(m[0], 10) : undefined;
 }
 
-/** 호번호 "6." / "22의2." → "6" / "22-2". */
-function hoNo(v: unknown): string | undefined {
+/**
+ * 호번호 → "6" / "22-2" (제22호의2).
+ * 실제 응답(2026-12 소득세법 제17조 확인)은 가지번호 호를 호번호 "5." + 호가지번호 "3" 으로 따로 준다.
+ * 호번호에 "22의2." 로 붙어 오는 경우도 받는다.
+ */
+function hoNo(v: unknown, branch?: unknown): string | undefined {
   const m = String(v ?? "").trim().match(/^(\d+)(?:의(\d+))?/);
-  return m ? `${parseInt(m[1], 10)}${m[2] ? `-${parseInt(m[2], 10)}` : ""}` : undefined;
+  if (!m) return undefined;
+  const b = m[2] ?? (String(branch ?? "").match(/\d+/) ?? [])[0];
+  const bn = b ? parseInt(b, 10) : 0;
+  return `${parseInt(m[1], 10)}${bn ? `-${bn}` : ""}`;
 }
 
 /** 목번호 "가." → "가". */
@@ -296,7 +303,7 @@ function parseArticle(u: Raw): LawArticle {
     const t = lawText(hang["항내용"]);
     if (t) lines.push({ depth: 0, text: t, loc: { hang: h } });
     for (const ho of asArray(hang["호"] as Raw | Raw[])) {
-      const hn = hoNo(ho["호번호"]);
+      const hn = hoNo(ho["호번호"], ho["호가지번호"]);
       const ht = lawText(ho["호내용"]);
       if (ht) lines.push({ depth: 1, text: ht, loc: { hang: h, ho: hn } });
       for (const mok of asArray(ho["목"] as Raw | Raw[])) {
@@ -395,7 +402,7 @@ const lawIndexCache = unstable_cache(
     const { json, version } = await loadLawJson(lawId);
     return { version, parts: Math.ceil(json.length / PART_CHARS) };
   },
-  ["law-go-kr", "law-index", "v2"],
+  ["law-go-kr", "law-index", "v3"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -406,7 +413,7 @@ const lawPartCache = unstable_cache(
     if (loaded.version !== version) throw new Error("law version changed");
     return loaded.json.slice(part * PART_CHARS, (part + 1) * PART_CHARS);
   },
-  ["law-go-kr", "law-part", "v2"],
+  ["law-go-kr", "law-part", "v3"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 

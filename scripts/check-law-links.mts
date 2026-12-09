@@ -107,7 +107,6 @@ type Problem = { reason: string; page: string; article: string; text: string; ta
 const problems: Problem[] = [];
 const counts: Record<string, number> = {};
 const add = (k: string) => (counts[k] = (counts[k] ?? 0) + 1);
-const NAME_OK = /^[가-힣A-Za-z0-9·ㆍ\s.,()]+$/;
 
 console.log(`사이트 법령 ${docs.length}개`);
 for (const [i, d] of docs.entries()) {
@@ -133,10 +132,6 @@ for (const [i, d] of docs.entries()) {
         const p = (reason: string, target: string) => problems.push({ reason, page: d.path, article: art.label, text: quote, target });
         let id = ref.docId ?? "";
         if (!id && ref.name) {
-          if (ref.name.length > 60 || !NAME_OK.test(ref.name)) {
-            p("법령명에 API가 받지 않는 글자 (잘못된 요청)", ref.name);
-            continue;
-          }
           id = (await idByName(ref.name)) ?? "";
           if (!id) {
             p("법령명을 현행 법령에서 못 찾음", ref.name);
@@ -149,9 +144,13 @@ for (const [i, d] of docs.entries()) {
         if (!target) p("대상 법령 본문을 못 읽음", label);
         else if (!ta) p("대상 조문 없음", label);
         else if (ta.deleted) p("삭제된 조문 (상자에 '삭제된 조문' 표시)", label);
-        else if (ref.hang !== undefined && !ta.lines.some((l) => l.loc?.hang === ref.hang)) p("항 없음 (조 전체를 보여 줌)", `${label} 제${ref.hang}항`);
-        else if (ref.ho && !ta.lines.some((l) => l.loc?.ho === ref.ho && (ref.hang === undefined || l.loc?.hang === ref.hang)))
-          p("호 없음 (항·조를 보여 줌)", `${label} 제${ref.ho}호`);
+        else {
+          // /api/law-article 과 같은 순서: 항이 있으면 그 항, 없으면 조 전체에서 호를 찾는다.
+          const inHang = ref.hang !== undefined ? ta.lines.filter((l) => l.loc?.hang === ref.hang) : [];
+          if (ref.hang !== undefined && !inHang.length && ta.lines.some((l) => l.loc?.hang !== undefined)) p("항 없음 (조 전체를 보여 줌)", `${label} 제${ref.hang}항`);
+          const pool = inHang.length ? inHang : ta.lines;
+          if (ref.ho && !pool.some((l) => l.loc?.ho === ref.ho)) p("호 없음 (항·조를 보여 줌)", `${label} 제${ref.ho}호`);
+        }
       }
     }
   }
@@ -160,6 +159,31 @@ for (const [i, d] of docs.entries()) {
 
 const byReason: Record<string, number> = {};
 for (const p of problems) byReason[p.reason] = (byReason[p.reason] ?? 0) + 1;
+// 열리지 않는 인용은 화면에서 링크하지 않게 목록을 만든다 (src/data/lawRefSkip.ts).
+const skipNames = [...new Set(problems.filter((p) => p.reason === "법령명을 현행 법령에서 못 찾음").map((p) => NORM(p.target)))].sort();
+const skipMissing = [
+  ...new Set(
+    problems
+      .filter((p) => p.reason === "대상 조문 없음")
+      .map((p) => {
+        const i = p.target.lastIndexOf(" ");
+        return `${NORM(p.target.slice(0, i))}|${p.target.slice(i + 1)}`;
+      }),
+  ),
+].sort();
+const list = (a: string[]) => (a.length ? `[\n${a.map((x) => `    ${JSON.stringify(x)},`).join("\n")}\n  ]` : "[]");
+writeFileSync(
+  "src/data/lawRefSkip.ts",
+  `// 링크 점검(npm run links:check)에서 눌러도 열리지 않는 것으로 나온 인용. 이 목록에 있으면 링크를 걸지 않는다.
+// - names: 현행 법령 검색에서 이름이 정확히 같은 법령이 없는 법령명 (폐지·이름 변경된 법 등), 공백 제거
+// - missing: "법령명(공백 제거)|앵커" — 그 법령에 지금 없는 조문 (옛 조문 번호 인용, 인용 대상 법령을 잘못 짚은 경우 등)
+// 이 파일은 scripts/check-law-links.mts 가 data/law-links-report.json 과 함께 다시 만든다. 손으로 고치지 않는다.
+export const LAW_REF_SKIP = {
+  names: ${list(skipNames)},
+  missing: ${list(skipMissing)},
+};
+`,
+);
 writeFileSync("data/law-links-report.json", JSON.stringify({ checkedAt: new Date().toISOString(), counts, byReason, problems }, null, 1));
 console.log("\n요약", counts, byReason);
 for (const [reason] of Object.entries(byReason)) {

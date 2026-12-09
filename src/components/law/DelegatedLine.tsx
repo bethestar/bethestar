@@ -5,6 +5,9 @@ import LawLineText from "./LawLineText";
 import type { DelegateLevel, DelegationTarget, LawArticleResponse, PhraseLink } from "@/lib/lawDelegation";
 import { findArticleRefs } from "@/lib/lawRefs";
 import { resolveRef, type ResolvedRef } from "@/lib/lawRefResolve";
+import { LAW_REF_SKIP } from "@/data/lawRefSkip";
+
+const SKIP = { names: new Set(LAW_REF_SKIP.names), missing: new Set(LAW_REF_SKIP.missing) };
 import { LawRefCtx, LawRefProvider } from "./LawRefContext";
 
 const LINE_INDENT = ["", "pl-5", "pl-10"];
@@ -62,7 +65,7 @@ export default function DelegatedLine({
     const all: Item[] = links.map((l) => ({ start: l.start, end: l.end, kind: "d" as const, link: l }));
     if (ctx) {
       for (const r of findArticleRefs(text, ctx.level)) {
-        const ref = resolveRef(r, ctx);
+        const ref = resolveRef(r, ctx, SKIP);
         if (ref) all.push({ start: r.start, end: r.end, kind: "r", ref });
       }
     }
