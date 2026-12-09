@@ -14,7 +14,10 @@ export default function LawHub({ current }: { current: string }) {
     key: l.id,
     label: l.label,
     href: `/tax/${l.id}/law`,
-    subs: TAX_QUICK.map((s) => ({ label: s.label, href: `/tax/${l.id}/${s.id}` })),
+    subs: TAX_QUICK.map((s) => ({
+      label: l.id === LOCAL_TAX_LAW && s.id === "general-rules" ? "운영예규" : s.label,
+      href: `/tax/${l.id}/${s.id}`,
+    })),
   });
   const rows =
     current === "tax"

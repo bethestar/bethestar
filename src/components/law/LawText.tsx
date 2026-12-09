@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { LawArticle, LawDocument, LawHeading } from "@/lib/lawGoKr";
-import type { RuleRef } from "@/lib/taxRules";
+import type { ArticleRelated, RuleRef } from "@/lib/taxRules";
 import MobileToc from "./MobileToc";
 import { displayLineText, type DelegateLevel, type DelegationMap, type PhraseLink } from "@/lib/lawDelegation";
 import DelegatedLine from "./DelegatedLine";
@@ -20,8 +20,7 @@ const LINE_INDENT = ["", "pl-5", "pl-10"];
 /** 법령 본문: 왼쪽 목차(장·조), 오른쪽 조문. 조문마다 #a{번호} 앵커가 있다. */
 export default function LawText({
   doc,
-  rulesByArticle,
-  rulesPath,
+  related,
   delegations,
   delegationHrefs = {},
   refs,
@@ -36,9 +35,8 @@ export default function LawText({
   delegations?: DelegationMap;
   /** 시행령·시행규칙 탭 주소 */
   delegationHrefs?: Partial<Record<DelegateLevel, string>>;
-  /** 법 조문 앵커 → 관련 기본통칙 (법률 페이지에서만) */
-  rulesByArticle?: Record<string, RuleRef[]>;
-  rulesPath?: string;
+  /** 조문 앵커 → 관련 통칙·집행기준 (법률·시행령 화면), 각 목록 화면 주소와 이름 */
+  related?: { byArticle: Record<string, ArticleRelated>; rulesPath?: string; execPath?: string; rulesLabel?: string };
 }) {
   const articles = doc.items.filter((i): i is LawArticle => i.kind === "article");
   return (
@@ -74,8 +72,8 @@ export default function LawText({
             <Article
               key={item.key}
               item={item}
-              rules={rulesByArticle?.[item.anchor]}
-              rulesPath={rulesPath}
+              related={related?.byArticle[item.anchor]}
+              relatedPaths={related}
               links={delegations?.[item.anchor]}
               hrefs={delegationHrefs}
               precs={precs && precs.counts[item.anchor] ? { target: precs.target, count: precs.counts[item.anchor] } : undefined}
@@ -115,16 +113,16 @@ function Heading({ item }: { item: LawHeading }) {
 
 function Article({
   item,
-  rules,
-  rulesPath,
+  related,
+  relatedPaths,
   links,
   hrefs,
   precs,
 }: {
   item: LawArticle;
   precs?: { target: PrecTarget; count: number };
-  rules?: RuleRef[];
-  rulesPath?: string;
+  related?: ArticleRelated;
+  relatedPaths?: { rulesPath?: string; execPath?: string; rulesLabel?: string };
   links?: Record<number, PhraseLink[]>;
   hrefs: Partial<Record<DelegateLevel, string>>;
 }) {
@@ -155,21 +153,10 @@ function Article({
         })}
       </div>
       {item.note && <p className="mt-2 text-xs text-gray-400">{item.note}</p>}
-      {rules && rules.length > 0 && rulesPath && (
-        <details className="mt-3 rounded-lg bg-brand-50/60 px-3 py-2 text-sm">
-          <summary className="cursor-pointer text-brand-800">관련 기본통칙 {rules.length}개</summary>
-          <ul className="mt-2 space-y-1">
-            {rules.map((r) => (
-              <li key={r.anchor}>
-                <Link href={`${rulesPath}#${r.anchor}`} className="text-gray-700 hover:text-brand-700">
-                  <span className="mr-2 text-brand-700">{r.no}</span>
-                  {r.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </details>
+      {related?.rules && relatedPaths?.rulesPath && (
+        <RelatedBox label={`관련 ${relatedPaths.rulesLabel ?? "기본통칙"}`} items={related.rules} path={relatedPaths.rulesPath} />
       )}
+      {related?.exec && relatedPaths?.execPath && <RelatedBox label="관련 집행기준" items={related.exec} path={relatedPaths.execPath} />}
     </section>
   );
   return precs ? (
@@ -178,6 +165,26 @@ function Article({
     </ArticlePrecProvider>
   ) : (
     section
+  );
+}
+
+function RelatedBox({ label, items, path }: { label: string; items: RuleRef[]; path: string }) {
+  return (
+    <details className="mt-3 rounded-lg bg-brand-50/60 px-3 py-2 text-sm">
+      <summary className="cursor-pointer text-brand-800">
+        {label} {items.length}개
+      </summary>
+      <ul className="mt-2 space-y-1">
+        {items.map((r) => (
+          <li key={r.anchor}>
+            <Link href={`${path}#${r.anchor}`} className="text-gray-700 hover:text-brand-700">
+              <span className="mr-2 text-brand-700">{r.no}</span>
+              {r.title}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

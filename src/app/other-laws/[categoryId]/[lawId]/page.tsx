@@ -10,11 +10,24 @@ import LawPageHeader from "@/components/law/LawPageHeader";
 import AppendixList from "@/components/law/AppendixList";
 import { getDelegationMap } from "@/lib/lawDelegationData";
 import type { DelegationMap } from "@/lib/lawDelegation";
+import TaxRuleText from "@/components/law/TaxRuleText";
+import {
+  getExecStandards,
+  getRelatedByArticle,
+  getTaxRules,
+  hasExecStandards,
+  hasTaxRules,
+  type ArticleRelated,
+} from "@/lib/taxRules";
 
 type Params = Promise<{ categoryId: string; lawId: string }>;
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
 const APPENDIX_TAB = { key: "appendix", label: "별표·서식" } as const;
+const RULES_TAB = "rules";
+const EXEC_TAB = "exec";
+/** 지방세 칩의 법은 통칙 대신 행정안전부 「지방세관계법 운영 예규」 */
+const rulesLabel = (categoryId: string) => (categoryId === "local-tax" ? "운영예규" : "통칙");
 
 export function generateStaticParams() {
   return otherLawCategories.flatMap((cat) =>
@@ -49,7 +62,15 @@ export default async function OtherLawDetailPage({ params, searchParams }: { par
   const { category, law, docs } = resolve(categoryId, lawId);
   const sp = await searchParams;
   const requested = String(Array.isArray(sp.tab) ? sp.tab[0] : sp.tab ?? "law");
-  const tabs: { key: string; label: string }[] = docs.length > 0 ? [...docs, APPENDIX_TAB] : [];
+  const tabs: { key: string; label: string }[] =
+    docs.length > 0
+      ? [
+          ...docs,
+          ...(hasTaxRules(lawId) ? [{ key: RULES_TAB, label: rulesLabel(categoryId) }] : []),
+          ...(hasExecStandards(lawId) ? [{ key: EXEC_TAB, label: "집행기준" }] : []),
+          APPENDIX_TAB,
+        ]
+      : [];
   const tab = tabs.some((t) => t.key === requested) ? requested : "law";
   const otherLaws = category.laws.filter((l) => l.id !== lawId);
   const basePath = `/other-laws/${category.id}/${law.id}`;
@@ -71,7 +92,7 @@ export default async function OtherLawDetailPage({ params, searchParams }: { par
         <NoSingleLawNotice label={law.label} />
       ) : (
         <Suspense key={tab} fallback={<LoadingText />}>
-          <TabContent tab={tab} docs={docs} basePath={basePath} />
+          <TabContent tab={tab} docs={docs} basePath={basePath} lawId={law.id} categoryId={category.id} />
         </Suspense>
       )}
 
@@ -95,14 +116,34 @@ export default async function OtherLawDetailPage({ params, searchParams }: { par
   );
 }
 
-async function TabContent({ tab, docs, basePath }: { tab: string; docs: OtherLawDoc[]; basePath: string }) {
+async function TabContent({
+  tab,
+  docs,
+  basePath,
+  lawId,
+  categoryId,
+}: {
+  tab: string;
+  docs: OtherLawDoc[];
+  basePath: string;
+  lawId: string;
+  categoryId: string;
+}) {
+  // 통칙·집행기준은 미리 만든 데이터라 법령 API 없이 보여 준다.
+  const hasDecree = docs.some((d) => d.key === "decree");
+  if (tab === RULES_TAB || tab === EXEC_TAB) {
+    const ruleDoc = tab === RULES_TAB ? await getTaxRules(lawId) : await getExecStandards(lawId);
+    if (ruleDoc) return <TaxRuleText doc={ruleDoc} lawPath={basePath} decreePath={hasDecree ? `${basePath}?tab=decree` : undefined} />;
+  }
   // 빌드 시점이 아니라 요청 시점에 조회한다 (OC 는 런타임 환경변수).
   await connection();
   if (!lawApiConfigured()) return <SetupNotice />;
 
   const main = docs[0];
   // 데이터만 try 안에서 가져오고, 렌더링은 try 밖에서 한다.
-  let loaded: { kind: "law"; doc: LawDocument; level: OtherLawDoc["key"]; delegations?: DelegationMap } | { kind: "appendix"; docs: LawDocument[] };
+  let loaded:
+    | { kind: "law"; doc: LawDocument; level: OtherLawDoc["key"]; delegations?: DelegationMap; related?: Record<string, ArticleRelated> }
+    | { kind: "appendix"; docs: LawDocument[] };
   const decree = docs.find((d) => d.key === "decree");
   const rule = docs.find((d) => d.key === "rule");
   try {
@@ -116,7 +157,12 @@ async function TabContent({ tab, docs, basePath }: { tab: string; docs: OtherLaw
         main.key === "law" && (target.key === "law" || target.key === "decree")
           ? await getDelegationMap(doc, target.key, { law: main.id, decree: decree?.id, rule: rule?.id })
           : undefined;
-      loaded = { kind: "law", doc, level: target.key, delegations };
+      // 법·시행령 조문에 관련 통칙·집행기준 (데이터가 있는 법만)
+      const related =
+        main.key === "law" && (target.key === "law" || target.key === "decree") && (hasTaxRules(lawId) || hasExecStandards(lawId))
+          ? await getRelatedByArticle(lawId, target.key)
+          : undefined;
+      loaded = { kind: "law", doc, level: target.key, delegations, related };
     }
   } catch (err) {
     return <ErrorNotice message={err instanceof Error ? err.message : String(err)} lawName={main.name} />;
@@ -129,6 +175,14 @@ async function TabContent({ tab, docs, basePath }: { tab: string; docs: OtherLaw
         <LawText
           doc={loaded.doc}
           delegations={loaded.delegations}
+          related={
+            loaded.related && {
+              byArticle: loaded.related,
+              rulesPath: `${basePath}?tab=${RULES_TAB}`,
+              execPath: `${basePath}?tab=${EXEC_TAB}`,
+              rulesLabel: categoryId === "local-tax" ? "운영예규" : "기본통칙",
+            }
+          }
           delegationHrefs={{ decree: `${basePath}?tab=decree`, rule: `${basePath}?tab=rule` }}
           refs={{
             level: loaded.level,

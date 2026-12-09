@@ -14,8 +14,8 @@ import {
 } from "@/lib/lawGoKr";
 import LawText from "@/components/law/LawText";
 import LawPageHeader from "@/components/law/LawPageHeader";
-import TaxRuleText from "@/components/law/TaxRuleText";
-import { getRulesByLawArticle, getTaxRules } from "@/lib/taxRules";
+import TaxRuleText, { NoRulesNotice } from "@/components/law/TaxRuleText";
+import { getExecStandards, getRelatedByArticle, getTaxRules, type ArticleRelated } from "@/lib/taxRules";
 import AppendixList from "@/components/law/AppendixList";
 import CaseList from "@/components/law/CaseList";
 import { getDelegationMap } from "@/lib/lawDelegationData";
@@ -78,12 +78,10 @@ async function SectionContent({
   page: number;
   ids: (typeof TAX_LAW_IDS)[string];
 }) {
-  if (subSection === "general-rules") {
-    // 기본통칙은 국세청 PDF 에서 만든 데이터가 있으면 바로 보여 준다 (API 불필요).
-    const rules = await getTaxRules(lawId);
-    if (rules) return <TaxRuleText doc={rules} lawPath={`/tax/${lawId}/law`} />;
-  }
   if (subSection === "general-rules" || subSection === "execution-standards") {
+    // 통칙·집행기준은 국세청 자료로 미리 만든 데이터가 있으면 바로 보여 준다 (법령 API 불필요).
+    const rules = subSection === "general-rules" ? await getTaxRules(lawId) : await getExecStandards(lawId);
+    if (rules) return <TaxRuleText doc={rules} lawPath={`/tax/${lawId}/law`} decreePath={`/tax/${lawId}/enforcement-decree`} />;
     return <NtsNotice lawId={lawId} what={subSection === "general-rules" ? "기본통칙" : "집행기준"} lawName={ids.law.name} />;
   }
 
@@ -98,7 +96,7 @@ async function SectionContent({
     | {
         kind: "law";
         doc: LawDocument;
-        rulesByArticle?: Awaited<ReturnType<typeof getRulesByLawArticle>>;
+        related?: Record<string, ArticleRelated>;
         delegations?: DelegationMap;
         precCounts?: Record<string, number>;
       }
@@ -108,15 +106,15 @@ async function SectionContent({
   try {
     const level = LEVEL_BY_SECTION[subSection];
     if (level) {
-      // 법(법률) 조문에는 관련 기본통칙을 함께 표시한다.
-      const rulesByArticle = level === "law" ? await getRulesByLawArticle(lawId) : undefined;
+      // 법·시행령 조문에는 관련 통칙·집행기준을 함께 표시한다.
+      const related = level === "rule" ? undefined : await getRelatedByArticle(lawId, level);
       const doc = await getLawDocument(ids[level].id);
       // 법률·시행령의 위임 문구 → 시행령·시행규칙 조문 (실패해도 본문은 보인다)
       const delegations =
         level === "rule" ? undefined : await getDelegationMap(doc, level, { law: ids.law.id, decree: ids.decree.id, rule: ids.rule.id });
       // 조문별 판례 색인 (src/data/law-precs, 없으면 칩을 띄우지 않음)
       const precCounts = await getPrecCounts(lawId, level);
-      loaded = { kind: "law", doc, rulesByArticle, delegations, precCounts };
+      loaded = { kind: "law", doc, related, delegations, precCounts };
     } else if (subSection === "appendix" || subSection === "forms") {
       const docs = await Promise.all((["law", "decree", "rule"] as LawLevel[]).map((l) => getLawDocument(ids[l].id)));
       loaded = { kind: "appendix", type: subSection === "appendix" ? "별표" : "서식", docs };
@@ -138,8 +136,14 @@ async function SectionContent({
         <LawMeta doc={loaded.doc} />
         <LawText
           doc={loaded.doc}
-          rulesByArticle={loaded.rulesByArticle}
-          rulesPath={`/tax/${lawId}/general-rules`}
+          related={
+            loaded.related && {
+              byArticle: loaded.related,
+              rulesPath: `/tax/${lawId}/general-rules`,
+              execPath: `/tax/${lawId}/execution-standards`,
+              rulesLabel: lawId === "local-tax" ? "운영예규" : "기본통칙",
+            }
+          }
           delegations={loaded.delegations}
           precs={loaded.precCounts ? { target: { menuId: lawId, level: LEVEL_BY_SECTION[subSection] }, counts: loaded.precCounts } : undefined}
           delegationHrefs={{ decree: `/tax/${lawId}/enforcement-decree`, rule: `/tax/${lawId}/enforcement-rules` }}
@@ -194,27 +198,8 @@ function LawMeta({ doc }: { doc: LawDocument }) {
   );
 }
 
-function NtsNotice({ lawId, what, lawName }: { lawId: string; what: string; lawName: string }) {
-  const isLocal = lawId === "local-tax";
-  return (
-    <div className="rounded-xl border border-gray-200 bg-gray-50 p-8">
-      <h2 className="mb-2 text-lg font-semibold text-gray-900">
-        {lawName} {what}은 국세법령정보시스템에서 볼 수 있어요
-      </h2>
-      <p className="mb-5 text-sm text-gray-600">
-        {what}은 국세청이 제공하는 자료라서 법령 API로는 가져올 수 없어요.{" "}
-        {isLocal && "지방세는 국세청이 아니라 행정안전부 소관이라, 지방세 운영예규는 행정안전부·지방세법령정보시스템에서 확인해 주세요."}
-      </p>
-      <a
-        href={NTS_TAXLAW_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700"
-      >
-        국세법령정보시스템 열기 &rarr;
-      </a>
-    </div>
-  );
+function NtsNotice({ what, lawName }: { lawId: string; what: string; lawName: string }) {
+  return <NoRulesNotice what={what} lawName={lawName} />;
 }
 
 function SetupNotice() {
