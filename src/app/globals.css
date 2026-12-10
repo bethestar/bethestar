@@ -10,6 +10,14 @@
 :root {
   --background: #ffffff;
   --foreground: #1d1d1f;
+  /* PC 화면 아래 고정 저작권·약관 줄 높이(Footer). 폰·태블릿은 고정하지 않아 0. */
+  --footer-bar-h: 0px;
+}
+
+@media (min-width: 64rem) {
+  :root {
+    --footer-bar-h: 2rem;
+  }
 }
 
 @theme inline {

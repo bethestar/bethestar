@@ -52,7 +52,7 @@ export default function LawText({
           )}
       />
       <aside className="hidden lg:block">
-        <nav aria-label="조문 목차" className="hidden lg:block sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem)] overflow-y-auto pr-2">
+        <nav aria-label="조문 목차" className="hidden lg:block sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem-var(--footer-bar-h,0px))] overflow-y-auto pr-2">
           <p className="text-xs font-semibold text-gray-400 mb-2">목차 · {articles.length}개 조문</p>
           <Toc items={doc.items} />
         </nav>

@@ -31,7 +31,7 @@ export default function TaxRuleText({ doc, lawPath, decreePath }: { doc: TaxRule
         )}
       />
       <aside className="hidden lg:block">
-        <nav aria-label={`${unit} 목차`} className="hidden lg:block sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem)] overflow-y-auto pr-2">
+        <nav aria-label={`${unit} 목차`} className="hidden lg:block sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem-var(--footer-bar-h,0px))] overflow-y-auto pr-2">
           <p className="text-xs font-semibold text-gray-400 mb-2">
             목차 · {live.length}개 {unit}
           </p>

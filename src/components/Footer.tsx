@@ -64,18 +64,34 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="mt-10 pt-8 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-xs">&copy; <CopyrightYear initialYear={new Date().getFullYear()} /> 세무인. All rights reserved.</p>
-          <div className="flex gap-6 text-xs">
-            <Link href="/privacy" className="hover:text-brand-700 transition-colors">
-              개인정보처리방침
-            </Link>
-            <Link href="/terms" className="hover:text-brand-700 transition-colors">
-              이용약관
-            </Link>
-          </div>
+        {/* 저작권·약관 줄: 폰·태블릿은 여기, PC(lg 이상)는 화면 맨 아래 고정 줄(아래)로 보여 준다. */}
+        <div className="mt-10 pt-8 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-4 lg:hidden">
+          <LegalLine />
+        </div>
+      </div>
+      {/* PC: 얇은 줄로 화면 아래 고정(사용자 요청 2026-12-10). 높이는 globals.css 의 --footer-bar-h. 폰은 하단 탭바가 있어 고정하지 않는다. */}
+      <div className="hidden lg:block h-[var(--footer-bar-h)]" aria-hidden />
+      <div className="hidden lg:flex fixed inset-x-0 bottom-0 z-20 h-[var(--footer-bar-h)] items-center border-t border-gray-200 bg-gray-50/95 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between px-6">
+          <LegalLine />
         </div>
       </div>
     </footer>
+  );
+}
+
+function LegalLine() {
+  return (
+    <>
+      <p className="text-xs">&copy; <CopyrightYear initialYear={new Date().getFullYear()} /> 세무인. All rights reserved.</p>
+      <div className="flex gap-6 text-xs">
+        <Link href="/privacy" className="hover:text-brand-700 transition-colors">
+          개인정보처리방침
+        </Link>
+        <Link href="/terms" className="hover:text-brand-700 transition-colors">
+          이용약관
+        </Link>
+      </div>
+    </>
   );
 }
