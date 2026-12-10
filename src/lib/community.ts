@@ -7,8 +7,10 @@ import { createClient } from "@/lib/supabase/server";
 import { QNA_TAGS, type AnswerState, type Comment, type Post, type PostDetail } from "@/lib/communityShared";
 export * from "@/lib/communityShared";
 
+// posts→profiles 경로가 author_id 말고 post_likes(다대다)로도 이어져 PostgREST가 모호하다고 거절한다(PGRST201).
+// 그래서 외래키 이름으로 관계를 지정한다.
 const POST_COLUMNS =
-  "id, board_id, tag, title, answer_state, comment_count, like_count, created_at, author:profiles(nickname, role)";
+  "id, board_id, tag, title, answer_state, comment_count, like_count, created_at, author:profiles!posts_author_id_fkey(nickname, role)";
 
 /** "3분 전", "2시간 전", "12.3" 처럼 짧게. 한국 시간 기준 */
 export function timeAgo(iso: string, now = Date.now()): string {
@@ -68,6 +70,7 @@ export async function getLatestPosts(boardId?: string, limit = 20, filter = ""):
   else if (filter === "waiting") q = q.eq("answer_state", "waiting");
   else if ((QNA_TAGS as readonly string[]).includes(filter)) q = q.eq("tag", filter);
   const { data, error } = await q.order("created_at", { ascending: false }).limit(limit);
+  if (error) console.error("[community] list failed:", error.code, error.message);
   if (error || !data) return [];
   return (data as unknown as Row[]).map(toPost);
 }
@@ -85,6 +88,7 @@ export async function getPopularPosts(limit = 5): Promise<Post[]> {
     .order("like_count", { ascending: false })
     .order("comment_count", { ascending: false })
     .limit(limit);
+  if (error) console.error("[community] list failed:", error.code, error.message);
   if (error || !data) return [];
   return (data as unknown as Row[]).map(toPost);
 }
@@ -93,11 +97,12 @@ export async function getPost(id: string): Promise<PostDetail | null> {
   if (!/^\d+$/.test(id)) return null;
   const supabase = await createClient();
   if (!supabase) return null;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("posts")
     .select(`${POST_COLUMNS}, body, author_id`)
     .eq("id", Number(id))
     .maybeSingle();
+  if (error) console.error("[community] getPost failed:", error.code, error.message);
   if (!data) return null;
   const r = data as unknown as Row;
   return { ...toPost(r), body: r.body ?? "", authorId: r.author_id ?? "", createdAtIso: r.created_at };
@@ -108,7 +113,7 @@ export async function getComments(postId: string): Promise<Comment[]> {
   if (!supabase) return [];
   const { data } = await supabase
     .from("comments")
-    .select("id, body, author_id, created_at, author:profiles(nickname, role)")
+    .select("id, body, author_id, created_at, author:profiles!comments_author_id_fkey(nickname, role)")
     .eq("post_id", Number(postId))
     .order("created_at", { ascending: true })
     .limit(500);
