@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 /**
  * 즐겨찾기 모아 인쇄: 인쇄 순서 목록.
  * 오른쪽 ≡ 손잡이를 잡고 위아래로 끌어 옮긴다 (마우스·손가락 모두, 손잡이에서만 시작해 화면 스크롤과 안 섞인다).
- * 손잡이에 초점이 있을 때 ↑/↓ 키, 작은 ↑↓ 버튼으로도 옮길 수 있다.
+ * 손잡이에 초점이 있을 때 ↑/↓ 키로도 옮길 수 있다 (화면이 지저분해 ↑↓ 버튼은 두지 않는다, 사용자 요청).
  * 순서가 바뀌면 주소의 id 순서를 바꿔 아래 본문을 다시 그린다 (부모가 key 로 이 목록을 새로 만든다).
  */
 export default function OrderList({ items }: { items: { id: string; label: string }[] }) {
@@ -62,8 +62,6 @@ export default function OrderList({ items }: { items: { id: string; label: strin
     return 0;
   };
 
-  const small = "flex h-7 w-7 items-center justify-center rounded-full text-xs text-gray-400 hover:bg-gray-50 hover:text-gray-700 disabled:opacity-0";
-
   return (
     <ol className="select-none">
       {list.map((it, i) => {
@@ -80,13 +78,7 @@ export default function OrderList({ items }: { items: { id: string; label: strin
             }`}
           >
             <span className="w-5 shrink-0 text-right text-xs text-gray-400">{i + 1}</span>
-            <span className="min-w-0 flex-1 truncate text-sm text-gray-800">{it.label}</span>
-            <button type="button" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`${it.label} 위로`} className={small}>
-              ↑
-            </button>
-            <button type="button" onClick={() => move(i, i + 1)} disabled={i === list.length - 1} aria-label={`${it.label} 아래로`} className={small}>
-              ↓
-            </button>
+            <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug text-gray-800">{it.label}</span>
             <button
               type="button"
               aria-label={`${it.label} 끌어서 순서 바꾸기 (↑↓ 키로도 옮겨요)`}
