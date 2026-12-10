@@ -45,7 +45,7 @@ export function queryTerms(q: string): string[] {
 // ───────────── 법령ID → 사이트 안 주소 ─────────────
 
 const SITE_LAW_HREF = new Map<string, string>();
-const TAX_SECTION = { law: "", decree: "/enforcement-decree", rule: "/enforcement-rules" } as const;
+const TAX_SECTION = { law: "/law", decree: "/enforcement-decree", rule: "/enforcement-rules" } as const;
 for (const [menuId, levels] of Object.entries(TAX_LAW_IDS)) {
   for (const [level, v] of Object.entries(levels)) {
     SITE_LAW_HREF.set(v.id, `/tax/${menuId}${TAX_SECTION[level as keyof typeof TAX_SECTION]}`);
@@ -241,6 +241,6 @@ const searchArticlesShared = unstable_cache(
       lawTotal: body.total,
     };
   },
-  ["site-search", "articles", "v2"],
+  ["site-search", "articles", "v3"],
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
