@@ -98,3 +98,16 @@ export async function updateProfile(_prev: AuthState, form: FormData): Promise<A
   if (error) return { error: "저장하지 못했어요." };
   return { done: "저장했어요." };
 }
+
+/** 회원 탈퇴: 본인 계정과 글·댓글·추천을 모두 지운다 (supabase/migrations/0002_delete_account.sql). */
+export async function deleteAccount(_prev: AuthState, form: FormData): Promise<AuthState> {
+  const supabase = await createClient();
+  if (!supabase) return { error: "회원 기능 준비 중이에요." };
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) redirect("/login?next=/me");
+  if (String(form.get("confirm") ?? "") !== "탈퇴") return { error: "확인란에 '탈퇴'라고 적어 주세요." };
+  const { error } = await supabase.rpc("delete_my_account");
+  if (error) return { error: "탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요." };
+  await supabase.auth.signOut();
+  redirect("/?bye=1");
+}

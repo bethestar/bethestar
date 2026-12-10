@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getMe } from "@/lib/supabase/server";
 import { signOut } from "@/app/auth/actions";
 import ProfileForm from "./ProfileForm";
+import DeleteAccount from "./DeleteAccount";
 
 export const metadata = { title: "내 정보 | 세무인" };
 
@@ -20,6 +21,7 @@ export default async function MePage() {
           로그아웃
         </button>
       </form>
+      <DeleteAccount />
     </div>
   );
 }

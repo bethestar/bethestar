@@ -25,6 +25,10 @@ export default async function SignupPage() {
               <span className="h-px flex-1 bg-gray-200" />또는 이메일로<span className="h-px flex-1 bg-gray-200" />
             </div>
             <SignupForm />
+            <p className="text-xs leading-relaxed text-gray-400">
+              만 14세 이상만 가입할 수 있어요. 가입하기 전에{" "}
+              <Link href="/privacy" className="underline hover:text-gray-600">개인정보 처리방침</Link>을 확인해 주세요.
+            </p>
             <p className="text-center text-sm text-gray-500">
               이미 회원이신가요?{" "}
               <Link href="/login" className="font-semibold text-brand-700 hover:text-brand-800">로그인</Link>
