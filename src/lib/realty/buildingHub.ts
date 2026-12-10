@@ -45,8 +45,18 @@ async function call(op: string, pnu: string): Promise<Row[]> {
     pageNo: "1",
   });
   const res = await fetch(`${BASE}/${op}?${sp}`, { next: { revalidate: 60 * 60 * 24 } } as RequestInit);
-  if (!res.ok) throw new Error(`건축물대장 응답 오류 ${res.status}`);
-  const json = (await res.json()) as Row;
+  const text = await res.text();
+  // 공공데이터포털은 키·신청 문제를 XML 이나 다른 모양의 JSON 으로 알려 준다. 사유 코드만 뽑아 보인다(키·주소는 넣지 않는다).
+  const reason = /<returnAuthMsg>([^<]+)</.exec(text)?.[1] ?? /"(?:errMsg|returnAuthMsg|resultMsg)"\s*:\s*"([^"]+)"/.exec(text)?.[1] ?? "";
+  if (!res.ok) throw new Error(`건축물대장 응답 오류 ${res.status}${reason ? ` (${reason})` : ""}`);
+  let json: Row;
+  try {
+    json = JSON.parse(text) as Row;
+  } catch {
+    throw new Error(`건축물대장 응답을 읽지 못했습니다${reason ? ` (${reason})` : ""}`);
+  }
+  const header = (json.response as Row | undefined)?.header as Row | undefined;
+  if (header && s(header.resultCode) !== "" && s(header.resultCode) !== "00") throw new Error(`건축물대장 오류 ${s(header.resultCode)} ${s(header.resultMsg)}`.trim());
   const body = (json.response as Row | undefined)?.body as Row | undefined;
   const raw = (body?.items as Row | undefined)?.item;
   return Array.isArray(raw) ? (raw as Row[]) : raw ? [raw as Row] : [];
