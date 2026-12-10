@@ -151,3 +151,59 @@ export async function hasLiked(postId: string, userId: string): Promise<boolean>
     .maybeSingle();
   return Boolean(data);
 }
+
+/** 내가 쓴 글(최신순) */
+export async function getMyPosts(userId: string, limit = 50): Promise<Post[]> {
+  const supabase = await createClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("posts")
+    .select(POST_COLUMNS)
+    .eq("author_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) console.error("[community] my posts failed:", error.code, error.message);
+  if (error || !data) return [];
+  return (data as unknown as Row[]).map(toPost);
+}
+
+export interface MyComment {
+  id: string;
+  body: string;
+  createdAt: string;
+  postId: string;
+  boardId: string;
+  postTitle: string;
+}
+
+/** 내가 쓴 댓글(최신순)과 그 댓글이 달린 글 */
+export async function getMyComments(userId: string, limit = 50): Promise<MyComment[]> {
+  const supabase = await createClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("comments")
+    .select("id, body, created_at, post_id, post:posts!comments_post_id_fkey(title, board_id)")
+    .eq("author_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) console.error("[community] my comments failed:", error.code, error.message);
+  if (error || !data) return [];
+  type R = {
+    id: number;
+    body: string;
+    created_at: string;
+    post_id: number;
+    post: { title: string; board_id: string } | { title: string; board_id: string }[] | null;
+  };
+  return (data as unknown as R[]).map((r) => {
+    const p = one(r.post);
+    return {
+      id: String(r.id),
+      body: r.body,
+      createdAt: timeAgo(r.created_at),
+      postId: String(r.post_id),
+      boardId: p?.board_id ?? "",
+      postTitle: p?.title ?? "",
+    };
+  });
+}
