@@ -62,7 +62,7 @@ export default function LawPageHeader({
   return (
     <div
       ref={boxRef}
-      className="sticky top-[var(--law-head-top,0px)] z-30 -mx-4 -mt-6 mb-4 border-b border-gray-200 bg-white px-4 pb-2 pt-2.5 shadow-[0_6px_12px_-10px_rgba(0,0,0,0.25)] sm:-mx-6 sm:-mt-8 sm:px-6 lg:mx-0 lg:mb-6 lg:mt-0 lg:flex lg:items-center lg:gap-5 lg:px-0 lg:py-3"
+      className="sticky top-[var(--law-head-top,0px)] z-30 -mx-4 -mt-6 mb-4 border-b border-gray-200 bg-white px-4 pb-2 pt-2.5 shadow-[0_6px_12px_-10px_rgba(0,0,0,0.25)] sm:-mx-6 sm:-mt-8 sm:px-6 lg:mx-0 lg:mb-6 lg:flex lg:items-center lg:gap-5 lg:px-0 lg:py-3"
     >
       <div className="flex min-w-0 items-center gap-1.5 text-[13px] text-gray-400 lg:shrink-0 lg:text-sm">
         <nav aria-label="경로" className="flex shrink-0 items-center gap-1.5">
