@@ -5,7 +5,7 @@
 export const metadata = { title: "개인정보 처리방침 | 세무인" };
 
 /** 개인정보 보호책임자 (법 제30조제1항제6호) */
-const OFFICER = { name: "최은희", contact: "__CONTACT__" };
+const OFFICER = { name: "최은희", contact: "semuin.help@gmail.com" };
 const EFFECTIVE = "2026년 12월 10일";
 
 export default function PrivacyPage() {
@@ -136,7 +136,7 @@ export default function PrivacyPage() {
           <p>
             성명: {OFFICER.name}
             <br />
-            연락처: {OFFICER.contact}
+            이메일: <a href={`mailto:${OFFICER.contact}`} className="text-brand-700 underline">{OFFICER.contact}</a>
           </p>
         </section>
 
