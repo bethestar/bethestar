@@ -17,13 +17,11 @@ import {
 
 // 펼침 메뉴 최대 높이: 화면 높이 - 상단 메뉴 아래 끝(--nav-bottom). 넘치면 메뉴 안에서 스크롤.
 const MENU_MAX_HEIGHT = "calc(100vh - var(--nav-bottom, 121px) - 8px)";
-// 화면 폭 전체로 펼치는 메뉴. 나머지는 해당 메뉴 바로 아래에 작은 상자로 뜬다.
-const WIDE_MENUS = new Set(["calculator"]);
 
 // 세법·기타법: 메뉴 바로 아래 좁은 목록. 시행령·통칙 등은 법 본문 화면 위쪽 칩에서 고른다.
 function TaxMegaMenu() {
   return (
-    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[280px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
+    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <ul className="py-2">
         {taxLaws.map((law) => (
           <li key={law.id}>
@@ -95,57 +93,34 @@ function OtherLawsMegaMenu() {
 
 function CalculatorMegaMenu() {
   return (
-    <div className="absolute inset-x-0 top-full bg-white shadow-xl border-t border-gray-200 z-50 overflow-y-auto overscroll-contain" style={{ maxHeight: MENU_MAX_HEIGHT }}>
-      <div className="max-w-7xl mx-auto px-6 py-8">
-        <div className="flex gap-12">
-          <div className="flex-1">
-            <h3 className="text-sm font-bold text-gray-900 mb-4 border-b border-gray-200 pb-2">
-              전문가용 계산기
-            </h3>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-              {calculatorCategories.map((calc) => (
-                <Link
-                  key={calc.id}
-                  href={`/calculator/${calc.id}?mode=professional`}
-                  className="group p-3 rounded-lg hover:bg-brand-50 transition-colors"
-                >
-                  <div className="text-sm font-medium text-gray-900 group-hover:text-brand-700">
-                    {calc.label}
-                  </div>
-                  <div className="text-xs text-gray-400 mt-0.5">
-                    {calc.description}
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
-          <div className="w-px bg-gray-200" />
-          <div className="w-64 shrink-0">
-            <h3 className="text-sm font-bold text-gray-900 mb-4 border-b border-gray-200 pb-2">
-              간편 계산기
-            </h3>
-            <p className="text-sm text-gray-500 mb-4">
-              간단한 정보 입력으로 대략적인 세액을 확인하세요.
-            </p>
+    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
+      <Link
+        href="/calculator?mode=simple"
+        className="flex items-center justify-between mx-3 mt-3 mb-1 px-3 py-2.5 rounded-lg bg-brand-50 text-sm font-semibold text-brand-700 hover:bg-brand-100 transition-colors"
+      >
+        간편 계산기
+        <span className="text-xs font-normal text-brand-600">대략적인 세액 바로 확인 &rarr;</span>
+      </Link>
+      <p className="px-5 pt-3 pb-1 text-xs font-semibold text-gray-400">전문가용 계산기</p>
+      <ul className="pb-2">
+        {calculatorCategories.map((calc) => (
+          <li key={calc.id}>
             <Link
-              href="/calculator?mode=simple"
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-brand-600 text-white rounded-lg text-sm font-medium hover:bg-brand-700 transition-colors"
+              href={`/calculator/${calc.id}?mode=professional`}
+              className="block px-5 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-brand-700 transition-colors"
             >
-              간편 계산기 바로가기
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
+              {calc.label}
             </Link>
-          </div>
-        </div>
-      </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
 function CommunityMegaMenu() {
   return (
-    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain min-w-[400px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
+    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="p-6">
         <h3 className="text-sm font-bold text-gray-900 mb-4">전문가 커뮤니티</h3>
         <ul className="space-y-2">
@@ -170,7 +145,7 @@ function CommunityMegaMenu() {
 
 function FormsMegaMenu() {
   return (
-    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain min-w-[280px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
+    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="p-6">
         <h3 className="text-sm font-bold text-gray-900 mb-4">세법별 양식</h3>
         <ul className="space-y-1.5">
@@ -195,7 +170,7 @@ function FormsMegaMenu() {
 
 function AccountingMegaMenu() {
   return (
-    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain min-w-[280px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
+    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="p-6">
         <h3 className="text-sm font-bold text-gray-900 mb-3">회계</h3>
         <p className="text-sm text-gray-500">
@@ -217,7 +192,7 @@ function SupportMegaMenu() {
     { href: "/support?source=gov24", label: "보조금·혜택", desc: "보조금24 공공서비스" },
   ];
   return (
-    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain min-w-[360px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
+    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="p-6">
         <h3 className="text-sm font-bold text-gray-900 mb-4">정부지원사업</h3>
         <ul className="space-y-2">
@@ -586,7 +561,7 @@ export default function Navbar() {
                 >
                   {item.label}
                 </Link>
-                {activeMenu === item.id && !WIDE_MENUS.has(item.id) && (
+                {activeMenu === item.id && (
                   <div onClick={closeOnLinkClick}>{renderMegaMenu()}</div>
                 )}
               </div>
@@ -603,10 +578,6 @@ export default function Navbar() {
           <QuickSearch />
         </div>
 
-        {/* Mega menu dropdown */}
-        <div onClick={closeOnLinkClick} onMouseEnter={() => { if (timeoutRef.current) clearTimeout(timeoutRef.current); }} onMouseLeave={handleMenuLeave}>
-          {activeMenu && WIDE_MENUS.has(activeMenu) && renderMegaMenu()}
-        </div>
       </header>
 
       {/* 메뉴가 펼쳐진 동안 아래 화면을 어둡게 해 메뉴가 떠 있음을 보인다. 마우스·클릭은 그대로 통과. */}
