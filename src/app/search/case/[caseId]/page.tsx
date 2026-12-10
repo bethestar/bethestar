@@ -12,8 +12,8 @@ export default async function SearchCasePage({ params }: { params: Params }) {
   const { caseId } = await params;
   if (!/^\d{1,12}$/.test(caseId)) notFound();
   return (
-    <div className="max-w-4xl mx-auto px-6 py-12">
-      <nav className="flex flex-wrap items-center gap-2 text-sm text-gray-400 mb-8">
+    <div className="max-w-4xl mx-auto px-6 py-12 print:p-0">
+      <nav className="flex flex-wrap items-center gap-2 text-sm text-gray-400 mb-8 print:hidden">
         <Link href="/search" className="hover:text-brand-700">검색</Link>
         <span>/</span>
         <span className="text-gray-900 font-medium">판례</span>

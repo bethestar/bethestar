@@ -132,7 +132,7 @@ export function BookmarkStar({ item, size = "sm", withLabel = false }: { item: B
       aria-pressed={on}
       aria-label={`${item.title} ${label}`}
       title={label}
-      className={`inline-flex shrink-0 items-center gap-1 rounded-full align-middle transition-colors ${
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full align-middle transition-colors print:hidden ${
         withLabel
           ? `border px-3 py-1 text-sm ${on ? "border-brand-500 bg-brand-50 text-brand-700" : "border-gray-300 text-gray-600 hover:border-brand-300 hover:text-brand-700"}`
           : `ml-1.5 p-1 ${on ? "text-brand-600" : "text-gray-300 hover:text-brand-500"}`

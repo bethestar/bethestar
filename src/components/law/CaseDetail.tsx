@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import PrintButton, { PrintNote } from "@/components/PrintButton";
 import { SingleBookmark } from "@/components/bookmark/Bookmarks";
 import { casePublicUrl, getCase, lawApiConfigured } from "@/lib/lawGoKr";
 
@@ -28,14 +29,15 @@ export default async function CaseDetailView({ caseId }: { caseId: string }) {
 
   return (
     <article>
-      <div className="mb-2 flex flex-wrap gap-2 text-sm text-gray-500">
+      <PrintNote source="국가법령정보센터(www.law.go.kr)" />
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-sm text-gray-500">
         <span className="font-medium text-gray-700">{detail.court}</span>
         <span>{detail.date} 선고</span>
         <span>{detail.caseNo}</span>
         {detail.verdictType && <span>{detail.verdictType}</span>}
       </div>
       <h1 className="mb-3 text-2xl font-bold text-gray-900">{detail.name}</h1>
-      <div className="mb-8">
+      <div className="mb-8 flex flex-wrap items-center gap-2 print:hidden">
         <SingleBookmark
           item={{
             kind: "case",
@@ -45,6 +47,7 @@ export default async function CaseDetailView({ caseId }: { caseId: string }) {
             href: `/search/case/${caseId}`,
           }}
         />
+        <PrintButton fileName={[detail.court, detail.caseNo].filter(Boolean).join(" ") || "판례"} className="h-8" />
       </div>
       {sections
         .filter(([, text]) => text)
@@ -54,7 +57,7 @@ export default async function CaseDetailView({ caseId }: { caseId: string }) {
             <div className="whitespace-pre-line text-[15px] leading-relaxed text-gray-700">{text}</div>
           </section>
         ))}
-      <a href={detail.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-brand-700 hover:underline">
+      <a href={detail.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-brand-700 hover:underline print:hidden">
         국가법령정보센터에서 보기 &rarr;
       </a>
     </article>

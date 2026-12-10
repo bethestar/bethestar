@@ -45,6 +45,14 @@ export function taxSectionMetadata(lawId: string, subSection: string) {
   return { title: `${law.label} ${section.label} | 세무인` };
 }
 
+/** 인쇄·PDF 버튼: 법·시행령·시행규칙·통칙·집행기준 탭만 (판례 목록·별표·서식은 목록이라 두지 않는다). */
+function printInfo(lawLabel: string, sectionLabel: string, subSection: string, ids: (typeof TAX_LAW_IDS)[string]) {
+  const level = LEVEL_BY_SECTION[subSection];
+  if (level) return { fileName: ids[level].name, source: "국가법령정보센터(www.law.go.kr)" };
+  if (subSection === "general-rules" || subSection === "execution-standards") return { fileName: `${lawLabel} ${sectionLabel}` };
+  return undefined;
+}
+
 /** 세목별 법령 화면 (법·시행령·시행규칙·통칙·판례·집행기준·별표·서식 탭). */
 export default async function TaxSectionView({ lawId, subSection, page = 1 }: { lawId: string; subSection: string; page?: number }) {
   const { law, section, ids } = resolve(lawId, subSection);
@@ -59,6 +67,7 @@ export default async function TaxSectionView({ lawId, subSection, page = 1 }: { 
         title={law.label}
         sub={subSection === "law" ? undefined : section.label}
         chips={law.sections.map((s) => ({ href: `/tax/${law.id}/${s.id}`, label: s.label, active: s.id === subSection }))}
+        print={printInfo(law.label, section.label, subSection, ids)}
       />
 
       <Suspense key={`${subSection}-${page}`} fallback={<LoadingText />}>
@@ -194,7 +203,7 @@ function LawMeta({ doc }: { doc: LawDocument }) {
         </span>
         <span>시행 {doc.effectiveAt}</span>
         {doc.ministry && <span>{doc.ministry}</span>}
-        <a href={doc.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-brand-700 hover:underline">
+        <a href={doc.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-brand-700 hover:underline print:hidden">
           국가법령정보센터 원문 &rarr;
         </a>
       </div>

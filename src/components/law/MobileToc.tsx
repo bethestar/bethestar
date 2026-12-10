@@ -170,7 +170,7 @@ export default function MobileToc({ entries, unit = "조문" }: { entries: TocEn
     <>
       <div
         ref={barRef}
-        className="lg:hidden sticky z-20 -mx-4 border-b border-gray-200 bg-white/95 px-4 backdrop-blur sm:-mx-6 sm:px-6"
+        className="lg:hidden print:hidden sticky z-20 -mx-4 border-b border-gray-200 bg-white/95 px-4 backdrop-blur sm:-mx-6 sm:px-6"
         style={{ top: `var(--law-sticky-bottom, ${top}px)` }}
       >
         <button
