@@ -1,10 +1,11 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { unstable_cache } from "next/cache";
-import { TAX_LAW_IDS, getLawDocument, searchLaws, type LawArticle } from "@/lib/lawGoKr";
+import { TAX_LAW_IDS, getLawDocument, searchLaws, type LawArticle, type LawHit } from "@/lib/lawGoKr";
 import { OTHER_LAW_DOCS } from "@/lib/otherLawIds";
 import { otherLawCategories } from "@/lib/menuData";
 import { timeAgo, type Post } from "@/lib/community";
+import { later, lawStoreConfigured, readStored, writeStored } from "@/lib/lawStore";
 
 // 상단 검색창의 통합·분야별 검색.
 // 검색어 규칙(국가법령정보센터·국세법령정보시스템과 같은 방식): 띄어쓰기는 AND(모든 단어 포함),
@@ -144,8 +145,10 @@ export async function searchPosts(q: string, page = 1, perPage = 20): Promise<Po
 }
 
 // ───────────── 조문 단위 검색 ─────────────
-// 법제처 법령 목록 API 의 본문검색(search=2)은 "어느 법령에 들어 있는지"까지만 준다.
-// 그래서 그 결과 중 세무인에 본문 화면이 있는 법령은 본문을 받아(하루 캐시) 조문마다 검색어를 찾아 조문 단위로 보여 준다.
+// 세무인 메뉴 법령(세법·기타법) 전체 조문을 미리 한 덩어리 색인으로 만들어 두고, 서버 메모리에서 찾는다.
+// 색인은 법령 저장소(src/lib/lawStore.ts, Supabase Storage)에 파일 하나로 두고 하루마다 새로 만든다.
+// 예전에는 검색마다 법제처 본문검색 → 법령 본문 최대 30개를 받아 찾았고, 처음 쓰는 검색어는 1~3초 걸렸다(2026-12-10 실측).
+// 세무인에 없는 법령은 법제처 본문검색(searchOtherLaws)으로 따로 보여 준다.
 
 export interface ArticleHit {
   lawId: string;
@@ -159,10 +162,8 @@ export interface ArticleHit {
 
 export interface ArticleSearch {
   hits: ArticleHit[];
-  /** 본문검색에 걸렸지만 세무인에 본문 화면이 없는 법령 (국가법령정보센터로 연결). */
-  otherLaws: { id: string; name: string; kind: string; ministry: string; effectiveAt: string }[];
-  lawTotal: number; // 본문검색 법령 수
 }
+
 
 const squash = (t: string) => t.replace(/\s+/g, "").toLowerCase();
 
@@ -182,7 +183,73 @@ function makeSnippet(text: string, terms: string[]): string {
   return `${start > 0 ? "…" : ""}${flat.slice(start, start + 160)}${start + 160 < flat.length ? "…" : ""}`;
 }
 
-const MAX_SITE_LAWS = 30; // 한 번 검색에 본문을 열어 볼 법령 수 상한
+/** 저장용 조문 한 줄: [법령ID, 법령명, 앵커, 제n조, 제목, 본문] */
+type RawEntry = [string, string, string, string, string, string];
+type Entry = { lawId: string; lawName: string; anchor: string; label: string; title: string; text: string; hay: string; titleSq: string; order: number };
+
+const CORPUS_KEY = "search-corpus";
+const CORPUS_TTL = 24 * 60 * 60 * 1000;
+
+/** 색인 대상: 세무인에 본문 화면이 있는 법령, 메뉴 순서대로. */
+function corpusLawIds(): string[] {
+  return [...SITE_LAW_HREF.keys()].sort((a, b) => (SITE_LAW_RANK.get(a) ?? 10_000) - (SITE_LAW_RANK.get(b) ?? 10_000));
+}
+
+async function buildCorpus(): Promise<RawEntry[]> {
+  const ids = corpusLawIds();
+  const rows: RawEntry[] = [];
+  // 법령 본문은 저장소·데이터 캐시에서 읽는다. 한꺼번에 몰리지 않게 8개씩.
+  for (let i = 0; i < ids.length; i += 8) {
+    const docs = await Promise.all(ids.slice(i, i + 8).map((id) => getLawDocument(id).catch(() => null)));
+    for (const doc of docs) {
+      if (!doc) continue;
+      for (const item of doc.items) {
+        if (item.kind !== "article" || item.deleted) continue;
+        rows.push([doc.id, doc.name, item.anchor, item.label, item.title, articleText(item)]);
+      }
+    }
+  }
+  return rows;
+}
+
+function prepare(rows: RawEntry[]): Entry[] {
+  const order = new Map(corpusLawIds().map((id, i) => [id, i]));
+  return rows.map(([lawId, lawName, anchor, label, title, text]) => ({
+    lawId,
+    lawName,
+    anchor,
+    label,
+    title,
+    text,
+    hay: squash(`${title}\n${text}`),
+    titleSq: squash(title),
+    order: order.get(lawId) ?? 10_000,
+  }));
+}
+
+async function loadCorpus(): Promise<Entry[]> {
+  if (lawStoreConfigured()) {
+    const stored = await readStored<RawEntry[]>(CORPUS_KEY);
+    if (stored?.value.length) {
+      if (Date.now() - stored.savedAt > CORPUS_TTL) later(async () => writeStored(CORPUS_KEY, await buildCorpus()));
+      return prepare(stored.value);
+    }
+  }
+  const rows = await buildCorpus();
+  if (rows.length) later(() => writeStored(CORPUS_KEY, rows));
+  return prepare(rows);
+}
+
+/** 서버 인스턴스마다 한 번 읽어 메모리에 둔다(하루). 실패하면 다음 검색 때 다시 읽는다. */
+let corpus: { at: number; value: Promise<Entry[]> } | null = null;
+function getCorpus(): Promise<Entry[]> {
+  if (!corpus || Date.now() - corpus.at > CORPUS_TTL) {
+    const value = loadCorpus();
+    corpus = { at: Date.now(), value };
+    value.catch(() => (corpus = null));
+  }
+  return corpus.value;
+}
 
 export function searchArticles(q: string): Promise<ArticleSearch> {
   return searchArticlesShared(q);
@@ -192,39 +259,27 @@ const searchArticlesShared = unstable_cache(
   async (q: string): Promise<ArticleSearch> => {
     const terms = queryTerms(q);
     const squashed = terms.map(squash).filter(Boolean);
-    const body = await searchLaws(q, "body", 1, 100);
-    const site = sortLawsForSite(body.items.filter((h) => siteLawHref(h.id))).slice(0, MAX_SITE_LAWS);
-    const otherLaws = body.items.filter((h) => !siteLawHref(h.id));
-
-    const docs = await Promise.all(
-      site.map((h) => getLawDocument(h.id).then((doc) => ({ h, doc })).catch(() => null)),
-    );
+    if (!squashed.length) return { hits: [] };
+    const entries = await getCorpus();
     const hits: (ArticleHit & { score: number; order: number })[] = [];
-    docs.forEach((d, lawOrder) => {
-      if (!d) return;
-      const base = siteLawHref(d.h.id) ?? "";
-      for (const item of d.doc.items) {
-        if (item.kind !== "article" || item.deleted) continue;
-        const text = articleText(item);
-        const hay = squash(`${item.title}\n${text}`);
-        if (!squashed.every((t) => hay.includes(t))) continue;
-        const titleSq = squash(item.title);
-        const titleHit = squashed.some((t) => titleSq.includes(t));
-        const count = squashed.reduce((n, t) => n + (hay.split(t).length - 1), 0);
-        hits.push({
-          lawId: d.h.id,
-          lawName: d.doc.name || d.h.name,
-          // ?hl= 로 검색어를 넘기면 법령 화면이 그 낱말을 음영으로 칠하고 조문으로 옮긴다(LawFind).
-          href: `${base}${base.includes("?") ? "&" : "?"}hl=${encodeURIComponent(q)}#${item.anchor}`,
-          label: item.label,
-          title: item.title,
-          snippet: makeSnippet(text, terms),
-          titleHit,
-          score: (titleHit ? 1000 : 0) + Math.min(count, 50),
-          order: lawOrder,
-        });
-      }
-    });
+    for (const e of entries) {
+      if (!squashed.every((t) => e.hay.includes(t))) continue;
+      const titleHit = squashed.some((t) => e.titleSq.includes(t));
+      const count = squashed.reduce((n, t) => n + (e.hay.split(t).length - 1), 0);
+      const base = siteLawHref(e.lawId) ?? "";
+      hits.push({
+        lawId: e.lawId,
+        lawName: e.lawName,
+        // ?hl= 로 검색어를 넘기면 법령 화면이 그 낱말을 음영으로 칠하고 조문으로 옮긴다(LawFind).
+        href: `${base}${base.includes("?") ? "&" : "?"}hl=${encodeURIComponent(q)}#${e.anchor}`,
+        label: e.label,
+        title: e.title,
+        snippet: makeSnippet(e.text, terms),
+        titleHit,
+        score: (titleHit ? 1000 : 0) + Math.min(count, 50),
+        order: e.order,
+      });
+    }
     // 조문 제목에 검색어가 있는 조문 → 검색어가 많이 나오는 조문 → 세무인 메뉴 순서
     hits.sort((a, b) => b.score - a.score || a.order - b.order);
     return {
@@ -237,10 +292,19 @@ const searchArticlesShared = unstable_cache(
         snippet: h.snippet,
         titleHit: h.titleHit,
       })),
-      otherLaws,
-      lawTotal: body.total,
     };
   },
-  ["site-search", "articles", "v3"],
+  ["site-search", "articles", "v4"],
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
+
+/** 법제처 본문검색에 걸렸지만 세무인에 본문 화면이 없는 법령 (국가법령정보센터로 연결). */
+export const searchOtherLaws = unstable_cache(
+  async (q: string): Promise<LawHit[]> => {
+    const body = await searchLaws(q, "body", 1, 100);
+    return body.items.filter((h) => !siteLawHref(h.id));
+  },
+  ["site-search", "other-laws", "v1"],
+  { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
+);
+
