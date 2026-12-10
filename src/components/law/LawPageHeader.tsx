@@ -6,10 +6,11 @@ import { useEffect, useRef } from "react";
 /**
  * 법령 본문 화면 위쪽 (세법·기타법 공통): 경로 → 법령 이름 → 본문 고르는 칩.
  *
- * - PC(lg 이상): 경로 한 줄, 큰 제목, 칩 줄. 고정하지 않는다 (왼쪽 목차가 따라온다).
- * - 폰·태블릿(lg 미만): "법령 › 국세 › 소득세법 시행규칙" 한 줄과 칩 줄을 한 덩어리로 묶어
- *   상단 메뉴(검색창) 바로 아래에 붙인다. 칩 줄은 옆으로 밀고, 고른 칩은 처음부터 보이게 맞춘다.
- *   이 덩어리 아래 끝 위치를 --law-sticky-bottom 으로 알려 주면 목차 줄(MobileToc)이 그 밑에 붙는다.
+ * - PC(lg 이상): "법령 › 국세 › 법인세법" 과 칩들을 한 줄로 놓고 상단 메뉴 바로 아래에 붙인다.
+ * - 폰·태블릿(lg 미만): 경로 한 줄과 칩 줄을 한 덩어리로 묶어 상단 메뉴(검색창) 바로 아래에 붙인다.
+ *   칩 줄은 옆으로 밀고, 고른 칩은 처음부터 보이게 맞춘다.
+ * 이 덩어리 아래 끝 위치를 --law-sticky-bottom 으로 알린다. 폰 목차 줄(MobileToc)과
+ * PC 왼쪽 목차·조문 이동 위치가 그 밑에 맞춘다.
  */
 export default function LawPageHeader({
   crumbs,
@@ -35,9 +36,7 @@ export default function LawPageHeader({
     const update = () => {
       const h = header.getBoundingClientRect().height;
       box.style.setProperty("--law-head-top", `${h}px`);
-      const sticky = getComputedStyle(box).position === "sticky";
-      if (sticky) root.style.setProperty("--law-sticky-bottom", `${h + box.offsetHeight}px`);
-      else root.style.removeProperty("--law-sticky-bottom");
+      root.style.setProperty("--law-sticky-bottom", `${h + box.offsetHeight}px`);
     };
     update();
     const ro = new ResizeObserver(update);
@@ -63,9 +62,9 @@ export default function LawPageHeader({
   return (
     <div
       ref={boxRef}
-      className="sticky top-[var(--law-head-top,0px)] z-30 -mx-4 -mt-6 mb-4 border-b border-gray-200 bg-white px-4 pb-2 pt-2.5 shadow-[0_6px_12px_-10px_rgba(0,0,0,0.25)] sm:-mx-6 sm:-mt-8 sm:px-6 lg:static lg:mx-0 lg:mb-6 lg:mt-0 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
+      className="sticky top-[var(--law-head-top,0px)] z-30 -mx-4 -mt-6 mb-4 border-b border-gray-200 bg-white px-4 pb-2 pt-2.5 shadow-[0_6px_12px_-10px_rgba(0,0,0,0.25)] sm:-mx-6 sm:-mt-8 sm:px-6 lg:mx-0 lg:mb-6 lg:mt-0 lg:flex lg:items-center lg:gap-5 lg:px-0 lg:py-3"
     >
-      <div className="flex min-w-0 items-center gap-1.5 text-[13px] text-gray-400 lg:block">
+      <div className="flex min-w-0 items-center gap-1.5 text-[13px] text-gray-400 lg:shrink-0 lg:text-sm">
         <nav aria-label="경로" className="flex shrink-0 items-center gap-1.5">
           {crumbs.map((c, i) => (
             <span key={i} className="flex items-center gap-1.5">
@@ -76,10 +75,8 @@ export default function LawPageHeader({
             </span>
           ))}
         </nav>
-        <span aria-hidden="true" className="lg:hidden">
-          ›
-        </span>
-        <h1 className="min-w-0 truncate text-[15px] font-bold text-gray-900 lg:mt-1.5 lg:overflow-visible lg:whitespace-normal lg:text-3xl">
+        <span aria-hidden="true">›</span>
+        <h1 className="min-w-0 truncate text-[15px] font-bold text-gray-900 lg:text-base">
           {title}
           {sub && <span className="text-brand-700"> {sub}</span>}
         </h1>
@@ -87,7 +84,7 @@ export default function LawPageHeader({
       {chips.length > 0 && (
         <ul
           ref={rowRef}
-          className="-mx-4 mt-2 flex gap-1.5 overflow-x-auto scroll-px-4 whitespace-nowrap px-4 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:mx-0 lg:mt-4 lg:gap-2 lg:px-0 [&::-webkit-scrollbar]:hidden"
+          className="-mx-4 mt-2 flex gap-1.5 overflow-x-auto scroll-px-4 whitespace-nowrap px-4 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:mx-0 lg:mt-0 lg:min-w-0 lg:flex-1 lg:gap-2 lg:px-0 [&::-webkit-scrollbar]:hidden"
         >
           {chips.map((c) => (
             <li key={c.href} className="shrink-0">
