@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { SingleBookmark } from "@/components/bookmark/Bookmarks";
 import { getTribunal, lawApiConfigured } from "@/lib/lawGoKr";
 
 type Params = Promise<{ id: string }>;
@@ -59,7 +60,18 @@ async function TribunalView({ id, claimNo }: { id: string; claimNo: string }) {
         {d.kind && <span>{d.kind}</span>}
         {d.agency && <span>처분청 {d.agency}</span>}
       </div>
-      <h1 className="mb-8 text-2xl font-bold text-gray-900">{d.name}</h1>
+      <h1 className="mb-3 text-2xl font-bold text-gray-900">{d.name}</h1>
+      <div className="mb-8">
+        <SingleBookmark
+          item={{
+            kind: "tribunal",
+            refKey: id,
+            title: d.name || d.claimNo || claimNo,
+            sub: ["조세심판원", d.claimNo || claimNo, d.decidedAt && `${d.decidedAt} 의결`].filter(Boolean).join(" · "),
+            href: `/search/tribunal/${id}${d.claimNo || claimNo ? `?no=${encodeURIComponent(d.claimNo || claimNo)}` : ""}`,
+          }}
+        />
+      </div>
       {sections
         .filter(([, text]) => text)
         .map(([title, text]) => (

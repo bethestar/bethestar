@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { SingleBookmark } from "@/components/bookmark/Bookmarks";
 import { casePublicUrl, getCase, lawApiConfigured } from "@/lib/lawGoKr";
 
 /** 판례 상세 본문 (예규·판례 탭, 검색 결과에서 함께 쓴다). */
@@ -33,7 +34,18 @@ export default async function CaseDetailView({ caseId }: { caseId: string }) {
         <span>{detail.caseNo}</span>
         {detail.verdictType && <span>{detail.verdictType}</span>}
       </div>
-      <h1 className="mb-8 text-2xl font-bold text-gray-900">{detail.name}</h1>
+      <h1 className="mb-3 text-2xl font-bold text-gray-900">{detail.name}</h1>
+      <div className="mb-8">
+        <SingleBookmark
+          item={{
+            kind: "case",
+            refKey: caseId,
+            title: detail.name || detail.caseNo,
+            sub: [detail.court, detail.date && `${detail.date} 선고`, detail.caseNo].filter(Boolean).join(" · "),
+            href: `/search/case/${caseId}`,
+          }}
+        />
+      </div>
       {sections
         .filter(([, text]) => text)
         .map(([title, text]) => (

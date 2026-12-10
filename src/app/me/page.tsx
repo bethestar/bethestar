@@ -20,6 +20,12 @@ export default async function MePage() {
       >
         내가 쓴 글·댓글 보기
       </Link>
+      <Link
+        href="/me/bookmarks"
+        className="mt-2 flex h-11 items-center justify-center rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+      >
+        즐겨찾기 (법령·판례)
+      </Link>
       <div className="mt-8">
         <ProfileForm nickname={me.nickname} role={me.role} />
       </div>
