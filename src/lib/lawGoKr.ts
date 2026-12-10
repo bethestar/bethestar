@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
+import { later, lawStoreConfigured, readStored, writeStored } from "./lawStore";
 
 // 국가법령정보센터 Open API (법제처) — https://open.law.go.kr
 // 인증값 OC 는 서버 환경변수 LAW_GO_KR_OC 에서만 읽고, 화면·링크에 노출하지 않는다.
@@ -396,10 +397,12 @@ const PART_CHARS = 500_000;
 
 /** law.go.kr 에서 받아 파싱한 법령 (메모리 캐시: 같은 인스턴스 안에서 동시 요청을 하나로 합침). */
 function loadLawDocument(lawId: string): Promise<LawDocument> {
-  return cached(`law-raw:${lawId}`, DAY, async () => {
-    const doc = parseLawDocument(await drf("lawService.do", { target: "law", ID: lawId }), lawId);
-    return withBodyFallback(doc, (path, params) => drf(path, params));
-  });
+  return cached(`law-raw:${lawId}`, DAY, () => fetchLawDocument(lawId));
+}
+
+async function fetchLawDocument(lawId: string): Promise<LawDocument> {
+  const doc = parseLawDocument(await drf("lawService.do", { target: "law", ID: lawId }), lawId);
+  return withBodyFallback(doc, (path, params) => drf(path, params));
 }
 
 type DrfFetch = (path: "lawService.do" | "lawSearch.do", params: Record<string, string>) => Promise<unknown>;
@@ -457,7 +460,12 @@ const lawPartCache = unstable_cache(
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
+/**
+ * 영구 저장소(Supabase Storage, src/lib/lawStore.ts)에서 먼저 찾는다. 하루 지난 판이면 그대로 보여 주고 뒤에서 새로 받는다.
+ * 없으면 법제처에서 받아 돌려주고 뒤에서 저장한다. 저장소 설정이 없으면 예전 방식(데이터 캐시)으로.
+ */
 async function getLawDocumentShared(lawId: string): Promise<LawDocument> {
+  if (lawStoreConfigured()) return storedOrFetch(`law-${lawId}`, () => fetchLawDocument(lawId), () => loadLawDocument(lawId));
   try {
     const { version, parts } = await lawIndexCache(lawId);
     const chunks = await Promise.all(Array.from({ length: parts }, (_, i) => lawPartCache(lawId, version, i)));
@@ -469,7 +477,19 @@ async function getLawDocumentShared(lawId: string): Promise<LawDocument> {
   }
 }
 
-/** 현행 법령 본문 (메모리 + 공유 데이터 캐시, 하루). */
+/** 저장소에 있으면 그 값(하루 지났으면 뒤에서 refresh 로 갱신), 없으면 load 로 받아 저장. */
+async function storedOrFetch<T>(key: string, refresh: () => Promise<T>, load: () => Promise<T>): Promise<T> {
+  const stored = await readStored<T>(key);
+  if (stored) {
+    if (Date.now() - stored.savedAt > DAY) later(async () => writeStored(key, await refresh()));
+    return stored.value;
+  }
+  const value = await load();
+  later(() => writeStored(key, value));
+  return value;
+}
+
+/** 현행 법령 본문 (메모리 → 영구 저장소 → 법제처). 저장소 설정이 없으면 메모리 + 데이터 캐시(하루). */
 export function getLawDocument(lawId: string): Promise<LawDocument> {
   return cached(`law:${lawId}`, DAY, () => getLawDocumentShared(lawId));
 }
@@ -542,7 +562,11 @@ export function parseThreeTier(json: unknown): ThreeTier {
 
 /** 법률의 3단비교(위임조문). 응답이 최대 2MB 라 파싱한 작은 결과만 캐시한다 (메모리 + 데이터 캐시, 하루). */
 export function getThreeTier(lawId: string): Promise<ThreeTier> {
-  return cached(`thdcmp:${lawId}`, DAY, () => threeTierShared(lawId));
+  return cached(`thdcmp:${lawId}`, DAY, () => {
+    if (!lawStoreConfigured()) return threeTierShared(lawId);
+    const fetchIt = async () => parseThreeTier(await drf("lawService.do", { target: "thdCmp", ID: lawId, knd: 2 }));
+    return storedOrFetch(`thdcmp-${lawId}`, fetchIt, fetchIt);
+  });
 }
 
 const threeTierShared = unstable_cache(
