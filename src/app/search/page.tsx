@@ -18,8 +18,10 @@ import {
   cleanQuery,
   queryTerms,
   searchPosts,
+  searchArticles,
   siteLawHref,
   sortLawsForSite,
+  type ArticleHit,
   type CaseCourtTab,
   type SearchType,
 } from "@/lib/siteSearch";
@@ -285,80 +287,113 @@ function LawRow({ hit, terms, matched }: { hit: LawHit; terms: string[]; matched
   );
 }
 
-/** 통합검색: 법령명 일치를 먼저, 나머지를 조문 내용 일치로 채워 5건. */
+function ArticleRow({ hit, terms }: { hit: ArticleHit; terms: string[] }) {
+  return (
+    <li className="border-b border-gray-100 py-3 last:border-0">
+      <Link href={hit.href} className="group block">
+        <p className="text-[15px] font-semibold text-gray-900 group-hover:text-brand-700">
+          <span className="text-gray-500">{hit.lawName}</span> {hit.label}
+          {hit.title && (
+            <>
+              {"("}
+              <Highlight text={hit.title} terms={terms} />
+              {")"}
+            </>
+          )}
+        </p>
+        <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-gray-600">
+          <Highlight text={hit.snippet} terms={terms} />
+        </p>
+      </Link>
+    </li>
+  );
+}
+
+/** 통합검색: 검색어가 들어간 조문 5건. 법령 이름이 검색어와 같으면 그 법령도 맨 위에. */
 async function LawPreview({ q, terms }: { q: string; terms: string[] }) {
   if (!lawApiConfigured()) return <Notice>국가법령정보 API가 설정되지 않았어요.</Notice>;
-  let byName, byBody;
+  let byName, articles;
   try {
-    [byName, byBody] = await Promise.all([lawPage(q, "name", 1, PREVIEW), lawPage(q, "body", 1, PREVIEW * 2)]);
+    [byName, articles] = await Promise.all([lawPage(q, "name", 1, 3), searchArticles(q)]);
   } catch (err) {
     return <Notice>{errorText(err)}</Notice>;
   }
-  const seen = new Set(byName.items.map((h) => h.id));
-  const rows = [
-    ...byName.items.map((hit) => ({ hit, matched: "name" as const })),
-    ...byBody.items.filter((h) => !seen.has(h.id)).map((hit) => ({ hit, matched: "body" as const })),
-  ].slice(0, PREVIEW);
-  if (!rows.length) return <Notice>찾는 법령이 없어요.</Notice>;
+  if (!byName.items.length && !articles.hits.length) return <Notice>검색어가 들어간 조문이 없어요.</Notice>;
   return (
     <>
       <p className="pt-2 text-sm text-gray-500">
-        법령명 {byName.total.toLocaleString("ko-KR")}건 · 조문 내용 {byBody.total.toLocaleString("ko-KR")}건
+        조문 {articles.hits.length.toLocaleString("ko-KR")}건{articles.hits.length >= 300 ? " 이상" : ""} · 세무인 세법·기타법 기준
       </p>
       <ul>
-        {rows.map((r) => (
-          <LawRow key={`${r.matched}-${r.hit.id}`} hit={r.hit} terms={terms} matched={r.matched} />
+        {byName.items.map((h) => (
+          <LawRow key={`name-${h.id}`} hit={h} terms={terms} matched="name" />
+        ))}
+        {articles.hits.slice(0, PREVIEW).map((h) => (
+          <ArticleRow key={h.href} hit={h} terms={terms} />
         ))}
       </ul>
     </>
   );
 }
 
-/** 법령 모두보기: 법령명 일치(1쪽에만) + 조문 내용 일치(쪽 나눔). */
+/** 법령 모두보기: 법령명 일치(1쪽에만) + 조문 단위 결과(쪽 나눔) + 세무인에 없는 법령(1쪽에만). */
 async function LawFull({ q, terms, page }: { q: string; terms: string[]; page: number }) {
   if (!lawApiConfigured()) return <Notice>국가법령정보 API가 설정되지 않았어요.</Notice>;
-  let byName, byBody;
+  let byName, articles;
   try {
-    [byName, byBody] = await Promise.all([
+    [byName, articles] = await Promise.all([
       page === 1 ? lawPage(q, "name", 1, PER_PAGE) : Promise.resolve(null),
-      lawPage(q, "body", page, PER_PAGE),
+      searchArticles(q),
     ]);
   } catch (err) {
     return <Notice>{errorText(err)}</Notice>;
   }
+  const pageHits = articles.hits.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   return (
     <div className="space-y-10">
-      {byName && (
+      {byName && byName.items.length > 0 && (
         <section>
           <h2 className="mb-1 flex items-baseline gap-2 border-b-2 border-gray-900 pb-2 text-lg font-bold text-gray-900">
             법령명에 들어간 법령 <Count n={byName.total} />
           </h2>
-          {byName.items.length ? (
-            <ul>
-              {byName.items.map((h) => (
-                <LawRow key={h.id} hit={h} terms={terms} matched="name" />
-              ))}
-            </ul>
-          ) : (
-            <Notice>법령명에 이 검색어가 들어간 법령이 없어요.</Notice>
-          )}
+          <ul>
+            {byName.items.map((h) => (
+              <LawRow key={h.id} hit={h} terms={terms} matched="name" />
+            ))}
+          </ul>
         </section>
       )}
       <section>
         <h2 className="mb-1 flex items-baseline gap-2 border-b-2 border-gray-900 pb-2 text-lg font-bold text-gray-900">
-          조문 내용에 들어간 법령 <Count n={byBody.total} />
+          검색어가 들어간 조문 <Count n={articles.hits.length} />
         </h2>
-        {byBody.items.length ? (
+        <p className="pt-2 text-xs text-gray-500">
+          세무인 세법·기타법 메뉴의 법령에서 찾았어요. 조문 제목에 검색어가 있는 조문, 검색어가 많이 나오는 조문 순이에요.
+        </p>
+        {pageHits.length ? (
           <ul>
-            {byBody.items.map((h) => (
-              <LawRow key={h.id} hit={h} terms={terms} matched="body" />
+            {pageHits.map((h) => (
+              <ArticleRow key={h.href} hit={h} terms={terms} />
             ))}
           </ul>
         ) : (
-          <Notice>조문 내용에 이 검색어가 들어간 법령이 없어요.</Notice>
+          <Notice>검색어가 모두 들어간 조문이 없어요.</Notice>
         )}
-        <Pager q={q} type="law" page={page} total={byBody.total} perPage={PER_PAGE} />
+        <Pager q={q} type="law" page={page} total={articles.hits.length} perPage={PER_PAGE} />
       </section>
+      {page === 1 && articles.otherLaws.length > 0 && (
+        <section>
+          <h2 className="mb-1 flex items-baseline gap-2 border-b-2 border-gray-900 pb-2 text-lg font-bold text-gray-900">
+            세무인에 없는 법령 <Count n={articles.otherLaws.length} />
+          </h2>
+          <p className="pt-2 text-xs text-gray-500">조문 내용에 검색어가 들어간 법령이에요. 국가법령정보센터에서 열려요.</p>
+          <ul>
+            {articles.otherLaws.map((h) => (
+              <LawRow key={h.id} hit={h} terms={terms} matched="body" />
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
