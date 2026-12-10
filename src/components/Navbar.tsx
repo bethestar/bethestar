@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import QuickSearch from "@/components/home/QuickSearch";
-import AuthLinks from "@/components/auth/AuthLinks";
+import AuthLinks, { useSignedIn } from "@/components/auth/AuthLinks";
 import {
   mainMenuItems,
   taxLaws,
@@ -231,6 +231,7 @@ function MobileMenu({
   onClose: () => void;
 }) {
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
+  const signedIn = useSignedIn();
   const [expandedLaw, setExpandedLaw] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -249,20 +250,32 @@ function MobileMenu({
         </div>
 
         <div className="p-4 border-b border-gray-100 flex gap-2">
-          <Link
-            href="/login"
-            onClick={onClose}
-            className="flex-1 text-center py-2.5 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
-          >
-            로그인
-          </Link>
-          <Link
-            href="/signup"
-            onClick={onClose}
-            className="flex-1 text-center py-2.5 text-sm font-medium text-white bg-brand-600 rounded-lg hover:bg-brand-700"
-          >
-            회원가입
-          </Link>
+          {signedIn ? (
+            <Link
+              href="/me"
+              onClick={onClose}
+              className="flex-1 text-center py-2.5 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
+            >
+              내 정보
+            </Link>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                onClick={onClose}
+                className="flex-1 text-center py-2.5 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
+              >
+                로그인
+              </Link>
+              <Link
+                href="/signup"
+                onClick={onClose}
+                className="flex-1 text-center py-2.5 text-sm font-medium text-white bg-brand-600 rounded-lg hover:bg-brand-700"
+              >
+                회원가입
+              </Link>
+            </>
+          )}
         </div>
 
         <nav className="p-2">
