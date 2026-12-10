@@ -8,10 +8,17 @@ export async function GET(request: NextRequest) {
   const nextRaw = url.searchParams.get("next") ?? "/community";
   const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/community";
 
+  // auth-js 는 redirectTo 에 sb_flow_id 를 붙이고, 그 값으로 이 로그인의 code-verifier 쿠키를 찾는다
+  const flowId = url.searchParams.get("sb_flow_id") ?? undefined;
+
   const supabase = await createClient();
   if (supabase && code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { error } = await supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
     if (!error) return NextResponse.redirect(new URL(next, url.origin));
+    console.error("[auth/callback] exchange failed:", error.name, error.message);
+  } else {
+    // Supabase 가 오류로 돌려보낸 경우(error, error_description) 원인을 남긴다
+    console.error("[auth/callback] no code:", url.searchParams.get("error"), url.searchParams.get("error_description"));
   }
   return NextResponse.redirect(new URL("/login?error=callback", url.origin));
 }
