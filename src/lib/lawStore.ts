@@ -1,0 +1,66 @@
+import "server-only";
+import { gzipSync, gunzipSync } from "node:zlib";
+import { after } from "next/server";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+// 법령 본문 영구 저장소 (Supabase Storage, 서울 리전).
+// 법제처에서 받아 파싱한 결과를 법령마다 파일 하나(gzip JSON)로 둔다.
+// Next.js 데이터 캐시는 배포할 때마다 비어서 배포 직후 첫 방문이 느렸다(2026-12-10 실측: 법령 펼침 첫 요청 1.4~2.4초).
+// 이 저장소는 배포와 상관없이 남으므로, 법제처는 하루 한 번 새 판을 받을 때만 부른다.
+//
+// 설정: Vercel 서버 전용 환경변수 SUPABASE_SECRET_KEY (Supabase → Project Settings → API Keys 의 secret key).
+// 브라우저에 보내면 안 되는 값이라 NEXT_PUBLIC_ 을 붙이지 않는다. 없으면 이 저장소를 건너뛰고 예전 방식대로 동작한다.
+// 버킷: supabase/migrations/0003_law_store.sql 의 비공개 버킷 law-docs.
+
+const BUCKET = "law-docs";
+/** 저장 형식이 바뀌면 올린다 (옛 파일은 자연히 무시되고 새로 저장된다). */
+const FORMAT = "v1";
+
+let client: SupabaseClient | null | undefined;
+function storage() {
+  if (client === undefined) {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+    const key = process.env.SUPABASE_SECRET_KEY ?? "";
+    client = url && key ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+  }
+  return client?.storage.from(BUCKET) ?? null;
+}
+
+export function lawStoreConfigured(): boolean {
+  return storage() !== null;
+}
+
+const path = (key: string) => `${FORMAT}/${key}.json.gz`;
+
+/** 저장된 값과 저장 시각. 없거나 읽지 못하면 null. */
+export async function readStored<T>(key: string): Promise<{ savedAt: number; value: T } | null> {
+  const s = storage();
+  if (!s) return null;
+  try {
+    const { data, error } = await s.download(path(key));
+    if (error || !data) return null;
+    const parsed = JSON.parse(gunzipSync(Buffer.from(await data.arrayBuffer())).toString("utf8")) as { savedAt: number; value: T };
+    return typeof parsed?.savedAt === "number" ? parsed : null;
+  } catch (err) {
+    console.error("[lawStore] read failed:", key, err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+export async function writeStored<T>(key: string, value: T): Promise<void> {
+  const s = storage();
+  if (!s) return;
+  const body = gzipSync(Buffer.from(JSON.stringify({ savedAt: Date.now(), value }), "utf8"));
+  const { error } = await s.upload(path(key), body, { upsert: true, contentType: "application/gzip" });
+  if (error) console.error("[lawStore] write failed:", key, error.message);
+}
+
+/** 응답을 보낸 뒤에 할 일. 요청 밖(빌드·캐시 함수 안)이라 after 를 못 쓰면 그냥 뒤에서 돌린다. */
+export function later(task: () => Promise<unknown>): void {
+  const run = () => task().catch((err) => console.error("[lawStore] background task failed:", err instanceof Error ? err.message : err));
+  try {
+    after(run);
+  } catch {
+    void run();
+  }
+}
