@@ -77,7 +77,7 @@ export default function OrderList({ items }: { items: { id: string; label: strin
               dragging ? "z-10 rounded-lg shadow-[0_8px_20px_-6px_rgba(0,0,0,0.3)] ring-1 ring-brand-300" : drag ? "transition-transform duration-150" : ""
             }`}
           >
-            <span className="w-5 shrink-0 text-right text-xs text-gray-400">{i + 1}</span>
+            <span className="w-4 shrink-0 text-xs tabular-nums text-gray-400">{i + 1}</span>
             <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug text-gray-800">{it.label}</span>
             <button
               type="button"
@@ -99,7 +99,7 @@ export default function OrderList({ items }: { items: { id: string; label: strin
                   move(i, i + 1);
                 }
               }}
-              className={`flex h-9 w-9 shrink-0 touch-none items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 ${
+              className={`-mr-2 flex h-9 w-9 shrink-0 touch-none items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 ${
                 dragging ? "cursor-grabbing bg-gray-100" : "cursor-grab"
               }`}
             >
