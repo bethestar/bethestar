@@ -11,7 +11,7 @@ import { useEffect, useSyncExternalStore } from "react";
  *
  * fileName 을 주면 인쇄 창이 열려 있는 동안 문서 제목을 바꿔 PDF 기본 파일 이름으로 쓰이게 한다.
  */
-export default function PrintButton({ fileName, className = "" }: { fileName?: string; className?: string }) {
+export default function PrintButton({ fileName, className = "", primary = false }: { fileName?: string; className?: string; primary?: boolean }) {
   // 인쇄 창을 닫으면 원래 제목으로 돌린다 (브라우저 메뉴·Ctrl+P 로 인쇄할 때도 같은 이름).
   useEffect(() => {
     if (!fileName) return;
@@ -39,7 +39,11 @@ export default function PrintButton({ fileName, className = "" }: { fileName?: s
       type="button"
       onClick={() => window.print()}
       title="인쇄하거나 PDF로 저장"
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border border-gray-300 bg-white px-3 text-[13px] text-gray-700 transition-colors hover:border-brand-400 hover:text-brand-700 print:hidden ${className}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border transition-colors print:hidden ${
+        primary
+          ? "border-brand-600 bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700"
+          : "border-gray-300 bg-white px-3 text-[13px] text-gray-700 hover:border-brand-400 hover:text-brand-700"
+      } ${className}`}
     >
       <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4">
         <path d="M5.5 7V2.75h9V7" strokeLinejoin="round" />
