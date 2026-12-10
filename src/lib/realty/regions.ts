@@ -64,9 +64,9 @@ export function adjustmentArea(ldName: string, onDate: string): RegionResult {
   if (!ldName) return { verdict: "unknown", note: "소재지를 확인하지 못했습니다.", basis };
   const period = [...PERIODS].reverse().find((p) => p.from <= onDate)!;
   const hit = judge(period.rules, ldName);
-  if (hit.verdict === "yes") return { verdict: "yes", note: `${hit.rule!.area} 지정 (${period.source})`, basis };
-  if (hit.verdict === "check") return { verdict: "check", note: `${hit.rule!.check} (${period.source})`, basis };
-  return { verdict: "no", note: `지정 지역 아님 (${period.source})`, basis };
+  if (hit.verdict === "yes") return { verdict: "yes", note: `${hit.rule!.area} 지정 중 · 그날 기준 최근 공고: ${period.source}`, basis };
+  if (hit.verdict === "check") return { verdict: "check", note: `${hit.rule!.check} · 그날 기준 최근 공고: ${period.source}`, basis };
+  return { verdict: "no", note: `지정 지역 아님 · 그날 기준 최근 공고: ${period.source}`, basis };
 }
 
 /* ───────── 과밀억제권역 ─────────
