@@ -62,7 +62,7 @@ export default function PrivacyPage() {
         <section>
           <h2>6. 처리 위탁과 국외 이전</h2>
           <p>
-            세무인은 서비스 운영을 위해 아래 업체에 개인정보 처리를 위탁하며, 두 업체 모두 국외 사업자입니다. 이는 회원과의 서비스 이용 계약을 이행하기 위해
+            세무인은 서비스 운영을 위해 아래 업체에 개인정보 처리를 위탁하며, 세 업체 모두 국외 사업자입니다. 이는 회원과의 서비스 이용 계약을 이행하기 위해
             필요한 처리위탁·보관으로서, 「개인정보 보호법」 제28조의8제1항제3호가목에 따라 아래 사항을 이 처리방침에 공개합니다.
           </p>
           <div className="mt-3 overflow-x-auto">
@@ -87,9 +87,16 @@ export default function PrivacyPage() {
                 <tr>
                   <td>Supabase Pte. Ltd. (privacy@supabase.com)</td>
                   <td>회원 데이터 저장 위치: 대한민국(서울 데이터센터). 업체 소재국: 싱가포르</td>
-                  <td>회원 데이터베이스 보관, 로그인·인증, 인증 메일 발송</td>
+                  <td>회원 데이터베이스 보관, 로그인·인증</td>
                   <td>2번의 회원 정보와 글·댓글·추천 기록</td>
                   <td>회원 탈퇴 또는 위탁 계약 종료 시까지</td>
+                </tr>
+                <tr>
+                  <td>Plus Five Five, Inc. (서비스명 Resend, support@resend.com)</td>
+                  <td>미국</td>
+                  <td>이메일로 가입할 때 인증 메일 발송</td>
+                  <td>이메일 주소, 발송 기록</td>
+                  <td>위탁 계약 종료 시까지(발송 기록은 업체 보관 정책에 따름)</td>
                 </tr>
               </tbody>
             </table>
