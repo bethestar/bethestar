@@ -2,6 +2,15 @@ import Link from "next/link";
 import type { AttachedLot, BuildingInfo } from "@/lib/realty/types";
 
 const num = (v: number | null) => (v === null ? "-" : v.toLocaleString("ko-KR", { maximumFractionDigits: 2 }));
+/** 대지면적: 단지형 건물은 동별 대장에 0으로 적혀 있다(단지 전체 값은 총괄표제부에 있다). 0은 값 없음으로 보인다. */
+const plat = (v: number | null) => (v === null || v === 0 ? "-" : num(v));
+/** 건물 이름에 동이 이미 들어 있으면(예: "은마아파트17동" + "17") 동을 다시 붙이지 않는다. */
+const title = (b: BuildingInfo) => {
+  const dong = b.dong.replace(/동$/, "");
+  if (!b.name) return b.dong || "-";
+  if (!dong || b.name.replace(/\s/g, "").includes(`${dong}동`) || b.name.includes(b.dong)) return b.name;
+  return `${b.name} ${b.dong}${/동$/.test(b.dong) || !/^\d+$/.test(b.dong) ? "" : "동"}`;
+};
 const day = (v: string) => (v ? v.replace(/-/g, ".") : "-");
 const floors = (b: BuildingInfo) => {
   if (b.floorsUp === null && b.floorsDown === null) return "-";
@@ -43,13 +52,13 @@ export default function BuildingSection({
               {buildings.map((b, i) => (
                 <tr key={i} className="border-b border-gray-100 last:border-0">
                   <td className="whitespace-nowrap px-3 py-2 text-gray-900">
-                    {[b.name, b.dong].filter(Boolean).join(" ") || "-"}
+                    {title(b)}
                     {b.mainOrSub && !b.mainOrSub.startsWith("주") && <span className="ml-1.5 text-xs text-gray-500">{b.mainOrSub}</span>}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-gray-900">{b.purpose || "-"}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-900">{num(b.totalArea)}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-900">{num(b.archArea)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-900">{num(b.platArea)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-900">{plat(b.platArea)}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-gray-900">{floors(b)}</td>
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums text-gray-900">{day(b.approvalDate)}</td>
                 </tr>
@@ -60,7 +69,7 @@ export default function BuildingSection({
       ) : (
         <p className="mt-2 rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm text-gray-600">{buildingsMessage || "건축물대장에 등록된 건물이 없습니다."}</p>
       )}
-      <p className="mt-2 text-[13px] text-gray-500">{(buildings.length && buildingsMessage) || "건축물대장 표제부 기준입니다. 대지면적은 건물 한 동의 대장에 적힌 값입니다."}</p>
+      <p className="mt-2 text-[13px] text-gray-500">{(buildings.length && buildingsMessage) || "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다."}</p>
 
       <h3 className="mt-6 text-[15px] font-bold text-gray-900">
         부수토지 지번 <span className="font-normal text-gray-500">{lots.length + 1}필지</span>

@@ -80,7 +80,12 @@ export async function getBuildings(pnu: string): Promise<Fetched<BuildingInfo[]>
       floorsDown: n(r.ugrndFlrCnt),
       approvalDate: ymd(r.useAprDay),
     }));
-    out.sort((a, b) => Number(b.mainOrSub.startsWith("주")) - Number(a.mainOrSub.startsWith("주")) || (b.totalArea ?? 0) - (a.totalArea ?? 0));
+    // 주건축물 먼저, 그 안에서는 동 이름 순(숫자는 숫자 크기대로: 2동 < 10동)
+    out.sort(
+      (a, b) =>
+        Number(b.mainOrSub.startsWith("주")) - Number(a.mainOrSub.startsWith("주")) ||
+        (a.dong || a.name).localeCompare(b.dong || b.name, "ko", { numeric: true }),
+    );
     return { data: out, source: "live" };
   } catch (e) {
     return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
