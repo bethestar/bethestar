@@ -1,5 +1,6 @@
 import "server-only";
 import { gzipSync, gunzipSync } from "node:zlib";
+import { AsyncResource } from "node:async_hooks";
 import { after } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -70,12 +71,27 @@ async function upload<T>(s: NonNullable<ReturnType<typeof storage>>, key: string
   if (error) console.error("[lawStore] write failed:", key, safeMessage(error));
 }
 
-/** 응답을 보낸 뒤에 할 일. 요청 밖(빌드·캐시 함수 안)이라 after 를 못 쓰면 그냥 뒤에서 돌린다. */
+/**
+ * 요청·페이지 그리기와 분리된 실행. 모듈을 읽을 때(어느 요청에도 속하지 않은 때)의 실행 문맥에 묶어 둔다.
+ * 페이지를 미리 만드는(ISR) 중에 저장용 fetch 가 그 페이지 문맥에서 돌면 Next.js 가 페이지를 동적으로 바꿔 버린다
+ * (2026-12-10 운영: /tax/corporate-tax/law 만 cache-control private·no-store 로 매번 새로 그려짐).
+ */
+const detached = AsyncResource.bind((fn: () => void) => fn());
+
+/** 응답을 보낸 뒤에 할 일. 요청 밖(빌드·데이터 캐시 함수 안)이라 after 를 못 쓰면 요청과 분리해 뒤에서 돌린다. */
 export function later(task: () => Promise<unknown>): void {
   const run = () => task().catch((err) => console.error("[lawStore] background task failed:", safeMessage(err)));
   try {
     after(run);
   } catch {
-    void run();
+    let done: Promise<unknown> = Promise.resolve();
+    detached(() => {
+      done = new Promise((resolve) => setTimeout(() => void run().then(resolve), 0));
+    });
+    // Vercel 에서는 응답을 보낸 뒤 함수가 멈출 수 있어 끝날 때까지 기다려 달라고 알린다(@vercel/functions 의 waitUntil 과 같은 경로).
+    type Ctx = { get?: () => { waitUntil?: (p: Promise<unknown>) => void } | undefined } | undefined;
+    const g = globalThis as unknown as Record<symbol, Ctx>;
+    const ctx = (g[Symbol.for("@next/request-context")] ?? g[Symbol.for("@vercel/request-context")])?.get?.();
+    ctx?.waitUntil?.(done);
   }
 }
