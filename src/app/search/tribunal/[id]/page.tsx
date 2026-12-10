@@ -5,12 +5,16 @@ import { connection } from "next/server";
 import { getTribunal, lawApiConfigured } from "@/lib/lawGoKr";
 
 type Params = Promise<{ id: string }>;
+type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
 export const metadata = { title: "조세심판원 결정 | 세무인", robots: { index: false, follow: false } };
 
 /** 조세심판원 재결례 상세: /search/tribunal/[id] (국가법령정보센터 API target=ttSpecialDecc) */
-export default async function TribunalPage({ params }: { params: Params }) {
+export default async function TribunalPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const { id } = await params;
+  // 본문 API 에는 청구번호가 비어 온다(2026-12-10 실호출 확인). 목록에서 받은 청구번호를 주소로 넘겨 보여 준다.
+  const noRaw = (await searchParams).no;
+  const no = typeof noRaw === "string" && /^[가-힣0-9 \-]{2,30}$/.test(noRaw) ? noRaw : "";
   if (!/^\d{1,12}$/.test(id)) notFound();
   return (
     <div className="max-w-4xl mx-auto px-6 py-12">
@@ -20,13 +24,13 @@ export default async function TribunalPage({ params }: { params: Params }) {
         <span className="text-gray-900 font-medium">조세심판원 결정</span>
       </nav>
       <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
-        <TribunalView id={id} />
+        <TribunalView id={id} claimNo={no} />
       </Suspense>
     </div>
   );
 }
 
-async function TribunalView({ id }: { id: string }) {
+async function TribunalView({ id, claimNo }: { id: string; claimNo: string }) {
   await connection();
   if (!lawApiConfigured()) return <p className="text-gray-500">국가법령정보 API(LAW_GO_KR_OC)가 설정되지 않았어요.</p>;
   let d;
@@ -49,7 +53,7 @@ async function TribunalView({ id }: { id: string }) {
     <article>
       <div className="mb-2 flex flex-wrap gap-2 text-sm text-gray-500">
         <span className="font-medium text-gray-700">조세심판원</span>
-        {d.claimNo && <span>{d.claimNo}</span>}
+        {(d.claimNo || claimNo) && <span>{d.claimNo || claimNo}</span>}
         {d.decidedAt && <span>{d.decidedAt} 의결</span>}
         {d.taxItem && <span>{d.taxItem}</span>}
         {d.kind && <span>{d.kind}</span>}

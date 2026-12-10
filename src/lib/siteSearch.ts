@@ -60,6 +60,22 @@ for (const cat of otherLawCategories) {
   }
 }
 
+/** 검색 결과 정렬 순서: 세법 메뉴(메뉴 순서, 법→시행령→시행규칙) → 기타법 메뉴 → 나머지. */
+const SITE_LAW_RANK = new Map<string, number>();
+Object.values(TAX_LAW_IDS).forEach((levels, i) => {
+  (["law", "decree", "rule"] as const).forEach((lv, j) => SITE_LAW_RANK.set(levels[lv].id, i * 3 + j));
+});
+for (const id of SITE_LAW_HREF.keys()) if (!SITE_LAW_RANK.has(id)) SITE_LAW_RANK.set(id, 1000);
+
+/** 세무인 메뉴에 있는 법령을 앞으로. 같은 순위끼리는 원래(가나다) 순서를 지킨다. */
+export function sortLawsForSite<T extends { id: string }>(items: T[]): T[] {
+  const rank = (id: string) => SITE_LAW_RANK.get(id) ?? 10_000;
+  return items
+    .map((it, i) => ({ it, i }))
+    .sort((a, b) => rank(a.it.id) - rank(b.it.id) || a.i - b.i)
+    .map((x) => x.it);
+}
+
 /** 세무인에 본문 화면이 있는 법령이면 그 주소, 없으면 null. */
 export function siteLawHref(lawId: string): string | null {
   return SITE_LAW_HREF.get(lawId) ?? null;
