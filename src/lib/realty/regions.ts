@@ -4,7 +4,8 @@
  * 법정동 이름(예: "경기도 성남시 분당구 정자동")으로 판단한다. 법정동 이름은 브이월드 응답의 ldCodeNm.
  */
 
-export type Verdict = "yes" | "no" | "check" | "unknown";
+/** na = 그 날짜에는 제도 자체가 시행 전 (해당사항 없음) */
+export type Verdict = "yes" | "no" | "check" | "unknown" | "na";
 
 export interface RegionResult {
   verdict: Verdict;
@@ -56,12 +57,26 @@ const PERIODS: Period[] = [
 
 /** 이 날짜 전은 아직 공고를 정리하지 않았다. */
 export const ADJ_DATA_FROM = PERIODS[0].from;
+/**
+ * 조정대상지역 제도 시행일. 「주택법」 제63조의2는 법률 제14866호(2017.8.9. 공포)로 신설돼 2017.11.10. 시행됐다
+ * (국가법령정보센터 연혁 확인: 2017.10.19. 시행본에는 제63조의2가 없고 2017.11.10. 시행본에 있다).
+ */
+export const ADJ_LAW_FROM = "2017-11-10";
+/**
+ * 과밀억제권역 제도 시행일. 「수도권정비계획법」 법률 제4721호(1994.1.7. 전부개정, 1994.4.8. 시행) 제6조에서
+ * 과밀억제권역·성장관리권역·자연보전권역 구분이 생겼다(직전 시행본 제6조는 기본계획의 결정).
+ */
+export const OVERCROWDED_LAW_FROM = "1994-04-08";
+/** 현행 시행령 [별표 1]의 개정일. 이 날짜 전 기준일은 그날의 별표와 다를 수 있다. */
+const OVERCROWDED_TABLE_FROM = "2017-06-20";
 
 export function adjustmentArea(ldName: string, onDate: string): RegionResult {
   const basis = "주택법 제63조의2, 소득세법 제104조 제7항";
   if (!ldName) return { verdict: "unknown", note: "소재지를 확인하지 못했습니다.", basis };
+  if (onDate < ADJ_LAW_FROM)
+    return { verdict: "na", note: `조정대상지역 제도 시행(${fmt(ADJ_LAW_FROM)}) 전입니다.`, basis: "주택법 제63조의2(법률 제14866호, 2017.11.10. 시행)" };
   if (onDate < ADJ_DATA_FROM)
-    return { verdict: "unknown", note: `${fmt(ADJ_DATA_FROM)} 이전 기준일은 아직 지원하지 않습니다(지정 공고 정리 중).`, basis };
+    return { verdict: "unknown", note: `${fmt(ADJ_LAW_FROM)}~${fmt(ADJ_DATA_FROM)} 전 사이의 지정·해제 내역은 아직 싣지 않았습니다. 국토교통부 공고로 확인하세요.`, basis };
   const period = [...PERIODS].reverse().find((p) => p.from <= onDate)!;
   const hit = period.areas.find((a) => ldName === a || ldName.startsWith(`${a} `));
   return hit
@@ -83,7 +98,17 @@ const INCHEON_SEOGU_OUT = ["대곡동", "불로동", "마전동", "금곡동", "
 /** 인천경제자유구역·남동 국가산업단지가 걸칠 수 있는 구 */
 const INCHEON_CHECK_GU = ["연수구", "중구", "서구", "남동구"];
 
-export function overcrowdedArea(ldName: string): RegionResult {
+export function overcrowdedArea(ldName: string, onDate?: string): RegionResult {
+  if (onDate && onDate < OVERCROWDED_LAW_FROM)
+    return { verdict: "na", note: `과밀억제권역 제도 시행(${fmt(OVERCROWDED_LAW_FROM)}) 전입니다.`, basis: "수도권정비계획법 제6조(법률 제4721호, 1994.4.8. 시행)" };
+  const r = overcrowdedNow(ldName);
+  // 과거 기준일: 현행 별표로 판단한 결과임을 밝힌다(그날의 별표는 싣지 않았다).
+  if (onDate && onDate < OVERCROWDED_TABLE_FROM && r.verdict !== "unknown")
+    return { ...r, note: `${r.note} · 현행 [별표 1] 기준이며 기준일 당시 별표와 다를 수 있습니다.` };
+  return r;
+}
+
+function overcrowdedNow(ldName: string): RegionResult {
   const basis = "수도권정비계획법 제6조, 같은 법 시행령 제9조 [별표 1]";
   if (!ldName) return { verdict: "unknown", note: "소재지를 확인하지 못했습니다.", basis };
   const [sido, sigungu = "", ...rest] = ldName.split(/\s+/);
