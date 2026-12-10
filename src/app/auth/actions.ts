@@ -76,7 +76,30 @@ export async function signInWithKakao(form: FormData) {
     options: { redirectTo: `${await origin()}/auth/callback?next=${encodeURIComponent(next)}` },
   });
   if (error || !data.url) redirect("/login?error=kakao");
-  redirect(data.url);
+  redirect(await kakaoUrlWithoutEmail(data.url));
+}
+
+// Supabase는 카카오 인증 요청의 scope에 account_email을 항상 넣는다. 이메일 동의항목은 비즈 앱만 쓸 수 있어서
+// 일반 앱은 카카오가 KOE205("설정하지 않은 동의항목") 오류를 낸다. 세무인은 카카오에서 닉네임·프로필 사진만
+// 받으므로(개인정보 처리방침 2항) Supabase가 돌려주는 카카오 주소에서 account_email을 뺀다.
+// Supabase Kakao 설정의 "Allow users without an email"이 켜져 있어야 한다.
+// 카카오 주소를 못 받으면 원래 주소로 보낸다.
+async function kakaoUrlWithoutEmail(supabaseAuthorizeUrl: string): Promise<string> {
+  try {
+    const res = await fetch(supabaseAuthorizeUrl, { redirect: "manual", cache: "no-store" });
+    const location = res.headers.get("location");
+    if (!location) return supabaseAuthorizeUrl;
+    const u = new URL(location);
+    if (u.hostname !== "kauth.kakao.com") return supabaseAuthorizeUrl;
+    const scope = u.searchParams.get("scope");
+    if (scope) {
+      const kept = scope.split(/[\s+]+/).filter((s) => s && s !== "account_email");
+      u.searchParams.set("scope", kept.join(" "));
+    }
+    return u.toString();
+  } catch {
+    return supabaseAuthorizeUrl;
+  }
 }
 
 export async function signOut() {
