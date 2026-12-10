@@ -2,6 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import {
+  type LawHitList,
   lawApiConfigured,
   lawPublicUrl,
   searchCasesByCourt,
@@ -18,6 +19,7 @@ import {
   queryTerms,
   searchPosts,
   siteLawHref,
+  sortLawsForSite,
   type CaseCourtTab,
   type SearchType,
 } from "@/lib/siteSearch";
@@ -244,6 +246,18 @@ function SearchTipText() {
 
 // ───────────── 법령 ─────────────
 
+const LAW_SORT_WINDOW = 100; // 앞 100건은 한꺼번에 받아 세무인 메뉴 법령을 위로 올린다(API 최대 display).
+
+/** 법령 검색 한 쪽. 앞 100건 안의 쪽은 세무인 메뉴 법령을 먼저 오도록 다시 정렬해 잘라 쓴다. */
+async function lawPage(q: string, scope: "name" | "body", page: number, perPage: number): Promise<LawHitList> {
+  if (page * perPage <= LAW_SORT_WINDOW) {
+    const all = await searchLaws(q, scope, 1, LAW_SORT_WINDOW);
+    const sorted = sortLawsForSite(all.items);
+    return { total: all.total, page, perPage, items: sorted.slice((page - 1) * perPage, page * perPage) };
+  }
+  return searchLaws(q, scope, page, perPage);
+}
+
 function LawRow({ hit, terms, matched }: { hit: LawHit; terms: string[]; matched: "name" | "body" }) {
   const inSite = siteLawHref(hit.id);
   const link = inSite ?? lawPublicUrl(hit.name);
@@ -276,7 +290,7 @@ async function LawPreview({ q, terms }: { q: string; terms: string[] }) {
   if (!lawApiConfigured()) return <Notice>국가법령정보 API가 설정되지 않았어요.</Notice>;
   let byName, byBody;
   try {
-    [byName, byBody] = await Promise.all([searchLaws(q, "name", 1, PREVIEW), searchLaws(q, "body", 1, PREVIEW * 2)]);
+    [byName, byBody] = await Promise.all([lawPage(q, "name", 1, PREVIEW), lawPage(q, "body", 1, PREVIEW * 2)]);
   } catch (err) {
     return <Notice>{errorText(err)}</Notice>;
   }
@@ -306,8 +320,8 @@ async function LawFull({ q, terms, page }: { q: string; terms: string[]; page: n
   let byName, byBody;
   try {
     [byName, byBody] = await Promise.all([
-      page === 1 ? searchLaws(q, "name", 1, PER_PAGE) : Promise.resolve(null),
-      searchLaws(q, "body", page, PER_PAGE),
+      page === 1 ? lawPage(q, "name", 1, PER_PAGE) : Promise.resolve(null),
+      lawPage(q, "body", page, PER_PAGE),
     ]);
   } catch (err) {
     return <Notice>{errorText(err)}</Notice>;
@@ -377,7 +391,7 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
         {court === "tribunal"
           ? (data as TribunalList).items.map((d) => (
               <li key={d.id} className="border-b border-gray-100 py-3 last:border-0">
-                <Link href={`/search/tribunal/${d.id}`} className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">
+                <Link href={`/search/tribunal/${d.id}${d.claimNo ? `?no=${encodeURIComponent(d.claimNo)}` : ""}`} className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">
                   <Highlight text={d.name} terms={terms} />
                 </Link>
                 <p className="mt-1 text-xs text-gray-500">
