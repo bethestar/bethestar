@@ -613,7 +613,7 @@ export default function Navbar() {
       {activeMenu && (
         <div
           aria-hidden
-          className="hidden lg:block fixed inset-x-0 bottom-0 z-30 bg-black/25 pointer-events-none"
+          className="hidden lg:block fixed inset-x-0 bottom-0 z-[35] bg-black/25 pointer-events-none"
           style={{ top: "var(--nav-bottom, 121px)" }}
         />
       )}
