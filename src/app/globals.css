@@ -70,3 +70,48 @@ body {
   color: var(--color-brand-800);
   text-shadow: 0.45px 0 0 currentColor, -0.45px 0 0 currentColor;
 }
+
+/*
+ * 인쇄·PDF 저장 (PrintButton). 본문(main)만 남기고, 화면용 장치(메뉴·목차·칩·찾기 등)는
+ * 각 요소의 print:hidden 으로 뺀다. 상단에 붙던(sticky) 줄은 제자리에 둔다.
+ */
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm 14mm 16mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  body {
+    font-size: 10.5pt;
+    letter-spacing: 0;
+  }
+  /* 상단 메뉴·푸터·폰 하단 탭바와 그 빈칸, 열려 있던 팝업 */
+  body > :not(main),
+  [role="dialog"] {
+    display: none !important;
+  }
+  .sticky {
+    position: static !important;
+  }
+  /* 본문 속 조문 인용 링크(밑줄·주황 글씨)는 종이에서 일반 글씨로 */
+  main a,
+  main button {
+    color: inherit !important;
+    text-decoration: none !important;
+    background: transparent !important;
+  }
+  /* 계산식 카드·펼친 상자의 옅은 바탕색도 PDF에 남긴다 */
+  main {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  h1, h2, h3 {
+    break-after: avoid;
+  }
+  figure, table, tr {
+    break-inside: avoid;
+  }
+}

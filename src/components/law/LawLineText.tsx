@@ -139,7 +139,7 @@ function FormulaBox({ formula, lines }: { formula: FormulaPart[][]; lines: strin
       <div className="text-[15px] text-gray-900">
         <FormulaLines formula={formula} />
       </div>
-      <details className="mt-2 text-xs text-gray-500">
+      <details className="mt-2 text-xs text-gray-500 print:hidden">
         <summary className="cursor-pointer select-none hover:text-gray-700">원문 모양 보기</summary>
         <AlignedBox lines={lines} />
       </details>

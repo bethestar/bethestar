@@ -87,6 +87,14 @@ export default async function OtherLawDetailPage({ params, searchParams }: { par
         title={law.label}
         sub={current && current.key !== "law" ? current.label : undefined}
         chips={tabs.map((t) => ({ href: t.key === "law" ? basePath : `${basePath}?tab=${t.key}`, label: t.label, active: t.key === tab }))}
+        print={
+          current && tab !== APPENDIX_TAB.key
+            ? {
+                fileName: docs.find((d) => d.key === tab)?.name ?? `${law.label} ${current.label}`,
+                source: docs.some((d) => d.key === tab) ? "국가법령정보센터(www.law.go.kr)" : undefined,
+              }
+            : undefined
+        }
       />
 
       {docs.length === 0 ? (
@@ -215,7 +223,7 @@ function LawMeta({ doc }: { doc: LawDocument }) {
         </span>
         <span>시행 {doc.effectiveAt}</span>
         {doc.ministry && <span>{doc.ministry}</span>}
-        <a href={doc.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-brand-700 hover:underline">
+        <a href={doc.sourceUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-brand-700 hover:underline print:hidden">
           국가법령정보센터 원문 &rarr;
         </a>
       </div>

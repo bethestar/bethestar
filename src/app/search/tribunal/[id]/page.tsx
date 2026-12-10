@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import PrintButton, { PrintNote } from "@/components/PrintButton";
 import { getTribunal, lawApiConfigured } from "@/lib/lawGoKr";
 
 type Params = Promise<{ id: string }>;
@@ -17,8 +18,8 @@ export default async function TribunalPage({ params, searchParams }: { params: P
   const no = typeof noRaw === "string" && /^[가-힣0-9 \-]{2,30}$/.test(noRaw) ? noRaw : "";
   if (!/^\d{1,12}$/.test(id)) notFound();
   return (
-    <div className="max-w-4xl mx-auto px-6 py-12">
-      <nav className="flex flex-wrap items-center gap-2 text-sm text-gray-400 mb-8">
+    <div className="max-w-4xl mx-auto px-6 py-12 print:p-0">
+      <nav className="flex flex-wrap items-center gap-2 text-sm text-gray-400 mb-8 print:hidden">
         <Link href="/search" className="hover:text-brand-700">검색</Link>
         <span>/</span>
         <span className="text-gray-900 font-medium">조세심판원 결정</span>
@@ -51,13 +52,15 @@ async function TribunalView({ id, claimNo }: { id: string; claimNo: string }) {
   ];
   return (
     <article>
-      <div className="mb-2 flex flex-wrap gap-2 text-sm text-gray-500">
+      <PrintNote source="국가법령정보센터(www.law.go.kr)" />
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-sm text-gray-500">
         <span className="font-medium text-gray-700">조세심판원</span>
         {(d.claimNo || claimNo) && <span>{d.claimNo || claimNo}</span>}
         {d.decidedAt && <span>{d.decidedAt} 의결</span>}
         {d.taxItem && <span>{d.taxItem}</span>}
         {d.kind && <span>{d.kind}</span>}
         {d.agency && <span>처분청 {d.agency}</span>}
+        <PrintButton fileName={`조세심판원 ${d.claimNo || claimNo || "결정"}`} className="ml-auto h-8" />
       </div>
       <h1 className="mb-8 text-2xl font-bold text-gray-900">{d.name}</h1>
       {sections

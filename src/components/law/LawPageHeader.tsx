@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import PrintButton, { PrintNote } from "@/components/PrintButton";
 
 /**
  * 법령 본문 화면 위쪽 (세법·기타법 공통): 경로 → 법령 이름 → 본문 고르는 칩.
@@ -17,12 +18,15 @@ export default function LawPageHeader({
   title,
   sub,
   chips,
+  print,
 }: {
   crumbs: { href: string; label: string }[];
   title: string;
   /** 제목 옆 주황 글씨 (시행령 등) */
   sub?: string;
   chips: { href: string; label: string; active: boolean }[];
+  /** 인쇄·PDF 버튼 (PDF 기본 파일 이름, 인쇄물에 적을 출처). 없으면 버튼을 두지 않는다. */
+  print?: { fileName: string; source?: string };
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLUListElement>(null);
@@ -62,10 +66,10 @@ export default function LawPageHeader({
   return (
     <div
       ref={boxRef}
-      className="sticky top-[var(--law-head-top,0px)] z-30 -mx-4 -mt-6 mb-4 border-b border-gray-200 bg-white px-4 pb-2 pt-2.5 shadow-[0_6px_12px_-10px_rgba(0,0,0,0.25)] sm:-mx-6 sm:-mt-8 sm:px-6 lg:mx-0 lg:mb-6 lg:flex lg:items-center lg:gap-5 lg:px-0 lg:py-3"
+      className="sticky top-[var(--law-head-top,0px)] z-30 print:static print:mx-0 print:mt-0 print:border-gray-300 print:px-0 print:shadow-none -mx-4 -mt-6 mb-4 border-b border-gray-200 bg-white px-4 pb-2 pt-2.5 shadow-[0_6px_12px_-10px_rgba(0,0,0,0.25)] sm:-mx-6 sm:-mt-8 sm:px-6 lg:mx-0 lg:mb-6 lg:flex lg:items-center lg:gap-5 lg:px-0 lg:py-3"
     >
-      <div className="flex min-w-0 items-center gap-1.5 text-[13px] text-gray-400 lg:shrink-0 lg:text-sm">
-        <nav aria-label="경로" className="flex shrink-0 items-center gap-1.5">
+      <div className={`flex min-w-0 items-center gap-1.5 text-[13px] text-gray-400 lg:shrink-0 lg:pr-0 lg:text-sm ${print ? "pr-24" : ""}`}>
+        <nav aria-label="경로" className="flex shrink-0 items-center gap-1.5 print:hidden">
           {crumbs.map((c, i) => (
             <span key={i} className="flex items-center gap-1.5">
               {i > 0 && <span aria-hidden="true">›</span>}
@@ -75,8 +79,8 @@ export default function LawPageHeader({
             </span>
           ))}
         </nav>
-        <span aria-hidden="true">›</span>
-        <h1 className="min-w-0 truncate text-[15px] font-bold text-gray-900 lg:text-base">
+        <span aria-hidden="true" className="print:hidden">›</span>
+        <h1 className="min-w-0 truncate text-[15px] font-bold text-gray-900 lg:text-base print:overflow-visible print:whitespace-normal print:text-[15pt]">
           {title}
           {sub && <span className="text-brand-700"> {sub}</span>}
         </h1>
@@ -84,7 +88,7 @@ export default function LawPageHeader({
       {chips.length > 0 && (
         <ul
           ref={rowRef}
-          className="-mx-4 mt-2 flex gap-1.5 overflow-x-auto scroll-px-4 whitespace-nowrap px-4 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:mx-0 lg:mt-0 lg:min-w-0 lg:flex-1 lg:gap-2 lg:px-0 [&::-webkit-scrollbar]:hidden"
+          className="-mx-4 mt-2 flex gap-1.5 print:hidden overflow-x-auto scroll-px-4 whitespace-nowrap px-4 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:mx-0 lg:mt-0 lg:min-w-0 lg:flex-1 lg:gap-2 lg:px-0 [&::-webkit-scrollbar]:hidden"
         >
           {chips.map((c) => (
             <li key={c.href} className="shrink-0">
@@ -102,6 +106,13 @@ export default function LawPageHeader({
             </li>
           ))}
         </ul>
+      )}
+      {print && (
+        <>
+          {/* 폰: 경로 줄 오른쪽 끝, PC: 칩 줄 오른쪽 끝 */}
+          <PrintButton fileName={print.fileName} className="absolute right-4 top-2 h-7 sm:right-6 lg:static lg:h-8" />
+          <PrintNote source={print.source} />
+        </>
       )}
     </div>
   );

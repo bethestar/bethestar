@@ -155,7 +155,7 @@ export default function LawFind({ anchors, media }: { anchors: string[]; media: 
   };
 
   return (
-    <div className={media === "pc" ? "mb-3" : "mb-4 lg:hidden"}>
+    <div className={media === "pc" ? "mb-3" : "mb-4 lg:hidden print:hidden"}>
       <form
         role="search"
         onSubmit={(e) => {

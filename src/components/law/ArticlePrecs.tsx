@@ -40,7 +40,7 @@ export function PrecChip() {
       onClick={c.toggle}
       aria-expanded={c.open}
       aria-controls={c.boxId}
-      className={`ml-2 inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 align-middle text-xs font-medium transition-colors ${
+      className={`ml-2 inline-flex shrink-0 print:hidden items-center gap-1 rounded-full border px-2.5 py-0.5 align-middle text-xs font-medium transition-colors ${
         c.open ? "border-brand-500 bg-brand-50 text-brand-700" : "border-gray-200 bg-white text-gray-600 hover:border-brand-300 hover:text-brand-700"
       }`}
     >

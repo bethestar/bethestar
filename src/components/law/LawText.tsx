@@ -163,7 +163,7 @@ function Article({
 
 function RelatedBox({ label, items, path }: { label: string; items: RuleRef[]; path: string }) {
   return (
-    <details className="mt-3 rounded-lg bg-brand-50/60 px-3 py-2 text-sm">
+    <details className="mt-3 rounded-lg bg-brand-50/60 px-3 py-2 text-sm print:hidden">
       <summary className="cursor-pointer text-brand-800">
         {label} {items.length}개
       </summary>
