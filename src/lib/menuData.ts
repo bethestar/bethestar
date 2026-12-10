@@ -59,12 +59,6 @@ export const taxLaws: TaxLaw[] = [
     sections: lawSubSections,
   },
   {
-    id: "tax-incentive",
-    label: "조세특례제한법",
-    shortLabel: "조특법",
-    sections: lawSubSections,
-  },
-  {
     id: "inheritance-gift-tax",
     label: "상속세 및 증여세법",
     shortLabel: "상증세",
@@ -74,6 +68,12 @@ export const taxLaws: TaxLaw[] = [
     id: "comprehensive-real-estate-tax",
     label: "종합부동산세법",
     shortLabel: "종부세",
+    sections: lawSubSections,
+  },
+  {
+    id: "tax-incentive",
+    label: "조세특례제한법",
+    shortLabel: "조특법",
     sections: lawSubSections,
   },
   {
