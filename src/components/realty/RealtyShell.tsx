@@ -73,7 +73,7 @@ export function Guide() {
       <p className="font-semibold text-gray-900">이렇게 찾습니다</p>
       <ol className="mt-2 list-decimal space-y-1 pl-5">
         <li>동 이름과 번지(예: 대치동 316) 또는 도로명 주소를 입력합니다.</li>
-        <li>아래에 뜨는 목록에서 필지를 고릅니다. 입력한 지번과 정확히 같은 필지가 맨 위에 옵니다.</li>
+        <li>아래에 뜨는 목록에서 필지를 고릅니다. 지번은 번지를 끝까지 넣어야 나오고, 도로명은 건물번호까지 넣습니다.</li>
         <li>공동주택·상업용건물은 동과 호를 고르면 가격이 나옵니다.</li>
       </ol>
     </div>

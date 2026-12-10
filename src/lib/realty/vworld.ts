@@ -144,11 +144,11 @@ export async function searchAddress(q: string): Promise<Fetched<AddressCandidate
   if (query.length < 2) return { data: [], source: vworldConfigured ? "live" : "demo" };
   if (!vworldConfigured) return { data: rank(query, demo.candidates(query)), source: "demo" };
   try {
+    // 실측(2026-12-10, 브이월드 검색 API): 지번(PARCEL) 검색은 번지가 정확히 같은 필지만 돌려주고,
+    // 도로명(ROAD) 결과도 id 가 그 건물이 선 필지의 PNU 다. 도로명 결과의 지번에는 시·군·구가 빠져 있다.
     const road = /(로|길)\s*\d/.test(query);
-    const items = await search(query, road ? "ROAD" : "PARCEL", 10);
-    let out: AddressCandidate[];
-    if (!road) {
-      out = items
+    const pick = (items: Row[]): AddressCandidate[] =>
+      items
         .filter((it) => isPnu(str(it.id)))
         .map((it) => ({
           pnu: str(it.id),
@@ -157,17 +157,9 @@ export async function searchAddress(q: string): Promise<Fetched<AddressCandidate
           building: str((it.address as Row)?.bldnm),
           exact: false,
         }));
-    } else {
-      // 도로명 결과에는 PNU가 없어서, 함께 오는 지번 주소로 한 번 더 찾는다 (앞 5건만).
-      out = [];
-      for (const it of items.slice(0, 5)) {
-        const parcel = str((it.address as Row)?.parcel);
-        if (!parcel) continue;
-        const hit = (await search(parcel, "PARCEL", 1))[0];
-        if (hit && isPnu(str(hit.id)))
-          out.push({ pnu: str(hit.id), jibun: str((hit.address as Row)?.parcel) || parcel, road: str((it.address as Row)?.road), building: str((it.address as Row)?.bldnm), exact: false });
-      }
-    }
+    let out = pick(await search(query, road ? "ROAD" : "PARCEL", road ? 30 : 10));
+    // 지번으로 못 찾았고 번지 꼴도 아니면(건물 이름 등) 도로명 주소 쪽에서 한 번 더 찾는다.
+    if (!out.length && !road && !readLotQuery(query)) out = pick(await search(query, "ROAD", 30));
     return { data: rank(query, dedupe(out)), source: "live" };
   } catch (e) {
     return fail([], e);

@@ -111,7 +111,7 @@ export default function AddressSearch({ basePath, initial = "" }: { basePath: st
               </li>
             ))}
           </ul>
-          {items.length === 0 && state === "done" && <p className="px-4 py-3 text-sm text-gray-500">맞는 주소가 없습니다. 동 이름과 번지를 함께 넣어 보세요.</p>}
+          {items.length === 0 && state === "done" && <p className="px-4 py-3 text-sm text-gray-500">맞는 주소가 없습니다. 지번은 번지를 끝까지(예: 대치동 316) 넣어야 찾습니다.</p>}
           <p className="bg-gray-50 px-4 py-2 text-xs text-gray-500">
             {note || "목록에서 필지를 고르세요. ↑↓로 고르고 Enter. 산 번지는 “산 12-3”처럼 입력합니다."}
           </p>
