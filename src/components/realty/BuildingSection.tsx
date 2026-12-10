@@ -17,6 +17,18 @@ const floors = (b: BuildingInfo) => {
   return [b.floorsUp ? `지상 ${b.floorsUp}` : "", b.floorsDown ? `지하 ${b.floorsDown}` : ""].filter(Boolean).join(" / ") || "-";
 };
 
+function More({ href, rest, unit }: { href?: string; rest: number; unit: string }) {
+  if (rest <= 0 || !href) return null;
+  return (
+    <p className="mt-2 text-sm print:hidden">
+      <Link href={href} className="text-brand-700 underline underline-offset-2">
+        나머지 {rest}
+        {unit} 더보기 ›
+      </Link>
+    </p>
+  );
+}
+
 /** 건물 정보(건축물대장 표제부) 표와 부수토지 지번 목록. 통합검색·상세 화면이 함께 쓴다. */
 export default function BuildingSection({
   address,
@@ -24,13 +36,20 @@ export default function BuildingSection({
   buildingsMessage,
   lots,
   lotsMessage,
+  limit,
+  moreHref,
 }: {
   address: string;
   buildings: BuildingInfo[];
   buildingsMessage: string;
   lots: AttachedLot[];
   lotsMessage: string;
+  /** 통합검색: 앞에서 이만큼만 보이고 나머지는 moreHref(상세 화면)로 보낸다. 없으면 전부 보인다. */
+  limit?: number;
+  moreHref?: string;
 }) {
+  const shownBuildings = limit ? buildings.slice(0, limit) : buildings;
+  const shownLots = limit ? lots.slice(0, Math.max(limit - 1, 0)) : lots; // 대표 지번까지 합쳐 limit 줄
   return (
     <>
       <h3 className="text-[15px] font-bold text-gray-900">
@@ -49,7 +68,7 @@ export default function BuildingSection({
               </tr>
             </thead>
             <tbody>
-              {buildings.map((b, i) => (
+              {shownBuildings.map((b, i) => (
                 <tr key={i} className="border-b border-gray-100 last:border-0">
                   <td className="whitespace-nowrap px-3 py-2 text-gray-900">
                     {title(b)}
@@ -69,6 +88,7 @@ export default function BuildingSection({
       ) : (
         <p className="mt-2 rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm text-gray-600">{buildingsMessage || "건축물대장에 등록된 건물이 없습니다."}</p>
       )}
+      <More href={moreHref} rest={buildings.length - shownBuildings.length} unit="동" />
       <p className="mt-2 text-[13px] text-gray-500">{(buildings.length && buildingsMessage) || "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다."}</p>
 
       <h3 className="mt-6 text-[15px] font-bold text-gray-900">
@@ -79,7 +99,7 @@ export default function BuildingSection({
           <span className="text-gray-900">{address}</span>
           <span className="shrink-0 text-xs text-gray-500">대표 지번</span>
         </li>
-        {lots.map((l) => (
+        {shownLots.map((l) => (
           <li key={l.pnu} className="flex items-center justify-between gap-3 px-3 py-2">
             <span className="text-gray-900">{l.jibun}</span>
             <Link href={`/realty/land?pnu=${l.pnu}`} className="shrink-0 text-xs text-brand-700 underline underline-offset-2 print:hidden">
@@ -88,6 +108,7 @@ export default function BuildingSection({
           </li>
         ))}
       </ul>
+      <More href={moreHref} rest={lots.length - shownLots.length} unit="필지" />
       <p className="mt-2 text-[13px] text-gray-500">{lotsMessage || "건축물대장의 부속지번 기준입니다. 대지권이 등록된 필지와 다를 수 있습니다."}</p>
     </>
   );

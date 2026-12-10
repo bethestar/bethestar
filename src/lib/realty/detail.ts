@@ -1,6 +1,6 @@
 import type { AttachedLot, BuildingInfo, DataSource } from "./types";
 import { lotLabel } from "./pnu";
-import { getAptPrices, getAptUnits, getHousePrices, getLandLedger, getLandPrices } from "./vworld";
+import { getAptDongs, getAptPrices, getAptUnits, getHousePrices, getLandLedger, getLandPrices } from "./vworld";
 import { getBuildingData, getCommercialPrices } from "./remote";
 import { todayKst } from "./regions";
 
@@ -59,6 +59,9 @@ export interface Detail {
   years: number[];
   /** 공동주택·상업용: 동·호 목록. 세대를 아직 안 골랐으면 rows 는 비어 있다. */
   units: Unit[];
+  /** 동 이름 목록. 값이 있으면 units 에는 고른 동(curDong)의 세대만 들어 있다. */
+  dongs: string[];
+  curDong: string;
   needUnit: boolean;
   /** 부수토지(건축물대장 부속지번). 토지 화면에는 없다. */
   lots: AttachedLot[];
@@ -121,8 +124,10 @@ function worst(...s: DataSource[]): DataSource {
  * 브라우저에서 돈다: 가격은 브이월드를 직접 부르고, 건축물대장·상업용 기준시가는 세무인 서버(/api/realty)를 거친다.
  */
 /** 상세 화면·엑셀이 함께 쓰는 자료. from·to 를 비우면 고시된 전체 연도. */
-export async function loadDetail(kind: Kind, pnu: string, opt: { from?: number; to?: number; unit?: UnitSel } = {}): Promise<Detail> {
-  const { from, to, unit = {} } = opt;
+type LoadOpt = { from?: number; to?: number; unit?: UnitSel };
+
+export async function loadDetail(kind: Kind, pnu: string, opt: LoadOpt = {}): Promise<Detail> {
+  const { from, to } = opt;
   const [ledger, land] = await Promise.all([getLandLedger(pnu), getLandPrices(pnu)]);
   const ldName = ledger.data?.ldName || land.data.ldName;
   const base: Detail = {
@@ -135,6 +140,8 @@ export async function loadDetail(kind: Kind, pnu: string, opt: { from?: number; 
     rows: [],
     years: [],
     units: [],
+    dongs: [],
+    curDong: "",
     needUnit: false,
     lots: [],
     lotsMessage: "",
@@ -159,12 +166,22 @@ export async function loadDetail(kind: Kind, pnu: string, opt: { from?: number; 
     };
   }
 
-  const { lots, buildings } = await getBuildingData(pnu, ldName);
-  base.lots = lots.data;
-  base.lotsMessage = lots.source === "live" ? "" : (lots.message ?? "");
-  base.buildings = buildings.data;
-  base.buildingsMessage = buildings.source === "live" ? "" : (buildings.message ?? "");
+  // 건축물대장(서버 경로)은 가격 자료와 동시에 받는다.
+  const buildingData = getBuildingData(pnu, ldName);
+  const priced = await loadPriced(kind, pnu, base, opt);
+  const { lots, buildings } = await buildingData;
+  return {
+    ...priced,
+    lots: lots.data,
+    lotsMessage: lots.source === "live" ? "" : (lots.message ?? ""),
+    buildings: buildings.data,
+    buildingsMessage: buildings.source === "live" ? "" : (buildings.message ?? ""),
+  };
+}
 
+/** 주택·상업용 가격 부분 (건물 정보·부수토지는 loadDetail 이 붙인다) */
+async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt): Promise<Detail> {
+  const { from, to, unit = {} } = opt;
   if (kind === "house") {
     const h = await getHousePrices(pnu);
     return {
@@ -178,7 +195,19 @@ export async function loadDetail(kind: Kind, pnu: string, opt: { from?: number; 
   }
 
   if (kind === "apt") {
-    const units = await getAptUnits(pnu, Number(todayKst().slice(0, 4)));
+    const thisYear = Number(todayKst().slice(0, 4));
+    // 큰 단지는 세대 전체(수천 건)를 받지 않고, 동 목록을 먼저 받아 고른 동의 세대만 받는다.
+    let dongs = await getAptDongs(pnu);
+    let curDong = unit.dong && dongs.includes(unit.dong) ? unit.dong : (dongs[0] ?? "");
+    let units = dongs.length ? await getAptUnits(pnu, thisYear, curDong) : await getAptUnits(pnu, thisYear);
+    // 동 이름이 가격 자료와 맞지 않으면(그 동의 세대 0건) 세대 전체를 받는 방식으로 돌아간다.
+    if (dongs.length && units.source !== "error" && units.data.length === 0) {
+      dongs = [];
+      curDong = "";
+      units = await getAptUnits(pnu, thisYear);
+    }
+    base.dongs = dongs;
+    base.curDong = curDong;
     const list: Unit[] = units.data.map((u) => ({ dong: u.dong, floor: u.floor, ho: u.ho, area: u.area }));
     const picked = unit.ho !== undefined && list.some((u) => u.dong === (unit.dong ?? "") && u.ho === unit.ho);
     if (!picked) return { ...base, columns: APT_COLS, units: list, needUnit: list.length > 0, source: units.source, message: units.message ?? "" };

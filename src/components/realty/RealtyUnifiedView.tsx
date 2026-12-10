@@ -9,7 +9,7 @@ import UnitPicker from "@/components/realty/UnitPicker";
 import { useDetail } from "@/components/realty/useDetail";
 import { isPnu } from "@/lib/realty/pnu";
 import { formatCell, readDetailParams, type Cell, type Detail } from "@/lib/realty/detail";
-import { ADJ_DATA_FROM, adjustmentArea, fmt, overcrowdedArea, todayKst, type RegionResult } from "@/lib/realty/regions";
+import { adjustmentArea, fmt, overcrowdedArea, todayKst, type RegionResult } from "@/lib/realty/regions";
 
 /** /realty?pnu=…&date=2024-05-01&dong=101&ho=1203&cdong=&cfloor=3&cho=301 */
 export default function RealtyUnifiedView() {
@@ -34,6 +34,8 @@ export default function RealtyUnifiedView() {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) && dateRaw <= today ? dateRaw : today;
   /** 기준일을 따로 고른 때만 값이 있다 */
   const asOf = date !== today ? date : undefined;
+  // 기준일은 공시가격이 있는 첫 해부터 고를 수 있다(이 필지 개별공시지가의 가장 오래된 연도. 못 받았으면 1990년부터).
+  const dateMin = `${land && land.years.length ? Math.min(...land.years) : 1990}-01-01`;
 
   if (!land || !apt || !house || !commercial) {
     return (
@@ -67,7 +69,7 @@ export default function RealtyUnifiedView() {
           {[...keep].map(([k, v]) => (k !== "date" ? <input key={k} type="hidden" name={k} value={v} /> : null))}
           <span className="flex items-center gap-2 text-gray-600">
             기준일
-            <DateField name="date" label="기준일" defaultValue={date === today ? "" : date} min={ADJ_DATA_FROM} max={today} />
+            <DateField name="date" label="기준일" defaultValue={date === today ? "" : date} min={dateMin} max={today} />
           </span>
           <button type="submit" className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700">
             적용
@@ -108,7 +110,7 @@ export default function RealtyUnifiedView() {
 
       {(house.buildings.length > 0 || house.lots.length > 0 || apt.units.length > 0 || house.years.length > 0 || commercial.units.length > 0) && (
         <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
-          <BuildingSection address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} lots={house.lots} lotsMessage={house.lotsMessage} />
+          <BuildingSection address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} lots={house.lots} lotsMessage={house.lotsMessage} limit={5} moreHref={more(apt.units.length ? "/realty/apt" : commercial.units.length && !house.years.length ? "/realty/commercial" : "/realty/house", apt.units.length ? ["dong", "ho"] : [])} />
         </section>
       )}
 
@@ -163,12 +165,13 @@ const VERDICT: Record<RegionResult["verdict"], { text: string; cls: string }> = 
   no: { text: "해당 없음", cls: "bg-gray-100 text-gray-700" },
   check: { text: "확인 필요", cls: "bg-amber-50 text-amber-800" },
   unknown: { text: "판단 불가", cls: "bg-gray-100 text-gray-500" },
+  na: { text: "해당사항 없음", cls: "bg-gray-100 text-gray-700" },
 };
 
 function RegionRows({ label, ldName, date }: { label: string; ldName: string; date: string }) {
   const items = [
     { name: "조정대상지역", r: adjustmentArea(ldName, date) },
-    { name: "과밀억제권역", r: overcrowdedArea(ldName) },
+    { name: "과밀억제권역", r: overcrowdedArea(ldName, date) },
   ];
   return (
     <div className="mt-4">
@@ -265,7 +268,7 @@ function UnitSection({ d, prefix, label: unitLabel, ...rest }: { d: Detail; pref
   return (
     <>
       <div className="mb-3">
-        <UnitPicker units={d.units} prefix={prefix} label={unitLabel} />
+        <UnitPicker units={d.units} prefix={prefix} label={unitLabel} dongs={d.dongs} curDong={d.curDong} />
       </div>
       {d.needUnit ? <Empty>동과 호를 고르면 가격이 나옵니다.</Empty> : <PriceRows d={d} {...rest} />}
     </>

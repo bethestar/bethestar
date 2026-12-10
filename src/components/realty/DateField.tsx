@@ -43,6 +43,12 @@ export default function DateField({ name, defaultValue, min, max, label }: { nam
           placeholder="연.월.일"
           value={text}
           onChange={(e) => setText(mask(e.target.value))}
+          onKeyDown={(e) => {
+            // 엔터를 치면 "적용"을 누른 것과 같게 (한글 입력 조합 중 엔터는 제외)
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            if (!invalid) e.currentTarget.form?.requestSubmit();
+          }}
           className="w-[7.5rem] rounded-lg bg-transparent py-1.5 pl-2.5 pr-1 text-sm tabular-nums text-gray-900 outline-none placeholder:text-gray-400"
         />
         <button
