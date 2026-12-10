@@ -684,3 +684,203 @@ export function casePublicUrl(id: string): string {
 
 /** 국세법령정보시스템 (기본통칙·집행기준·예규 원문). */
 export const NTS_TAXLAW_URL = "https://taxlaw.nts.go.kr";
+
+// ───────────────────────── 사이트 검색 (상단 검색창) ─────────────────────────
+// 2026-12-10 open.law.go.kr 활용가이드로 확인한 요청 변수:
+// - 법령 목록(target=law): search=1 법령명(기본) / 2 본문검색. 결과는 법령 단위(조문 단위 아님).
+// - 판례 목록(target=prec): search=1 판례명(기본) / 2 본문, org=400201 대법원 / 400202 하위법원, sort=ddes 선고일자 내림차순(기본).
+// - 조세심판원 재결례 목록(target=ttSpecialDecc): search=1 재결례명(기본) / 2 본문, sort 기본은 재결례명 오름차순이라 ddes(의결일자 내림차순)를 준다.
+// - 검색어의 띄어쓰기는 AND 로 처리된다(판례 실호출: 양도소득세 3,408건 / 비과세 796건 / 둘 다 73건).
+// 정확도순 정렬 옵션은 세 API 모두 없다.
+
+export interface LawHit {
+  id: string; // 법령ID
+  name: string;
+  kind: string; // 법률 | 대통령령 | 기획재정부령 …
+  ministry: string;
+  effectiveAt: string;
+}
+
+export interface LawHitList {
+  total: number;
+  page: number;
+  perPage: number;
+  items: LawHit[];
+}
+
+/** 현행 법령 검색. scope "name" 은 법령명, "body" 는 본문(조문 내용)에서 찾는다. */
+export function searchLaws(query: string, scope: "name" | "body", page = 1, perPage = 20): Promise<LawHitList> {
+  return cached(`lawsearch:${scope}:${query}:${page}:${perPage}`, 6 * 60 * 60 * 1000, () =>
+    searchLawsShared(query, scope, page, perPage),
+  );
+}
+
+const searchLawsShared = unstable_cache(
+  async (query: string, scope: "name" | "body", page: number, perPage: number): Promise<LawHitList> => {
+    const json = (await drf("lawSearch.do", {
+      target: "law",
+      query,
+      search: scope === "body" ? 2 : 1,
+      display: perPage,
+      page,
+    })) as Raw;
+    const root = (json?.["LawSearch"] ?? {}) as Raw;
+    const items = asArray(root["law"] as Raw | Raw[] | undefined).map((l) => ({
+      id: String(l["법령ID"] ?? ""),
+      name: lawText(l["법령명한글"]),
+      kind: String(l["법령구분명"] ?? ""),
+      ministry: String(l["소관부처명"] ?? ""),
+      effectiveAt: ymd(l["시행일자"]),
+    }));
+    return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
+  },
+  ["law-go-kr", "law-search", "v1"],
+  { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
+);
+
+/** 국가법령정보센터 공개 법령 페이지 (법령명 주소). */
+export function lawPublicUrl(name: string): string {
+  return `${BASE}/법령/${encodeURIComponent(name.replace(/\s+/g, ""))}`;
+}
+
+export type CaseCourt = "supreme" | "lower";
+
+/** 판례 본문 검색. court: 대법원 / 하위법원. 선고일자 최신순. */
+export function searchCasesByCourt(query: string, court: CaseCourt, page = 1, perPage = 20): Promise<CaseList> {
+  return cached(`precsearch:${court}:${query}:${page}:${perPage}`, 6 * 60 * 60 * 1000, () =>
+    searchCasesByCourtShared(query, court, page, perPage),
+  );
+}
+
+const searchCasesByCourtShared = unstable_cache(
+  async (query: string, court: CaseCourt, page: number, perPage: number): Promise<CaseList> => {
+    const json = (await drf("lawSearch.do", {
+      target: "prec",
+      query,
+      search: 2,
+      org: court === "supreme" ? "400201" : "400202",
+      sort: "ddes",
+      display: perPage,
+      page,
+    })) as Raw;
+    const root = (json["PrecSearch"] ?? {}) as Raw;
+    const items = asArray(root["prec"] as Raw | Raw[]).map((p) => {
+      const id = String(p["판례일련번호"] ?? "");
+      const caseNo = String(p["사건번호"] ?? "");
+      const source = String(p["데이터출처명"] ?? "");
+      const courtFromNo = caseNo.includes("-") ? caseNo.split("-")[0] : "";
+      return {
+        id,
+        caseNo,
+        name: lawText(p["사건명"]),
+        court: String(p["법원명"] || courtFromNo || source),
+        date: String(p["선고일자"] ?? "").replace(/\./g, "-"),
+        source,
+        kind: String(p["사건종류명"] ?? ""),
+        hasDetail: !NO_DETAIL_SOURCES.has(source),
+        publicUrl: casePublicUrl(id),
+      };
+    });
+    return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
+  },
+  ["law-go-kr", "prec-search-court", "v1"],
+  { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
+);
+
+/** 응답 최상위 키 이름이 문서에 없어(조세심판원) 첫 번째 객체 값을 쓴다. */
+function firstObject(json: unknown): Raw {
+  if (!json || typeof json !== "object") return {};
+  for (const v of Object.values(json as Raw)) if (v && typeof v === "object" && !Array.isArray(v)) return v as Raw;
+  return json as Raw;
+}
+
+/** 목록 응답에서 사건명을 가진 항목 배열을 찾는다. */
+function listItems(root: Raw): Raw[] {
+  for (const v of Object.values(root)) {
+    const arr = asArray(v as Raw | Raw[]);
+    if (arr.length && typeof arr[0] === "object" && arr[0] && "사건명" in (arr[0] as Raw)) return arr as Raw[];
+  }
+  return [];
+}
+
+export interface TribunalSummary {
+  id: string;
+  name: string;
+  claimNo: string; // 청구번호
+  decidedAt: string; // 의결일자
+  kind: string; // 재결구분명
+}
+
+export interface TribunalList {
+  total: number;
+  page: number;
+  perPage: number;
+  items: TribunalSummary[];
+}
+
+/** 조세심판원 재결례 본문 검색. 의결일자 최신순. */
+export function searchTribunal(query: string, page = 1, perPage = 20): Promise<TribunalList> {
+  return cached(`ttsearch:${query}:${page}:${perPage}`, 6 * 60 * 60 * 1000, () => searchTribunalShared(query, page, perPage));
+}
+
+const searchTribunalShared = unstable_cache(
+  async (query: string, page: number, perPage: number): Promise<TribunalList> => {
+    const json = await drf("lawSearch.do", { target: "ttSpecialDecc", query, search: 2, sort: "ddes", display: perPage, page });
+    const root = firstObject(json);
+    const items = listItems(root).map((d) => ({
+      id: String(d["특별행정심판재결례일련번호"] ?? d["행정심판재결례일련번호"] ?? d["id"] ?? ""),
+      name: lawText(d["사건명"]),
+      claimNo: String(d["청구번호"] ?? ""),
+      decidedAt: String(d["의결일자"] ?? "").replace(/\./g, "-"),
+      kind: String(d["재결구분명"] ?? ""),
+    }));
+    return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
+  },
+  ["law-go-kr", "tt-search", "v1"],
+  { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
+);
+
+export interface TribunalDetail {
+  id: string;
+  name: string;
+  claimNo: string;
+  decidedAt: string;
+  agency: string; // 처분청
+  taxItem: string; // 세목
+  kind: string; // 재결례유형명
+  summary: string; // 재결요지
+  order: string; // 주문
+  claim: string; // 청구취지
+  reason: string; // 이유
+  relatedLaws: string; // 관련법령
+  refDecisions: string; // 참조결정
+}
+
+/** 조세심판원 재결례 본문. 없으면 null. */
+export function getTribunal(id: string): Promise<TribunalDetail | null> {
+  return cached(`tt-detail:${id}`, DAY, () => getTribunalShared(id));
+}
+
+const getTribunalShared = unstable_cache(
+  async (id: string): Promise<TribunalDetail | null> => {
+    const d = firstObject(await drf("lawService.do", { target: "ttSpecialDecc", ID: id }));
+    if (!d["사건명"]) return null;
+    return {
+      id,
+      name: lawText(d["사건명"]),
+      claimNo: String(d["청구번호"] ?? d["사건번호"] ?? ""),
+      decidedAt: ymd(d["의결일자"]),
+      agency: lawText(d["처분청"]),
+      taxItem: lawText(d["세목"]),
+      kind: lawText(d["재결례유형명"]),
+      summary: lawText(d["재결요지"]),
+      order: lawText(d["주문"]),
+      claim: lawText(d["청구취지"]),
+      reason: lawText(d["이유"]),
+      relatedLaws: lawText(d["관련법령"]),
+      refDecisions: lawText(d["참조결정"]),
+    };
+  },
+  ["law-go-kr", "tt-detail", "v1"],
+  { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
+);

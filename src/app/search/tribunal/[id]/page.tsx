@@ -1,0 +1,69 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { getTribunal, lawApiConfigured } from "@/lib/lawGoKr";
+
+type Params = Promise<{ id: string }>;
+
+export const metadata = { title: "조세심판원 결정 | 세무인", robots: { index: false, follow: false } };
+
+/** 조세심판원 재결례 상세: /search/tribunal/[id] (국가법령정보센터 API target=ttSpecialDecc) */
+export default async function TribunalPage({ params }: { params: Params }) {
+  const { id } = await params;
+  if (!/^\d{1,12}$/.test(id)) notFound();
+  return (
+    <div className="max-w-4xl mx-auto px-6 py-12">
+      <nav className="flex flex-wrap items-center gap-2 text-sm text-gray-400 mb-8">
+        <Link href="/search" className="hover:text-brand-700">검색</Link>
+        <span>/</span>
+        <span className="text-gray-900 font-medium">조세심판원 결정</span>
+      </nav>
+      <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
+        <TribunalView id={id} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function TribunalView({ id }: { id: string }) {
+  await connection();
+  if (!lawApiConfigured()) return <p className="text-gray-500">국가법령정보 API(LAW_GO_KR_OC)가 설정되지 않았어요.</p>;
+  let d;
+  try {
+    d = await getTribunal(id);
+  } catch (err) {
+    return <p className="text-gray-500">{err instanceof Error ? err.message : String(err)}</p>;
+  }
+  if (!d) return <p className="text-gray-500">이 결정의 본문을 국가법령정보 API에서 받지 못했어요.</p>;
+
+  const sections: [string, string][] = [
+    ["재결요지", d.summary],
+    ["주문", d.order],
+    ["청구취지", d.claim],
+    ["이유", d.reason],
+    ["관련법령", d.relatedLaws],
+    ["참조결정", d.refDecisions],
+  ];
+  return (
+    <article>
+      <div className="mb-2 flex flex-wrap gap-2 text-sm text-gray-500">
+        <span className="font-medium text-gray-700">조세심판원</span>
+        {d.claimNo && <span>{d.claimNo}</span>}
+        {d.decidedAt && <span>{d.decidedAt} 의결</span>}
+        {d.taxItem && <span>{d.taxItem}</span>}
+        {d.kind && <span>{d.kind}</span>}
+        {d.agency && <span>처분청 {d.agency}</span>}
+      </div>
+      <h1 className="mb-8 text-2xl font-bold text-gray-900">{d.name}</h1>
+      {sections
+        .filter(([, text]) => text)
+        .map(([title, text]) => (
+          <section key={title} className="mb-8">
+            <h2 className="mb-2 text-lg font-semibold text-gray-900">{title}</h2>
+            <div className="whitespace-pre-line text-[15px] leading-relaxed text-gray-700">{text}</div>
+          </section>
+        ))}
+    </article>
+  );
+}
