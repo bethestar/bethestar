@@ -39,7 +39,7 @@ export default function LawHub({ current }: { current: string }) {
   const heading = current === "tax" ? "국세" : category?.label;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+    <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
       <StickyChips label="법령 분야" chips={lawHubChips(current)} />
       <h1 className="sr-only">법령 · {heading}</h1>
       <p className="mt-4 text-[13px] text-gray-500">
