@@ -115,7 +115,10 @@ async function searchChanges(params: Record<string, string>, targets: Map<string
     const total = Number(box["totalCnt"] ?? 0);
     if (rows.length < 100 || page * 100 >= total) break;
   }
-  return [...byMst.values()].map((c) => ({ ...c, effectiveAt: c.effectiveAt.sort() }));
+  // 타법개정·타법폐지(다른 법이 바뀌면서 문구만 따라 고친 것)는 뺀다 — 사용자 결정 2026-12-10.
+  return [...byMst.values()]
+    .filter((c) => !c.kind.startsWith("타법"))
+    .map((c) => ({ ...c, effectiveAt: c.effectiveAt.sort() }));
 }
 
 const compact = (d: string) => d.replace(/-/g, "");
