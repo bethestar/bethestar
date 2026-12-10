@@ -87,7 +87,7 @@ test("기업마당: 잘못된 키는 HTTP 200 + reqErr → 인증 오류 안내"
 });
 
 test("K-Startup 실제 형태: 행 번호(id)가 아닌 pbanc_sn 을 ID 로, 연락처 포함", async () => {
-  const r = await searchKstartup({}, { DATA_GO_KR_API_KEY: "k" }, respond(KSTARTUP_LIVE));
+  const r = await searchKstartup({ openOnly: false }, { DATA_GO_KR_API_KEY: "k" }, respond(KSTARTUP_LIVE));
   assert.equal(r.totalCount, 30590);
   const i = r.items[0];
   assert.equal(i.id, "179795");
