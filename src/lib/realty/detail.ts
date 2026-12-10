@@ -124,8 +124,10 @@ function worst(...s: DataSource[]): DataSource {
  * 브라우저에서 돈다: 가격은 브이월드를 직접 부르고, 건축물대장·상업용 기준시가는 세무인 서버(/api/realty)를 거친다.
  */
 /** 상세 화면·엑셀이 함께 쓰는 자료. from·to 를 비우면 고시된 전체 연도. */
-export async function loadDetail(kind: Kind, pnu: string, opt: { from?: number; to?: number; unit?: UnitSel } = {}): Promise<Detail> {
-  const { from, to, unit = {} } = opt;
+type LoadOpt = { from?: number; to?: number; unit?: UnitSel };
+
+export async function loadDetail(kind: Kind, pnu: string, opt: LoadOpt = {}): Promise<Detail> {
+  const { from, to } = opt;
   const [ledger, land] = await Promise.all([getLandLedger(pnu), getLandPrices(pnu)]);
   const ldName = ledger.data?.ldName || land.data.ldName;
   const base: Detail = {
@@ -164,12 +166,22 @@ export async function loadDetail(kind: Kind, pnu: string, opt: { from?: number; 
     };
   }
 
-  const { lots, buildings } = await getBuildingData(pnu, ldName);
-  base.lots = lots.data;
-  base.lotsMessage = lots.source === "live" ? "" : (lots.message ?? "");
-  base.buildings = buildings.data;
-  base.buildingsMessage = buildings.source === "live" ? "" : (buildings.message ?? "");
+  // 건축물대장(서버 경로)은 가격 자료와 동시에 받는다.
+  const buildingData = getBuildingData(pnu, ldName);
+  const priced = await loadPriced(kind, pnu, base, opt);
+  const { lots, buildings } = await buildingData;
+  return {
+    ...priced,
+    lots: lots.data,
+    lotsMessage: lots.source === "live" ? "" : (lots.message ?? ""),
+    buildings: buildings.data,
+    buildingsMessage: buildings.source === "live" ? "" : (buildings.message ?? ""),
+  };
+}
 
+/** 주택·상업용 가격 부분 (건물 정보·부수토지는 loadDetail 이 붙인다) */
+async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt): Promise<Detail> {
+  const { from, to, unit = {} } = opt;
   if (kind === "house") {
     const h = await getHousePrices(pnu);
     return {
