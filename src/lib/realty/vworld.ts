@@ -22,7 +22,11 @@ export const vworldConfigured = Boolean(KEY);
 type Row = Record<string, unknown>;
 
 async function getJson(url: string): Promise<unknown> {
-  const res = await fetch(url, { next: { revalidate: REVALIDATE } } as RequestInit);
+  // 브이월드는 등록한 도메인을 Referer 로 확인한다. 서버에서 부를 때도 같은 값을 보낸다.
+  const res = await fetch(url, {
+    headers: { Referer: DOMAIN, "User-Agent": "Mozilla/5.0 (compatible; semuin/1.0; +https://www.semuin.co.kr)", Accept: "application/json" },
+    next: { revalidate: REVALIDATE },
+  } as RequestInit);
   if (!res.ok) throw new Error(`브이월드 응답 오류 ${res.status}`);
   return res.json();
 }
@@ -74,7 +78,9 @@ async function ned(op: string, params: Record<string, string>): Promise<Row[]> {
 }
 
 function fail<T>(data: T, e: unknown): Fetched<T> {
-  return { data, source: "error", message: e instanceof Error ? e.message : "조회 실패" };
+  // 접속 단계에서 실패하면 원인 코드(ECONNRESET 등)를 함께 보인다. 주소·키는 넣지 않는다.
+  const cause = e instanceof Error && e.cause && typeof e.cause === "object" ? String((e.cause as { code?: unknown }).code ?? "") : "";
+  return { data, source: "error", message: e instanceof Error ? `${e.message}${cause ? ` (${cause})` : ""}` : "조회 실패" };
 }
 
 /* ───────── 주소 검색 ───────── */
