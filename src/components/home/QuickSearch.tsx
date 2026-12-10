@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   taxLaws,
   otherLawCategories,
@@ -37,10 +37,103 @@ const entries: Entry[] = [
 
 const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();
 
+type SearchType = (typeof SEARCH_TYPES)[number]["id"];
+
+// 검색 결과 화면(/search)에 있으면 주소의 검색어·분야를 검색창에 다시 채운다.
+// useSearchParams는 Suspense 안에서만 써야 정적 페이지가 그대로 미리 만들어진다.
+function SyncFromUrl({ onSync }: { onSync: (q: string, type: SearchType) => void }) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const q = pathname === "/search" ? (params.get("q") ?? "") : null;
+  const t = params.get("type");
+  useEffect(() => {
+    if (q === null) return;
+    onSync(q, SEARCH_TYPES.some((x) => x.id === t) ? (t as SearchType) : "all");
+  }, [q, t, onSync]);
+  return null;
+}
+
+// 분야 고르기: 브라우저 기본 목록(파란 선택 줄·각진 테두리) 대신 직접 그린 펼침 목록.
+function TypeMenu({ value, onChange }: { value: SearchType; onChange: (t: SearchType) => void }) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const current = SEARCH_TYPES.find((t) => t.id === value) ?? SEARCH_TYPES[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={boxRef} className="relative shrink-0">
+      <button
+        type="button"
+        aria-label="검색 분야"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-10 items-center gap-1 pl-2 pr-1 text-sm font-semibold text-gray-700 outline-none"
+      >
+        {current.label}
+        <svg
+          viewBox="0 0 12 12"
+          aria-hidden
+          className={`h-3 w-3 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`}
+        >
+          <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <ul
+          role="listbox"
+          aria-label="검색 분야"
+          className="absolute left-0 top-full z-40 mt-2 w-32 overflow-hidden rounded-xl bg-white py-1.5 shadow-[0_6px_24px_rgba(0,0,0,0.12)]"
+        >
+          {SEARCH_TYPES.map((t) => {
+            const on = t.id === value;
+            return (
+              <li key={t.id} role="option" aria-selected={on}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange(t.id);
+                    setOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-sm transition-colors ${
+                    on ? "bg-brand-50 font-semibold text-brand-700" : "text-gray-700 hover:bg-gray-50"
+                  }`}
+                >
+                  {t.label}
+                  {on && (
+                    <svg viewBox="0 0 12 12" aria-hidden className="h-3 w-3">
+                      <path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function QuickSearch({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const [q, setQ] = useState("");
-  const [type, setType] = useState<(typeof SEARCH_TYPES)[number]["id"]>("all");
+  const [type, setType] = useState<SearchType>("all");
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const results = useMemo(() => {
@@ -48,6 +141,11 @@ export default function QuickSearch({ compact = false }: { compact?: boolean }) 
     if (!k) return [];
     return entries.filter((e) => norm(e.label).includes(k) || norm(e.kind).includes(k)).slice(0, 6);
   }, [q]);
+
+  const sync = useCallback((nq: string, nt: SearchType) => {
+    setQ(nq);
+    setType(nt);
+  }, []);
 
   const go = () => {
     const query = q.replace(/\s+/g, " ").trim();
@@ -61,6 +159,9 @@ export default function QuickSearch({ compact = false }: { compact?: boolean }) 
 
   return (
     <div className="relative">
+      <Suspense fallback={null}>
+        <SyncFromUrl onSync={sync} />
+      </Suspense>
       <form
         role="search"
         onSubmit={(e) => {
@@ -69,18 +170,7 @@ export default function QuickSearch({ compact = false }: { compact?: boolean }) 
         }}
         className="flex items-center gap-2 rounded-full border-2 border-brand-600 bg-white py-0.5 pl-2 pr-0.5"
       >
-        <select
-          value={type}
-          onChange={(e) => setType(e.target.value as typeof type)}
-          aria-label="검색 분야"
-          className="h-10 shrink-0 cursor-pointer bg-transparent pl-2 pr-0 text-sm font-semibold text-gray-700 outline-none"
-        >
-          {SEARCH_TYPES.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label}
-            </option>
-          ))}
-        </select>
+        <TypeMenu value={type} onChange={setType} />
         <input
           ref={inputRef}
           value={q}
