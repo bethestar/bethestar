@@ -1,9 +1,7 @@
-import "server-only";
 import type { AttachedLot, BuildingInfo, DataSource } from "./types";
 import { lotLabel } from "./pnu";
 import { getAptPrices, getAptUnits, getHousePrices, getLandLedger, getLandPrices } from "./vworld";
-import { getCommercialPrices } from "./commercial";
-import { getAttachedLots, getBuildings } from "./buildingHub";
+import { getBuildingData, getCommercialPrices } from "./remote";
 import { todayKst } from "./regions";
 
 /** 상세 화면 종류 */
@@ -108,6 +106,9 @@ const COMMERCIAL_COLS: Column[] = [
   { key: "sharedArea", label: "공유면적(㎡)", fmt: "area" },
 ];
 
+/** 종류별 표 열 (엑셀도 이 정의를 쓴다) */
+export const KIND_COLUMNS: Record<Kind, Column[]> = { land: LAND_COLS, apt: APT_COLS, house: HOUSE_COLS, commercial: COMMERCIAL_COLS };
+
 function inRange(year: number, from?: number, to?: number) {
   return (!from || year >= from) && (!to || year <= to);
 }
@@ -116,6 +117,9 @@ function worst(...s: DataSource[]): DataSource {
   return s.includes("error") ? "error" : s.includes("demo") ? "demo" : "live";
 }
 
+/**
+ * 브라우저에서 돈다: 가격은 브이월드를 직접 부르고, 건축물대장·상업용 기준시가는 세무인 서버(/api/realty)를 거친다.
+ */
 /** 상세 화면·엑셀이 함께 쓰는 자료. from·to 를 비우면 고시된 전체 연도. */
 export async function loadDetail(kind: Kind, pnu: string, opt: { from?: number; to?: number; unit?: UnitSel } = {}): Promise<Detail> {
   const { from, to, unit = {} } = opt;
@@ -155,7 +159,7 @@ export async function loadDetail(kind: Kind, pnu: string, opt: { from?: number; 
     };
   }
 
-  const [lots, buildings] = await Promise.all([getAttachedLots(pnu, ldName), getBuildings(pnu)]);
+  const { lots, buildings } = await getBuildingData(pnu, ldName);
   base.lots = lots.data;
   base.lotsMessage = lots.source === "live" ? "" : (lots.message ?? "");
   base.buildings = buildings.data;

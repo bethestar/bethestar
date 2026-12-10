@@ -1,18 +1,54 @@
 import type { NextRequest } from "next/server";
 import ExcelJS from "exceljs";
-import { isPnu } from "@/lib/realty/pnu";
-import { KINDS, KIND_LABEL, KIND_SOURCE, loadDetail, readDetailParams, type Kind } from "@/lib/realty/detail";
+import { KINDS, KIND_COLUMNS, KIND_LABEL, KIND_SOURCE, type Cell, type Detail, type Kind } from "@/lib/realty/detail";
 import { todayKst } from "@/lib/realty/regions";
+import type { AttachedLot, BuildingInfo } from "@/lib/realty/types";
 
-// 상세 화면 표를 엑셀로. GET /api/realty/excel?kind=land&pnu=...&from=&to=&dong=&ho=
-// 화면과 같은 loadDetail 을 써서 값이 화면과 같다.
-export async function GET(req: NextRequest) {
-  const sp = Object.fromEntries(req.nextUrl.searchParams);
-  const kind = sp.kind as Kind;
-  if (!KINDS.includes(kind)) return new Response("kind", { status: 400 });
-  const { pnu, from, to, unit } = readDetailParams(sp, kind);
-  if (!isPnu(pnu)) return new Response("pnu", { status: 400 });
-  const d = await loadDetail(kind, pnu, { from, to, unit });
+// 상세 화면 표를 엑셀로. POST /api/realty/excel  본문: { kind, from, to, detail }
+// 가격 자료는 이용자 브라우저가 브이월드에서 직접 받으므로(서버에서는 브이월드에 닿지 않는다),
+// 화면에 보이는 자료를 그대로 받아 파일로만 만든다. 열 정의는 서버 것을 쓰고, 값은 글자·숫자만 받는다.
+const MAX_BODY = 2_000_000;
+const MAX_ROWS = 5000;
+
+const text = (v: unknown, max = 200) => (typeof v === "string" ? v.slice(0, max) : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
+const numOrNull = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const cell = (v: unknown): Cell => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" ? v.slice(0, 200) : null);
+const year = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 1989 && v <= 2100 ? v : undefined);
+
+export async function POST(req: NextRequest) {
+  const raw = await req.text();
+  if (raw.length > MAX_BODY) return new Response("too large", { status: 413 });
+  let body: { kind?: unknown; from?: unknown; to?: unknown; detail?: Partial<Detail> };
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return new Response("json", { status: 400 });
+  }
+  const kind = body.kind as Kind;
+  if (!KINDS.includes(kind) || !body.detail || typeof body.detail !== "object") return new Response("kind", { status: 400 });
+  const src = body.detail;
+  const columns = KIND_COLUMNS[kind];
+  const from = year(body.from);
+  const to = year(body.to);
+  const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+  const d = {
+    address: text(src.address),
+    subtitle: text(src.subtitle),
+    source: src.source === "live" || src.source === "demo" ? src.source : "error",
+    message: text(src.message),
+    columns,
+    rows: arr<Record<string, unknown>>(src.rows)
+      .slice(0, MAX_ROWS)
+      .map((r) => Object.fromEntries(columns.map((c) => [c.key, cell(r?.[c.key])])) as Record<string, Cell>),
+    buildings: arr<Partial<BuildingInfo>>(src.buildings)
+      .slice(0, 500)
+      .map((b) => ({ name: text(b?.name), dong: text(b?.dong), mainOrSub: text(b?.mainOrSub), purpose: text(b?.purpose), structure: text(b?.structure), totalArea: numOrNull(b?.totalArea), archArea: numOrNull(b?.archArea), platArea: numOrNull(b?.platArea), floorsUp: numOrNull(b?.floorsUp), floorsDown: numOrNull(b?.floorsDown), approvalDate: text(b?.approvalDate, 10) })),
+    buildingsMessage: text(src.buildingsMessage),
+    lots: arr<Partial<AttachedLot>>(src.lots)
+      .slice(0, 500)
+      .map((l) => ({ jibun: text(l?.jibun) })),
+    lotsMessage: text(src.lotsMessage),
+  };
 
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet(KIND_LABEL[kind]);

@@ -58,6 +58,15 @@ export function Empty({ children = "등록된 가격이 없습니다." }: { chil
   return <p className="py-3 text-sm text-gray-500">{children}</p>;
 }
 
+/** 브이월드·건축물대장에서 자료를 받는 동안 */
+export function Loading() {
+  return (
+    <p role="status" className="mt-6 rounded-xl border border-gray-200 bg-white px-4 py-6 text-sm text-gray-500">
+      자료를 불러오는 중입니다…
+    </p>
+  );
+}
+
 export function Guide() {
   return (
     <div className="mt-6 rounded-xl border border-gray-200 bg-white p-5 text-sm leading-relaxed text-gray-600">

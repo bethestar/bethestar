@@ -1,0 +1,40 @@
+import type { AttachedLot, BuildingInfo, CommercialPrice, Fetched } from "./types";
+
+/**
+ * 서버를 거쳐야 하는 자료(공공데이터포털 건축물대장, DB의 상업용 기준시가)를 브라우저에서 받아 온다.
+ * 같은 요청은 화면을 떠날 때까지 한 번만 한다.
+ */
+const cache = new Map<string, Promise<unknown>>();
+
+function get<T>(url: string): Promise<T> {
+  let hit = cache.get(url) as Promise<T> | undefined;
+  if (!hit) {
+    hit = fetch(url).then((r) => {
+      if (!r.ok) throw new Error(`조회 오류 ${r.status}`);
+      return r.json() as Promise<T>;
+    });
+    cache.set(url, hit);
+    hit.catch(() => cache.delete(url));
+  }
+  return hit;
+}
+
+export async function getBuildingData(pnu: string, ldName: string): Promise<{ lots: Fetched<AttachedLot[]>; buildings: Fetched<BuildingInfo[]> }> {
+  try {
+    return await get(`/api/realty/building?${new URLSearchParams({ pnu, ld: ldName })}`);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "조회 실패";
+    return { lots: { data: [], source: "error", message }, buildings: { data: [], source: "error", message } };
+  }
+}
+
+export async function getCommercialPrices(pnu: string, opt: { dong?: string; floor?: string; ho?: string; latestOnly?: boolean } = {}): Promise<Fetched<CommercialPrice[]>> {
+  const sp = new URLSearchParams({ pnu });
+  if (opt.latestOnly) sp.set("latest", "1");
+  else for (const k of ["dong", "floor", "ho"] as const) if (opt[k] !== undefined) sp.set(k, opt[k]!);
+  try {
+    return await get(`/api/realty/commercial?${sp}`);
+  } catch (e) {
+    return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
+  }
+}

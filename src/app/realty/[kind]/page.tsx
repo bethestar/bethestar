@@ -1,15 +1,13 @@
-import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
-import PrintButton, { PrintNote } from "@/components/PrintButton";
-import RealtyShell, { Empty, Guide, SourceNote } from "@/components/realty/RealtyShell";
-import BuildingSection from "@/components/realty/BuildingSection";
-import UnitPicker from "@/components/realty/UnitPicker";
-import { isPnu } from "@/lib/realty/pnu";
-import { KINDS, KIND_LABEL, KIND_SOURCE, formatCell, loadDetail, readDetailParams, type Kind } from "@/lib/realty/detail";
+import RealtyDetailView from "@/components/realty/RealtyDetailView";
+import { KINDS, KIND_LABEL, type Kind } from "@/lib/realty/detail";
 
 type Params = Promise<{ kind: string }>;
-type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
+
+export function generateStaticParams() {
+  return KINDS.map((kind) => ({ kind }));
+}
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { kind } = await params;
@@ -17,151 +15,16 @@ export async function generateMetadata({ params }: { params: Params }) {
   return { title: `${label ?? "부동산 정보"} | 세무인`, robots: { index: false, follow: false } };
 }
 
-/** /realty/{land|apt|house|commercial}?pnu=…&from=2015&to=2026&dong=101&ho=1203 */
-export default async function RealtyDetailPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
-  await connection();
-  const { kind: raw } = await params;
-  if (!KINDS.includes(raw as Kind)) notFound();
-  const kind = raw as Kind;
-  const sp = await searchParams;
-  const { pnu, from, to, unit } = readDetailParams(sp, kind);
-
-  if (!isPnu(pnu)) {
-    return (
-      <RealtyShell current={kind}>
-        <Guide />
-      </RealtyShell>
-    );
-  }
-
-  const d = await loadDetail(kind, pnu, { from, to, unit });
-  const qs = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) if (typeof v === "string" && v !== "") qs.set(k, v);
-  const excelHref = `/api/realty/excel?kind=${kind}&${qs}`;
-  const hasRows = d.rows.length > 0;
-  const prefix = kind === "commercial" ? "c" : "";
-  const selCls = "rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900";
-
+/**
+ * /realty/{land|apt|house|commercial}?pnu=…&from=2015&to=2026&dong=101&ho=1203
+ * 자료는 브라우저에서 불러온다(RealtyDetailView): 브이월드가 서버 접속을 받지 않기 때문이다.
+ */
+export default async function RealtyDetailPage({ params }: { params: Params }) {
+  const { kind } = await params;
+  if (!KINDS.includes(kind as Kind)) notFound();
   return (
-    <RealtyShell current={kind} pnu={pnu} address={d.address}>
-      <SourceNote source={d.source} message={d.message} />
-      <section className="mt-5">
-        <PrintNote source={KIND_SOURCE[kind]} />
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-sm text-gray-500">{KIND_LABEL[kind]}</p>
-            <h2 className="text-xl font-bold text-gray-900">{d.address}</h2>
-            {d.subtitle && <p className="mt-0.5 text-[15px] text-gray-700">{d.subtitle}</p>}
-          </div>
-          <div className="flex items-center gap-2 print:hidden">
-            <PrintButton fileName={`${KIND_LABEL[kind]}_${d.address}`.replace(/\s+/g, "_")} className="py-1.5" />
-            {hasRows && (
-              <a
-                href={excelHref}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-gray-300 bg-white px-3 py-1.5 text-[13px] text-gray-700 hover:border-brand-400 hover:text-brand-700"
-              >
-                <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4">
-                  <path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M3.5 14.5v2h13v-2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                엑셀
-              </a>
-            )}
-          </div>
-        </div>
-
-        {d.units.length > 0 && (
-          <div className="mt-4">
-            <UnitPicker units={d.units} prefix={prefix} label={kind === "apt" ? "동·호" : "동·층·호"} />
-          </div>
-        )}
-
-        {d.years.length > 0 && (
-          <form method="get" className="mt-4 flex flex-wrap items-center gap-2 text-sm print:hidden">
-            {Object.entries(sp).map(([k, v]) => (typeof v === "string" && k !== "from" && k !== "to" ? <input key={k} type="hidden" name={k} value={v} /> : null))}
-            <span className="text-gray-600">연도 범위</span>
-            <select name="from" defaultValue={from ?? ""} aria-label="시작 연도" className={selCls}>
-              <option value="">처음</option>
-              {d.years.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-            <span className="text-gray-400">~</span>
-            <select name="to" defaultValue={to ?? ""} aria-label="끝 연도" className={selCls}>
-              <option value="">최근</option>
-              {d.years.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-            <button type="submit" className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700">
-              적용
-            </button>
-            {(from || to) && (
-              <Link href={`/realty/${kind}?${withoutRange(qs)}`} className="text-gray-500 underline underline-offset-2">
-                전체 연도
-              </Link>
-            )}
-          </form>
-        )}
-        {(from || to) && (
-          <p className="mt-2 hidden text-[9pt] text-gray-600 print:block">
-            연도 범위: {from ?? "처음"} ~ {to ?? "최근"}
-          </p>
-        )}
-
-        <div className="mt-4 overflow-x-auto rounded-xl border border-gray-200 bg-white print:rounded-none print:border-0">
-          {hasRows ? (
-            <table className="w-full min-w-[560px] text-sm">
-              <thead>
-                <tr className="border-b border-gray-200 bg-gray-50 text-gray-700">
-                  {d.columns.map((c) => (
-                    <th key={c.key} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold ${c.fmt ? "text-right" : "text-left"}`}>
-                      {c.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {d.rows.map((r, i) => (
-                  <tr key={i} className="border-b border-gray-100 last:border-0">
-                    {d.columns.map((c) => (
-                      <td key={c.key} className={`whitespace-nowrap px-3 py-2 text-gray-900 ${c.fmt ? "text-right tabular-nums" : "text-left"}`}>
-                        {formatCell(r[c.key], c.fmt)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <div className="px-4">
-              <Empty>{d.needUnit ? "동과 호를 고르면 연도별 가격이 나옵니다." : d.years.length ? "고른 연도 범위에 고시된 가격이 없습니다." : "등록된 가격이 없습니다."}</Empty>
-            </div>
-          )}
-        </div>
-        {d.notes.map((n) => (
-          <p key={n} className="mt-2 text-[13px] text-gray-500">
-            {n}
-          </p>
-        ))}
-
-        {kind !== "land" && (hasRows || d.lots.length > 0 || d.buildings.length > 0) && (
-          <div className="mt-6">
-            <BuildingSection address={d.address} buildings={d.buildings} buildingsMessage={d.buildingsMessage} lots={d.lots} lotsMessage={d.lotsMessage} />
-          </div>
-        )}
-        <p className="mt-6 text-xs text-gray-400">출처: {KIND_SOURCE[kind]}</p>
-      </section>
-    </RealtyShell>
+    <Suspense>
+      <RealtyDetailView kind={kind as Kind} />
+    </Suspense>
   );
-}
-
-function withoutRange(qs: URLSearchParams): string {
-  const p = new URLSearchParams(qs);
-  p.delete("from");
-  p.delete("to");
-  return p.toString();
 }

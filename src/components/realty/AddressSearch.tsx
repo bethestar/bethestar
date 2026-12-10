@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AddressCandidate } from "@/lib/realty/types";
+import { searchAddress } from "@/lib/realty/vworld";
 
 /**
  * 주소 검색창. 입력하는 동안 아래로 후보 필지를 띄우고, 입력한 지번과 정확히 같은 필지를 맨 위에 올린다.
@@ -26,11 +27,11 @@ export default function AddressSearch({ basePath, initial = "" }: { basePath: st
     const t = setTimeout(async () => {
       setState("loading");
       try {
-        const res = await fetch(`/api/realty/address?q=${encodeURIComponent(text)}`);
-        const json = (await res.json()) as { items: AddressCandidate[]; source: string; message: string };
+        // 브이월드 검색 API를 브라우저에서 직접 부른다
+        const r = await searchAddress(text);
         if (my !== seq.current) return;
-        setItems(json.items);
-        setNote(json.source === "error" ? `주소 검색 오류: ${json.message}` : json.source === "demo" ? "예시 주소만 검색됩니다(인증키 연결 전)." : "");
+        setItems(r.data);
+        setNote(r.source === "error" ? `주소 검색 오류: ${r.message ?? ""}` : r.source === "demo" ? "예시 주소만 검색됩니다(인증키 연결 전)." : "");
         setActive(0);
         setOpen(true);
       } catch {

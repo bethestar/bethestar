@@ -1,4 +1,3 @@
-import "server-only";
 import type { AddressCandidate, AptPrice, Fetched, HousePrice, LandLedger, LandYear } from "./types";
 import { isPnu, lotLabel, readLotQuery } from "./pnu";
 import * as demo from "./demo";
@@ -11,24 +10,67 @@ import * as demo from "./demo";
  *   getIndvdHousingPriceAttr(개별주택가격), ladfrlList(토지임야목록)
  * 요청변수·응답 항목은 브이월드 API 레퍼런스(2026-12-11 확인)를 따른다.
  * 인증키는 발급 때 등록한 도메인과 맞아야 한다(오류코드 INCORRECT_KEY). 키가 없으면 예시 자료(demo)를 쓴다.
+ *
+ * 이 파일은 이용자 브라우저에서 돈다. 브이월드는 Vercel 서버에서 오는 접속을 끊기 때문에(2026-12-11 실측:
+ * https 502, http 연결 끊김) 서버를 거치지 않고 브라우저가 JSONP(callback)로 직접 부른다.
+ * 그래서 인증키는 NEXT_PUBLIC_VWORLD_KEY 로 페이지 코드에 들어간다(브이월드 키는 도메인 등록형).
  */
 
-const KEY = (process.env.VWORLD_API_KEY ?? "").trim();
-const DOMAIN = (process.env.VWORLD_DOMAIN ?? "https://www.semuin.co.kr").trim();
-const REVALIDATE = 60 * 60 * 6; // 공시가격은 1년에 한두 번 바뀐다: 6시간 캐시
+const KEY = (process.env.NEXT_PUBLIC_VWORLD_KEY ?? "").trim();
+const DOMAIN = "https://www.semuin.co.kr";
 
 export const vworldConfigured = Boolean(KEY);
 
 type Row = Record<string, unknown>;
 
-async function getJson(url: string): Promise<unknown> {
-  // 브이월드는 등록한 도메인을 Referer 로 확인한다. 서버에서 부를 때도 같은 값을 보낸다.
-  const res = await fetch(url, {
-    headers: { Referer: DOMAIN, "User-Agent": "Mozilla/5.0 (compatible; semuin/1.0; +https://www.semuin.co.kr)", Accept: "application/json" },
-    next: { revalidate: REVALIDATE },
-  } as RequestInit);
-  if (!res.ok) throw new Error(`브이월드 응답 오류 ${res.status}`);
-  return res.json();
+/** 같은 주소는 화면을 떠날 때까지 한 번만 부른다 (통합검색이 같은 자료를 여러 번 찾는다). */
+const cache = new Map<string, Promise<unknown>>();
+let seq = 0;
+
+/** JSONP: script 태그로 부르고, 브이월드가 callback(자료) 꼴로 돌려준 값을 받는다. */
+function jsonp(url: string): Promise<unknown> {
+  if (typeof window === "undefined") return Promise.reject(new Error("브이월드 조회는 브라우저에서만 됩니다."));
+  return new Promise((resolve, reject) => {
+    const name = `__semuinVw${Date.now().toString(36)}${seq++}`;
+    const w = window as unknown as Record<string, unknown>;
+    const el = document.createElement("script");
+    const done = () => {
+      clearTimeout(timer);
+      delete w[name];
+      el.remove();
+    };
+    const timer = setTimeout(() => {
+      done();
+      reject(new Error("브이월드 응답이 늦습니다. 잠시 뒤 다시 시도해 주세요."));
+    }, 15000);
+    w[name] = (data: unknown) => {
+      done();
+      resolve(data);
+    };
+    el.onerror = () => {
+      done();
+      reject(new Error("브이월드에 연결하지 못했습니다."));
+    };
+    // 스크립트는 받았는데 callback 이 불리지 않았다: 오류 응답은 callback 으로 감싸지 않고 온다(인증키·도메인 문제 등).
+    el.onload = () => {
+      if (w[name]) {
+        done();
+        reject(new Error("브이월드 응답을 읽지 못했습니다(인증키 또는 등록 도메인을 확인해 주세요)."));
+      }
+    };
+    el.src = `${url}&callback=${name}`;
+    document.head.appendChild(el);
+  });
+}
+
+function getJson(url: string): Promise<unknown> {
+  let hit = cache.get(url);
+  if (!hit) {
+    hit = jsonp(url);
+    cache.set(url, hit);
+    hit.catch(() => cache.delete(url)); // 실패한 것은 다시 부를 수 있게
+  }
+  return hit;
 }
 
 /** 응답 JSON 안에서 첫 번째 '객체 배열'을 찾는다 (오퍼레이션마다 감싸는 이름이 달라서). */
@@ -45,6 +87,8 @@ function findRows(json: unknown): Row[] {
       // 오류 응답: {"response":{"status":"ERROR","error":{"code":..,"text":..}}} 등
       const err = (o.error ?? (o.response as Row | undefined)?.error) as Row | undefined;
       if (err && (err.text || err.code)) throw new Error(String(err.text ?? err.code));
+      // 국가중점데이터 오류: {"indvdLandPrices":{"resultCode":"INVALID_KEY","resultMsg":"…"}}
+      if (typeof o.resultCode === "string" && o.resultCode !== "" && typeof o.resultMsg === "string" && o.resultMsg !== "") throw new Error(o.resultMsg);
       stack.push(...Object.values(o));
     }
   }
@@ -78,9 +122,7 @@ async function ned(op: string, params: Record<string, string>): Promise<Row[]> {
 }
 
 function fail<T>(data: T, e: unknown): Fetched<T> {
-  // 접속 단계에서 실패하면 원인 코드(ECONNRESET 등)를 함께 보인다. 주소·키는 넣지 않는다.
-  const cause = e instanceof Error && e.cause && typeof e.cause === "object" ? String((e.cause as { code?: unknown }).code ?? "") : "";
-  return { data, source: "error", message: e instanceof Error ? `${e.message}${cause ? ` (${cause})` : ""}` : "조회 실패" };
+  return { data, source: "error", message: e instanceof Error ? e.message : "조회 실패" };
 }
 
 /* ───────── 주소 검색 ───────── */
