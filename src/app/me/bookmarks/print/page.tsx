@@ -5,7 +5,6 @@ import { getCase, getLawDocument, getTribunal, lawApiConfigured, type LawArticle
 import { displayLineText } from "@/lib/lawDelegation";
 import LawLineText from "@/components/law/LawLineText";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
-import AutoPrint from "./AutoPrint";
 
 export const metadata = { title: "즐겨찾기 인쇄 | 세무인", robots: { index: false, follow: false } };
 
@@ -28,6 +27,7 @@ type Item =
  * 본문은 저장해 둔 글이 아니라 지금 자료에서 다시 읽는다.
  * ref_key: 조문 "{법령ID}:{조문 앵커}" (현행본), 판례·심판례는 국가법령정보센터 일련번호.
  * 판례·심판례는 길어서 인쇄 때 새 쪽에서 시작한다.
+ * 순서는 주소의 id 순서다. 항목마다 ↑↓ 링크가 두 항목을 바꾼 주소로 다시 그린다.
  */
 export default async function BookmarkPrintPage({ searchParams }: { searchParams: Promise<{ id?: string | string[] }> }) {
   const me = await getMe();
@@ -50,6 +50,7 @@ export default async function BookmarkPrintPage({ searchParams }: { searchParams
 
   const items = await loadItems(rows);
   const found = items.filter((i) => i.type !== "missing").length;
+  const order = rows.map((r) => String(r.id));
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 print:p-0">
@@ -57,11 +58,27 @@ export default async function BookmarkPrintPage({ searchParams }: { searchParams
         <Link href="/me/bookmarks" className="text-sm text-gray-500 hover:text-brand-700">
           &larr; 즐겨찾기
         </Link>
-        {found > 0 && <PrintButton fileName="즐겨찾기 모음" className="h-8" />}
+        {found > 0 && <PrintButton fileName="즐겨찾기 모음" primary className="h-9" />}
       </div>
       <PrintNote source="국가법령정보센터(www.law.go.kr)" />
       <h1 className="mb-1 text-2xl font-bold text-gray-900 print:text-[15pt]">즐겨찾기 모음 {found}건</h1>
       <p className="mb-6 text-sm text-gray-500 print:text-[9pt]">즐겨찾기할 때가 아니라 지금 자료에서 다시 읽은 본문이에요. 조문은 지금 시행 중인 법령 기준이에요.</p>
+      {items.length > 1 && (
+        <div className="mb-6 rounded-xl border border-gray-200 print:hidden">
+          <p className="border-b border-gray-100 px-4 py-2.5 text-sm font-semibold text-gray-900">
+            인쇄 순서 <span className="font-normal text-gray-500">· ↑↓로 바꿔요</span>
+          </p>
+          <ol>
+            {items.map((it, i) => (
+              <li key={it.row.id} className="flex items-center gap-2 border-b border-gray-100 px-4 py-2 last:border-0">
+                <span className="w-5 shrink-0 text-right text-xs text-gray-400">{i + 1}</span>
+                <span className="min-w-0 flex-1 truncate text-sm text-gray-800">{orderLabel(it)}</span>
+                <OrderButtons order={order} id={String(it.row.id)} />
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
 
       {items.length === 0 ? (
         <p className="py-16 text-center text-sm text-gray-500 print:hidden">
@@ -96,7 +113,7 @@ export default async function BookmarkPrintPage({ searchParams }: { searchParams
             }
             if (it.type === "decision") {
               return (
-                <section key={it.row.id} className="border-b border-gray-100 py-6 print:break-before-page print:border-0">
+                <section key={it.row.id} className="border-b border-gray-100 py-6 print:border-0 print:[&:not(:first-of-type)]:break-before-page">
                   <p className="mb-1 flex flex-wrap gap-x-2 text-xs text-gray-500">
                     {it.meta.map((m) => (
                       <span key={m}>{m}</span>
@@ -119,8 +136,48 @@ export default async function BookmarkPrintPage({ searchParams }: { searchParams
               </section>
             );
           })}
-          {found > 0 && <AutoPrint />}
         </>
+      )}
+    </div>
+  );
+}
+
+function orderLabel(it: Item): string {
+  if (it.type === "article") return `${it.lawName} ${it.article.label}${it.article.title ? `(${it.article.title})` : ""}`;
+  if (it.type === "decision") return [it.meta.find((m) => /\d/.test(m) && !m.includes("선고") && !m.includes("의결")) ?? it.meta[0], it.name].filter(Boolean).join(" ");
+  return `${it.row.title} (찾지 못함)`;
+}
+
+/** 인쇄 순서 바꾸기: 위·아래 항목과 자리를 바꾼 주소로 간다 (스크롤은 그대로) */
+function OrderButtons({ order, id }: { order: string[]; id: string }) {
+  if (order.length < 2) return null;
+  const i = order.indexOf(id);
+  const href = (j: number) => {
+    const next = [...order];
+    [next[i], next[j]] = [next[j], next[i]];
+    return `/me/bookmarks/print?${next.map((v) => `id=${v}`).join("&")}`;
+  };
+  const cls = "flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 hover:border-brand-400 hover:text-brand-700";
+  const off = "flex h-8 w-8 items-center justify-center rounded-full border border-gray-100 text-gray-200";
+  return (
+    <div className="flex shrink-0 gap-1">
+      {i > 0 ? (
+        <Link href={href(i - 1)} scroll={false} replace aria-label="위로" className={cls}>
+          ↑
+        </Link>
+      ) : (
+        <span aria-hidden="true" className={off}>
+          ↑
+        </span>
+      )}
+      {i < order.length - 1 ? (
+        <Link href={href(i + 1)} scroll={false} replace aria-label="아래로" className={cls}>
+          ↓
+        </Link>
+      ) : (
+        <span aria-hidden="true" className={off}>
+          ↓
+        </span>
       )}
     </div>
   );
