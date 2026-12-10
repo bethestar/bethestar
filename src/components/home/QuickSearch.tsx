@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   taxLaws,
   otherLawCategories,
@@ -37,10 +37,26 @@ const entries: Entry[] = [
 
 const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();
 
+type SearchType = (typeof SEARCH_TYPES)[number]["id"];
+
+// 검색 결과 화면(/search)에 있으면 주소의 검색어·분야를 검색창에 다시 채운다.
+// useSearchParams는 Suspense 안에서만 써야 정적 페이지가 그대로 미리 만들어진다.
+function SyncFromUrl({ onSync }: { onSync: (q: string, type: SearchType) => void }) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const q = pathname === "/search" ? (params.get("q") ?? "") : null;
+  const t = params.get("type");
+  useEffect(() => {
+    if (q === null) return;
+    onSync(q, SEARCH_TYPES.some((x) => x.id === t) ? (t as SearchType) : "all");
+  }, [q, t, onSync]);
+  return null;
+}
+
 export default function QuickSearch({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const [q, setQ] = useState("");
-  const [type, setType] = useState<(typeof SEARCH_TYPES)[number]["id"]>("all");
+  const [type, setType] = useState<SearchType>("all");
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const results = useMemo(() => {
@@ -48,6 +64,11 @@ export default function QuickSearch({ compact = false }: { compact?: boolean }) 
     if (!k) return [];
     return entries.filter((e) => norm(e.label).includes(k) || norm(e.kind).includes(k)).slice(0, 6);
   }, [q]);
+
+  const sync = useCallback((nq: string, nt: SearchType) => {
+    setQ(nq);
+    setType(nt);
+  }, []);
 
   const go = () => {
     const query = q.replace(/\s+/g, " ").trim();
@@ -61,6 +82,9 @@ export default function QuickSearch({ compact = false }: { compact?: boolean }) 
 
   return (
     <div className="relative">
+      <Suspense fallback={null}>
+        <SyncFromUrl onSync={sync} />
+      </Suspense>
       <form
         role="search"
         onSubmit={(e) => {
