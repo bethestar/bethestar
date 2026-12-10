@@ -34,6 +34,7 @@ export default async function BookmarksPage({ searchParams }: { searchParams: Pr
   const { data, error } = await q.order("created_at", { ascending: false }).limit(500);
   if (error) console.error("bookmarks load failed", error.message);
   const rows = (data ?? []) as Row[];
+  const hasArticles = rows.some((r) => r.kind === "article");
 
   const tabClass = (on: boolean) =>
     `flex-1 border-b-2 py-2.5 text-center text-sm font-semibold ${on ? "border-brand-600 text-brand-700" : "border-transparent text-gray-500"}`;
@@ -57,6 +58,21 @@ export default async function BookmarksPage({ searchParams }: { searchParams: Pr
         <ol className="mt-1">
           {rows.map((r) => (
             <li key={r.id} className="flex items-start gap-2 border-b border-gray-100 last:border-0">
+              {hasArticles && (
+                <span className="flex w-5 shrink-0 justify-center pt-[15px]">
+                  {r.kind === "article" && (
+                    // 아래 인쇄 form(id=bm-print)에 속한다 (줄마다 있는 삭제 form 과 겹치지 않게 form 속성으로 연결)
+                    <input
+                      type="checkbox"
+                      name="id"
+                      value={r.id}
+                      form="bm-print"
+                      aria-label={`${r.title} 인쇄할 조문으로 고르기`}
+                      className="h-4 w-4 cursor-pointer accent-brand-600"
+                    />
+                  )}
+                </span>
+              )}
               <Link href={r.href} className="min-w-0 flex-1 py-3 hover:text-brand-700">
                 <span className="mr-2 inline-block rounded bg-gray-100 px-1.5 py-0.5 align-middle text-[11px] font-medium text-gray-600">
                   {KIND_LABEL[r.kind] ?? r.kind}
@@ -73,6 +89,19 @@ export default async function BookmarksPage({ searchParams }: { searchParams: Pr
             </li>
           ))}
         </ol>
+      )}
+      {!error && hasArticles && (
+        <form
+          id="bm-print"
+          action="/me/bookmarks/print"
+          method="get"
+          className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.75rem)] mt-4 flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-2.5 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.3)] lg:bottom-6"
+        >
+          <span className="text-xs text-gray-500">조문 앞 칸을 체크해 한 번에 인쇄하거나 PDF로 저장해요.</span>
+          <button type="submit" className="shrink-0 rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
+            선택한 조문 인쇄·PDF
+          </button>
+        </form>
       )}
     </div>
   );

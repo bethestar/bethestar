@@ -111,6 +111,11 @@ body {
   h1, h2, h3 {
     break-after: avoid;
   }
+  /* 조문을 골라 인쇄(PrintPick): 고른 조문만, 장·절 제목은 빼고 */
+  html[data-print-pick] main article section[id]:not([data-print-on]),
+  html[data-print-pick] main article h2 {
+    display: none !important;
+  }
   figure, table, tr {
     break-inside: avoid;
   }

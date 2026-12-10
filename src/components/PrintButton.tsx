@@ -17,6 +17,8 @@ export default function PrintButton({ fileName, className = "" }: { fileName?: s
     if (!fileName) return;
     let saved = "";
     const before = () => {
+      // 조문을 골라 인쇄할 때(PrintPick)는 그쪽이 파일 이름을 정한다
+      if (document.documentElement.hasAttribute("data-print-pick")) return;
       saved = document.title;
       document.title = `${fileName}_${today("")}`;
     };

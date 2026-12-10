@@ -10,6 +10,7 @@ import { LawRefProvider, type LawRefDoc } from "./LawRefContext";
 import type { RefLevel } from "@/lib/lawRefs";
 import { ArticlePrecProvider, PrecBox, PrecChip, type PrecTarget } from "./ArticlePrecs";
 import { BookmarkScope, BookmarkStar } from "@/components/bookmark/Bookmarks";
+import { PrintPickBox, PrintPickProvider } from "./PrintPick";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900", // 편
@@ -80,6 +81,10 @@ export default function LawText({
           anchors={articles.map((a) => a.anchor)}
           family={refs?.family ?? {}}
         >
+        <PrintPickProvider
+          docName={doc.name}
+          labels={Object.fromEntries(articles.filter((a) => !a.deleted).map((a) => [a.anchor, a.label]))}
+        >
         <BookmarkScope kind="article" match={{ prefix: `${doc.id}:` }}>
         {doc.items.map((item) =>
           item.kind === "heading" ? (
@@ -98,6 +103,7 @@ export default function LawText({
           ),
         )}
         </BookmarkScope>
+        </PrintPickProvider>
         </LawRefProvider>
       </article>
     </div>
@@ -135,6 +141,7 @@ function Article({
   const section = (
     <section id={item.anchor} className="scroll-mt-[calc(var(--law-sticky-bottom,8rem)+3.5rem)] lg:scroll-mt-[calc(var(--law-sticky-bottom,8rem)+1rem)] border-b border-gray-100 py-5">
       <h3 className="mb-2 font-semibold text-gray-900">
+        <PrintPickBox anchor={item.anchor} label={item.label} />
         <a href={`#${item.anchor}`} className="hover:text-brand-700">
           {item.label}
           {item.title && <span className="ml-1">({item.title})</span>}

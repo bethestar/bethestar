@@ -1,0 +1,113 @@
+"use client";
+
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+
+/**
+ * 법령 본문에서 조문을 골라 인쇄하기.
+ *
+ * 조문 제목 앞 체크박스(PrintPickBox)로 고르면 화면 아래에 "n개 조문 선택 · 선택한 조문 인쇄" 바가 뜬다.
+ * 인쇄할 때는 <html data-print-pick> 를 켜고 고른 조문 section 에만 data-print-on 을 붙인다.
+ * globals.css 의 @media print 가 나머지 조문과 장·절 제목을 숨긴다. 인쇄 창을 닫으면 되돌린다.
+ * 위쪽 [인쇄·PDF] 버튼(PrintButton)은 지금처럼 전체를 인쇄한다.
+ */
+
+interface Ctx {
+  picked: Set<string>;
+  toggle: (anchor: string, on: boolean) => void;
+}
+const PickCtx = createContext<Ctx | null>(null);
+
+export function PrintPickProvider({ docName, labels, children }: { docName: string; labels: Record<string, string>; children: ReactNode }) {
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+
+  const toggle = useCallback((anchor: string, on: boolean) => {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(anchor);
+      else next.delete(anchor);
+      return next;
+    });
+  }, []);
+
+  const value = useMemo(() => ({ picked, toggle }), [picked, toggle]);
+
+  const printPicked = () => {
+    if (picked.size === 0) return;
+    const root = document.documentElement;
+    const marked: HTMLElement[] = [];
+    for (const a of picked) {
+      const el = document.getElementById(a);
+      if (el) {
+        el.setAttribute("data-print-on", "");
+        marked.push(el);
+      }
+    }
+    // 본문 순서대로 첫 조문 이름을 PDF 파일 이름에 쓴다
+    const first = marked.sort((x, y) => (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0];
+    const firstLabel = first ? labels[first.id] : "";
+    const savedTitle = document.title;
+    root.setAttribute("data-print-pick", "");
+    document.title = `${docName} ${firstLabel}${marked.length > 1 ? ` 외 ${marked.length - 1}개` : ""}_${today()}`;
+    const done = () => {
+      root.removeAttribute("data-print-pick");
+      marked.forEach((el) => el.removeAttribute("data-print-on"));
+      document.title = savedTitle;
+      window.removeEventListener("afterprint", done);
+    };
+    window.addEventListener("afterprint", done);
+    window.print();
+  };
+
+  return (
+    <PickCtx.Provider value={value}>
+      {children}
+      {picked.size > 0 && (
+        <div
+          role="region"
+          aria-label="고른 조문 인쇄"
+          className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom)+0.75rem)] z-40 flex justify-center px-4 print:hidden lg:bottom-6"
+        >
+          <div className="flex items-center gap-2 rounded-full border border-gray-200 bg-white py-1.5 pl-4 pr-1.5 text-sm shadow-[0_8px_24px_-8px_rgba(0,0,0,0.3)]">
+            <span className="whitespace-nowrap font-semibold text-gray-900">{picked.size}개 조문</span>
+            <button
+              type="button"
+              onClick={() => setPicked(new Set())}
+              className="whitespace-nowrap rounded-full px-2.5 py-1.5 text-gray-500 hover:bg-gray-50 hover:text-gray-800"
+            >
+              선택 해제
+            </button>
+            <button
+              type="button"
+              onClick={printPicked}
+              className="whitespace-nowrap rounded-full bg-brand-600 px-4 py-1.5 font-semibold text-white hover:bg-brand-700"
+            >
+              선택한 조문 인쇄·PDF
+            </button>
+          </div>
+        </div>
+      )}
+    </PickCtx.Provider>
+  );
+}
+
+/** 조문 제목 앞 체크박스 */
+export function PrintPickBox({ anchor, label }: { anchor: string; label: string }) {
+  const c = useContext(PickCtx);
+  if (!c) return null;
+  return (
+    <input
+      type="checkbox"
+      checked={c.picked.has(anchor)}
+      onChange={(e) => c.toggle(anchor, e.target.checked)}
+      aria-label={`${label} 인쇄할 조문으로 고르기`}
+      title="골라서 인쇄"
+      className="mr-2 h-4 w-4 shrink-0 cursor-pointer align-[-2px] accent-brand-600 print:hidden"
+    />
+  );
+}
+
+function today() {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+}
