@@ -121,6 +121,15 @@ async function ned(op: string, params: Record<string, string>): Promise<Row[]> {
   return all;
 }
 
+/** 원자료에 똑같은 줄이 여러 번 들어 있는 경우가 있다(실측: 공동주택가격). 내용이 완전히 같은 줄은 한 번만 남긴다. */
+function uniq<T extends object>(list: T[]): T[] {
+  const seen = new Set<string>();
+  return list.filter((r) => {
+    const k = JSON.stringify(r);
+    return seen.has(k) ? false : (seen.add(k), true);
+  });
+}
+
 function fail<T>(data: T, e: unknown): Fetched<T> {
   return { data, source: "error", message: e instanceof Error ? e.message : "조회 실패" };
 }
@@ -245,7 +254,7 @@ export async function getAptPrices(pnu: string, opt: { dong?: string; ho?: strin
       }))
       .filter((r) => r.year > 0)
       .sort((a, b) => b.year - a.year || a.dong.localeCompare(b.dong, "ko", { numeric: true }) || a.ho.localeCompare(b.ho, "ko", { numeric: true }));
-    return { data: list, source: "live" };
+    return { data: uniq(list), source: "live" };
   } catch (e) {
     return fail([], e);
   }
@@ -259,7 +268,14 @@ export async function getAptUnits(pnu: string, thisYear: number): Promise<Fetche
   let last: Fetched<AptPrice[]> = { data: [], source: vworldConfigured ? "live" : "demo" };
   for (let y = thisYear; y >= thisYear - 2; y--) {
     last = await getAptPrices(pnu, { year: y });
-    if (last.data.length || last.source === "error") return last;
+    if (last.source === "error") return last;
+    if (last.data.length) {
+      // 실측(2026-12-11): stdrYear 를 줘도 여러 연도가 함께 올 수 있다. 가장 최근 연도만 남기고 같은 동·호는 한 번만.
+      const top = Math.max(...last.data.map((r) => r.year));
+      const seen = new Set<string>();
+      const data = last.data.filter((r) => r.year === top && !seen.has(`${r.dong}|${r.ho}`) && Boolean(seen.add(`${r.dong}|${r.ho}`)));
+      return { ...last, data };
+    }
   }
   return last;
 }
@@ -280,7 +296,7 @@ export async function getHousePrices(pnu: string): Promise<Fetched<HousePrice[]>
       }))
       .filter((r) => r.year > 0)
       .sort((a, b) => b.year - a.year);
-    return { data: list, source: "live" };
+    return { data: uniq(list), source: "live" };
   } catch (e) {
     return fail([], e);
   }
