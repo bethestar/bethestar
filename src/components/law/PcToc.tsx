@@ -15,7 +15,6 @@ export default function PcToc({ items }: { items: PcTocItem[] }) {
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
-    if (!window.matchMedia("(min-width: 1024px)").matches) return;
     const anchors = items.filter((i) => i.kind === "article").map((i) => (i as { anchor: string }).anchor);
     const els = anchors.map((a) => document.getElementById(a)).filter((el): el is HTMLElement => Boolean(el));
     let frame = 0;
