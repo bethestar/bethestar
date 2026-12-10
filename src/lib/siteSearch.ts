@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { TAX_LAW_IDS } from "@/lib/lawGoKr";
+import { unstable_cache } from "next/cache";
+import { TAX_LAW_IDS, getLawDocument, searchLaws, type LawArticle } from "@/lib/lawGoKr";
 import { OTHER_LAW_DOCS } from "@/lib/otherLawIds";
 import { otherLawCategories } from "@/lib/menuData";
 import { timeAgo, type Post } from "@/lib/community";
@@ -141,3 +142,104 @@ export async function searchPosts(q: string, page = 1, perPage = 20): Promise<Po
   });
   return { total: count ?? items.length, page, perPage, items };
 }
+
+// ───────────── 조문 단위 검색 ─────────────
+// 법제처 법령 목록 API 의 본문검색(search=2)은 "어느 법령에 들어 있는지"까지만 준다.
+// 그래서 그 결과 중 세무인에 본문 화면이 있는 법령은 본문을 받아(하루 캐시) 조문마다 검색어를 찾아 조문 단위로 보여 준다.
+
+export interface ArticleHit {
+  lawId: string;
+  lawName: string;
+  href: string; // 세무인 조문 주소 (#a89)
+  label: string; // 제89조
+  title: string; // 비과세 양도소득
+  snippet: string;
+  titleHit: boolean;
+}
+
+export interface ArticleSearch {
+  hits: ArticleHit[];
+  /** 본문검색에 걸렸지만 세무인에 본문 화면이 없는 법령 (국가법령정보센터로 연결). */
+  otherLaws: { id: string; name: string; kind: string; ministry: string; effectiveAt: string }[];
+  lawTotal: number; // 본문검색 법령 수
+}
+
+const squash = (t: string) => t.replace(/\s+/g, "").toLowerCase();
+
+function articleText(a: LawArticle): string {
+  return a.lines.map((l) => l.text).join("\n");
+}
+
+function makeSnippet(text: string, terms: string[]): string {
+  const flat = text.replace(/\s+/g, " ");
+  let at = -1;
+  for (const t of terms) {
+    const i = flat.indexOf(t);
+    if (i >= 0 && (at < 0 || i < at)) at = i;
+  }
+  if (at < 0) return flat.slice(0, 140);
+  const start = Math.max(0, at - 50);
+  return `${start > 0 ? "…" : ""}${flat.slice(start, start + 160)}${start + 160 < flat.length ? "…" : ""}`;
+}
+
+const MAX_SITE_LAWS = 30; // 한 번 검색에 본문을 열어 볼 법령 수 상한
+
+export function searchArticles(q: string): Promise<ArticleSearch> {
+  return searchArticlesShared(q);
+}
+
+const searchArticlesShared = unstable_cache(
+  async (q: string): Promise<ArticleSearch> => {
+    const terms = queryTerms(q);
+    const squashed = terms.map(squash).filter(Boolean);
+    const body = await searchLaws(q, "body", 1, 100);
+    const site = sortLawsForSite(body.items.filter((h) => siteLawHref(h.id))).slice(0, MAX_SITE_LAWS);
+    const otherLaws = body.items.filter((h) => !siteLawHref(h.id));
+
+    const docs = await Promise.all(
+      site.map((h) => getLawDocument(h.id).then((doc) => ({ h, doc })).catch(() => null)),
+    );
+    const hits: (ArticleHit & { score: number; order: number })[] = [];
+    docs.forEach((d, lawOrder) => {
+      if (!d) return;
+      const base = siteLawHref(d.h.id) ?? "";
+      for (const item of d.doc.items) {
+        if (item.kind !== "article" || item.deleted) continue;
+        const text = articleText(item);
+        const hay = squash(`${item.title}\n${text}`);
+        if (!squashed.every((t) => hay.includes(t))) continue;
+        const titleSq = squash(item.title);
+        const titleHit = squashed.some((t) => titleSq.includes(t));
+        const count = squashed.reduce((n, t) => n + (hay.split(t).length - 1), 0);
+        hits.push({
+          lawId: d.h.id,
+          lawName: d.doc.name || d.h.name,
+          href: `${base}#${item.anchor}`,
+          label: item.label,
+          title: item.title,
+          snippet: makeSnippet(text, terms),
+          titleHit,
+          score: (titleHit ? 1000 : 0) + Math.min(count, 50),
+          order: lawOrder,
+        });
+      }
+    });
+    // 조문 제목에 검색어가 있는 조문 → 검색어가 많이 나오는 조문 → 세무인 메뉴 순서
+    hits.sort((a, b) => b.score - a.score || a.order - b.order);
+    return {
+      hits: hits.slice(0, 300).map((h) => ({
+        lawId: h.lawId,
+        lawName: h.lawName,
+        href: h.href,
+        label: h.label,
+        title: h.title,
+        snippet: h.snippet,
+        titleHit: h.titleHit,
+      })),
+      otherLaws,
+      lawTotal: body.total,
+    };
+  },
+  ["site-search", "articles", "v1"],
+  { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
+);
