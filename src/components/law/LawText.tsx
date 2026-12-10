@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { LawArticle, LawDocument, LawHeading } from "@/lib/lawGoKr";
 import type { ArticleRelated, RuleRef } from "@/lib/taxRules";
 import MobileToc from "./MobileToc";
+import PcToc from "./PcToc";
+import LawFind from "./LawFind";
 import { displayLineText, type DelegateLevel, type DelegationMap, type PhraseLink } from "@/lib/lawDelegation";
 import DelegatedLine from "./DelegatedLine";
 import { LawRefProvider, type LawRefDoc } from "./LawRefContext";
@@ -52,13 +54,25 @@ export default function LawText({
           )}
       />
       <aside className="hidden lg:block">
-        <nav aria-label="조문 목차" className="hidden lg:block sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem)] overflow-y-auto pr-2">
+        <div className="sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] flex max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem)] flex-col">
+        <LawFind media="pc" anchors={articles.filter((a) => !a.deleted).map((a) => a.anchor)} />
+        <nav aria-label="조문 목차" className="min-h-0 flex-1 overflow-y-auto pr-2">
           <p className="text-xs font-semibold text-gray-400 mb-2">목차 · {articles.length}개 조문</p>
-          <Toc items={doc.items} />
+          <PcToc
+            items={doc.items
+              .filter((i) => i.kind === "heading" || !i.deleted)
+              .map((i) =>
+                i.kind === "heading"
+                  ? { kind: "heading" as const, key: i.key, level: i.level, text: stripAmendNote(i.text) }
+                  : { kind: "article" as const, key: i.key, anchor: i.anchor, label: i.label, title: i.title },
+              )}
+          />
         </nav>
+        </div>
       </aside>
 
       <article className="min-w-0">
+        <LawFind media="mobile" anchors={articles.filter((a) => !a.deleted).map((a) => a.anchor)} />
         <LawRefProvider
           level={refs?.level ?? "law"}
           self={{ id: doc.id, name: doc.name }}
@@ -83,27 +97,6 @@ export default function LawText({
         </LawRefProvider>
       </article>
     </div>
-  );
-}
-
-function Toc({ items }: { items: (LawHeading | LawArticle)[] }) {
-  return (
-    <ul className="space-y-0.5 text-sm">
-      {items.map((item) =>
-        item.kind === "heading" ? (
-          <li key={item.key} className={`pt-3 pb-1 font-semibold text-gray-800 ${item.level >= 2 ? "pl-2 text-xs text-gray-600" : ""}`}>
-            {stripAmendNote(item.text)}
-          </li>
-        ) : item.deleted ? null : (
-          <li key={item.key}>
-            <a href={`#${item.anchor}`} className="block truncate rounded px-2 py-1 text-gray-600 hover:bg-brand-50 hover:text-brand-700">
-              <span className="text-gray-400 mr-1">{item.label}</span>
-              {item.title}
-            </a>
-          </li>
-        ),
-      )}
-    </ul>
   );
 }
 

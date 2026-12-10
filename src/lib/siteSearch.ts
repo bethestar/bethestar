@@ -214,7 +214,8 @@ const searchArticlesShared = unstable_cache(
         hits.push({
           lawId: d.h.id,
           lawName: d.doc.name || d.h.name,
-          href: `${base}#${item.anchor}`,
+          // ?hl= 로 검색어를 넘기면 법령 화면이 그 낱말을 음영으로 칠하고 조문으로 옮긴다(LawFind).
+          href: `${base}${base.includes("?") ? "&" : "?"}hl=${encodeURIComponent(q)}#${item.anchor}`,
           label: item.label,
           title: item.title,
           snippet: makeSnippet(text, terms),
@@ -240,6 +241,6 @@ const searchArticlesShared = unstable_cache(
       lawTotal: body.total,
     };
   },
-  ["site-search", "articles", "v1"],
+  ["site-search", "articles", "v2"],
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );

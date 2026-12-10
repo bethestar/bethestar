@@ -62,3 +62,11 @@ body {
   from { transform: translateY(100%); }
   to { transform: translateY(0); }
 }
+
+/* 법령 본문 조문 찾기(LawFind): 찾은 낱말을 연한 주황 음영 + 굵게.
+   ::highlight는 font-weight를 못 바꾸므로 같은 색 글자 그림자를 좌우로 깔아 굵게 보이게 한다. */
+::highlight(law-find) {
+  background-color: var(--color-brand-100);
+  color: var(--color-brand-800);
+  text-shadow: 0.45px 0 0 currentColor, -0.45px 0 0 currentColor;
+}
