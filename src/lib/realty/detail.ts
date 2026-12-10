@@ -274,9 +274,12 @@ export function readDetailParams(sp: Record<string, string | string[] | undefine
   const pre = kind === "commercial" ? "c" : "";
   if (kind === "apt" || kind === "commercial") {
     const ho = one(`${pre}ho`);
+    // 동만 고르고 호는 아직 안 고른 상태도 있다(큰 단지는 고른 동의 세대만 받으므로 동을 꼭 넘긴다).
+    const dong = one(`${pre}dong`);
+    if (dong !== undefined && dong !== "") unit.dong = dong.slice(0, 40);
     if (ho !== undefined && ho !== "") {
       unit.ho = ho.slice(0, 40);
-      unit.dong = (one(`${pre}dong`) ?? "").slice(0, 40);
+      unit.dong = (dong ?? "").slice(0, 40);
       if (kind === "commercial") unit.floor = (one("cfloor") ?? "").slice(0, 40);
     }
   }
