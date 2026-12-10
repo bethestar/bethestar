@@ -61,7 +61,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
 
         {d.units.length > 0 && (
           <div className="mt-4">
-            <UnitPicker units={d.units} prefix={prefix} label={kind === "apt" ? "동·호" : "동·층·호"} />
+            <UnitPicker units={d.units} prefix={prefix} label={kind === "apt" ? "동·호" : "동·층·호"} dongs={d.dongs} curDong={d.curDong} />
           </div>
         )}
 

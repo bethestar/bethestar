@@ -109,14 +109,41 @@ function date(v: unknown): string {
   return s.length >= 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : str(v);
 }
 
-/** 한 번에 1000건까지 준다. 1000건이 꽉 차면 다음 쪽도 받는다(최대 10쪽 = 1만 건, 큰 단지 대비). */
+/** 응답 안의 전체 건수(totalCount). 없으면 null. */
+function findTotal(json: unknown): number | null {
+  if (!json || typeof json !== "object") return null;
+  for (const v of Object.values(json as Row)) {
+    if (v && typeof v === "object" && !Array.isArray(v) && "totalCount" in (v as Row)) {
+      const n = Number(str((v as Row).totalCount));
+      return Number.isFinite(n) ? n : null;
+    }
+  }
+  return null;
+}
+
+const PAGE = 1000;
+const MAX_PAGES = 20;
+
+/**
+ * 한 번에 1000건까지 준다. 첫 쪽에서 전체 건수를 읽고, 남은 쪽은 한꺼번에 받는다(최대 20쪽 = 2만 건).
+ * 전체 건수를 못 읽으면 1000건이 꽉 찰 때마다 다음 쪽을 차례로 받는다.
+ */
 async function ned(op: string, params: Record<string, string>): Promise<Row[]> {
-  const all: Row[] = [];
-  for (let page = 1; page <= 10; page++) {
-    const sp = new URLSearchParams({ key: KEY, domain: DOMAIN, format: "json", numOfRows: "1000", pageNo: String(page), ...params });
-    const rows = findRows(await getJson(`https://api.vworld.kr/ned/data/${op}?${sp}`));
+  const url = (page: number) =>
+    `https://api.vworld.kr/ned/data/${op}?${new URLSearchParams({ key: KEY, domain: DOMAIN, format: "json", numOfRows: String(PAGE), pageNo: String(page), ...params })}`;
+  const first = await getJson(url(1));
+  const all = findRows(first);
+  if (all.length < PAGE) return all;
+  const total = findTotal(first);
+  if (total !== null) {
+    const pages = Math.min(Math.ceil(total / PAGE), MAX_PAGES);
+    const rest = await Promise.all(Array.from({ length: Math.max(pages - 1, 0) }, (_, i) => getJson(url(i + 2)).then(findRows)));
+    return all.concat(...rest);
+  }
+  for (let page = 2; page <= MAX_PAGES; page++) {
+    const rows = findRows(await getJson(url(page)));
     all.push(...rows);
-    if (rows.length < 1000) break;
+    if (rows.length < PAGE) break;
   }
   return all;
 }
@@ -252,17 +279,19 @@ export async function getAptPrices(pnu: string, opt: { dong?: string; ho?: strin
   }
 }
 
+const koNum = (a: string, b: string) => a.localeCompare(b, "ko", { numeric: true });
+
 /**
  * 이 필지 공동주택의 세대(동·호) 목록. 가장 최근 공시연도 한 해치만 받아 동·호 고르기에 쓴다.
- * 올해 자료가 아직 없으면 2년 전까지 거슬러 찾는다.
+ * 올해 자료가 아직 없으면 2년 전까지 거슬러 찾는다. dong 을 주면 그 동만 받는다.
  */
-export async function getAptUnits(pnu: string, thisYear: number): Promise<Fetched<AptPrice[]>> {
+export async function getAptUnits(pnu: string, thisYear: number, dong?: string): Promise<Fetched<AptPrice[]>> {
   let last: Fetched<AptPrice[]> = { data: [], source: vworldConfigured ? "live" : "demo" };
   for (let y = thisYear; y >= thisYear - 2; y--) {
-    last = await getAptPrices(pnu, { year: y });
+    last = await getAptPrices(pnu, { year: y, dong });
     if (last.source === "error") return last;
     if (last.data.length) {
-      // 실측(2026-12-11): stdrYear 를 줘도 여러 연도가 함께 올 수 있다. 가장 최근 연도만 남기고 같은 동·호는 한 번만.
+      // 가장 최근 연도만 남기고 같은 동·호는 한 번만.
       const top = Math.max(...last.data.map((r) => r.year));
       const seen = new Set<string>();
       const data = last.data.filter((r) => r.year === top && !seen.has(`${r.dong}|${r.ho}`) && Boolean(seen.add(`${r.dong}|${r.ho}`)));
@@ -270,6 +299,23 @@ export async function getAptUnits(pnu: string, thisYear: number): Promise<Fetche
     }
   }
   return last;
+}
+
+/**
+ * 이 필지 집합건물의 동 이름 목록(대지권등록부 buldHoCoList 의 buldDongNm).
+ * 큰 단지에서 세대 가격 전체를 받지 않고 동부터 고르게 하려고 쓴다.
+ * 실측(2026-12-11, 대치동 316): 4,425건, 동 이름은 공동주택가격의 dongNm 과 같은 꼴("1", "6").
+ * 동 이름이 없거나 못 받으면 빈 목록을 돌려주고, 부르는 쪽이 세대 전체를 받는 옛 방식으로 돌아간다.
+ */
+export async function getAptDongs(pnu: string): Promise<string[]> {
+  if (!vworldConfigured) return [];
+  try {
+    const rows = await ned("buldHoCoList", { pnu });
+    const dongs = [...new Set(rows.map((r) => str(r.buldDongNm)))].filter((d) => d !== "" && !/^0+$/.test(d));
+    return dongs.sort(koNum);
+  } catch {
+    return [];
+  }
 }
 
 /** 개별주택가격 전체 연도 (최근 연도가 위) */

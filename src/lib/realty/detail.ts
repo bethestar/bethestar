@@ -1,6 +1,6 @@
 import type { AttachedLot, BuildingInfo, DataSource } from "./types";
 import { lotLabel } from "./pnu";
-import { getAptPrices, getAptUnits, getHousePrices, getLandLedger, getLandPrices } from "./vworld";
+import { getAptDongs, getAptPrices, getAptUnits, getHousePrices, getLandLedger, getLandPrices } from "./vworld";
 import { getBuildingData, getCommercialPrices } from "./remote";
 import { todayKst } from "./regions";
 
@@ -59,6 +59,9 @@ export interface Detail {
   years: number[];
   /** 공동주택·상업용: 동·호 목록. 세대를 아직 안 골랐으면 rows 는 비어 있다. */
   units: Unit[];
+  /** 동 이름 목록. 값이 있으면 units 에는 고른 동(curDong)의 세대만 들어 있다. */
+  dongs: string[];
+  curDong: string;
   needUnit: boolean;
   /** 부수토지(건축물대장 부속지번). 토지 화면에는 없다. */
   lots: AttachedLot[];
@@ -135,6 +138,8 @@ export async function loadDetail(kind: Kind, pnu: string, opt: { from?: number; 
     rows: [],
     years: [],
     units: [],
+    dongs: [],
+    curDong: "",
     needUnit: false,
     lots: [],
     lotsMessage: "",
@@ -178,7 +183,19 @@ export async function loadDetail(kind: Kind, pnu: string, opt: { from?: number; 
   }
 
   if (kind === "apt") {
-    const units = await getAptUnits(pnu, Number(todayKst().slice(0, 4)));
+    const thisYear = Number(todayKst().slice(0, 4));
+    // 큰 단지는 세대 전체(수천 건)를 받지 않고, 동 목록을 먼저 받아 고른 동의 세대만 받는다.
+    let dongs = await getAptDongs(pnu);
+    let curDong = unit.dong && dongs.includes(unit.dong) ? unit.dong : (dongs[0] ?? "");
+    let units = dongs.length ? await getAptUnits(pnu, thisYear, curDong) : await getAptUnits(pnu, thisYear);
+    // 동 이름이 가격 자료와 맞지 않으면(그 동의 세대 0건) 세대 전체를 받는 방식으로 돌아간다.
+    if (dongs.length && units.source !== "error" && units.data.length === 0) {
+      dongs = [];
+      curDong = "";
+      units = await getAptUnits(pnu, thisYear);
+    }
+    base.dongs = dongs;
+    base.curDong = curDong;
     const list: Unit[] = units.data.map((u) => ({ dong: u.dong, floor: u.floor, ho: u.ho, area: u.area }));
     const picked = unit.ho !== undefined && list.some((u) => u.dong === (unit.dong ?? "") && u.ho === unit.ho);
     if (!picked) return { ...base, columns: APT_COLS, units: list, needUnit: list.length > 0, source: units.source, message: units.message ?? "" };
