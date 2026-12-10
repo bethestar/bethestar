@@ -73,7 +73,7 @@ export default function QuickSearch({ compact = false }: { compact?: boolean }) 
           value={type}
           onChange={(e) => setType(e.target.value as typeof type)}
           aria-label="검색 분야"
-          className="h-10 shrink-0 cursor-pointer rounded-full bg-brand-50 pl-3 pr-1 text-sm font-bold text-brand-700 outline-none"
+          className="h-9 shrink-0 cursor-pointer rounded-full border border-gray-300 bg-white pl-3 pr-1 text-sm font-semibold text-gray-700 outline-none hover:border-gray-400 focus:border-gray-500"
         >
           {SEARCH_TYPES.map((t) => (
             <option key={t.id} value={t.id}>
