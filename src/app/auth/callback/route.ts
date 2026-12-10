@@ -16,6 +16,10 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
     if (!error) return NextResponse.redirect(new URL(next, url.origin));
     console.error("[auth/callback] exchange failed:", error.name, error.message);
+    // 옛 양식의 가입 인증 메일을 다른 브라우저(폰 메일 앱 등)에서 연 경우:
+    // 인증은 Supabase 에서 이미 끝났고 로그인 세션만 못 만든 것이라 오류 대신 로그인 안내를 띄운다
+    if (error.name === "AuthPKCECodeVerifierMissingError")
+      return NextResponse.redirect(new URL(`/login?notice=verified&next=${encodeURIComponent(next)}`, url.origin));
   } else {
     // Supabase 가 오류로 돌려보낸 경우(error, error_description) 원인을 남긴다
     console.error("[auth/callback] no code:", url.searchParams.get("error"), url.searchParams.get("error_description"));

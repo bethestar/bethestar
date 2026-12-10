@@ -17,6 +17,35 @@ export function useSignedIn() {
   return signedIn;
 }
 
+export interface MeSummary {
+  nickname: string;
+  role: string;
+}
+
+/** 로그인했으면 닉네임·하시는 일, 아니면 null. 폰 메뉴 서랍 위쪽에 쓴다 */
+export function useMeSummary(): MeSummary | null {
+  const [me, setMe] = useState<MeSummary | null>(null);
+  useEffect(() => {
+    const supabase = createClient();
+    if (!supabase) return;
+    let alive = true;
+    const load = async (userId: string | undefined) => {
+      if (!userId) return alive && setMe(null);
+      const { data } = await supabase.from("profiles").select("nickname, role").eq("id", userId).maybeSingle();
+      if (alive) setMe({ nickname: (data?.nickname as string) ?? "", role: (data?.role as string) ?? "" });
+    };
+    supabase.auth.getSession().then(({ data }) => load(data.session?.user.id));
+    const { data } = supabase.auth.onAuthStateChange((_e, session) => {
+      load(session?.user.id);
+    });
+    return () => {
+      alive = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+  return me;
+}
+
 /** 상단 오른쪽: 로그인 전엔 로그인·회원가입, 로그인 뒤엔 내 정보 */
 export default function AuthLinks() {
   const signedIn = useSignedIn();

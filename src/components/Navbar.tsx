@@ -4,7 +4,8 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import QuickSearch from "@/components/home/QuickSearch";
-import AuthLinks, { useSignedIn } from "@/components/auth/AuthLinks";
+import AuthLinks, { useMeSummary } from "@/components/auth/AuthLinks";
+import { signOut } from "@/app/auth/actions";
 import {
   mainMenuItems,
   taxLaws,
@@ -231,7 +232,7 @@ function MobileMenu({
   onClose: () => void;
 }) {
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
-  const signedIn = useSignedIn();
+  const me = useMeSummary();
   const [expandedLaw, setExpandedLaw] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -250,14 +251,37 @@ function MobileMenu({
         </div>
 
         <div className="p-4 border-b border-gray-100 flex gap-2">
-          {signedIn ? (
-            <Link
-              href="/me"
-              onClick={onClose}
-              className="flex-1 text-center py-2.5 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
-            >
-              내 정보
-            </Link>
+          {me ? (
+            <div className="w-full">
+              <p className="px-1 text-base font-bold text-gray-900">
+                {me.nickname || "닉네임 없음"}
+                {me.role && <span className="ml-2 text-sm font-normal text-gray-500">{me.role}</span>}
+              </p>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <Link
+                  href="/me"
+                  onClick={onClose}
+                  className="text-center py-2.5 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
+                >
+                  내 정보
+                </Link>
+                <Link
+                  href="/me/posts"
+                  onClick={onClose}
+                  className="text-center py-2.5 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
+                >
+                  내 글
+                </Link>
+                <form action={signOut}>
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 text-sm font-medium text-gray-500 border border-gray-200 rounded-lg hover:bg-gray-50"
+                  >
+                    로그아웃
+                  </button>
+                </form>
+              </div>
+            </div>
           ) : (
             <>
               <Link

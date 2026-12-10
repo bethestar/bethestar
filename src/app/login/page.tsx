@@ -11,9 +11,9 @@ export const metadata = { title: "로그인 | 세무인" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; error?: string; notice?: string }>;
 }) {
-  const { next: nextRaw = "/community", error } = await searchParams;
+  const { next: nextRaw = "/community", error, notice } = await searchParams;
   const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/community";
   if (await getMe()) redirect(next);
 
@@ -27,9 +27,16 @@ export default async function LoginPage({
           <NotReady />
         ) : (
           <>
+            {notice === "verified" && !error && (
+              <p className="rounded-lg bg-brand-50 p-3 text-sm text-brand-800" role="status">
+                이메일 인증이 끝났어요. 가입한 이메일과 비밀번호로 로그인해 주세요.
+              </p>
+            )}
             {error && (
               <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
-                로그인하지 못했어요. 다시 시도해 주세요.
+                {error === "confirm"
+                  ? "인증 링크가 만료됐거나 이미 사용됐어요. 로그인해 보시고, 안 되면 다시 가입해 주세요."
+                  : "로그인하지 못했어요. 다시 시도해 주세요."}
               </p>
             )}
             <KakaoButton next={next} label="카카오로 로그인" />

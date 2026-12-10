@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMe } from "@/lib/supabase/server";
 import { signOut } from "@/app/auth/actions";
@@ -13,6 +14,12 @@ export default async function MePage() {
     <div className="mx-auto w-full max-w-sm px-4 py-12">
       <h1 className="text-2xl font-extrabold text-gray-900">내 정보</h1>
       <p className="mt-1 text-sm text-gray-500">{me.email || "카카오 계정으로 로그인했어요."}</p>
+      <Link
+        href="/me/posts"
+        className="mt-6 flex h-11 items-center justify-center rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+      >
+        내가 쓴 글·댓글 보기
+      </Link>
       <div className="mt-8">
         <ProfileForm nickname={me.nickname} role={me.role} />
       </div>
