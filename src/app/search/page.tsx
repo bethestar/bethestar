@@ -19,6 +19,7 @@ import {
   queryTerms,
   searchPosts,
   searchArticles,
+  searchOtherLaws,
   siteLawHref,
   sortLawsForSite,
   type ArticleHit,
@@ -381,20 +382,36 @@ async function LawFull({ q, terms, page }: { q: string; terms: string[]; page: n
         )}
         <Pager q={q} type="law" page={page} total={articles.hits.length} perPage={PER_PAGE} />
       </section>
-      {page === 1 && articles.otherLaws.length > 0 && (
-        <section>
-          <h2 className="mb-1 flex items-baseline gap-2 border-b-2 border-gray-900 pb-2 text-lg font-bold text-gray-900">
-            세무인에 없는 법령 <Count n={articles.otherLaws.length} />
-          </h2>
-          <p className="pt-2 text-xs text-gray-500">조문 내용에 검색어가 들어간 법령이에요. 국가법령정보센터에서 열려요.</p>
-          <ul>
-            {articles.otherLaws.map((h) => (
-              <LawRow key={h.id} hit={h} terms={terms} matched="body" />
-            ))}
-          </ul>
-        </section>
+      {page === 1 && (
+        <Suspense fallback={null}>
+          <OtherLaws q={q} terms={terms} />
+        </Suspense>
       )}
     </div>
+  );
+}
+
+/** 세무인에 없는 법령: 법제처 본문검색. 조문 결과를 먼저 보여 주고 이 부분은 따로 늦게 뜬다. */
+async function OtherLaws({ q, terms }: { q: string; terms: string[] }) {
+  let laws;
+  try {
+    laws = await searchOtherLaws(q);
+  } catch {
+    return null;
+  }
+  if (!laws.length) return null;
+  return (
+    <section>
+      <h2 className="mb-1 flex items-baseline gap-2 border-b-2 border-gray-900 pb-2 text-lg font-bold text-gray-900">
+        세무인에 없는 법령 <Count n={laws.length} />
+      </h2>
+      <p className="pt-2 text-xs text-gray-500">조문 내용에 검색어가 들어간 법령이에요. 국가법령정보센터에서 열려요.</p>
+      <ul>
+        {laws.map((h) => (
+          <LawRow key={h.id} hit={h} terms={terms} matched="body" />
+        ))}
+      </ul>
+    </section>
   );
 }
 
