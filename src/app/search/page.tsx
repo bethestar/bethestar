@@ -1,0 +1,424 @@
+import { Suspense, type ReactNode } from "react";
+import Link from "next/link";
+import { connection } from "next/server";
+import {
+  lawApiConfigured,
+  lawPublicUrl,
+  searchCasesByCourt,
+  searchLaws,
+  searchTribunal,
+  type CaseList,
+  type LawHit,
+  type TribunalList,
+} from "@/lib/lawGoKr";
+import {
+  CASE_COURTS,
+  SEARCH_TYPES,
+  cleanQuery,
+  queryTerms,
+  searchPosts,
+  siteLawHref,
+  type CaseCourtTab,
+  type SearchType,
+} from "@/lib/siteSearch";
+import PostList from "@/components/community/PostList";
+import Highlight from "@/components/search/Highlight";
+
+type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
+
+export const metadata = { title: "검색 | 세무인", robots: { index: false, follow: false } };
+
+const PREVIEW = 5; // 통합검색에서 분야별로 보여 줄 개수
+const PER_PAGE = 20;
+
+function one(v: string | string[] | undefined): string {
+  return Array.isArray(v) ? (v[0] ?? "") : (v ?? "");
+}
+
+function href(q: string, type: SearchType, extra: Record<string, string | number> = {}): string {
+  const sp = new URLSearchParams({ q });
+  if (type !== "all") sp.set("type", type);
+  for (const [k, v] of Object.entries(extra)) sp.set(k, String(v));
+  return `/search?${sp}`;
+}
+
+/** /search?q=검색어&type=all|law|case|post&court=supreme|lower|tribunal&page=1 */
+export default async function SearchPage({ searchParams }: { searchParams: SearchParams }) {
+  await connection();
+  const sp = await searchParams;
+  const q = cleanQuery(one(sp.q));
+  const typeRaw = one(sp.type);
+  const type: SearchType = SEARCH_TYPES.some((t) => t.id === typeRaw) ? (typeRaw as SearchType) : "all";
+  const courtRaw = one(sp.court);
+  const court: CaseCourtTab = CASE_COURTS.some((c) => c.id === courtRaw) ? (courtRaw as CaseCourtTab) : "supreme";
+  const page = Math.max(1, Math.min(200, parseInt(one(sp.page) || "1", 10) || 1));
+  const terms = queryTerms(q);
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+      {q ? (
+        <h1 className="mb-5 text-xl sm:text-2xl font-bold text-gray-900">
+          <span className="text-brand-700">&ldquo;{q}&rdquo;</span> 검색 결과
+        </h1>
+      ) : (
+        <h1 className="mb-5 text-xl sm:text-2xl font-bold text-gray-900">검색</h1>
+      )}
+
+      {/* 분야 탭 */}
+      <nav aria-label="검색 분야" className="-mx-4 sm:mx-0 mb-6 overflow-x-auto border-b border-gray-200 px-4 sm:px-0">
+        <ul className="flex gap-1 whitespace-nowrap">
+          {SEARCH_TYPES.map((t) => (
+            <li key={t.id}>
+              <Link
+                href={href(q, t.id)}
+                aria-current={t.id === type ? "page" : undefined}
+                className={`inline-flex h-11 items-center border-b-2 px-4 text-[15px] font-semibold ${
+                  t.id === type ? "border-brand-600 text-brand-700" : "border-transparent text-gray-500 hover:text-gray-800"
+                }`}
+              >
+                {t.id === "all" ? "통합검색" : t.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {!q ? (
+        <SearchHelp />
+      ) : type === "all" ? (
+        <div className="space-y-10">
+          <Section title="법령" more={href(q, "law")}>
+            <Suspense fallback={<Loading />}>
+              <LawPreview q={q} terms={terms} />
+            </Suspense>
+          </Section>
+          <Section title="판례 · 대법원" more={href(q, "case")}>
+            <Suspense fallback={<Loading />}>
+              <CaseResults q={q} terms={terms} court="supreme" page={1} perPage={PREVIEW} />
+            </Suspense>
+          </Section>
+          <Section title="커뮤니티 글" more={href(q, "post")}>
+            <Suspense fallback={<Loading />}>
+              <PostResults q={q} page={1} perPage={PREVIEW} />
+            </Suspense>
+          </Section>
+          <SearchTip />
+        </div>
+      ) : type === "law" ? (
+        <Suspense key={`law-${q}-${page}`} fallback={<Loading />}>
+          <LawFull q={q} terms={terms} page={page} />
+        </Suspense>
+      ) : type === "case" ? (
+        <>
+          <ul className="mb-5 flex flex-wrap gap-2">
+            {CASE_COURTS.map((c) => (
+              <li key={c.id}>
+                <Link
+                  href={href(q, "case", c.id === "supreme" ? {} : { court: c.id })}
+                  aria-current={c.id === court ? "true" : undefined}
+                  className={`inline-flex h-9 items-center rounded-full border px-4 text-sm font-semibold ${
+                    c.id === court
+                      ? "border-brand-600 bg-brand-600 text-white"
+                      : "border-gray-300 text-gray-600 hover:border-brand-400 hover:text-brand-700"
+                  }`}
+                >
+                  {c.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Suspense key={`case-${court}-${q}-${page}`} fallback={<Loading />}>
+            <CaseResults q={q} terms={terms} court={court} page={page} perPage={PER_PAGE} paged />
+          </Suspense>
+        </>
+      ) : (
+        <Suspense key={`post-${q}-${page}`} fallback={<Loading />}>
+          <PostResults q={q} page={page} perPage={PER_PAGE} paged />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
+// ───────────── 공통 ─────────────
+
+function Section({ title, more, children }: { title: string; more: string; children: ReactNode }) {
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between border-b-2 border-gray-900 pb-2">
+        <h2 className="text-lg font-bold text-gray-900">{title}</h2>
+        <Link href={more} className="text-sm font-semibold text-brand-700 hover:underline">
+          모두보기 &rarr;
+        </Link>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Loading() {
+  return <p className="py-6 text-sm text-gray-400">찾는 중…</p>;
+}
+
+function Notice({ children }: { children: ReactNode }) {
+  return <p className="py-6 text-sm text-gray-500">{children}</p>;
+}
+
+function Count({ n }: { n: number }) {
+  return <span className="text-sm font-normal text-gray-500">{n.toLocaleString("ko-KR")}건</span>;
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : "검색하지 못했어요.";
+}
+
+function Pager({ q, type, page, total, perPage, extra = {} }: {
+  q: string;
+  type: SearchType;
+  page: number;
+  total: number;
+  perPage: number;
+  extra?: Record<string, string>;
+}) {
+  const last = Math.min(200, Math.max(1, Math.ceil(total / perPage)));
+  if (last <= 1) return null;
+  const start = Math.max(1, Math.min(page - 2, last - 4));
+  const pages = Array.from({ length: Math.min(5, last) }, (_, i) => start + i);
+  const cls = "inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-3 text-sm";
+  return (
+    <nav aria-label="페이지" className="mt-6 flex flex-wrap items-center justify-center gap-1">
+      {page > 1 && (
+        <Link href={href(q, type, { ...extra, page: page - 1 })} className={`${cls} text-gray-600 hover:bg-gray-100`}>
+          이전
+        </Link>
+      )}
+      {pages.map((p) => (
+        <Link
+          key={p}
+          href={href(q, type, { ...extra, page: p })}
+          aria-current={p === page ? "page" : undefined}
+          className={`${cls} ${p === page ? "bg-brand-600 font-bold text-white" : "text-gray-600 hover:bg-gray-100"}`}
+        >
+          {p}
+        </Link>
+      ))}
+      {page < last && (
+        <Link href={href(q, type, { ...extra, page: page + 1 })} className={`${cls} text-gray-600 hover:bg-gray-100`}>
+          다음
+        </Link>
+      )}
+    </nav>
+  );
+}
+
+function SearchHelp() {
+  return (
+    <div className="rounded-xl bg-gray-50 p-6 text-[15px] leading-relaxed text-gray-700">
+      <p className="mb-2 font-semibold text-gray-900">검색어를 입력해 주세요.</p>
+      <SearchTipText />
+    </div>
+  );
+}
+
+function SearchTip() {
+  return (
+    <div className="rounded-xl bg-gray-50 p-5 text-sm leading-relaxed text-gray-600">
+      <SearchTipText />
+    </div>
+  );
+}
+
+function SearchTipText() {
+  return (
+    <ul className="list-disc space-y-1 pl-5">
+      <li>
+        띄어 쓴 단어는 <b>모두 들어간 결과</b>만 찾아요. 예) <code>양도소득세 비과세</code>
+      </li>
+      <li>
+        큰따옴표로 묶으면 <b>그 문구 그대로</b> 찾아요. 예) <code>&quot;1세대 1주택&quot;</code>
+      </li>
+      <li>법령·판례는 국가법령정보센터에서, 커뮤니티 글은 세무인 게시판에서 찾아요. 판례는 최신 선고일 순이에요.</li>
+    </ul>
+  );
+}
+
+// ───────────── 법령 ─────────────
+
+function LawRow({ hit, terms, matched }: { hit: LawHit; terms: string[]; matched: "name" | "body" }) {
+  const inSite = siteLawHref(hit.id);
+  const link = inSite ?? lawPublicUrl(hit.name);
+  return (
+    <li className="border-b border-gray-100 py-3 last:border-0">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {inSite ? (
+          <Link href={link} className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">
+            <Highlight text={hit.name} terms={terms} />
+          </Link>
+        ) : (
+          <a href={link} target="_blank" rel="noopener noreferrer" className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">
+            <Highlight text={hit.name} terms={terms} />
+            <span className="ml-1 text-xs font-normal text-gray-400">국가법령정보센터 ↗</span>
+          </a>
+        )}
+        <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${matched === "name" ? "bg-brand-50 text-brand-700" : "bg-gray-100 text-gray-600"}`}>
+          {matched === "name" ? "법령명" : "조문 내용"}
+        </span>
+      </div>
+      <p className="mt-1 text-xs text-gray-500">
+        {[hit.kind, hit.ministry, hit.effectiveAt && `${hit.effectiveAt} 시행`].filter(Boolean).join(" · ")}
+      </p>
+    </li>
+  );
+}
+
+/** 통합검색: 법령명 일치를 먼저, 나머지를 조문 내용 일치로 채워 5건. */
+async function LawPreview({ q, terms }: { q: string; terms: string[] }) {
+  if (!lawApiConfigured()) return <Notice>국가법령정보 API가 설정되지 않았어요.</Notice>;
+  let byName, byBody;
+  try {
+    [byName, byBody] = await Promise.all([searchLaws(q, "name", 1, PREVIEW), searchLaws(q, "body", 1, PREVIEW * 2)]);
+  } catch (err) {
+    return <Notice>{errorText(err)}</Notice>;
+  }
+  const seen = new Set(byName.items.map((h) => h.id));
+  const rows = [
+    ...byName.items.map((hit) => ({ hit, matched: "name" as const })),
+    ...byBody.items.filter((h) => !seen.has(h.id)).map((hit) => ({ hit, matched: "body" as const })),
+  ].slice(0, PREVIEW);
+  if (!rows.length) return <Notice>찾는 법령이 없어요.</Notice>;
+  return (
+    <>
+      <p className="pt-2 text-sm text-gray-500">
+        법령명 {byName.total.toLocaleString("ko-KR")}건 · 조문 내용 {byBody.total.toLocaleString("ko-KR")}건
+      </p>
+      <ul>
+        {rows.map((r) => (
+          <LawRow key={`${r.matched}-${r.hit.id}`} hit={r.hit} terms={terms} matched={r.matched} />
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** 법령 모두보기: 법령명 일치(1쪽에만) + 조문 내용 일치(쪽 나눔). */
+async function LawFull({ q, terms, page }: { q: string; terms: string[]; page: number }) {
+  if (!lawApiConfigured()) return <Notice>국가법령정보 API가 설정되지 않았어요.</Notice>;
+  let byName, byBody;
+  try {
+    [byName, byBody] = await Promise.all([
+      page === 1 ? searchLaws(q, "name", 1, PER_PAGE) : Promise.resolve(null),
+      searchLaws(q, "body", page, PER_PAGE),
+    ]);
+  } catch (err) {
+    return <Notice>{errorText(err)}</Notice>;
+  }
+  return (
+    <div className="space-y-10">
+      {byName && (
+        <section>
+          <h2 className="mb-1 flex items-baseline gap-2 border-b-2 border-gray-900 pb-2 text-lg font-bold text-gray-900">
+            법령명에 들어간 법령 <Count n={byName.total} />
+          </h2>
+          {byName.items.length ? (
+            <ul>
+              {byName.items.map((h) => (
+                <LawRow key={h.id} hit={h} terms={terms} matched="name" />
+              ))}
+            </ul>
+          ) : (
+            <Notice>법령명에 이 검색어가 들어간 법령이 없어요.</Notice>
+          )}
+        </section>
+      )}
+      <section>
+        <h2 className="mb-1 flex items-baseline gap-2 border-b-2 border-gray-900 pb-2 text-lg font-bold text-gray-900">
+          조문 내용에 들어간 법령 <Count n={byBody.total} />
+        </h2>
+        {byBody.items.length ? (
+          <ul>
+            {byBody.items.map((h) => (
+              <LawRow key={h.id} hit={h} terms={terms} matched="body" />
+            ))}
+          </ul>
+        ) : (
+          <Notice>조문 내용에 이 검색어가 들어간 법령이 없어요.</Notice>
+        )}
+        <Pager q={q} type="law" page={page} total={byBody.total} perPage={PER_PAGE} />
+      </section>
+    </div>
+  );
+}
+
+// ───────────── 판례·심판례 ─────────────
+
+async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
+  q: string;
+  terms: string[];
+  court: CaseCourtTab;
+  page: number;
+  perPage: number;
+  paged?: boolean;
+}) {
+  if (!lawApiConfigured()) return <Notice>국가법령정보 API가 설정되지 않았어요.</Notice>;
+  let data: CaseList | TribunalList;
+  try {
+    data = court === "tribunal" ? await searchTribunal(q, page, perPage) : await searchCasesByCourt(q, court, page, perPage);
+  } catch (err) {
+    return <Notice>{errorText(err)}</Notice>;
+  }
+  const label = CASE_COURTS.find((c) => c.id === court)?.label ?? "";
+  if (!data.items.length) return <Notice>{label} 결과가 없어요.</Notice>;
+  return (
+    <>
+      <p className="pt-2 text-sm text-gray-500">
+        {label} {data.total.toLocaleString("ko-KR")}건 · 최신순
+      </p>
+      <ul>
+        {court === "tribunal"
+          ? (data as TribunalList).items.map((d) => (
+              <li key={d.id} className="border-b border-gray-100 py-3 last:border-0">
+                <Link href={`/search/tribunal/${d.id}`} className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">
+                  <Highlight text={d.name} terms={terms} />
+                </Link>
+                <p className="mt-1 text-xs text-gray-500">
+                  {["조세심판원", d.claimNo, d.decidedAt && `${d.decidedAt} 의결`, d.kind].filter(Boolean).join(" · ")}
+                </p>
+              </li>
+            ))
+          : (data as CaseList).items.map((c) => (
+              <li key={c.id} className="border-b border-gray-100 py-3 last:border-0">
+                {c.hasDetail ? (
+                  <Link href={`/search/case/${c.id}`} className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">
+                    <Highlight text={c.name} terms={terms} />
+                  </Link>
+                ) : (
+                  <a href={c.publicUrl} target="_blank" rel="noopener noreferrer" className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">
+                    <Highlight text={c.name} terms={terms} />
+                    <span className="ml-1 text-xs font-normal text-gray-400">국가법령정보센터 ↗</span>
+                  </a>
+                )}
+                <p className="mt-1 text-xs text-gray-500">
+                  {[c.court, c.caseNo, c.date && `${c.date} 선고`, c.kind].filter(Boolean).join(" · ")}
+                </p>
+              </li>
+            ))}
+      </ul>
+      {paged && (
+        <Pager q={q} type="case" page={page} total={data.total} perPage={perPage} extra={court === "supreme" ? {} : { court }} />
+      )}
+    </>
+  );
+}
+
+// ───────────── 커뮤니티 ─────────────
+
+async function PostResults({ q, page, perPage, paged = false }: { q: string; page: number; perPage: number; paged?: boolean }) {
+  const data = await searchPosts(q, page, perPage);
+  return (
+    <>
+      {data.total > 0 && <p className="pt-2 text-sm text-gray-500">{data.total.toLocaleString("ko-KR")}건 · 최신순</p>}
+      <PostList posts={data.items} emptyText="이 검색어가 들어간 글이 없어요." compact={!paged} />
+      {paged && <Pager q={q} type="post" page={page} total={data.total} perPage={perPage} />}
+    </>
+  );
+}

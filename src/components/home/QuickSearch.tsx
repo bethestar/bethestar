@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -16,7 +16,15 @@ interface Entry {
   href: string;
 }
 
-// 사이트 안의 법령·계산기·서식·커뮤니티 메뉴를 이름으로 찾는다.
+// 검색창: 분야(통합·법령·판례·커뮤니티)를 골라 /search 결과 화면으로 간다.
+// 입력하는 동안에는 사이트 안의 법령·계산기·서식·커뮤니티 메뉴를 이름으로 바로가기로 보여 준다.
+const SEARCH_TYPES = [
+  { id: "all", label: "통합" },
+  { id: "law", label: "법령" },
+  { id: "case", label: "판례" },
+  { id: "post", label: "커뮤니티" },
+] as const;
+
 const entries: Entry[] = [
   ...taxLaws.map((l) => ({ kind: "세법", label: l.label, href: `/tax/${l.id}` })),
   ...taxLaws.map((l) => ({ kind: "서식", label: `${l.label} 서식`, href: `/forms/${l.id}` })),
@@ -32,11 +40,24 @@ const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();
 export default function QuickSearch({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const [q, setQ] = useState("");
+  const [type, setType] = useState<(typeof SEARCH_TYPES)[number]["id"]>("all");
+  const [open, setOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const results = useMemo(() => {
     const k = norm(q);
     if (!k) return [];
-    return entries.filter((e) => norm(e.label).includes(k) || norm(e.kind).includes(k)).slice(0, 8);
+    return entries.filter((e) => norm(e.label).includes(k) || norm(e.kind).includes(k)).slice(0, 6);
   }, [q]);
+
+  const go = () => {
+    const query = q.replace(/\s+/g, " ").trim();
+    if (!query) return;
+    const sp = new URLSearchParams({ q: query });
+    if (type !== "all") sp.set("type", type);
+    setOpen(false);
+    inputRef.current?.blur();
+    router.push(`/search?${sp}`);
+  };
 
   return (
     <div className="relative">
@@ -44,50 +65,81 @@ export default function QuickSearch({ compact = false }: { compact?: boolean }) 
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
-          if (results[0]) {
-            router.push(results[0].href);
-            setQ("");
-          }
+          go();
         }}
-        className="flex items-center gap-3 rounded-full border-2 border-brand-600 bg-white py-0.5 pl-5 pr-0.5"
+        className="flex items-center gap-2 rounded-full border-2 border-brand-600 bg-white py-0.5 pl-2 pr-0.5"
       >
-        {!compact && (
-          <span className="hidden sm:block shrink-0 text-sm font-bold text-brand-600">법령·계산기 찾기</span>
-        )}
+        <select
+          value={type}
+          onChange={(e) => setType(e.target.value as typeof type)}
+          aria-label="검색 분야"
+          className="h-10 shrink-0 cursor-pointer rounded-full bg-brand-50 pl-3 pr-1 text-sm font-bold text-brand-700 outline-none"
+        >
+          {SEARCH_TYPES.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))}
+        </select>
         <input
+          ref={inputRef}
           value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setQ("");
+          onChange={(e) => {
+            setQ(e.target.value);
+            setOpen(true);
           }}
-          aria-label="찾을 법령이나 계산기 이름"
-          placeholder="법령·계산기·서식 이름 (예: 양도소득세)"
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setOpen(false);
+          }}
+          aria-label="검색어"
+          placeholder={compact ? "법령·판례·글 검색" : "법령·판례·커뮤니티 글 검색 (예: 양도소득세 비과세)"}
           className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-gray-400 h-10"
         />
         <button
           type="submit"
-          className="shrink-0 h-10 rounded-full bg-brand-600 px-6 font-bold text-white hover:bg-brand-700 transition-colors"
+          className="shrink-0 h-10 rounded-full bg-brand-600 px-5 font-bold text-white hover:bg-brand-700 transition-colors"
         >
-          찾기
+          검색
         </button>
       </form>
 
-      {q && (
+      {open && q.trim() && (
         <ul className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-lg">
-          {results.length === 0 ? (
-            <li className="px-5 py-4 text-sm text-gray-500">일치하는 메뉴가 없어요.</li>
-          ) : (
-            results.map((r) => (
+          <li>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={go}
+              className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-gray-50"
+            >
+              <span className="shrink-0 rounded bg-brand-600 px-2 py-0.5 text-xs font-bold text-white">
+                {SEARCH_TYPES.find((t) => t.id === type)?.label}검색
+              </span>
+              <span className="min-w-0 truncate text-[15px] text-gray-800">&ldquo;{q.trim()}&rdquo; 검색 결과 보기</span>
+            </button>
+          </li>
+          {results.length > 0 && (
+            <li className="border-t border-gray-100 px-5 pb-1 pt-2 text-xs font-semibold text-gray-400">메뉴 바로가기</li>
+          )}
+          {results.map((r) => (
               <li key={r.href}>
-                <Link href={r.href} onClick={() => setQ("")} className="flex items-center gap-3 px-5 py-3 hover:bg-gray-50">
+                <Link
+                  href={r.href}
+                  onClick={() => {
+                    setQ("");
+                    setOpen(false);
+                  }}
+                  className="flex items-center gap-3 px-5 py-3 hover:bg-gray-50"
+                >
                   <span className="shrink-0 rounded bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700">
                     {r.kind}
                   </span>
                   <span className="text-[15px] text-gray-800">{r.label}</span>
                 </Link>
               </li>
-            ))
-          )}
+          ))}
         </ul>
       )}
     </div>
