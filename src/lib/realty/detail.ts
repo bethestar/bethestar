@@ -1,0 +1,255 @@
+import type { AttachedLot, BuildingInfo, DataSource } from "./types";
+import { lotLabel } from "./pnu";
+import { getAptPrices, getAptUnits, getHousePrices, getLandLedger, getLandPrices } from "./vworld";
+import { getBuildingData, getCommercialPrices } from "./remote";
+import { todayKst } from "./regions";
+
+/** 상세 화면 종류 */
+export const KINDS = ["land", "apt", "house", "commercial"] as const;
+export type Kind = (typeof KINDS)[number];
+
+export const KIND_LABEL: Record<Kind, string> = {
+  land: "토지정보",
+  apt: "공동주택가격",
+  house: "개별주택가격",
+  commercial: "상업용건물 기준시가",
+};
+
+export const KIND_SOURCE: Record<Kind, string> = {
+  land: "국토교통부 개별공시지가·토지대장 (브이월드)",
+  apt: "국토교통부 공동주택가격 (브이월드)",
+  house: "국토교통부 개별주택가격 (브이월드)",
+  commercial: "국세청 상업용건물·오피스텔 기준시가 (공공데이터포털 파일)",
+};
+
+export interface Column {
+  key: string;
+  label: string;
+  /** int: 천 단위 쉼표, area: 소수 둘째 자리까지 */
+  fmt?: "int" | "area";
+}
+
+export type Cell = string | number | null;
+
+export interface Unit {
+  dong: string;
+  floor: string;
+  ho: string;
+  area: number | null;
+}
+
+export interface UnitSel {
+  dong?: string;
+  floor?: string;
+  ho?: string;
+}
+
+export interface Detail {
+  kind: Kind;
+  pnu: string;
+  /** 지번 주소 (법정동 이름을 못 얻으면 번지만) */
+  address: string;
+  ldName: string;
+  /** 표 위에 보일 부제 (단지 이름·동·호 등) */
+  subtitle: string;
+  columns: Column[];
+  /** 연도 범위를 적용한 줄 (최근 연도가 위) */
+  rows: Record<string, Cell>[];
+  /** 고시된 전체 연도 (범위 고르기용, 최근 연도가 위) */
+  years: number[];
+  /** 공동주택·상업용: 동·호 목록. 세대를 아직 안 골랐으면 rows 는 비어 있다. */
+  units: Unit[];
+  needUnit: boolean;
+  /** 부수토지(건축물대장 부속지번). 토지 화면에는 없다. */
+  lots: AttachedLot[];
+  lotsMessage: string;
+  /** 건물 정보(건축물대장 표제부). 토지 화면에는 없다. */
+  buildings: BuildingInfo[];
+  buildingsMessage: string;
+  source: DataSource;
+  message: string;
+  /** 표 아래 덧붙일 말 */
+  notes: string[];
+}
+
+const LAND_COLS: Column[] = [
+  { key: "year", label: "기준연도" },
+  { key: "noticeDate", label: "공시일자" },
+  { key: "pricePerM2", label: "개별공시지가(원/㎡)", fmt: "int" },
+  { key: "area", label: "면적(㎡)", fmt: "area" },
+  { key: "category", label: "지목" },
+];
+const APT_COLS: Column[] = [
+  { key: "year", label: "기준연도" },
+  { key: "complex", label: "단지명" },
+  { key: "dong", label: "동" },
+  { key: "ho", label: "호" },
+  { key: "area", label: "전용면적(㎡)", fmt: "area" },
+  { key: "price", label: "공동주택가격(원)", fmt: "int" },
+];
+const HOUSE_COLS: Column[] = [
+  { key: "year", label: "기준연도" },
+  { key: "price", label: "개별주택가격(원)", fmt: "int" },
+  { key: "landArea", label: "토지대장 면적(㎡)", fmt: "area" },
+  { key: "plotArea", label: "산정 대지면적(㎡)", fmt: "area" },
+  { key: "buildingArea", label: "건물 연면적(㎡)", fmt: "area" },
+  { key: "calcBuildingArea", label: "산정 건물면적(㎡)", fmt: "area" },
+];
+const COMMERCIAL_COLS: Column[] = [
+  { key: "year", label: "기준연도" },
+  { key: "noticeDate", label: "고시일자" },
+  { key: "dong", label: "동" },
+  { key: "floor", label: "층" },
+  { key: "ho", label: "호" },
+  { key: "pricePerM2", label: "기준시가(원/㎡)", fmt: "int" },
+  { key: "privateArea", label: "전용면적(㎡)", fmt: "area" },
+  { key: "sharedArea", label: "공유면적(㎡)", fmt: "area" },
+];
+
+/** 종류별 표 열 (엑셀도 이 정의를 쓴다) */
+export const KIND_COLUMNS: Record<Kind, Column[]> = { land: LAND_COLS, apt: APT_COLS, house: HOUSE_COLS, commercial: COMMERCIAL_COLS };
+
+function inRange(year: number, from?: number, to?: number) {
+  return (!from || year >= from) && (!to || year <= to);
+}
+
+function worst(...s: DataSource[]): DataSource {
+  return s.includes("error") ? "error" : s.includes("demo") ? "demo" : "live";
+}
+
+/**
+ * 브라우저에서 돈다: 가격은 브이월드를 직접 부르고, 건축물대장·상업용 기준시가는 세무인 서버(/api/realty)를 거친다.
+ */
+/** 상세 화면·엑셀이 함께 쓰는 자료. from·to 를 비우면 고시된 전체 연도. */
+export async function loadDetail(kind: Kind, pnu: string, opt: { from?: number; to?: number; unit?: UnitSel } = {}): Promise<Detail> {
+  const { from, to, unit = {} } = opt;
+  const [ledger, land] = await Promise.all([getLandLedger(pnu), getLandPrices(pnu)]);
+  const ldName = ledger.data?.ldName || land.data.ldName;
+  const base: Detail = {
+    kind,
+    pnu,
+    address: `${ldName ? `${ldName} ` : ""}${lotLabel(pnu)}`,
+    ldName,
+    subtitle: "",
+    columns: [],
+    rows: [],
+    years: [],
+    units: [],
+    needUnit: false,
+    lots: [],
+    lotsMessage: "",
+    buildings: [],
+    buildingsMessage: "",
+    source: "live",
+    message: "",
+    notes: [],
+  };
+
+  if (kind === "land") {
+    return {
+      ...base,
+      columns: LAND_COLS,
+      years: land.data.years.map((y) => y.year),
+      rows: land.data.years
+        .filter((y) => inRange(y.year, from, to))
+        .map((y) => ({ year: y.year, noticeDate: y.noticeDate, pricePerM2: y.pricePerM2, area: ledger.data?.area ?? null, category: ledger.data?.category ?? "" })),
+      source: worst(land.source, ledger.source),
+      message: land.message || ledger.message || "",
+      notes: ["면적·지목은 현재 토지대장 기준입니다. 과거 연도의 면적·지목은 제공되지 않습니다."],
+    };
+  }
+
+  const { lots, buildings } = await getBuildingData(pnu, ldName);
+  base.lots = lots.data;
+  base.lotsMessage = lots.source === "live" ? "" : (lots.message ?? "");
+  base.buildings = buildings.data;
+  base.buildingsMessage = buildings.source === "live" ? "" : (buildings.message ?? "");
+
+  if (kind === "house") {
+    const h = await getHousePrices(pnu);
+    return {
+      ...base,
+      columns: HOUSE_COLS,
+      years: h.data.map((r) => r.year),
+      rows: h.data.filter((r) => inRange(r.year, from, to)).map((r) => ({ ...r })),
+      source: h.source,
+      message: h.message ?? "",
+    };
+  }
+
+  if (kind === "apt") {
+    const units = await getAptUnits(pnu, Number(todayKst().slice(0, 4)));
+    const list: Unit[] = units.data.map((u) => ({ dong: u.dong, floor: u.floor, ho: u.ho, area: u.area }));
+    const picked = unit.ho !== undefined && list.some((u) => u.dong === (unit.dong ?? "") && u.ho === unit.ho);
+    if (!picked) return { ...base, columns: APT_COLS, units: list, needUnit: list.length > 0, source: units.source, message: units.message ?? "" };
+    const a = await getAptPrices(pnu, { dong: unit.dong || undefined, ho: unit.ho });
+    // 동 이름이 없는 단지는 dongNm 없이 호만으로 조회되므로, 동까지 같은 줄만 남긴다
+    const mine = a.data.filter((r) => r.dong === (unit.dong ?? "") && r.ho === unit.ho);
+    return {
+      ...base,
+      subtitle: [mine[0]?.complex, unit.dong && `${unit.dong}동`, `${unit.ho}호`].filter(Boolean).join(" "),
+      columns: APT_COLS,
+      units: list,
+      years: mine.map((r) => r.year),
+      rows: mine.filter((r) => inRange(r.year, from, to)).map((r) => ({ year: r.year, complex: r.complex, dong: r.dong, ho: r.ho, area: r.area, price: r.price })),
+      source: worst(units.source, a.source),
+      message: a.message ?? "",
+    };
+  }
+
+  // commercial
+  const units = await getCommercialPrices(pnu, { latestOnly: true });
+  const list: Unit[] = units.data.map((u) => ({ dong: u.dong, floor: u.floor, ho: u.ho, area: u.privateArea }));
+  const picked = unit.ho !== undefined && list.some((u) => u.dong === (unit.dong ?? "") && u.floor === (unit.floor ?? "") && u.ho === unit.ho);
+  const notes = ["기준시가는 ㎡당 가격입니다. 국세청이 고시한 건물(오피스텔, 일정 규모 이상 상업용 건물)만 값이 있습니다."];
+  if (!picked) return { ...base, columns: COMMERCIAL_COLS, units: list, needUnit: list.length > 0, source: units.source, message: units.message ?? "", notes };
+  const c = await getCommercialPrices(pnu, { dong: unit.dong ?? "", floor: unit.floor ?? "", ho: unit.ho });
+  return {
+    ...base,
+    subtitle: [unit.dong && `${unit.dong}동`, unit.floor && `${unit.floor}층`, `${unit.ho}호`].filter(Boolean).join(" "),
+    columns: COMMERCIAL_COLS,
+    units: list,
+    years: c.data.map((r) => r.year),
+    rows: c.data
+      .filter((r) => inRange(r.year, from, to))
+      .map((r) => ({ year: r.year, noticeDate: r.noticeDate, dong: r.dong, floor: r.floor, ho: r.ho, pricePerM2: r.pricePerM2, privateArea: r.privateArea, sharedArea: r.sharedArea })),
+    source: worst(units.source, c.source),
+    message: c.message ?? "",
+    notes,
+  };
+}
+
+export function formatCell(v: Cell, fmt?: Column["fmt"]): string {
+  if (v === null || v === undefined || v === "") return "-";
+  if (typeof v === "number") {
+    if (fmt === "int") return v.toLocaleString("ko-KR");
+    if (fmt === "area") return v.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+  }
+  return String(v);
+}
+
+/** 주소 표시줄 값 → 상세 조건 */
+export function readDetailParams(sp: Record<string, string | string[] | undefined>, kind: Kind) {
+  const one = (k: string) => {
+    const v = sp[k];
+    return Array.isArray(v) ? v[0] : v;
+  };
+  const yr = (k: string) => {
+    const n = Number(one(k));
+    return Number.isInteger(n) && n >= 1989 && n <= 2100 ? n : undefined;
+  };
+  let from = yr("from");
+  let to = yr("to");
+  if (from && to && from > to) [from, to] = [to, from];
+  const unit: UnitSel = {};
+  const pre = kind === "commercial" ? "c" : "";
+  if (kind === "apt" || kind === "commercial") {
+    const ho = one(`${pre}ho`);
+    if (ho !== undefined && ho !== "") {
+      unit.ho = ho.slice(0, 40);
+      unit.dong = (one(`${pre}dong`) ?? "").slice(0, 40);
+      if (kind === "commercial") unit.floor = (one("cfloor") ?? "").slice(0, 40);
+    }
+  }
+  return { pnu: one("pnu") ?? "", from, to, unit };
+}

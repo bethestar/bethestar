@@ -1,0 +1,116 @@
+import "server-only";
+import type { AttachedLot, BuildingInfo, Fetched } from "./types";
+import * as demo from "./demo";
+import { lotLabel, makePnu, parsePnu } from "./pnu";
+
+/**
+ * 국토교통부 건축HUB 건축물대장정보 서비스 (공공데이터포털, https://apis.data.go.kr/1613000/BldRgstHubService).
+ * 요청변수: sigunguCd, bjdongCd, platGbCd(0 대지·1 산·2 블록), bun, ji, _type=json, numOfRows, pageNo, serviceKey.
+ * 제공 항목에 '부속지번'이 있다. 오퍼레이션 이름(getBrAtchJibunInfo)과 응답 항목 이름(atch*)은
+ * 옛 건축물대장 서비스 기준이며, 키 발급 뒤 실제 호출로 확인해야 한다.
+ * 표제부(getBrTitleInfo: 대지면적·건축면적·연면적·주용도·층수·사용승인일)도 같은 사정이다.
+ */
+
+const KEY = (process.env.DATA_GO_KR_API_KEY ?? "").trim();
+const BASE = "https://apis.data.go.kr/1613000/BldRgstHubService";
+
+export const buildingHubConfigured = Boolean(KEY);
+
+type Row = Record<string, unknown>;
+const s = (v: unknown) => (v === undefined || v === null ? "" : String(v).trim());
+
+const n = (v: unknown) => {
+  const t = s(v);
+  if (t === "") return null;
+  const x = Number(t);
+  return Number.isFinite(x) ? x : null;
+};
+const ymd = (v: unknown) => {
+  const t = s(v);
+  return /^\d{8}$/.test(t) ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6)}` : "";
+};
+
+/** 필지 하나에 대한 오퍼레이션 호출 (하루 캐시). 줄 목록을 돌려준다. */
+async function call(op: string, pnu: string): Promise<Row[]> {
+  const p = parsePnu(pnu);
+  const sp = new URLSearchParams({
+    serviceKey: KEY,
+    sigunguCd: p.sigunguCd,
+    bjdongCd: p.bjdongCd,
+    platGbCd: p.mountain ? "1" : "0",
+    bun: String(p.bun).padStart(4, "0"),
+    ji: String(p.ji).padStart(4, "0"),
+    _type: "json",
+    numOfRows: "100",
+    pageNo: "1",
+  });
+  const res = await fetch(`${BASE}/${op}?${sp}`, { next: { revalidate: 60 * 60 * 24 } } as RequestInit);
+  const text = await res.text();
+  // 공공데이터포털은 키·신청 문제를 XML 이나 다른 모양의 JSON 으로 알려 준다. 사유 코드만 뽑아 보인다(키·주소는 넣지 않는다).
+  const reason = /<returnAuthMsg>([^<]+)</.exec(text)?.[1] ?? /"(?:errMsg|returnAuthMsg|resultMsg)"\s*:\s*"([^"]+)"/.exec(text)?.[1] ?? "";
+  if (!res.ok) throw new Error(`건축물대장 응답 오류 ${res.status}${reason ? ` (${reason})` : ""}`);
+  let json: Row;
+  try {
+    json = JSON.parse(text) as Row;
+  } catch {
+    throw new Error(`건축물대장 응답을 읽지 못했습니다${reason ? ` (${reason})` : ""}`);
+  }
+  const header = (json.response as Row | undefined)?.header as Row | undefined;
+  if (header && s(header.resultCode) !== "" && s(header.resultCode) !== "00") throw new Error(`건축물대장 오류 ${s(header.resultCode)} ${s(header.resultMsg)}`.trim());
+  const body = (json.response as Row | undefined)?.body as Row | undefined;
+  const raw = (body?.items as Row | undefined)?.item;
+  return Array.isArray(raw) ? (raw as Row[]) : raw ? [raw as Row] : [];
+}
+
+/** 이 필지에 있는 건물 목록 (건축물대장 표제부). 주건축물이 위, 연면적 큰 순. */
+export async function getBuildings(pnu: string): Promise<Fetched<BuildingInfo[]>> {
+  if (!buildingHubConfigured) return { data: demo.buildings(pnu), source: "demo", message: "건축물대장 API 키가 없어 예시 건물 정보를 보여 줍니다." };
+  try {
+    const rows = await call("getBrTitleInfo", pnu);
+    const out: BuildingInfo[] = rows.map((r) => ({
+      name: s(r.bldNm),
+      dong: s(r.dongNm),
+      mainOrSub: s(r.mainAtchGbCdNm),
+      purpose: s(r.mainPurpsCdNm) || s(r.etcPurps),
+      structure: s(r.strctCdNm),
+      platArea: n(r.platArea),
+      archArea: n(r.archArea),
+      totalArea: n(r.totArea),
+      floorsUp: n(r.grndFlrCnt),
+      floorsDown: n(r.ugrndFlrCnt),
+      approvalDate: ymd(r.useAprDay),
+    }));
+    // 주건축물 먼저, 그 안에서는 동 이름 순(숫자는 숫자 크기대로: 2동 < 10동)
+    out.sort(
+      (a, b) =>
+        Number(b.mainOrSub.startsWith("주")) - Number(a.mainOrSub.startsWith("주")) ||
+        (a.dong || a.name).localeCompare(b.dong || b.name, "ko", { numeric: true }),
+    );
+    return { data: out, source: "live" };
+  } catch (e) {
+    return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
+  }
+}
+
+/** 이 필지에 있는 건축물의 부속지번(부수토지) 목록. 대표 필지 자신은 빼고 돌려준다. */
+export async function getAttachedLots(pnu: string, ldName: string): Promise<Fetched<AttachedLot[]>> {
+  if (!buildingHubConfigured) return { data: [], source: "demo", message: "건축물대장 API 키가 없어 부수토지를 불러오지 못했습니다." };
+  const p = parsePnu(pnu);
+  try {
+    const rows = await call("getBrAtchJibunInfo", pnu);
+    const seen = new Set<string>([pnu]);
+    const out: AttachedLot[] = [];
+    for (const r of rows) {
+      const ld = s(r.atchSigunguCd) + s(r.atchBjdongCd);
+      if (ld.length !== 10) continue;
+      const lotPnu = makePnu(ld, s(r.atchPlatGbCd) === "1", Number(s(r.atchBun)) || 0, Number(s(r.atchJi)) || 0);
+      if (seen.has(lotPnu)) continue;
+      seen.add(lotPnu);
+      const dongName = ld === p.ldCode ? ldName : s(r.atchBjdongNm) || "";
+      out.push({ pnu: lotPnu, jibun: `${dongName ? `${dongName} ` : ""}${lotLabel(lotPnu)}`.trim() });
+    }
+    return { data: out, source: "live" };
+  } catch (e) {
+    return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
+  }
+}
