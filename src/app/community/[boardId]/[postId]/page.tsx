@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
 import { ANSWER_LABEL, getComments, getPost, hasLiked } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
-import { deletePost, toggleLike } from "@/app/community/actions";
+import { deletePost } from "@/app/community/actions";
 import BoardTabs from "@/components/community/BoardTabs";
 import CommentForm from "./CommentForm";
+import LikeButton from "./LikeButton";
 
 export async function generateMetadata({ params }: { params: Promise<{ postId: string }> }) {
   const { postId } = await params;
@@ -43,14 +44,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
 
         <div className="mt-8 flex items-center justify-center gap-3">
           {me ? (
-            <form action={toggleLike}>
-              <input type="hidden" name="postId" value={postId} />
-              <input type="hidden" name="boardId" value={boardId} />
-              <button type="submit" aria-pressed={liked}
-                className={`h-11 rounded-full border px-5 text-sm font-semibold ${liked ? "border-brand-600 bg-brand-50 text-brand-700" : "border-gray-300 text-gray-700 hover:border-gray-400"}`}>
-                추천 {post.likes}
-              </button>
-            </form>
+            <LikeButton postId={postId} boardId={boardId} liked={liked} likes={post.likes} />
           ) : (
             <Link href={loginHref} className="inline-flex h-11 items-center rounded-full border border-gray-300 px-5 text-sm font-semibold text-gray-700">
               추천 {post.likes}
