@@ -18,12 +18,88 @@ import {
 // 펼침 메뉴 최대 높이: 화면 높이 - 상단 메뉴 아래 끝(--nav-bottom). 넘치면 메뉴 안에서 스크롤.
 const MENU_MAX_HEIGHT = "calc(100vh - var(--nav-bottom, 121px) - 8px)";
 
-// 세법·기타법: 메뉴 바로 아래 좁은 목록. 시행령·통칙 등은 법 본문 화면 위쪽 칩에서 고른다.
-function TaxMegaMenu() {
+// 세법 메뉴에 묶어 보여 주는 분야. 기타법 메뉴에서는 뺀다(중복 방지).
+// 근거: 국세기본법 제2조 제1호(국세 세목: 개별소비세·주세 등 포함), 제2호("세법"에 국세징수법·조세범 처벌법·조세범 처벌절차법 포함).
+const LOCAL_TAX_CAT = "local-tax";
+const OTHER_TAX_CATS = ["other-tax-related", "tax-procedure-law"];
+const TAX_MENU_CATS = new Set([LOCAL_TAX_CAT, ...OTHER_TAX_CATS]);
+const MAIN_TAX_LAWS = taxLaws.filter((l) => l.id !== "local-tax");
+const LOCAL_TAX_LAWS = [
+  { href: "/tax/local-tax/law", label: "지방세법" },
+  ...(otherLawCategories.find((c) => c.id === LOCAL_TAX_CAT)?.laws ?? []).map((l) => ({
+    href: `/other-laws/${LOCAL_TAX_CAT}/${l.id}`,
+    label: l.label,
+  })),
+];
+const OTHER_TAX_LAWS = OTHER_TAX_CATS.flatMap((cid) =>
+  (otherLawCategories.find((c) => c.id === cid)?.laws ?? []).map((l) => ({ href: `/other-laws/${cid}/${l.id}`, label: l.label })),
+);
+
+const DROPDOWN_CLASS =
+  "absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]";
+
+/** 펼침 묶음 한 줄(분야 이름 + 개수 + 화살표). 누르면 아래로 법 목록이 펼쳐진다. */
+function MenuGroup({
+  label,
+  links,
+  open,
+  onToggle,
+}: {
+  label: string;
+  links: { href: string; label: string }[];
+  open: boolean;
+  onToggle: () => void;
+}) {
   return (
-    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
+    <li className="border-t border-gray-100">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className={`flex items-center justify-between w-full px-5 py-2.5 text-sm text-left transition-colors hover:bg-gray-50 ${
+          open ? "font-semibold text-brand-700" : "text-gray-700"
+        }`}
+      >
+        <span>
+          {label}
+          <span className="ml-1.5 text-xs font-normal text-gray-400">{links.length}</span>
+        </span>
+        <svg
+          className={`w-4 h-4 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`}
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+      {open && (
+        <ul className="pb-2 bg-gray-50/60">
+          {links.map((l) => (
+            <li key={l.href}>
+              <Link
+                href={l.href}
+                className="block pl-8 pr-5 py-1.5 text-sm text-gray-600 hover:text-brand-700 leading-snug transition-colors"
+              >
+                {l.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+// 세법: 주요 세법 8개는 바로 누르고, 지방세·기타세법은 펼쳐서 고른다.
+// 시행령·통칙 등은 법 본문 화면 위쪽 칩에서 고른다.
+function TaxMegaMenu() {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const toggle = (id: string) => setOpenId(openId === id ? null : id);
+  return (
+    <div className={DROPDOWN_CLASS} style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <ul className="py-2">
-        {taxLaws.map((law) => (
+        {MAIN_TAX_LAWS.map((law) => (
           <li key={law.id}>
             <Link
               href={`/tax/${law.id}/law`}
@@ -33,59 +109,30 @@ function TaxMegaMenu() {
             </Link>
           </li>
         ))}
+        <MenuGroup label="지방세" links={LOCAL_TAX_LAWS} open={openId === "local"} onToggle={() => toggle("local")} />
+        <MenuGroup label="기타세법" links={OTHER_TAX_LAWS} open={openId === "other"} onToggle={() => toggle("other")} />
       </ul>
     </div>
   );
 }
 
+// 기타법: 분야 펼침(한 번에 한 분야). 세법 메뉴에 들어간 분야는 뺀다.
 function OtherLawsMegaMenu() {
-  // 한 번에 한 분야만 펼친다.
   const [openId, setOpenId] = useState<string | null>(null);
   return (
-    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
-      <ul className="py-2">
-        {otherLawCategories.map((category) => {
-          const open = openId === category.id;
-          return (
-            <li key={category.id} className="border-b border-gray-100 last:border-b-0">
-              <button
-                type="button"
-                aria-expanded={open}
-                onClick={() => setOpenId(open ? null : category.id)}
-                className={`flex items-center justify-between w-full px-5 py-2.5 text-sm text-left transition-colors hover:bg-gray-50 ${
-                  open ? "font-semibold text-brand-700" : "text-gray-700"
-                }`}
-              >
-                <span>
-                  {category.label}
-                  <span className="ml-1.5 text-xs font-normal text-gray-400">{category.laws.length}</span>
-                </span>
-                <svg
-                  className={`w-4 h-4 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`}
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-              {open && (
-                <ul className="pb-2 bg-gray-50/60">
-                  {category.laws.map((law) => (
-                    <li key={law.id}>
-                      <Link
-                        href={`/other-laws/${category.id}/${law.id}`}
-                        className="block pl-8 pr-5 py-1.5 text-sm text-gray-600 hover:text-brand-700 leading-snug transition-colors"
-                      >
-                        {law.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          );
-        })}
+    <div className={DROPDOWN_CLASS} style={{ maxHeight: MENU_MAX_HEIGHT }}>
+      <ul className="py-2 [&>li:first-child]:border-t-0">
+        {otherLawCategories
+          .filter((c) => !TAX_MENU_CATS.has(c.id))
+          .map((category) => (
+            <MenuGroup
+              key={category.id}
+              label={category.label}
+              links={category.laws.map((l) => ({ href: `/other-laws/${category.id}/${l.id}`, label: l.label }))}
+              open={openId === category.id}
+              onToggle={() => setOpenId(openId === category.id ? null : category.id)}
+            />
+          ))}
       </ul>
     </div>
   );
