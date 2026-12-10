@@ -290,7 +290,7 @@ function MobileMenu({
                 {me.nickname || "닉네임 없음"}
                 {me.role && <span className="ml-2 text-sm font-normal text-gray-500">{me.role}</span>}
               </p>
-              <div className="mt-3 grid grid-cols-3 gap-2">
+              <div className="mt-3 grid grid-cols-2 gap-2">
                 <Link
                   href="/me"
                   onClick={onClose}
@@ -304,6 +304,13 @@ function MobileMenu({
                   className="text-center py-2.5 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
                 >
                   내 글
+                </Link>
+                <Link
+                  href="/me/bookmarks"
+                  onClick={onClose}
+                  className="text-center py-2.5 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
+                >
+                  즐겨찾기
                 </Link>
                 <form action={signOut}>
                   <button

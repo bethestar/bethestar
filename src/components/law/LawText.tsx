@@ -9,6 +9,7 @@ import DelegatedLine from "./DelegatedLine";
 import { LawRefProvider, type LawRefDoc } from "./LawRefContext";
 import type { RefLevel } from "@/lib/lawRefs";
 import { ArticlePrecProvider, PrecBox, PrecChip, type PrecTarget } from "./ArticlePrecs";
+import { BookmarkScope, BookmarkStar } from "@/components/bookmark/Bookmarks";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900", // 편
@@ -79,6 +80,7 @@ export default function LawText({
           anchors={articles.map((a) => a.anchor)}
           family={refs?.family ?? {}}
         >
+        <BookmarkScope kind="article" match={{ prefix: `${doc.id}:` }}>
         {doc.items.map((item) =>
           item.kind === "heading" ? (
             <Heading key={item.key} item={item} />
@@ -86,6 +88,7 @@ export default function LawText({
             <Article
               key={item.key}
               item={item}
+              doc={doc}
               related={related?.byArticle[item.anchor]}
               relatedPaths={related}
               links={delegations?.[item.anchor]}
@@ -94,6 +97,7 @@ export default function LawText({
             />
           ),
         )}
+        </BookmarkScope>
         </LawRefProvider>
       </article>
     </div>
@@ -106,6 +110,7 @@ function Heading({ item }: { item: LawHeading }) {
 
 function Article({
   item,
+  doc,
   related,
   relatedPaths,
   links,
@@ -113,6 +118,7 @@ function Article({
   precs,
 }: {
   item: LawArticle;
+  doc: Pick<LawDocument, "id" | "name">;
   precs?: { target: PrecTarget; count: number };
   related?: ArticleRelated;
   relatedPaths?: { rulesPath?: string; execPath?: string; rulesLabel?: string };
@@ -133,6 +139,14 @@ function Article({
           {item.label}
           {item.title && <span className="ml-1">({item.title})</span>}
         </a>
+        <BookmarkStar
+          item={{
+            kind: "article",
+            refKey: `${doc.id}:${item.anchor}`,
+            title: `${doc.name} ${item.label}${item.title ? `(${item.title})` : ""}`,
+            hash: item.anchor,
+          }}
+        />
         {precs && <PrecChip />}
       </h3>
       {/* 칩 바로 아래에 펼쳐 긴 조문에서도 누른 자리에서 바로 보이게 한다 */}
