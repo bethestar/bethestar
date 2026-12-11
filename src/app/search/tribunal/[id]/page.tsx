@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
+import HwpxButton from "@/components/HwpxButton";
 import { SingleBookmark } from "@/components/bookmark/Bookmarks";
 import { getTribunal, lawApiConfigured } from "@/lib/lawGoKr";
 
@@ -74,6 +75,7 @@ async function TribunalView({ id, claimNo }: { id: string; claimNo: string }) {
           }}
         />
         <PrintButton fileName={`조세심판원 ${d.claimNo || claimNo || "결정"}`} className="h-8" />
+        <HwpxButton fileName={`조세심판원 ${d.claimNo || claimNo || "결정"}`} className="h-8" />
       </div>
       {sections
         .filter(([, text]) => text)

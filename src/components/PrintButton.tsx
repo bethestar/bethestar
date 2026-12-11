@@ -70,6 +70,8 @@ export function PrintNote({ source }: { source?: string }) {
     const m = navigator.userAgent.match(/Chrom(?:e|ium)\/(\d+)/);
     const marginBoxes = Boolean(m && Number(m[1]) >= 131);
     root.setAttribute("data-print-head", marginBoxes ? "margin" : "flow");
+    // 한글 저장(HwpxButton) 머리말에도 같은 출처를 쓴다
+    if (source) root.setAttribute("data-print-source", source);
     const style = document.createElement("style");
     style.setAttribute("data-print-head-style", "");
     const write = () => {
@@ -89,6 +91,7 @@ export function PrintNote({ source }: { source?: string }) {
       window.removeEventListener("beforeprint", write);
       style.remove();
       root.removeAttribute("data-print-head");
+      root.removeAttribute("data-print-source");
     };
   }, [source]);
   return (

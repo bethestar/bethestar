@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
+import HwpxButton from "@/components/HwpxButton";
 import { SingleBookmark } from "@/components/bookmark/Bookmarks";
 import { casePublicUrl, getCase, lawApiConfigured } from "@/lib/lawGoKr";
 
@@ -48,6 +49,7 @@ export default async function CaseDetailView({ caseId }: { caseId: string }) {
           }}
         />
         <PrintButton fileName={[detail.court, detail.caseNo].filter(Boolean).join(" ") || "판례"} className="h-8" />
+        <HwpxButton fileName={[detail.court, detail.caseNo].filter(Boolean).join(" ") || "판례"} className="h-8" />
       </div>
       {sections
         .filter(([, text]) => text)
