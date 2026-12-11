@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import QuickSearch from "@/components/home/QuickSearch";
 import AuthLinks, { useMeSummary } from "@/components/auth/AuthLinks";
+import NotificationBell from "@/components/auth/NotificationBell";
 import { signOut } from "@/app/auth/actions";
 import {
   mainMenuItems,
@@ -616,20 +617,25 @@ export default function Navbar() {
               <Image src="/semuin-logo.png" alt="세무인" width={98} height={40} priority className="h-10 w-auto" />
             </Link>
 
-            <div className="hidden sm:flex items-center gap-4 text-sm">
-              <AuthLinks />
-            </div>
+            <div className="flex items-center gap-2 sm:gap-4">
+              {/* 알림 종: 로그인했을 때만 보인다 */}
+              <NotificationBell />
 
-            {/* Mobile hamburger */}
-            <button
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 text-gray-600 hover:text-gray-900"
-              aria-label="메뉴 열기"
-            >
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
+              <div className="hidden sm:flex items-center gap-4 text-sm">
+                <AuthLinks />
+              </div>
+
+              {/* Mobile hamburger */}
+              <button
+                onClick={() => setMobileOpen(true)}
+                className="lg:hidden p-2 text-gray-600 hover:text-gray-900"
+                aria-label="메뉴 열기"
+              >
+                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
 

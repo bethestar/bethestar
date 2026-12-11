@@ -1,0 +1,62 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+
+/**
+ * 상단 종 아이콘: 로그인했을 때만 보이고, 안 읽은 알림 수를 빨간 숫자로 보인다.
+ * 화면을 옮길 때, 창으로 돌아올 때, 1분마다 다시 센다.
+ */
+export default function NotificationBell({ className = "" }: { className?: string }) {
+  const pathname = usePathname();
+  const [state, setState] = useState<{ signedIn: boolean; unread: number }>({ signedIn: false, unread: 0 });
+
+  useEffect(() => {
+    const supabase = createClient();
+    if (!supabase) return;
+    let alive = true;
+    const load = async () => {
+      const { data } = await supabase.auth.getSession();
+      const uid = data.session?.user.id;
+      if (!uid) return alive && setState({ signedIn: false, unread: 0 });
+      const { count, error } = await supabase
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", uid)
+        .is("read_at", null);
+      if (alive) setState({ signedIn: true, unread: error ? 0 : (count ?? 0) });
+    };
+    load();
+    const timer = setInterval(load, 60_000);
+    const onFocus = () => load();
+    window.addEventListener("focus", onFocus);
+    const { data } = supabase.auth.onAuthStateChange(() => load());
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      data.subscription.unsubscribe();
+    };
+  }, [pathname]);
+
+  if (!state.signedIn) return null;
+  const { unread } = state;
+  return (
+    <Link
+      href="/me/notifications"
+      aria-label={unread > 0 ? `알림 ${unread}개 안 읽음` : "알림"}
+      className={`relative inline-flex h-10 w-10 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-900 ${className}`}
+    >
+      <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+      </svg>
+      {unread > 0 && (
+        <span className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-red-500 px-1 text-center text-[11px] font-bold leading-[18px] text-white">
+          {unread > 99 ? "99+" : unread}
+        </span>
+      )}
+    </Link>
+  );
+}
