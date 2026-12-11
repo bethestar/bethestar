@@ -6,6 +6,7 @@ import { getMe } from "@/lib/supabase/server";
 import { deletePost } from "@/app/community/actions";
 import BoardTabs from "@/components/community/BoardTabs";
 import CommentForm from "./CommentForm";
+import CommentList from "./CommentList";
 import LikeButton from "./LikeButton";
 
 export async function generateMetadata({ params }: { params: Promise<{ postId: string }> }) {
@@ -62,17 +63,14 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
 
       <section className="mt-10 border-t border-gray-200 pt-6" aria-label="댓글">
         <h2 className="text-lg font-extrabold text-gray-900">댓글 {comments.length}</h2>
-        <ul className="mt-3">
-          {comments.map((c) => (
-            <li key={c.id} className="border-b border-gray-100 py-3">
-              <p className="text-xs text-gray-500">
-                <span className="font-semibold text-gray-800">{c.authorName}</span> · {c.authorRole} · {c.createdAt}
-                {c.authorId === post.authorId && <span className="ml-1 text-brand-700">글쓴이</span>}
-              </p>
-              <p className="mt-1 whitespace-pre-wrap break-words text-[15px] text-gray-900">{c.body}</p>
-            </li>
-          ))}
-        </ul>
+        <CommentList
+          comments={comments}
+          postId={postId}
+          boardId={boardId}
+          postAuthorId={post.authorId}
+          signedIn={Boolean(me)}
+          loginHref={loginHref}
+        />
         <div className="mt-4">
           {me ? (
             <CommentForm postId={postId} boardId={boardId} />

@@ -108,15 +108,19 @@ export async function getPost(id: string): Promise<PostDetail | null> {
   return { ...toPost(r), body: r.body ?? "", authorId: r.author_id ?? "", createdAtIso: r.created_at };
 }
 
+const COMMENT_COLUMNS = "id, body, author_id, created_at, author:profiles!comments_author_id_fkey(nickname, role)";
+
 export async function getComments(postId: string): Promise<Comment[]> {
   const supabase = await createClient();
   if (!supabase) return [];
-  const { data } = await supabase
-    .from("comments")
-    .select("id, body, author_id, created_at, author:profiles!comments_author_id_fkey(nickname, role)")
-    .eq("post_id", Number(postId))
-    .order("created_at", { ascending: true })
-    .limit(500);
+  const query = (cols: string) =>
+    supabase.from("comments").select(cols).eq("post_id", Number(postId)).order("created_at", { ascending: true }).limit(500);
+  let { data, error } = await query(`${COMMENT_COLUMNS}, parent_id`);
+  // 답글 칸(0006_comment_replies.sql)을 아직 안 만든 DB면 답글 없이 읽는다
+  if (error) {
+    console.error("[community] comments failed:", error.code, error.message);
+    ({ data, error } = await query(COMMENT_COLUMNS));
+  }
   if (!data) return [];
   return (
     data as unknown as {
@@ -124,6 +128,7 @@ export async function getComments(postId: string): Promise<Comment[]> {
       body: string;
       author_id: string;
       created_at: string;
+      parent_id?: number | null;
       author: Row["author"];
     }[]
   ).map((c) => {
@@ -135,6 +140,7 @@ export async function getComments(postId: string): Promise<Comment[]> {
       authorName: a?.nickname ?? "",
       authorRole: a?.role ?? "",
       createdAt: timeAgo(c.created_at),
+      parentId: c.parent_id ? String(c.parent_id) : undefined,
     };
   });
 }
