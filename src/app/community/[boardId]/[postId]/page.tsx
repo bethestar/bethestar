@@ -3,11 +3,11 @@ import { notFound } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
 import { ANSWER_LABEL, getComments, getPost, hasLiked } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
-import { deletePost } from "@/app/community/actions";
 import BoardTabs from "@/components/community/BoardTabs";
 import CommentForm from "./CommentForm";
 import CommentList from "./CommentList";
 import LikeButton from "./LikeButton";
+import DeletePostButton from "./DeletePostButton";
 
 export async function generateMetadata({ params }: { params: Promise<{ postId: string }> }) {
   const { postId } = await params;
@@ -38,6 +38,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
         <h1 className="mt-1 text-2xl font-extrabold leading-snug text-gray-900">{post.title}</h1>
         <p className="mt-2 text-sm text-gray-500">
           {post.authorName} · {post.authorRole} · {post.createdAt}
+          {post.edited && <span className="ml-1 text-gray-400">(수정됨)</span>}
         </p>
         <div className="mt-6 whitespace-pre-wrap break-words border-t border-gray-100 pt-6 text-[16px] leading-relaxed text-gray-900">
           {post.body}
@@ -52,23 +53,25 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
             </Link>
           )}
           {me?.id === post.authorId && (
-            <form action={deletePost}>
-              <input type="hidden" name="postId" value={postId} />
-              <input type="hidden" name="boardId" value={boardId} />
-              <button type="submit" className="h-11 rounded-full px-4 text-sm text-gray-400 hover:text-red-600">삭제</button>
-            </form>
+            <>
+              <Link href={`/community/${boardId}/${postId}/edit`} className="inline-flex h-11 items-center rounded-full px-4 text-sm text-gray-500 hover:text-gray-900">
+                수정
+              </Link>
+              <DeletePostButton postId={postId} boardId={boardId} />
+            </>
           )}
         </div>
       </article>
 
       <section className="mt-10 border-t border-gray-200 pt-6" aria-label="댓글">
-        <h2 className="text-lg font-extrabold text-gray-900">댓글 {comments.length}</h2>
+        <h2 className="text-lg font-extrabold text-gray-900">댓글 {comments.filter((c) => !c.deleted).length}</h2>
         <CommentList
           comments={comments}
           postId={postId}
           boardId={boardId}
           postAuthorId={post.authorId}
           signedIn={Boolean(me)}
+          meId={me?.id}
           loginHref={loginHref}
         />
         <div className="mt-4">

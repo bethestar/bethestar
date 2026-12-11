@@ -1,0 +1,31 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { communityCategories } from "@/lib/menuData";
+import { getPost } from "@/lib/community";
+import { getMe } from "@/lib/supabase/server";
+import WriteForm from "../../write/WriteForm";
+
+export const metadata = { title: "글 고치기 | 세무인 커뮤니티" };
+
+export default async function EditPostPage({ params }: { params: Promise<{ boardId: string; postId: string }> }) {
+  const { boardId, postId } = await params;
+  const board = communityCategories.find((c) => c.id === boardId);
+  const post = await getPost(postId);
+  if (!board || !post || post.boardId !== boardId) notFound();
+  const me = await getMe();
+  if (!me) redirect(`/login?next=/community/${boardId}/${postId}/edit`);
+  if (me.id !== post.authorId) redirect(`/community/${boardId}/${postId}`);
+
+  return (
+    <div className="mx-auto max-w-2xl px-4 pb-16 pt-6 sm:px-6">
+      <p className="text-sm text-gray-500">{board.label}</p>
+      <h1 className="mt-1 text-2xl font-extrabold text-gray-900">글 고치기</h1>
+      <div className="mt-6">
+        <WriteForm boardId={board.id} initial={{ postId, title: post.title, body: post.body, tag: post.tag }} />
+      </div>
+      <Link href={`/community/${boardId}/${postId}`} className="mt-3 block text-center text-sm text-gray-500 hover:text-gray-800">
+        취소
+      </Link>
+    </div>
+  );
+}
