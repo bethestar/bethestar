@@ -38,6 +38,8 @@ function excluded(el: HTMLElement, skip?: (el: HTMLElement) => boolean) {
   return getComputedStyle(el).display === "none";
 }
 
+const RANK: Record<HwpxStyle, number> = { body: 0, bold: 1, heading: 2, title: 3 };
+
 const BLOCK_SEL = "p, div, table, ul, ol, li, h1, h2, h3, h4, h5, h6, section, article, blockquote, pre, figure, dl";
 
 function isBlock(el: HTMLElement) {
@@ -56,6 +58,19 @@ function styleOf(el: HTMLElement): HwpxStyle {
 
 function walk(el: HTMLElement, out: HwpxBlock[], skip?: (el: HTMLElement) => boolean) {
   if (excluded(el, skip)) return;
+  // 인쇄에서 새 쪽으로 넘기는 묶음(즐겨찾기 모음의 판례 등)은 한글에서도 새 쪽으로
+  const cls0 = typeof el.className === "string" ? el.className : "";
+  if (cls0.includes("break-before-page") && out.length) {
+    const start = out.length;
+    walkInner(el, out, skip);
+    const firstP = out.slice(start).find((b) => b.type === "p");
+    if (firstP && firstP.type === "p") firstP.pageBreak = true;
+    return;
+  }
+  walkInner(el, out, skip);
+}
+
+function walkInner(el: HTMLElement, out: HwpxBlock[], skip?: (el: HTMLElement) => boolean) {
   if (el.tagName === "TABLE") {
     out.push(tableBlock(el as HTMLTableElement, skip));
     return;
@@ -65,6 +80,7 @@ function walk(el: HTMLElement, out: HwpxBlock[], skip?: (el: HTMLElement) => boo
   if ((cs.display === "flex" || cs.display === "inline-flex") && !cs.flexDirection.startsWith("column")) {
     const parts: string[] = [];
     let simple = true;
+    let style = styleOf(el);
     for (const n of Array.from(el.childNodes)) {
       if (n.nodeType === Node.TEXT_NODE) {
         if (n.textContent?.trim()) parts.push(n.textContent.trim());
@@ -74,11 +90,16 @@ function walk(el: HTMLElement, out: HwpxBlock[], skip?: (el: HTMLElement) => boo
           break;
         }
         const t = textOf(n, skip).replace(/\s+/g, " ").trim();
-        if (t) parts.push(t);
+        if (t) {
+          parts.push(t);
+          // 한 줄에 법 이름(h1) 같은 제목이 있으면 그 줄은 제목 모양으로
+          const inner = n.matches("h1, h2, h3") ? n : n.querySelector<HTMLElement>("h1, h2, h3");
+          if (inner && RANK[styleOf(inner)] > RANK[style]) style = styleOf(inner);
+        }
       }
     }
     if (simple) {
-      if (parts.length) out.push({ type: "p", text: parts.join(" "), style: styleOf(el), indent: indentOf(el) });
+      if (parts.length) out.push({ type: "p", text: parts.join(" "), style, indent: indentOf(el) });
       return;
     }
   }

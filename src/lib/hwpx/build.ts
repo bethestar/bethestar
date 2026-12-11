@@ -16,6 +16,8 @@ export interface HwpxPara {
   style?: HwpxStyle;
   /** 왼쪽 들여쓰기 단계 0~8 (한 단계 약 2.8mm) */
   indent?: number;
+  /** 이 문단부터 새 쪽 */
+  pageBreak?: boolean;
 }
 export interface HwpxCell {
   text: string;
@@ -37,23 +39,25 @@ const CHAR_HEADER = 9;
 const PARA_CENTER = 20;
 /** 들여쓰기 n단계 = 문단 모양 20+n (template.ts) */
 const PARA_INDENT = 20;
+/** 위 간격 있는 문단 (template.ts) */
+const PARA_SPACE_BEFORE = 29;
 
 export function buildHwpx(blocks: HwpxBlock[], opts: { header: string; title?: string }): Uint8Array {
   let pid = 1;
   const nextId = () => String(pid++);
 
-  const para = (inner: string, paraPr = 0) =>
-    `<hp:p id="${nextId()}" paraPrIDRef="${paraPr}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">${inner}</hp:p>`;
+  const para = (inner: string, paraPr = 0, pageBreak = false) =>
+    `<hp:p id="${nextId()}" paraPrIDRef="${paraPr}" styleIDRef="0" pageBreak="${pageBreak ? 1 : 0}" columnBreak="0" merged="0">${inner}</hp:p>`;
   const run = (text: string, charPr = 0) => `<hp:run charPrIDRef="${charPr}">${text ? `<hp:t>${esc(text)}</hp:t>` : "<hp:t/>"}</hp:run>`;
 
   const headerCtrl =
     `<hp:ctrl><hp:header id="${nextId()}" applyPageType="BOTH">` +
-    `<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="BOTTOM" linkListIDRef="0" linkListNextIDRef="0" textWidth="${TEXT_WIDTH}" textHeight="4252" hasTextRef="0" hasNumRef="0">` +
+    `<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="TOP" linkListIDRef="0" linkListNextIDRef="0" textWidth="${TEXT_WIDTH}" textHeight="2835" hasTextRef="0" hasNumRef="0">` +
     para(run(opts.header, CHAR_HEADER)) +
     `</hp:subList></hp:header></hp:ctrl>`;
   const footerCtrl =
     `<hp:ctrl><hp:footer id="${nextId()}" applyPageType="BOTH">` +
-    `<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="BOTTOM" linkListIDRef="0" linkListNextIDRef="0" textWidth="${TEXT_WIDTH}" textHeight="4252" hasTextRef="0" hasNumRef="0">` +
+    `<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="BOTTOM" linkListIDRef="0" linkListNextIDRef="0" textWidth="${TEXT_WIDTH}" textHeight="2835" hasTextRef="0" hasNumRef="0">` +
     para(
       `<hp:run charPrIDRef="${CHAR_HEADER}"><hp:ctrl><hp:autoNum num="1" numType="PAGE"><hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar="" supscript="0"/></hp:autoNum></hp:ctrl></hp:run>`,
       PARA_CENTER,
@@ -117,13 +121,14 @@ export function buildHwpx(blocks: HwpxBlock[], opts: { header: string; title?: s
     }
     const cp = CHAR[b.style ?? "body"];
     const lv = Math.max(0, Math.min(8, Math.round(b.indent ?? 0)));
-    const pp = lv ? PARA_INDENT + lv : 0;
-    for (const line of splitLines(b.text)) {
+    // 제목·소제목은 위에 간격을 둔다(맨 앞 제외)
+    const pp = lv ? PARA_INDENT + lv : (b.style === "title" || b.style === "heading") && !first ? PARA_SPACE_BEFORE : 0;
+    splitLines(b.text).forEach((line, i) => {
       if (first) {
         body.push(para(setupRun + run(line, cp), pp));
         first = false;
-      } else body.push(para(run(line, cp), pp));
-    }
+      } else body.push(para(run(line, cp), pp, i === 0 && Boolean(b.pageBreak)));
+    });
   }
   if (first) body.push(para(setupRun + run("")));
 
