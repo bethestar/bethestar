@@ -107,7 +107,20 @@ const COMMERCIAL_COLS: Column[] = [
   { key: "pricePerM2", label: "기준시가(원/㎡)", fmt: "int" },
   { key: "privateArea", label: "전용면적(㎡)", fmt: "area" },
   { key: "sharedArea", label: "공유면적(㎡)", fmt: "area" },
+  { key: "buildingArea", label: "건물면적(㎡)", fmt: "area" },
+  { key: "total", label: "총 기준시가(원)", fmt: "int" },
 ];
+
+/**
+ * 호별 기준시가 = 고시한 단위면적(㎡)당 가액 × 건물면적(전용면적 + 공용면적).
+ * 근거: 「2026년 오피스텔 및 상업용 건물에 대한 기준시가 고시」(국세청고시 제2025-38호) 제5조 제1항.
+ * 면적은 소수 셋째 자리까지 맞춰 더하고, 금액은 원 단위로 반올림한다(고시에 원 미만 처리 규정은 없다).
+ */
+export function commercialTotal(pricePerM2: number | null, privateArea: number | null, sharedArea: number | null): { buildingArea: number | null; total: number | null } {
+  if (privateArea === null && sharedArea === null) return { buildingArea: null, total: null };
+  const buildingArea = Math.round(((privateArea ?? 0) + (sharedArea ?? 0)) * 1000) / 1000;
+  return { buildingArea, total: pricePerM2 === null ? null : Math.round(pricePerM2 * buildingArea) };
+}
 
 /** 종류별 표 열 (엑셀도 이 정의를 쓴다) */
 export const KIND_COLUMNS: Record<Kind, Column[]> = { land: LAND_COLS, apt: APT_COLS, house: HOUSE_COLS, commercial: COMMERCIAL_COLS };
@@ -230,7 +243,10 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt): 
   const units = await getCommercialPrices(pnu, { latestOnly: true });
   const list: Unit[] = units.data.map((u) => ({ dong: u.dong, floor: u.floor, ho: u.ho, area: u.privateArea }));
   const picked = unit.ho !== undefined && list.some((u) => u.dong === (unit.dong ?? "") && u.floor === (unit.floor ?? "") && u.ho === unit.ho);
-  const notes = ["기준시가는 ㎡당 가격입니다. 국세청이 고시한 건물(오피스텔, 일정 규모 이상 상업용 건물)만 값이 있습니다."];
+  const notes = [
+    "기준시가는 ㎡당 가격입니다. 국세청이 고시한 건물(오피스텔, 일정 규모 이상 상업용 건물)만 값이 있습니다.",
+    "총 기준시가 = ㎡당 기준시가 × 건물면적(전용면적 + 공유면적)입니다(국세청고시 제2025-38호 제5조 제1항). 원 미만은 반올림했습니다.",
+  ];
   if (!picked) return { ...base, columns: COMMERCIAL_COLS, units: list, needUnit: list.length > 0, source: units.source, message: units.message ?? "", notes };
   const c = await getCommercialPrices(pnu, { dong: unit.dong ?? "", floor: unit.floor ?? "", ho: unit.ho });
   return {
@@ -241,7 +257,7 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt): 
     years: c.data.map((r) => r.year),
     rows: c.data
       .filter((r) => inRange(r.year, from, to))
-      .map((r) => ({ year: r.year, noticeDate: r.noticeDate, dong: r.dong, floor: r.floor, ho: r.ho, pricePerM2: r.pricePerM2, privateArea: r.privateArea, sharedArea: r.sharedArea })),
+      .map((r) => ({ year: r.year, noticeDate: r.noticeDate, dong: r.dong, floor: r.floor, ho: r.ho, pricePerM2: r.pricePerM2, privateArea: r.privateArea, sharedArea: r.sharedArea, ...commercialTotal(r.pricePerM2, r.privateArea, r.sharedArea) })),
     source: worst(units.source, c.source),
     message: c.message ?? "",
     notes,
