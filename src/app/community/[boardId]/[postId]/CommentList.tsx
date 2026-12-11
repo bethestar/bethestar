@@ -60,7 +60,7 @@ export default function CommentList({
       {roots.map((c) => {
         const replies = repliesOf.get(c.id) ?? [];
         return (
-          <li key={c.id} className="border-b border-gray-100 py-3">
+          <li key={c.id} id={`c${c.id}`} className="scroll-mt-40 target:bg-brand-50/50 border-b border-gray-100 py-3">
             {meta(c)}
             <p className="mt-1 whitespace-pre-wrap break-words text-[15px] text-gray-900">{c.body}</p>
             <div className="mt-1.5">{replyButton(c.id, "")}</div>
@@ -68,7 +68,7 @@ export default function CommentList({
             {(replies.length > 0 || open?.rootId === c.id) && (
               <ul className="mt-2 space-y-2 border-l-2 border-gray-200 pl-3 sm:ml-2 sm:pl-4" aria-label="답글">
                 {replies.map((r) => (
-                  <li key={r.id} className="rounded-lg bg-gray-50 px-3 py-2.5">
+                  <li key={r.id} id={`c${r.id}`} className="scroll-mt-40 rounded-lg bg-gray-50 px-3 py-2.5 target:ring-2 target:ring-brand-300">
                     {meta(r)}
                     <p className="mt-1 whitespace-pre-wrap break-words text-[15px] text-gray-900">{r.body}</p>
                     <div className="mt-1.5">{replyButton(c.id, r.authorName ? `@${r.authorName} ` : "")}</div>
