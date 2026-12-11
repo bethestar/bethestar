@@ -105,7 +105,7 @@ export default function RealtyUnifiedView() {
       </Card>
 
       <Card title="상업용건물 기준시가" href={commercial.units.length ? more("/realty/commercial", ["cdong", "cfloor", "cho"]) : undefined}>
-        <UnitSection d={commercial} prefix="c" label="동·층·호" asOf={asOf} cols={["privateArea", "pricePerM2"]} head={["전용면적(㎡)", "기준시가(원/㎡)"]} />
+        <UnitSection d={commercial} prefix="c" label="동·층·호" asOf={asOf} cols={["buildingArea", "pricePerM2", "total"]} head={["건물면적(㎡)", "기준시가(원/㎡)", "총 기준시가(원)"]} />
       </Card>
 
       {(house.buildings.length > 0 || house.lots.length > 0 || apt.units.length > 0 || house.years.length > 0 || commercial.units.length > 0) && (
@@ -240,7 +240,7 @@ function MiniTable({ head, rows }: { head: string[]; rows: string[][] }) {
 }
 
 /** 최근 연도와 기준일 당시 연도 */
-function PriceRows({ d, asOf, cols, head }: { d: Detail; asOf?: string; cols: [string, string]; head: [string, string] }) {
+function PriceRows({ d, asOf, cols, head }: { d: Detail; asOf?: string; cols: string[]; head: string[] }) {
   if (d.source === "error") return <Empty>자료를 불러오지 못했습니다. {d.message}</Empty>;
   if (!d.years.length) return <Empty />;
   const pick = pickYears(d, asOf);
@@ -253,7 +253,7 @@ function PriceRows({ d, asOf, cols, head }: { d: Detail; asOf?: string; cols: [s
         head={["가격 기준연도", ...head]}
         rows={pick.rows.map(({ year, tag }) => {
           const r = d.rows.find((x) => x.year === year);
-          return [`${year} (${tag})`, cell(r, cols[0]), r ? cell(r, cols[1]) : "등록된 가격이 없음"];
+          return [`${year} (${tag})`, ...cols.map((k, i) => (!r && i === cols.length - 1 ? "등록된 가격이 없음" : cell(r, k)))];
         })}
       />
       <PickNote note={pick.note} />
@@ -262,7 +262,7 @@ function PriceRows({ d, asOf, cols, head }: { d: Detail; asOf?: string; cols: [s
 }
 
 /** 동·호를 골라야 하는 종류(공동주택·상업용) */
-function UnitSection({ d, prefix, label: unitLabel, ...rest }: { d: Detail; prefix: "" | "c"; label: string; asOf?: string; cols: [string, string]; head: [string, string] }) {
+function UnitSection({ d, prefix, label: unitLabel, ...rest }: { d: Detail; prefix: "" | "c"; label: string; asOf?: string; cols: string[]; head: string[] }) {
   if (d.source === "error") return <Empty>자료를 불러오지 못했습니다. {d.message}</Empty>;
   if (!d.units.length) return <Empty />;
   return (
