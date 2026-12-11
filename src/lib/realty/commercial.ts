@@ -14,32 +14,42 @@ export async function getCommercialPrices(
   if (!supabaseReady) return { data: [], source: "demo", message: "DB 연결 전이라 상업용 기준시가를 불러오지 못했습니다." };
   try {
     const sb = createSupabase(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
-    let query = sb
+    // 건물(필지·연도·상가건물번호) 한 줄에 호 목록(units)이 묶여 있다 (migration 0005)
+    const { data, error } = await sb
       .from("realty_commercial_prices")
-      .select("year, notice_date, building_no, block, dong, floor, ho, price_per_m2, private_area, shared_area")
-      .eq("pnu", pnu);
-    if (opt.dong !== undefined) query = query.eq("dong", opt.dong);
-    if (opt.floor !== undefined) query = query.eq("floor", opt.floor);
-    if (opt.ho !== undefined) query = query.eq("ho", opt.ho);
-    if (opt.latestOnly) {
-      // 호 고르기용: 가장 최근 고시연도 한 해치만
-      const { data: top } = await sb.from("realty_commercial_prices").select("year").eq("pnu", pnu).order("year", { ascending: false }).limit(1);
-      if (!top?.length) return { data: [], source: "live" };
-      query = query.eq("year", top[0].year as number);
-    }
-    const { data, error } = await query.order("year", { ascending: false }).limit(5000);
+      .select("year, notice_date, building_no, name, units")
+      .eq("pnu", pnu)
+      .order("year", { ascending: false })
+      .limit(500);
     if (error) throw new Error(error.message);
-    const list: CommercialPrice[] = (data ?? []).map((r) => ({
-      year: r.year as number,
-      noticeDate: (r.notice_date as string | null) ?? "",
-      building: [r.block, r.building_no].filter(Boolean).join(" "),
-      dong: (r.dong as string) ?? "",
-      floor: (r.floor as string) ?? "",
-      ho: (r.ho as string) ?? "",
-      pricePerM2: r.price_per_m2 === null ? null : Number(r.price_per_m2),
-      privateArea: r.private_area === null ? null : Number(r.private_area),
-      sharedArea: r.shared_area === null ? null : Number(r.shared_area),
-    }));
+    const rows = data ?? [];
+    // 호 고르기용: 가장 최근 고시연도 한 해치만
+    const top = rows.length ? (rows[0].year as number) : 0;
+    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+    const s = (v: unknown) => (typeof v === "string" ? v : "");
+    const list: CommercialPrice[] = [];
+    for (const r of rows) {
+      if (opt.latestOnly && r.year !== top) continue;
+      const units = Array.isArray(r.units) ? (r.units as unknown[]) : [];
+      for (const u of units) {
+        if (!Array.isArray(u)) continue;
+        const [dong, floor, ho] = [s(u[0]), s(u[1]), s(u[2])];
+        if (opt.dong !== undefined && opt.dong !== dong) continue;
+        if (opt.floor !== undefined && opt.floor !== floor) continue;
+        if (opt.ho !== undefined && opt.ho !== ho) continue;
+        list.push({
+          year: r.year as number,
+          noticeDate: (r.notice_date as string | null) ?? "",
+          building: s(r.name) || s(r.building_no),
+          dong,
+          floor,
+          ho,
+          pricePerM2: n(u[3]),
+          privateArea: n(u[4]),
+          sharedArea: n(u[5]),
+        });
+      }
+    }
     list.sort((a, b) => b.year - a.year || a.dong.localeCompare(b.dong, "ko", { numeric: true }) || a.ho.localeCompare(b.ho, "ko", { numeric: true }));
     return { data: list, source: "live" };
   } catch (e) {
