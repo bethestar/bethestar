@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { saveHwpx } from "@/components/HwpxButton";
 
 /**
  * 법령 본문에서 조문을 골라 인쇄하기.
@@ -58,6 +59,31 @@ export function PrintPickProvider({ docName, labels, children }: { docName: stri
     window.print();
   };
 
+  // 고른 조문만 한글 파일로 (인쇄와 같은 규칙: 고르지 않은 조문·장절 제목은 뺀다)
+  const [saving, setSaving] = useState(false);
+  const hwpxPicked = async () => {
+    if (picked.size === 0 || saving) return;
+    const order = Array.from(picked)
+      .map((a) => document.getElementById(a))
+      .filter((el): el is HTMLElement => Boolean(el))
+      .sort((x, y) => (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    const firstLabel = order[0] ? labels[order[0].id] : "";
+    setSaving(true);
+    try {
+      await saveHwpx({
+        fileName: `${docName} ${firstLabel}${order.length > 1 ? ` 외 ${order.length - 1}개` : ""}`,
+        skip: (el) =>
+          (el.tagName === "SECTION" && Boolean(el.id) && Boolean(el.closest("main article")) && !picked.has(el.id)) ||
+          (el.tagName === "H2" && Boolean(el.closest("main article"))),
+      });
+    } catch (e) {
+      console.error(e);
+      alert("한글 파일을 만들지 못했어요. 잠시 뒤 다시 해 주세요.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <PickCtx.Provider value={value}>
       {children}
@@ -81,7 +107,16 @@ export function PrintPickProvider({ docName, labels, children }: { docName: stri
               onClick={printPicked}
               className="whitespace-nowrap rounded-full bg-brand-600 px-4 py-1.5 font-semibold text-white hover:bg-brand-700"
             >
-              선택한 조문 인쇄·PDF
+              <span className="hidden sm:inline">선택한 조문 </span>인쇄·PDF
+            </button>
+            <button
+              type="button"
+              onClick={hwpxPicked}
+              disabled={saving}
+              title="고른 조문을 한글(.hwpx) 파일로 저장"
+              className="whitespace-nowrap rounded-full border border-brand-600 px-3 py-1.5 font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-60"
+            >
+              {saving ? "만드는 중…" : "한글"}
             </button>
           </div>
         </div>

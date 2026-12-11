@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
+import HwpxButton from "@/components/HwpxButton";
 
 /**
  * 법령 본문 화면 위쪽 (세법·기타법 공통): 경로 → 법령 이름 → 본문 고르는 칩.
@@ -68,7 +69,7 @@ export default function LawPageHeader({
       ref={boxRef}
       className="sticky top-[var(--law-head-top,0px)] z-30 print:static print:mx-0 print:mt-0 print:border-gray-300 print:px-0 print:shadow-none -mx-4 -mt-6 mb-4 border-b border-gray-200 bg-white px-4 pb-2 pt-2.5 shadow-[0_6px_12px_-10px_rgba(0,0,0,0.25)] sm:-mx-6 sm:-mt-8 sm:px-6 lg:mx-0 lg:mb-6 lg:flex lg:items-center lg:gap-5 lg:px-0 lg:py-3"
     >
-      <div className={`flex min-w-0 items-center gap-1.5 text-[13px] text-gray-400 lg:shrink-0 lg:pr-0 lg:text-sm ${print ? "pr-24" : ""}`}>
+      <div className={`flex min-w-0 items-center gap-1.5 text-[13px] text-gray-400 lg:shrink-0 lg:pr-0 lg:text-sm ${print ? "pr-[11.5rem]" : ""}`}>
         <nav aria-label="경로" className="flex shrink-0 items-center gap-1.5 print:hidden">
           {crumbs.map((c, i) => (
             <span key={i} className="flex items-center gap-1.5">
@@ -110,7 +111,10 @@ export default function LawPageHeader({
       {print && (
         <>
           {/* 폰: 경로 줄 오른쪽 끝, PC: 칩 줄 오른쪽 끝 */}
-          <PrintButton fileName={print.fileName} className="absolute right-4 top-2 h-7 sm:right-6 lg:static lg:h-8" />
+          <span className="absolute right-4 top-2 flex gap-1.5 sm:right-6 lg:static print:hidden">
+            <PrintButton fileName={print.fileName} className="h-7 lg:h-8" />
+            <HwpxButton fileName={print.fileName} className="h-7 lg:h-8" />
+          </span>
           <PrintNote source={print.source} />
         </>
       )}

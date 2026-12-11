@@ -5,6 +5,7 @@ import { getCase, getLawDocument, getTribunal, lawApiConfigured, type LawArticle
 import { displayLineText } from "@/lib/lawDelegation";
 import LawLineText from "@/components/law/LawLineText";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
+import HwpxButton from "@/components/HwpxButton";
 import OrderList from "./OrderList";
 
 export const metadata = { title: "즐겨찾기 인쇄 | 세무인", robots: { index: false, follow: false } };
@@ -59,7 +60,12 @@ export default async function BookmarkPrintPage({ searchParams }: { searchParams
         <Link href="/me/bookmarks" className="text-sm text-gray-500 hover:text-brand-700">
           &larr; 즐겨찾기
         </Link>
-        {found > 0 && <PrintButton fileName="즐겨찾기 모음" primary className="h-9" />}
+        {found > 0 && (
+          <span className="flex gap-1.5">
+            <PrintButton fileName="즐겨찾기 모음" primary className="h-9" />
+            <HwpxButton fileName="즐겨찾기 모음" primary className="h-9" />
+          </span>
+        )}
       </div>
       <PrintNote source="국가법령정보센터(www.law.go.kr)" />
       <h1 className="mb-1 text-2xl font-bold text-gray-900 print:hidden">즐겨찾기 모음 {found}건</h1>
