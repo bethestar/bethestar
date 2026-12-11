@@ -30,6 +30,8 @@ export interface Comment {
   authorName: string;
   authorRole: string;
   createdAt: string;
+  /** 답글이면 부모 댓글 id. 댓글이면 없음 */
+  parentId?: string;
 }
 
 /** 세무 Q&A 말머리 */

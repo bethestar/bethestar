@@ -48,15 +48,22 @@ export async function addComment(_prev: FormState, form: FormData): Promise<Form
   const postId = String(form.get("postId") ?? "");
   const boardId = String(form.get("boardId") ?? "");
   const body = String(form.get("body") ?? "").trim();
+  const parentRaw = String(form.get("parentId") ?? "");
   if (!/^\d+$/.test(postId)) return { error: "글을 찾을 수 없어요." };
-  if (body.length < 1 || body.length > 5000) return { error: "댓글을 써 주세요." };
+  if (parentRaw && !/^\d+$/.test(parentRaw)) return { error: "댓글을 찾을 수 없어요." };
+  if (body.length < 1 || body.length > 5000) return { error: parentRaw ? "답글을 써 주세요." : "댓글을 써 주세요." };
 
   const { supabase, user } = await requireUser();
   if (!supabase) return { error: "회원 기능 준비 중이에요." };
   if (!user) redirect(`/login?next=/community/${boardId}/${postId}`);
 
-  const { error } = await supabase.from("comments").insert({ post_id: Number(postId), body, author_id: user.id });
-  if (error) return { error: "댓글을 저장하지 못했어요." };
+  // 답글에 단 답글은 DB(0006 트리거)가 맨 위 댓글 아래로 붙인다
+  const row = { post_id: Number(postId), body, author_id: user.id, ...(parentRaw ? { parent_id: Number(parentRaw) } : {}) };
+  const { error } = await supabase.from("comments").insert(row);
+  if (error) {
+    console.error("[community] comment insert failed:", error.code, error.message);
+    return { error: parentRaw ? "답글을 저장하지 못했어요." : "댓글을 저장하지 못했어요." };
+  }
   revalidatePath(`/community/${boardId}/${postId}`);
   return {};
 }
