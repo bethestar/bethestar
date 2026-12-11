@@ -21,6 +21,7 @@ export interface PostDetail extends Post {
   body: string;
   authorId: string;
   createdAtIso: string;
+  edited?: boolean;
 }
 
 export interface Comment {
@@ -32,6 +33,10 @@ export interface Comment {
   createdAt: string;
   /** 답글이면 부모 댓글 id. 댓글이면 없음 */
   parentId?: string;
+  /** 답글이 있어 자리만 남긴 삭제 댓글 */
+  deleted?: boolean;
+  /** 고친 적 있음 */
+  edited?: boolean;
 }
 
 /** 세무 Q&A 말머리 */

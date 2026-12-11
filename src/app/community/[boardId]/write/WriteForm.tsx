@@ -1,22 +1,30 @@
 "use client";
 
 import { useActionState } from "react";
-import { createPost, type FormState } from "@/app/community/actions";
+import { createPost, updatePost, type FormState } from "@/app/community/actions";
 import { QNA_TAGS } from "@/lib/communityShared";
 
-export default function WriteForm({ boardId }: { boardId: string }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(createPost, {});
+/** 글쓰기 칸. initial(글 id·제목·본문·말머리)을 주면 고치기 화면이 된다 */
+export default function WriteForm({
+  boardId,
+  initial,
+}: {
+  boardId: string;
+  initial?: { postId: string; title: string; body: string; tag?: string };
+}) {
+  const [state, action, pending] = useActionState<FormState, FormData>(initial ? updatePost : createPost, {});
   const isQna = boardId === "qna";
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="boardId" value={boardId} />
+      {initial && <input type="hidden" name="postId" value={initial.postId} />}
       {isQna && (
         <fieldset>
           <legend className="mb-1.5 block text-sm font-medium text-gray-700">세목</legend>
           <div className="flex flex-wrap gap-2">
             {QNA_TAGS.map((t) => (
               <label key={t} className="flex h-10 cursor-pointer items-center gap-2 rounded-full border border-gray-300 px-4 text-sm has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50">
-                <input type="radio" name="tag" value={t} required className="accent-brand-600" />
+                <input type="radio" name="tag" value={t} required defaultChecked={initial?.tag === t} className="accent-brand-600" />
                 {t}
               </label>
             ))}
@@ -25,19 +33,19 @@ export default function WriteForm({ boardId }: { boardId: string }) {
       )}
       <div>
         <label htmlFor="title" className="mb-1.5 block text-sm font-medium text-gray-700">제목</label>
-        <input id="title" name="title" required minLength={2} maxLength={100}
+        <input id="title" name="title" required minLength={2} maxLength={100} defaultValue={initial?.title}
           className="h-12 w-full rounded-lg border border-gray-300 px-4 text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
       </div>
       <div>
         <label htmlFor="body" className="mb-1.5 block text-sm font-medium text-gray-700">본문</label>
-        <textarea id="body" name="body" required minLength={2} maxLength={20000} rows={12}
+        <textarea id="body" name="body" required minLength={2} maxLength={20000} rows={12} defaultValue={initial?.body}
           placeholder={isQna ? "사실관계(취득·양도 시기, 금액 등)를 적어 주시면 답이 빨라요. 고객 이름·주민번호 같은 개인정보는 빼 주세요." : "고객 이름·주민번호 같은 개인정보는 빼 주세요."}
           className="w-full rounded-lg border border-gray-300 p-4 text-base leading-relaxed focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
       </div>
       {state.error && <p className="text-sm text-red-600" role="alert">{state.error}</p>}
       <button type="submit" disabled={pending}
         className="h-12 w-full rounded-lg bg-brand-600 text-[15px] font-bold text-white hover:bg-brand-700 disabled:opacity-60">
-        {pending ? "올리는 중…" : "올리기"}
+        {pending ? (initial ? "저장 중…" : "올리는 중…") : initial ? "고친 내용 저장" : "올리기"}
       </button>
     </form>
   );
