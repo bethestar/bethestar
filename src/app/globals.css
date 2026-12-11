@@ -78,7 +78,11 @@ body {
 @media print {
   @page {
     size: A4;
-    margin: 15mm 14mm 16mm;
+    margin: 18mm 14mm 16mm;
+  }
+  /* 머리글을 쪽 여백 상자로 넣는 브라우저에서는 본문 맨 위 한 줄을 뺀다 (PrintNote) */
+  html[data-print-head="margin"] .print-head-flow {
+    display: none !important;
   }
   html,
   body {

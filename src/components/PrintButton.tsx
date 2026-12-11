@@ -55,12 +55,45 @@ export default function PrintButton({ fileName, className = "", primary = false 
   );
 }
 
-/** 인쇄물 맨 위에만 나오는 한 줄: 어디서 언제 뽑았는지. */
+/**
+ * 인쇄물 머리글: "세무인(www.semuin.co.kr)에서 저장 · 날짜 · 출처", 바닥글: 쪽 번호.
+ *
+ * - 크롬·엣지·삼성 인터넷 등 크로미움 131 이상: CSS 쪽 여백 상자(@page @top-left 등)로 **모든 쪽** 위·아래에 넣는다.
+ *   (https://developer.chrome.com/blog/print-margins — Chrome 131 부터 지원)
+ * - 그 밖(사파리·파이어폭스 등 여백 상자 미지원): 본문 맨 위 한 줄로 첫 쪽에만 넣는다.
+ * 날짜는 인쇄 창을 열 때마다 다시 정한다.
+ */
 export function PrintNote({ source }: { source?: string }) {
   const date = useSyncExternalStore(noop, () => today("."), () => "");
+  useEffect(() => {
+    const root = document.documentElement;
+    const m = navigator.userAgent.match(/Chrom(?:e|ium)\/(\d+)/);
+    const marginBoxes = Boolean(m && Number(m[1]) >= 131);
+    root.setAttribute("data-print-head", marginBoxes ? "margin" : "flow");
+    const style = document.createElement("style");
+    style.setAttribute("data-print-head-style", "");
+    const write = () => {
+      const q = (t: string) => JSON.stringify(t);
+      style.textContent = marginBoxes
+        ? `@media print { @page {
+            @top-left { content: ${q(`세무인(www.semuin.co.kr)에서 저장 · ${today(".")}`)}; font-size: 8pt; color: #777; vertical-align: bottom; padding-bottom: 3mm; }
+            ${source ? `@top-right { content: ${q(`출처: ${source}`)}; font-size: 8pt; color: #777; vertical-align: bottom; padding-bottom: 3mm; }` : ""}
+            @bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; color: #777; }
+          } }`
+        : "";
+    };
+    write();
+    document.head.appendChild(style);
+    window.addEventListener("beforeprint", write);
+    return () => {
+      window.removeEventListener("beforeprint", write);
+      style.remove();
+      root.removeAttribute("data-print-head");
+    };
+  }, [source]);
   return (
-    <p className="hidden text-[9pt] text-gray-500 print:block">
-      세무인(www.semuin.co.kr){date && ` · ${date} 출력`}
+    <p className="print-head-flow hidden text-[9pt] text-gray-500 print:block">
+      세무인(www.semuin.co.kr)에서 저장{date && ` · ${date}`}
       {source && ` · 출처: ${source}`}
     </p>
   );

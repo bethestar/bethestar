@@ -62,8 +62,8 @@ export default async function BookmarkPrintPage({ searchParams }: { searchParams
         {found > 0 && <PrintButton fileName="즐겨찾기 모음" primary className="h-9" />}
       </div>
       <PrintNote source="국가법령정보센터(www.law.go.kr)" />
-      <h1 className="mb-1 text-2xl font-bold text-gray-900 print:text-[15pt]">즐겨찾기 모음 {found}건</h1>
-      <p className="mb-6 text-sm text-gray-500 print:text-[9pt]">즐겨찾기할 때가 아니라 지금 자료에서 다시 읽은 본문이에요. 조문은 지금 시행 중인 법령 기준이에요.</p>
+      <h1 className="mb-1 text-2xl font-bold text-gray-900 print:hidden">즐겨찾기 모음 {found}건</h1>
+      <p className="mb-6 text-sm text-gray-500 print:hidden">본문은 지금 시행 중인 법령을 새로 불러온 거예요. 즐겨찾기한 뒤 개정됐다면 바뀐 내용으로 나와요.</p>
       {items.length > 1 && (
         <div className="mb-6 rounded-xl border border-gray-200 print:hidden">
           <p className="border-b border-gray-100 px-4 py-2.5 text-sm font-semibold text-gray-900">
