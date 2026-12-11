@@ -28,10 +28,11 @@ const TABS = [
     icon: "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v4",
   },
   {
-    label: "내 정보",
-    href: "/me",
-    match: (p: string) => p.startsWith("/me") || p.startsWith("/login") || p.startsWith("/signup"),
-    icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+    // 12/12 사용자 결정: 하단은 5칸 유지, "내 정보"는 상단 머리글 사람 아이콘으로 옮기고 이 자리에 부동산
+    label: "부동산",
+    href: "/realty",
+    match: (p: string) => p.startsWith("/realty"),
+    icon: "M3 21h18M5 21V10l5-4 5 4v11M15 21v-8h4v8M8 13h4M8 17h4",
   },
 ];
 

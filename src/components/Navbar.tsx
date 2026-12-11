@@ -621,6 +621,17 @@ export default function Navbar() {
               {/* 알림 종: 로그인했을 때만 보인다 */}
               <NotificationBell />
 
+              {/* 폰: 내 정보(하단 탭에서 옮김). sm 이상은 옆의 로그인·내 정보 버튼을 쓴다 */}
+              <Link
+                href="/me"
+                aria-label="내 정보"
+                className="sm:hidden inline-flex h-10 w-10 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+              >
+                <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" />
+                </svg>
+              </Link>
+
               <div className="hidden sm:flex items-center gap-4 text-sm">
                 <AuthLinks />
               </div>
