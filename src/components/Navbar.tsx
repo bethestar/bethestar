@@ -651,8 +651,9 @@ export default function Navbar() {
         </div>
 
         {/* Desktop menu row */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 hidden lg:flex items-center justify-between gap-8">
-          <nav className="flex items-center gap-8 h-14">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 hidden lg:flex items-center justify-between gap-6">
+          {/* 1024~1279px 창에서 메뉴 글자가 두 줄로 깨지지 않게: 줄바꿈 금지, 간격·검색창 폭을 줄인다 */}
+          <nav className="flex items-center gap-5 xl:gap-8 h-14">
             {mainMenuItems.map((item) => (
               <div
                 key={item.id}
@@ -662,7 +663,7 @@ export default function Navbar() {
               >
                 <Link
                   href={item.href}
-                  className={`h-full inline-flex items-center text-[15px] font-semibold transition-colors border-b-2 ${
+                  className={`h-full inline-flex items-center whitespace-nowrap text-[15px] font-semibold transition-colors border-b-2 ${
                     activeMenu === item.id
                       ? "text-brand-600 border-brand-600"
                       : "text-gray-800 border-transparent hover:text-brand-600"
@@ -677,7 +678,7 @@ export default function Navbar() {
             ))}
           </nav>
           {/* 검색창(PC): 메뉴 줄 오른쪽, 모든 페이지에서 상단에 고정 */}
-          <div className="w-[440px] shrink-0">
+          <div className="w-[320px] xl:w-[440px] shrink-0">
             <QuickSearch compact />
           </div>
         </div>
