@@ -1,5 +1,5 @@
 import "server-only";
-import type { AttachedLot, BuildingInfo, Fetched } from "./types";
+import type { AttachedLot, BuildingInfo, BuildingRecap, Fetched } from "./types";
 import * as demo from "./demo";
 import { lotLabel, makePnu, parsePnu } from "./pnu";
 
@@ -30,36 +30,58 @@ const ymd = (v: unknown) => {
   return /^\d{8}$/.test(t) ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6)}` : "";
 };
 
-/** 필지 하나에 대한 오퍼레이션 호출 (하루 캐시). 줄 목록을 돌려준다. */
+/** 한 쪽 요청. 응답이 JSON 이 아니면(공공데이터포털 일시 오류 쪽지 등) 캐시를 거치지 않고 한 번 더 받는다. */
+async function fetchPage(url: string): Promise<Row> {
+  for (let attempt = 0; ; attempt++) {
+    const init = attempt === 0 ? ({ next: { revalidate: 60 * 60 * 24 } } as RequestInit) : ({ cache: "no-store" } as RequestInit);
+    const res = await fetch(url, init);
+    const text = await res.text();
+    // 공공데이터포털은 키·신청 문제를 XML 이나 다른 모양의 JSON 으로 알려 준다. 사유 코드만 뽑아 보인다(키·주소는 넣지 않는다).
+    const reason = /<returnAuthMsg>([^<]+)</.exec(text)?.[1] ?? /"(?:errMsg|returnAuthMsg|resultMsg)"\s*:\s*"([^"]+)"/.exec(text)?.[1] ?? "";
+    let json: Row | null = null;
+    try {
+      json = res.ok ? (JSON.parse(text) as Row) : null;
+    } catch {
+      json = null;
+    }
+    if (json) return json;
+    if (attempt >= 1) {
+      if (!res.ok) throw new Error(`건축물대장 응답 오류 ${res.status}${reason ? ` (${reason})` : ""}`);
+      throw new Error(`건축물대장 응답을 읽지 못했습니다${reason ? ` (${reason})` : ""}`);
+    }
+  }
+}
+
+const PAGE_ROWS = 100;
+const MAX_PAGES = 10;
+
+/** 필지 하나에 대한 오퍼레이션 호출 (하루 캐시). 100줄이 넘으면 totalCount 까지 다음 쪽을 이어 받는다(최대 1,000줄). */
 async function call(op: string, pnu: string): Promise<Row[]> {
   const p = parsePnu(pnu);
-  const sp = new URLSearchParams({
-    serviceKey: KEY,
-    sigunguCd: p.sigunguCd,
-    bjdongCd: p.bjdongCd,
-    platGbCd: p.mountain ? "1" : "0",
-    bun: String(p.bun).padStart(4, "0"),
-    ji: String(p.ji).padStart(4, "0"),
-    _type: "json",
-    numOfRows: "100",
-    pageNo: "1",
-  });
-  const res = await fetch(`${BASE}/${op}?${sp}`, { next: { revalidate: 60 * 60 * 24 } } as RequestInit);
-  const text = await res.text();
-  // 공공데이터포털은 키·신청 문제를 XML 이나 다른 모양의 JSON 으로 알려 준다. 사유 코드만 뽑아 보인다(키·주소는 넣지 않는다).
-  const reason = /<returnAuthMsg>([^<]+)</.exec(text)?.[1] ?? /"(?:errMsg|returnAuthMsg|resultMsg)"\s*:\s*"([^"]+)"/.exec(text)?.[1] ?? "";
-  if (!res.ok) throw new Error(`건축물대장 응답 오류 ${res.status}${reason ? ` (${reason})` : ""}`);
-  let json: Row;
-  try {
-    json = JSON.parse(text) as Row;
-  } catch {
-    throw new Error(`건축물대장 응답을 읽지 못했습니다${reason ? ` (${reason})` : ""}`);
+  const out: Row[] = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const sp = new URLSearchParams({
+      serviceKey: KEY,
+      sigunguCd: p.sigunguCd,
+      bjdongCd: p.bjdongCd,
+      platGbCd: p.mountain ? "1" : "0",
+      bun: String(p.bun).padStart(4, "0"),
+      ji: String(p.ji).padStart(4, "0"),
+      _type: "json",
+      numOfRows: String(PAGE_ROWS),
+      pageNo: String(page),
+    });
+    const json = await fetchPage(`${BASE}/${op}?${sp}`);
+    const header = (json.response as Row | undefined)?.header as Row | undefined;
+    if (header && s(header.resultCode) !== "" && s(header.resultCode) !== "00") throw new Error(`건축물대장 오류 ${s(header.resultCode)} ${s(header.resultMsg)}`.trim());
+    const body = (json.response as Row | undefined)?.body as Row | undefined;
+    const raw = (body?.items as Row | undefined)?.item;
+    const rows = Array.isArray(raw) ? (raw as Row[]) : raw ? [raw as Row] : [];
+    out.push(...rows);
+    const total = n(body?.totalCount) ?? 0;
+    if (rows.length < PAGE_ROWS || out.length >= total) break;
   }
-  const header = (json.response as Row | undefined)?.header as Row | undefined;
-  if (header && s(header.resultCode) !== "" && s(header.resultCode) !== "00") throw new Error(`건축물대장 오류 ${s(header.resultCode)} ${s(header.resultMsg)}`.trim());
-  const body = (json.response as Row | undefined)?.body as Row | undefined;
-  const raw = (body?.items as Row | undefined)?.item;
-  return Array.isArray(raw) ? (raw as Row[]) : raw ? [raw as Row] : [];
+  return out;
 }
 
 /** 이 필지에 있는 건물 목록 (건축물대장 표제부). 주건축물이 위, 연면적 큰 순. */
@@ -89,6 +111,38 @@ export async function getBuildings(pnu: string): Promise<Fetched<BuildingInfo[]>
     return { data: out, source: "live" };
   } catch (e) {
     return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
+  }
+}
+
+/**
+ * 총괄표제부(getBrRecapTitleInfo). 여러 동으로 된 단지는 동별 표제부의 대지면적이 0이라 단지 대지면적은 여기서 본다.
+ * 응답 항목 이름(platArea·archArea·totArea·bcRat·vlRat·hhldCnt·mainBldCnt·atchBldCnt·useAprDay)은 표제부와 같은 꼴로 보고 썼다.
+ * 총괄표제부가 없는 필지(동 하나짜리 건물)는 null.
+ */
+export async function getRecap(pnu: string): Promise<Fetched<BuildingRecap | null>> {
+  if (!buildingHubConfigured) return { data: null, source: "demo" };
+  try {
+    const rows = await call("getBrRecapTitleInfo", pnu);
+    if (!rows.length) return { data: null, source: "live" };
+    // 한 필지에 총괄표제부가 여럿이면(드묾) 대지면적이 가장 큰 것
+    const r = [...rows].sort((a, b) => (n(b.platArea) ?? 0) - (n(a.platArea) ?? 0))[0];
+    return {
+      data: {
+        name: s(r.bldNm),
+        platArea: n(r.platArea),
+        archArea: n(r.archArea),
+        totalArea: n(r.totArea),
+        bcRat: n(r.bcRat),
+        vlRat: n(r.vlRat),
+        households: n(r.hhldCnt),
+        mainCount: n(r.mainBldCnt),
+        subCount: n(r.atchBldCnt),
+        approvalDate: ymd(r.useAprDay),
+      },
+      source: "live",
+    };
+  } catch (e) {
+    return { data: null, source: "error", message: e instanceof Error ? e.message : "조회 실패" };
   }
 }
 

@@ -1,5 +1,5 @@
 import { APT_ADJUSTMENTS } from "./aptNotice";
-import type { AptPrice, AttachedLot, BuildingInfo, DataSource } from "./types";
+import type { AptPrice, AttachedLot, BuildingInfo, BuildingRecap, DataSource } from "./types";
 import { lotLabel } from "./pnu";
 import { getAptDongs, getAptPrices, getAptUnits, findLotsByName, getHousePrices, getLandLedger, getLandPrices } from "./vworld";
 import { getBuildingData, getCommercialPrices } from "./remote";
@@ -70,6 +70,8 @@ export interface Detail {
   /** 건물 정보(건축물대장 표제부). 토지 화면에는 없다. */
   buildings: BuildingInfo[];
   buildingsMessage: string;
+  /** 총괄표제부(여러 동 단지 전체). 없으면 null */
+  recap: BuildingRecap | null;
   source: DataSource;
   message: string;
   /** 표 아래 덧붙일 말 */
@@ -173,6 +175,7 @@ export async function loadDetail(kind: Kind, pnu: string, opt: LoadOpt = {}): Pr
     lotsMessage: "",
     buildings: [],
     buildingsMessage: "",
+    recap: null,
     source: "live",
     message: "",
     notes: [],
@@ -195,13 +198,14 @@ export async function loadDetail(kind: Kind, pnu: string, opt: LoadOpt = {}): Pr
   // 건축물대장(서버 경로)은 가격 자료와 동시에 받는다.
   const buildingData = getBuildingData(pnu, ldName);
   const priced = await loadPriced(kind, pnu, base, opt, buildingData);
-  const { lots, buildings } = await buildingData;
+  const { lots, buildings, recap } = await buildingData;
   return {
     ...priced,
     lots: lots.data,
     lotsMessage: lots.source === "live" ? "" : (lots.message ?? ""),
     buildings: buildings.data,
     buildingsMessage: buildings.source === "live" ? "" : (buildings.message ?? ""),
+    recap: recap?.data ?? null,
   };
 }
 

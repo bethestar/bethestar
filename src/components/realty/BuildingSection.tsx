@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { AttachedLot, BuildingInfo } from "@/lib/realty/types";
+import type { AttachedLot, BuildingInfo, BuildingRecap } from "@/lib/realty/types";
 
 const num = (v: number | null) => (v === null ? "-" : v.toLocaleString("ko-KR", { maximumFractionDigits: 2 }));
 /** 대지면적: 단지형 건물은 동별 대장에 0으로 적혀 있다(단지 전체 값은 총괄표제부에 있다). 0은 값 없음으로 보인다. */
@@ -46,6 +46,7 @@ export default function BuildingSection({
   address,
   buildings,
   buildingsMessage,
+  recap,
   lots,
   lotsMessage,
   limit,
@@ -57,6 +58,8 @@ export default function BuildingSection({
   pnu?: string;
   buildings: BuildingInfo[];
   buildingsMessage: string;
+  /** 총괄표제부(단지 전체). 있으면 건물 표 위에 단지 대지면적 등을 한 줄로 보인다 */
+  recap?: BuildingRecap | null;
   lots: AttachedLot[];
   lotsMessage: string;
   /** 통합검색: 앞에서 이만큼만 보이고 나머지는 moreHref(상세 화면)로 보낸다. 없으면 전부 보인다. */
@@ -72,6 +75,21 @@ export default function BuildingSection({
       <h3 className="text-[15px] font-bold text-gray-900">
         건물 정보 <span className="font-normal text-gray-500">{buildings.length}동</span>
       </h3>
+      {recap && (
+        <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm sm:grid-cols-4 print:rounded-none">
+          {[
+            ["단지 대지면적(㎡)", plat(recap.platArea)],
+            ["단지 연면적(㎡)", plat(recap.totalArea)],
+            ["세대수", recap.households ? recap.households.toLocaleString("ko-KR") : "-"],
+            ["건폐율·용적률(%)", !recap.bcRat && !recap.vlRat ? "-" : `${plat(recap.bcRat)} · ${plat(recap.vlRat)}`],
+          ].map(([k, v]) => (
+            <div key={k} className="min-w-0">
+              <dt className="text-[12px] text-gray-500">{k}</dt>
+              <dd className="tabular-nums text-gray-900">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {buildings.length ? (
         <div className="mt-2 overflow-x-auto rounded-xl border border-gray-200 bg-white print:rounded-none">
           <table className="w-full min-w-[640px] text-sm">
@@ -106,7 +124,7 @@ export default function BuildingSection({
         <p className="mt-2 rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm text-gray-600">{buildingsMessage || "건축물대장에 등록된 건물이 없습니다."}</p>
       )}
       <More href={moreHref} rest={buildings.length - shownBuildings.length} unit="동" />
-      <p className="mt-2 text-[13px] text-gray-500">{(buildings.length && buildingsMessage) || "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다."}</p>
+      <p className="mt-2 text-[13px] text-gray-500">{(buildings.length && buildingsMessage) || (recap ? "건축물대장 기준입니다. 단지 대지면적 등 위 칸은 총괄표제부, 아래 표는 동별 표제부입니다. 동별 대장에는 대지면적이 없어 - 로 보입니다." : "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다.")}</p>
 
       <h3 className="mt-6 text-[15px] font-bold text-gray-900">
         부수토지 지번 <span className="font-normal text-gray-500">{lots.length + 1}필지</span>
