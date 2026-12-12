@@ -4,6 +4,7 @@ import { shiftDeadline, HOLIDAYS } from "../src/data/tax-tables/holidays.ts";
 import { LATE_PAYMENT_DAILY_RATES, REFUND_ANNUAL_RATES, rateOn, splitByRate } from "../src/data/tax-tables/interestRates.ts";
 import { INCOME_TAX_RATES, incomeTaxOn, incomeTaxTableOn } from "../src/data/tax-tables/incomeTaxRates.ts";
 import { GENERAL_TRANSFER_RATES, generalTransferTaxOn } from "../src/data/tax-tables/transferTaxRates.ts";
+import { LONG_TERM_DEDUCTION, ltdRateOn } from "../src/data/tax-tables/longTermDeduction.ts";
 
 // 공휴일: 날짜 형식·중복·오름차순
 const dates = HOLIDAYS.map((h) => h.date);
@@ -86,5 +87,28 @@ assert.equal(generalTransferTaxOn("2006-06-30", 100_000_000), 24_300_000); // �
 assert.equal(generalTransferTaxOn("2008-12-31", 100_000_000), 24_300_000);
 assert.equal(generalTransferTaxOn("2009-01-01", 100_000_000), 20_860_000); // 제55조: 1,666만 + 1,200만×35%
 assert.equal(generalTransferTaxOn("2026-12-12", 100_000_000), 19_560_000);
+
+// 장기보유특별공제율(제95조 제2항): 조문 표의 값과 대조
+for (let i = 1; i < LONG_TERM_DEDUCTION.length; i++) {
+  assert.ok(LONG_TERM_DEDUCTION[i - 1].from < LONG_TERM_DEDUCTION[i].from);
+}
+const g = (d: string, h: number) => ltdRateOn(d, { holdYears: h });
+const o = (d: string, h: number, l?: number) => ltdRateOn(d, { holdYears: h, oneHouse: true, liveYears: l });
+assert.equal(g("1995-12-31", 10), null);
+assert.deepEqual([2, 3, 4, 5, 9, 10, 20].map((h) => g("2000-06-30", h)), [0, 10, 10, 15, 15, 30, 30]);
+assert.deepEqual([10, 14, 15].map((h) => o("2007-06-30", h)), [30, 30, 45]);
+assert.deepEqual([3, 4, 5, 9, 10, 15].map((h) => g("2008-02-01", h)), [10, 12, 15, 27, 30, 30]);
+assert.deepEqual([10, 14, 15, 16].map((h) => o("2008-02-01", h)), [30, 42, 45, 45]);
+assert.deepEqual([3, 10, 19, 20, 25].map((h) => o("2008-06-30", h)), [12, 40, 76, 80, 80]);
+assert.deepEqual([3, 4, 9, 10, 12].map((h) => o("2009-01-01", h)), [24, 32, 72, 80, 80]);
+assert.deepEqual([3, 9, 10, 15].map((h) => g("2018-12-31", h)), [10, 27, 30, 30]);
+assert.deepEqual([3, 9, 10, 14, 15, 16].map((h) => g("2019-01-01", h)), [6, 18, 20, 28, 30, 30]);
+assert.equal(o("2020-12-31", 10, 0), 80);
+assert.equal(o("2021-01-01", 10, 0), 40);
+assert.equal(o("2021-01-01", 10, 10), 80);
+assert.equal(o("2026-12-12", 3, 2), 20); // 보유 12 + 거주 8
+assert.equal(o("2026-12-12", 5, 3), 32); // 보유 20 + 거주 12
+assert.equal(o("2026-12-12", 2, 2), 0);
+assert.equal(LONG_TERM_DEDUCTION.find((p) => p.from === "2002-12-18")?.smallHighPriced?.[2][1], 50);
 
 console.log("기준표 점검 통과");
