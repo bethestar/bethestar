@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import StickyChips from "@/components/StickyChips";
 import AddressSearch from "./AddressSearch";
 import { REALTY_MENU } from "@/lib/realty/menu";
 import type { DataSource } from "@/lib/realty/types";
@@ -18,21 +18,18 @@ export default function RealtyShell({
 }) {
   const me = REALTY_MENU.find((m) => m.id === current)!;
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-16 pt-5 sm:px-6 sm:pt-8">
-      <nav aria-label="부동산 정보" className="flex gap-1 overflow-x-auto border-b border-gray-200 print:hidden">
-        {REALTY_MENU.map((m) => (
-          <Link
-            key={m.id}
-            href={pnu ? `${m.href}?pnu=${pnu}` : m.href}
-            aria-current={m.id === current ? "page" : undefined}
-            className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-[15px] ${
-              m.id === current ? "border-brand-600 font-semibold text-brand-700" : "border-transparent text-gray-600 hover:text-gray-900"
-            }`}
-          >
-            {m.label}
-          </Link>
-        ))}
-      </nav>
+    <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+      {/* 커뮤니티·법령과 같은 칩 줄(StickyChips): 내려도 상단 메뉴 바로 아래에 고정 */}
+      <div className="print:hidden">
+        <StickyChips
+          label="부동산 정보"
+          chips={REALTY_MENU.map((m) => ({
+            href: pnu ? `${m.href}?pnu=${pnu}` : m.href,
+            label: m.label,
+            active: m.id === current,
+          }))}
+        />
+      </div>
       <h1 className="sr-only">부동산 정보 {me.label}</h1>
       <div className="mt-4">
         <AddressSearch key={pnu ?? "none"} basePath={me.href} initial={address ?? ""} />
