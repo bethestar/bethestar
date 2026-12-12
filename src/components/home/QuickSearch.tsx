@@ -9,6 +9,7 @@ import {
   calculatorCategories,
   communityCategories,
 } from "@/lib/menuData";
+import { HOME_RESET_EVENT } from "@/lib/homeReset";
 
 interface Entry {
   kind: string;
@@ -146,6 +147,20 @@ export default function QuickSearch({ compact = false }: { compact?: boolean }) 
     setQ(nq);
     setType(nt);
   }, []);
+
+  // 처음 상태: 분야 "통합", 검색어 비움, 바로가기 목록 닫기.
+  const reset = useCallback(() => {
+    setQ("");
+    setType("all");
+    setOpen(false);
+    inputRef.current?.blur();
+  }, []);
+
+  // 로고·하단 "홈"을 누를 때만(이미 홈이어도) 처음 상태로. 뒤로 가기로 홈에 올 때는 그대로 둔다(사용자 결정 12/12).
+  useEffect(() => {
+    window.addEventListener(HOME_RESET_EVENT, reset);
+    return () => window.removeEventListener(HOME_RESET_EVENT, reset);
+  }, [reset]);
 
   const go = () => {
     const query = q.replace(/\s+/g, " ").trim();
