@@ -10,6 +10,7 @@ import {
   unregisteredRateOn,
 } from "../src/data/tax-tables/transferTaxRates.ts";
 import { LONG_TERM_DEDUCTION, ltdRateOn } from "../src/data/tax-tables/longTermDeduction.ts";
+import { SURCHARGE_RULES, surchargeRuleOn } from "../src/data/tax-tables/transferSurcharge.ts";
 
 // 공휴일: 날짜 형식·중복·오름차순
 const dates = HOLIDAYS.map((h) => h.date);
@@ -114,7 +115,7 @@ assert.equal(o("2021-01-01", 10, 10), 80);
 assert.equal(o("2026-12-12", 3, 2), 20); // 보유 12 + 거주 8
 assert.equal(o("2026-12-12", 5, 3), 32); // 보유 20 + 거주 12
 assert.equal(o("2026-12-12", 2, 2), 0);
-assert.equal(LONG_TERM_DEDUCTION.find((p) => p.from === "2002-12-18")?.smallHighPriced?.[2][1], 50);
+assert.equal(LONG_TERM_DEDUCTION.find((p) => p.from === "2003-01-01")?.smallHighPriced?.[2][1], 50);
 
 // 단기 보유·미등기 세율(제104조 제1항)
 const st = (d: string, h: number, housing: boolean) => shortTermRateOn(d, { holdYears: h, housing });
@@ -137,5 +138,39 @@ assert.deepEqual(
   ["1995-12-31", "1996-01-01", "1999-01-01", "2002-01-01", "2004-01-01", "2026-12-12"].map(unregisteredRateOn),
   [null, 75, 65, 60, 70, 70],
 );
+
+// 다주택·비사업용 토지 중과(제104조)
+const sr = (d: string, k: Parameters<typeof surchargeRuleOn>[1], w = {}) => surchargeRuleOn(d, k, w)?.rate ?? null;
+for (const r of SURCHARGE_RULES) assert.ok(r.to === null || r.from <= r.to, `중과 기간 뒤집힘 ${r.from}`);
+assert.equal(sr("2003-12-31", "threeHouses"), null);
+assert.deepEqual(sr("2004-01-01", "threeHouses"), { type: "flat", rate: 60 });
+assert.deepEqual(sr("2009-03-15", "threeHouses"), { type: "flat", rate: 45 });
+assert.deepEqual(sr("2009-03-16", "threeHouses"), { type: "basicPlus", plus: 0 });
+assert.deepEqual(sr("2012-05-14", "threeHouses", { designated: true }), { type: "basicPlus", plus: 10 });
+assert.equal(sr("2014-01-01", "threeHouses"), null);
+assert.deepEqual(sr("2018-03-31", "threeHouses", { designated: true }), { type: "basicPlus", plus: 10 });
+assert.equal(sr("2018-03-31", "threeHouses", { adjusted: true }), null);
+assert.deepEqual(sr("2018-04-01", "threeHouses", { adjusted: true }), { type: "basicPlus", plus: 20 });
+assert.deepEqual(sr("2026-12-12", "threeHouses", { adjusted: true }), { type: "basicPlus", plus: 30 });
+assert.equal(sr("2026-12-12", "threeHouses"), null);
+assert.equal(sr("2006-12-31", "twoHouses"), null);
+assert.deepEqual(sr("2007-01-01", "twoHouses"), { type: "flat", rate: 50 });
+assert.deepEqual(sr("2009-01-01", "twoHouses"), { type: "basicPlus", plus: 0 });
+assert.equal(sr("2014-01-01", "twoHouses", { adjusted: true }), null);
+assert.deepEqual(sr("2021-05-31", "twoHouses", { adjusted: true }), { type: "basicPlus", plus: 10 });
+assert.deepEqual(sr("2021-06-01", "twoHouses", { adjusted: true }), { type: "basicPlus", plus: 20 });
+assert.equal(sr("2006-12-31", "nonBusinessLand"), null);
+assert.deepEqual(sr("2009-03-15", "nonBusinessLand"), { type: "flat", rate: 60 });
+assert.deepEqual(sr("2015-12-31", "nonBusinessLand"), { type: "basicPlus", plus: 0 });
+assert.deepEqual(sr("2015-12-31", "nonBusinessLand", { designated: true }), { type: "basicPlus", plus: 10 });
+assert.deepEqual(sr("2016-01-01", "nonBusinessLand"), { type: "basicPlus", plus: 10 });
+assert.deepEqual(sr("2026-12-12", "nonBusinessLand", { designated: true }), { type: "basicPlus", plus: 20 });
+// 제8호 자체 세율표 = 그때 제55조 세율 + 10%p (시행본의 구간별 누적세액과 대조)
+const nbl = (d: string, base: number) => incomeTaxOn(d, base)! + base * 0.1;
+assert.equal(nbl("2016-01-01", 150_000_000), 52_600_000); // 2016.1.1. 시행본: 1억5천만원까지 5,260만원
+assert.equal(nbl("2017-01-01", 500_000_000), 220_600_000); // 2017.1.1. 시행본: 5억원까지 2억2,060만원
+assert.equal(nbl("2018-04-01", 500_000_000), 224_600_000); // 2018.4.1. 시행본: 5억원까지 2억2,460만원
+assert.equal(nbl("2021-06-01", 1_000_000_000), 484_600_000); // 2021.6.1. 시행본: 10억원까지 4억8,460만원
+assert.equal(nbl("2026-12-12", 1_000_000_000), 484_060_000); // 현행본: 10억원까지 4억8,406만원
 
 console.log("기준표 점검 통과");
