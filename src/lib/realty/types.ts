@@ -45,6 +45,10 @@ export interface AptPrice {
   area: number | null;
   /** 공동주택가격(원) */
   price: number | null;
+  /** 브이월드 단지코드(aphusCode). 같은 단지가 해마다 다른 지번에 등록된 경우 이 값으로 잇는다 */
+  code?: string;
+  /** 이 가격이 등록된 필지 */
+  pnu?: string;
 }
 
 export interface HousePrice {

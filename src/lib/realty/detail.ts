@@ -1,6 +1,6 @@
-import type { AttachedLot, BuildingInfo, DataSource } from "./types";
+import type { AptPrice, AttachedLot, BuildingInfo, DataSource } from "./types";
 import { lotLabel } from "./pnu";
-import { getAptDongs, getAptPrices, getAptUnits, getHousePrices, getLandLedger, getLandPrices } from "./vworld";
+import { getAptDongs, getAptPrices, getAptUnits, findLotsByName, getHousePrices, getLandLedger, getLandPrices } from "./vworld";
 import { getBuildingData, getCommercialPrices } from "./remote";
 import { todayKst } from "./regions";
 
@@ -192,7 +192,7 @@ export async function loadDetail(kind: Kind, pnu: string, opt: LoadOpt = {}): Pr
 
   // 건축물대장(서버 경로)은 가격 자료와 동시에 받는다.
   const buildingData = getBuildingData(pnu, ldName);
-  const priced = await loadPriced(kind, pnu, base, opt);
+  const priced = await loadPriced(kind, pnu, base, opt, buildingData);
   const { lots, buildings } = await buildingData;
   return {
     ...priced,
@@ -204,7 +204,7 @@ export async function loadDetail(kind: Kind, pnu: string, opt: LoadOpt = {}): Pr
 }
 
 /** 주택·상업용 가격 부분 (건물 정보·부수토지는 loadDetail 이 붙인다) */
-async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt): Promise<Detail> {
+async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt, buildingData?: ReturnType<typeof getBuildingData>): Promise<Detail> {
   const { from, to, unit = {} } = opt;
   if (kind === "house") {
     const h = await getHousePrices(pnu);
@@ -237,7 +237,11 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt): 
     if (!picked) return { ...base, columns: APT_COLS, units: list, needUnit: list.length > 0, source: units.source, message: units.message ?? "" };
     const a = await getAptPrices(pnu, { dong: unit.dong || undefined, ho: unit.ho });
     // 동 이름이 없는 단지는 dongNm 없이 호만으로 조회되므로, 동까지 같은 줄만 남긴다
-    const mine = a.data.filter((r) => r.dong === (unit.dong ?? "") && r.ho === unit.ho);
+    const own = a.data.filter((r) => r.dong === (unit.dong ?? "") && r.ho === unit.ho);
+    const { rows: mine, joined } = await joinOtherLots(pnu, base.ldName, own, unit.dong ?? "", unit.ho ?? "", buildingData);
+    const notes = joined.length
+      ? [`같은 단지(단지코드 ${mine.find((r) => r.code)?.code})의 같은 동·호가 연도에 따라 다른 지번에 등록돼 있어 이어서 보여 줍니다: ${joinedNote(pnu, mine)}.`]
+      : [];
     return {
       ...base,
       subtitle: [mine[0]?.complex, unit.dong && `${unit.dong}동`, `${unit.ho}호`].filter(Boolean).join(" "),
@@ -247,6 +251,7 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt): 
       rows: mine.filter((r) => inRange(r.year, from, to)).map((r) => ({ year: r.year, complex: r.complex, dong: r.dong, ho: r.ho, area: r.area, price: r.price })),
       source: worst(units.source, a.source),
       message: a.message ?? "",
+      notes,
     };
   }
 
@@ -273,6 +278,64 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt): 
     message: c.message ?? "",
     notes,
   };
+}
+
+/**
+ * 같은 단지가 해마다 다른 지번으로 공시된 경우(실측: 부산 동래구 안락동 안락경동리인 — 2016~2025년은 1258,
+ * 2026년은 1259) 고른 지번에 없는 연도를 다른 지번에서 찾아 잇는다. 후보 지번은 건축물대장 부속지번과
+ * 단지 이름 주소 검색 결과이고, 브이월드 단지코드(aphusCode)가 같은 줄만 쓴다. 고른 지번에 있는 연도는 그대로 둔다.
+ */
+async function joinOtherLots(
+  pnu: string,
+  ldName: string,
+  own: AptPrice[],
+  dong: string,
+  ho: string,
+  buildingData?: ReturnType<typeof getBuildingData>,
+): Promise<{ rows: AptPrice[]; joined: string[] }> {
+  const code = own.find((r) => r.code)?.code;
+  if (!code) return { rows: own, joined: [] };
+  const cands = new Set<string>();
+  if (buildingData) (await buildingData).lots.data.forEach((l) => cands.add(l.pnu));
+  const dongName = ldName.split(" ").pop() ?? "";
+  const complex = (own[0]?.complex ?? "").replace(/\s+/g, "");
+  if (dongName && complex) (await findLotsByName(`${dongName} ${complex}`)).forEach((p) => cands.add(p));
+  cands.delete(pnu);
+  // 같은 시군구 안의 지번만, 너무 많이 부르지 않게 최대 6곳
+  const others = [...cands].filter((p) => p.slice(0, 5) === pnu.slice(0, 5)).slice(0, 6);
+  if (!others.length) return { rows: own, joined: [] };
+  const have = new Set(own.map((r) => r.year));
+  const extra: AptPrice[] = [];
+  const joined: string[] = [];
+  const results = await Promise.all(others.map((p) => getAptPrices(p, { dong: dong || undefined, ho })));
+  results.forEach((res, i) => {
+    const rows = res.data.filter((r) => r.code === code && r.dong === dong && r.ho === ho && !have.has(r.year));
+    if (!rows.length) return;
+    joined.push(others[i]);
+    for (const r of rows) {
+      if (have.has(r.year)) continue;
+      have.add(r.year);
+      extra.push({ ...r, pnu: r.pnu || others[i] });
+    }
+  });
+  const rows = [...own.map((r) => ({ ...r, pnu: r.pnu || pnu })), ...extra].sort((a, b) => b.year - a.year);
+  return { rows, joined };
+}
+
+/** "2026년 1259, 2016~2025년 1258" 꼴 */
+function joinedNote(pnu: string, rows: AptPrice[]): string {
+  const byLot = new Map<string, number[]>();
+  for (const r of rows) {
+    const p = r.pnu || pnu;
+    byLot.set(p, [...(byLot.get(p) ?? []), r.year]);
+  }
+  return [...byLot.entries()]
+    .map(([p, ys]) => {
+      const lo = Math.min(...ys);
+      const hi = Math.max(...ys);
+      return `${lo === hi ? lo : `${lo}~${hi}`}년은 ${lotLabel(p)}번지${p === pnu ? "(고른 지번)" : ""}`;
+    })
+    .join(", ");
 }
 
 export function formatCell(v: Cell, fmt?: Column["fmt"]): string {
