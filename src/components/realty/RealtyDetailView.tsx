@@ -111,7 +111,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
               <thead>
                 <tr className="border-b border-gray-200 bg-gray-50 text-gray-700">
                   {d.columns.map((c, ci) => (
-                    <th key={c.key} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold ${c.fmt ? "text-right" : "text-left"} ${ci === 0 ? STICKY_FIRST + " bg-gray-50" : ""}`}>
+                    <th key={c.key} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold text-center ${ci === 0 ? STICKY_FIRST + " bg-gray-50" : ""}`}>
                       {c.label}
                     </th>
                   ))}
@@ -121,7 +121,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
                 {d.rows.map((r, i) => (
                   <tr key={i} className="border-b border-gray-100 last:border-0">
                     {d.columns.map((c, ci) => (
-                      <td key={c.key} className={`whitespace-nowrap px-3 py-2 text-gray-900 ${c.fmt ? "text-right tabular-nums" : "text-left"} ${ci === 0 ? STICKY_FIRST + " bg-white" : ""}`}>
+                      <td key={c.key} className={`whitespace-nowrap px-3 py-2 text-gray-900 text-center tabular-nums ${ci === 0 ? STICKY_FIRST + " bg-white" : ""}`}>
                         {formatCell(r[c.key], c.fmt)}
                       </td>
                     ))}
