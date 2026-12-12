@@ -386,17 +386,34 @@ function MobileMenu({
 
               {expandedMenu === "tax" && item.id === "tax" && (
                 <div className="pl-4 pb-2">
-                  {taxLaws.map((law) => (
-                    <div key={law.id}>
+                  {/* PC 세법 메뉴와 같은 분류: 주요 세법 8개는 바로 가고, 지방세·기타세법은 펼쳐서 고른다. */}
+                  {MAIN_TAX_LAWS.map((law) => (
+                    <Link
+                      key={law.id}
+                      href={`/tax/${law.id}/law`}
+                      onClick={onClose}
+                      className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
+                    >
+                      {law.label}
+                    </Link>
+                  ))}
+                  {[
+                    { id: "local", label: "지방세", links: LOCAL_TAX_LAWS },
+                    { id: "other", label: "기타세법", links: OTHER_TAX_LAWS },
+                  ].map((g) => (
+                    <div key={g.id}>
                       <button
-                        onClick={() =>
-                          setExpandedLaw(expandedLaw === law.id ? null : law.id)
-                        }
+                        type="button"
+                        aria-expanded={expandedLaw === g.id}
+                        onClick={() => setExpandedLaw(expandedLaw === g.id ? null : g.id)}
                         className="flex items-center justify-between w-full px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded"
                       >
-                        {law.label}
+                        <span>
+                          {g.label}
+                          <span className="ml-1.5 text-xs text-gray-400">{g.links.length}</span>
+                        </span>
                         <svg
-                          className={`w-3 h-3 text-gray-400 transition-transform ${expandedLaw === law.id ? "rotate-180" : ""}`}
+                          className={`w-3 h-3 text-gray-400 transition-transform ${expandedLaw === g.id ? "rotate-180" : ""}`}
                           fill="none"
                           viewBox="0 0 24 24"
                           stroke="currentColor"
@@ -404,16 +421,16 @@ function MobileMenu({
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                         </svg>
                       </button>
-                      {expandedLaw === law.id && (
+                      {expandedLaw === g.id && (
                         <div className="pl-4 pb-1">
-                          {law.sections.map((section) => (
+                          {g.links.map((l) => (
                             <Link
-                              key={section.id}
-                              href={`/tax/${law.id}/${section.id}`}
+                              key={l.href}
+                              href={l.href}
                               onClick={onClose}
-                              className="block px-4 py-1.5 text-xs text-gray-500 hover:text-brand-700"
+                              className="block px-4 py-1.5 text-sm text-gray-500 hover:text-brand-700"
                             >
-                              {section.label}
+                              {l.label}
                             </Link>
                           ))}
                         </div>
@@ -425,16 +442,19 @@ function MobileMenu({
 
               {expandedMenu === "other-laws" && item.id === "other-laws" && (
                 <div className="pl-4 pb-2">
-                  {otherLawCategories.map((cat) => (
-                    <Link
-                      key={cat.id}
-                      href={`/other-laws/${cat.id}`}
-                      onClick={onClose}
-                      className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
-                    >
-                      {cat.label}
-                    </Link>
-                  ))}
+                  {/* 세법 메뉴에 들어간 분야(지방세·기타 국세·조세절차·처벌법)는 뺀다. PC 기타법 메뉴와 같다. */}
+                  {otherLawCategories
+                    .filter((cat) => !TAX_MENU_CATS.has(cat.id))
+                    .map((cat) => (
+                      <Link
+                        key={cat.id}
+                        href={`/other-laws/${cat.id}`}
+                        onClick={onClose}
+                        className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
+                      >
+                        {cat.label}
+                      </Link>
+                    ))}
                 </div>
               )}
 
