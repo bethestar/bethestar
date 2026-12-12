@@ -100,9 +100,13 @@ export default function BuildingSection({
       <ul className="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white text-sm print:rounded-none">
         <li className="flex items-center justify-between gap-3 px-3 py-2">
           <span className="min-w-0 text-gray-900">
-            {address}
-            <span className="ml-1.5 inline-flex h-5 items-center rounded-full border border-brand-300 bg-brand-50 px-2 align-[1px] text-[11px] font-semibold text-brand-700">
-              대표
+            {/* 좁은 화면에서 칩만 다음 줄로 떨어지지 않게 마지막 낱말(번지)과 칩을 붙여 둔다 */}
+            {address.slice(0, address.lastIndexOf(" ") + 1)}
+            <span className="whitespace-nowrap">
+              {address.slice(address.lastIndexOf(" ") + 1)}
+              <span className="ml-1.5 inline-flex h-5 items-center rounded-full border border-brand-300 bg-brand-50 px-2 align-[1px] text-[11px] font-semibold text-brand-700">
+                대표
+              </span>
             </span>
           </span>
           {pnu && (
