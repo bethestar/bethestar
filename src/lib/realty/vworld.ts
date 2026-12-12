@@ -204,6 +204,20 @@ async function search(query: string, category: "PARCEL" | "ROAD", size: number):
   return ((resp?.result as Row | undefined)?.items as Row[] | undefined) ?? [];
 }
 
+/**
+ * 단지 이름으로 그 단지가 걸친 필지(PNU)를 찾는다. 도로명 검색 결과의 id 가 건물이 선 필지의 PNU 다.
+ * 실측(2026-12-12): "안락동 안락경동리인" → 안락동 1258·1259 두 필지가 나온다.
+ */
+export async function findLotsByName(query: string): Promise<string[]> {
+  if (!vworldConfigured) return [];
+  try {
+    const items = await search(query, "ROAD", 30);
+    return [...new Set(items.map((it) => str(it.id)).filter(isPnu))];
+  } catch {
+    return [];
+  }
+}
+
 function dedupe(list: AddressCandidate[]): AddressCandidate[] {
   const seen = new Set<string>();
   return list.filter((c) => (seen.has(c.pnu) ? false : (seen.add(c.pnu), true)));
@@ -270,6 +284,8 @@ export async function getAptPrices(pnu: string, opt: { dong?: string; ho?: strin
         floor: str(r.floorNm),
         area: num(r.prvuseAr),
         price: num(r.pblntfPc),
+        code: str(r.aphusCode),
+        pnu: str(r.pnu),
       }))
       .filter((r) => r.year > 0)
       .sort((a, b) => b.year - a.year || a.dong.localeCompare(b.dong, "ko", { numeric: true }) || a.ho.localeCompare(b.ho, "ko", { numeric: true }));
