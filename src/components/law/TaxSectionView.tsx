@@ -5,9 +5,7 @@ import { taxLaws } from "@/lib/menuData";
 import {
   getLawDocument,
   lawApiConfigured,
-  NTS_TAXLAW_URL,
   CASE_QUERY,
-  searchCases,
   TAX_LAW_IDS,
   type LawDocument,
   type LawLevel,
@@ -17,7 +15,8 @@ import LawPageHeader from "@/components/law/LawPageHeader";
 import TaxRuleText, { NoRulesNotice } from "@/components/law/TaxRuleText";
 import { getExecStandards, getRelatedByArticle, getTaxRules, type ArticleRelated } from "@/lib/taxRules";
 import AppendixList from "@/components/law/AppendixList";
-import CaseList from "@/components/law/CaseList";
+import { RulingTabs, RulingsList, type RulingTab } from "@/components/law/RulingsView";
+import type { ListSort } from "@/lib/lawGoKr";
 import { getDelegationMap } from "@/lib/lawDelegationData";
 import type { DelegationMap } from "@/lib/lawDelegation";
 import { getPrecCounts } from "@/lib/lawPrecs";
@@ -54,7 +53,18 @@ function printInfo(lawLabel: string, sectionLabel: string, subSection: string, i
 }
 
 /** 세목별 법령 화면 (법·시행령·시행규칙·통칙·판례·집행기준·별표·서식 탭). */
-export default async function TaxSectionView({ lawId, subSection, page = 1 }: { lawId: string; subSection: string; page?: number }) {
+export default async function TaxSectionView({
+  lawId,
+  subSection,
+  page = 1,
+  rulings,
+}: {
+  lawId: string;
+  subSection: string;
+  page?: number;
+  /** 예규·판례 탭의 분류·정렬 */
+  rulings?: { tab: RulingTab; sort: ListSort };
+}) {
   const { law, section, ids } = resolve(lawId, subSection);
 
   return (
@@ -70,9 +80,28 @@ export default async function TaxSectionView({ lawId, subSection, page = 1 }: { 
         print={printInfo(law.label, section.label, subSection, ids)}
       />
 
-      <Suspense key={`${subSection}-${page}`} fallback={<LoadingText />}>
-        <SectionContent lawId={law.id} subSection={subSection} page={page} ids={ids} />
-      </Suspense>
+      {subSection === "rulings" ? (
+        <>
+          <RulingTabs lawId={law.id} tab={rulings?.tab ?? "supreme"} sort={rulings?.sort ?? "new"} />
+          {lawApiConfigured() ? (
+            <Suspense key={`rulings-${rulings?.tab}-${rulings?.sort}-${page}`} fallback={<LoadingText />}>
+              <RulingsList
+                lawId={law.id}
+                query={CASE_QUERY[law.id] ?? ids.law.name}
+                tab={rulings?.tab ?? "supreme"}
+                sort={rulings?.sort ?? "new"}
+                page={page}
+              />
+            </Suspense>
+          ) : (
+            <SetupNotice />
+          )}
+        </>
+      ) : (
+        <Suspense key={`${subSection}-${page}`} fallback={<LoadingText />}>
+          <SectionContent lawId={law.id} subSection={subSection} ids={ids} />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -80,12 +109,10 @@ export default async function TaxSectionView({ lawId, subSection, page = 1 }: { 
 async function SectionContent({
   lawId,
   subSection,
-  page,
   ids,
 }: {
   lawId: string;
   subSection: string;
-  page: number;
   ids: (typeof TAX_LAW_IDS)[string];
 }) {
   if (subSection === "general-rules" || subSection === "execution-standards") {
@@ -110,8 +137,7 @@ async function SectionContent({
         delegations?: DelegationMap;
         precCounts?: Record<string, number>;
       }
-    | { kind: "appendix"; type: "별표" | "서식"; docs: LawDocument[] }
-    | { kind: "cases"; data: Awaited<ReturnType<typeof searchCases>> };
+    | { kind: "appendix"; type: "별표" | "서식"; docs: LawDocument[] };
   let loaded: Loaded;
   try {
     const level = LEVEL_BY_SECTION[subSection];
@@ -128,8 +154,6 @@ async function SectionContent({
     } else if (subSection === "appendix" || subSection === "forms") {
       const docs = await Promise.all((["law", "decree", "rule"] as LawLevel[]).map((l) => getLawDocument(ids[l].id)));
       loaded = { kind: "appendix", type: subSection === "appendix" ? "별표" : "서식", docs };
-    } else if (subSection === "rulings") {
-      loaded = { kind: "cases", data: await searchCases(CASE_QUERY[lawId] ?? ids.law.name, page) };
     } else {
       notFound();
     }
@@ -178,18 +202,7 @@ async function SectionContent({
       />
     );
   }
-  return (
-    <>
-      <p className="mb-4 text-sm text-gray-500">
-        국가법령정보센터에서 &lsquo;{CASE_QUERY[lawId] ?? ids.law.name}&rsquo;(으)로 검색한 판례예요. 국세청 예규·질의회신은{" "}
-        <a href={NTS_TAXLAW_URL} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">
-          국세법령정보시스템
-        </a>
-        에서 볼 수 있어요.
-      </p>
-      <CaseList data={loaded.data} basePath={`/tax/${lawId}/rulings`} />
-    </>
-  );
+  notFound();
 }
 
 function LawMeta({ doc }: { doc: LawDocument }) {
