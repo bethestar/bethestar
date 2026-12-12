@@ -28,6 +28,9 @@ import {
 } from "@/lib/siteSearch";
 import PostList from "@/components/community/PostList";
 import Highlight from "@/components/search/Highlight";
+import CaseSnippet from "@/components/search/CaseSnippet";
+import { SnippetSkeleton } from "@/components/search/SnippetText";
+import { SNIPPET_SIZES } from "@/lib/caseSnippet";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -35,6 +38,8 @@ export const metadata = { title: "검색 | 세무인", robots: { index: false, f
 
 const PREVIEW = 5; // 통합검색에서 분야별로 보여 줄 개수
 const PER_PAGE = 20;
+/** 판례 결과 아래 발췌 분량 (검색어 앞뒤 글자 수·줄 수). */
+const SNIPPET = SNIPPET_SIZES.two;
 
 function one(v: string | string[] | undefined): string {
   return Array.isArray(v) ? (v[0] ?? "") : (v ?? "");
@@ -466,6 +471,11 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
                 <p className="mt-1 text-xs text-gray-500">
                   {[c.court, c.caseNo, c.date && `${c.date} 선고`, c.kind].filter(Boolean).join(" · ")}
                 </p>
+                {c.hasDetail && (
+                  <Suspense fallback={<SnippetSkeleton lines={SNIPPET.lines} />}>
+                    <CaseSnippet id={c.id} terms={terms} size={SNIPPET} />
+                  </Suspense>
+                )}
               </li>
             ))}
       </ul>
