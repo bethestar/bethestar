@@ -17,6 +17,18 @@ const floors = (b: BuildingInfo) => {
   return [b.floorsUp ? `지상 ${b.floorsUp}` : "", b.floorsDown ? `지하 ${b.floorsDown}` : ""].filter(Boolean).join(" / ") || "-";
 };
 
+/**
+ * 부수토지 목록은 대부분 같은 시군구라, 앞의 시·도·시군구(·읍면)는 제목 옆에 한 번만 적고 줄에서는 동·리부터 보인다.
+ * 대표 주소에서 마지막 동·리·가 낱말 앞까지를 지역으로 본다(예: "경기도 용인시 수지구 풍덕천동 239-3" → "경기도 용인시 수지구").
+ * 지역이 다른 필지는 전체 주소를 그대로 보인다.
+ */
+function regionOf(address: string) {
+  const words = address.trim().split(/\s+/);
+  for (let i = words.length - 2; i > 0; i--) if (/(동|리|가)$/.test(words[i])) return words.slice(0, i).join(" ");
+  return "";
+}
+const shortLot = (jibun: string, region: string) => (region && jibun.startsWith(`${region} `) ? jibun.slice(region.length + 1) : jibun);
+
 function More({ href, rest, unit }: { href?: string; rest: number; unit: string }) {
   if (rest <= 0 || !href) return null;
   return (
@@ -53,6 +65,8 @@ export default function BuildingSection({
 }) {
   const shownBuildings = limit ? buildings.slice(0, limit) : buildings;
   const shownLots = limit ? lots.slice(0, Math.max(limit - 1, 0)) : lots; // 대표 지번까지 합쳐 limit 줄
+  const region = regionOf(address);
+  const head = shortLot(address, region);
   return (
     <>
       <h3 className="text-[15px] font-bold text-gray-900">
@@ -96,14 +110,15 @@ export default function BuildingSection({
 
       <h3 className="mt-6 text-[15px] font-bold text-gray-900">
         부수토지 지번 <span className="font-normal text-gray-500">{lots.length + 1}필지</span>
+        {region && <span className="ml-1.5 text-[13px] font-normal text-gray-500">· {region}</span>}
       </h3>
       <ul className="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white text-sm print:rounded-none">
         <li className="flex items-center justify-between gap-3 px-3 py-2">
           <span className="min-w-0 text-gray-900">
             {/* 좁은 화면에서 칩만 다음 줄로 떨어지지 않게 마지막 낱말(번지)과 칩을 붙여 둔다 */}
-            {address.slice(0, address.lastIndexOf(" ") + 1)}
+            {head.slice(0, head.lastIndexOf(" ") + 1)}
             <span className="whitespace-nowrap">
-              {address.slice(address.lastIndexOf(" ") + 1)}
+              {head.slice(head.lastIndexOf(" ") + 1)}
               <span className="ml-1.5 inline-flex h-5 items-center rounded-full border border-brand-300 bg-brand-50 px-2 align-[1px] text-[11px] font-semibold text-brand-700">
                 대표
               </span>
@@ -117,7 +132,7 @@ export default function BuildingSection({
         </li>
         {shownLots.map((l) => (
           <li key={l.pnu} className="flex items-center justify-between gap-3 px-3 py-2">
-            <span className="text-gray-900">{l.jibun}</span>
+            <span className="min-w-0 text-gray-900">{shortLot(l.jibun, region)}</span>
             <Link href={`/realty/land?pnu=${l.pnu}`} className="shrink-0 text-xs text-brand-700 underline underline-offset-2 print:hidden">
               토지정보
             </Link>
