@@ -631,28 +631,223 @@ const searchCasesShared = unstable_cache(
   async (query: string, page: number, perPage: number): Promise<CaseList> => {
     const json = (await drf("lawSearch.do", { target: "prec", query, display: perPage, page })) as Raw;
     const root = (json["PrecSearch"] ?? {}) as Raw;
-    const items = asArray(root["prec"] as Raw | Raw[]).map((p) => {
-      const id = String(p["판례일련번호"] ?? "");
-      const caseNo = String(p["사건번호"] ?? "");
-      const source = String(p["데이터출처명"] ?? "");
-      // 국세법령정보시스템 출처는 법원명이 비어 있고 사건번호가 "서울행정법원-2025-구합-55962" 형태다.
-      const courtFromNo = caseNo.includes("-") ? caseNo.split("-")[0] : "";
-      return {
-        id,
-        caseNo,
-        name: lawText(p["사건명"]),
-        court: String(p["법원명"] || courtFromNo || source),
-        date: String(p["선고일자"] ?? "").replace(/\./g, "-"),
-        source,
-        kind: String(p["사건종류명"] ?? ""),
-        hasDetail: !NO_DETAIL_SOURCES.has(source),
-        publicUrl: casePublicUrl(id),
-      };
-    });
+    const items = asArray(root["prec"] as Raw | Raw[]).map(parseCaseSummary);
     return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
   },
   ["law-go-kr", "prec-search", "v1"],
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
+);
+
+function parseCaseSummary(p: Raw): CaseSummary {
+  const id = String(p["판례일련번호"] ?? "");
+  const caseNo = String(p["사건번호"] ?? "");
+  const source = String(p["데이터출처명"] ?? "");
+  // 국세법령정보시스템 출처는 법원명이 비어 있고 사건번호가 "서울행정법원-2025-구합-55962" 형태다.
+  const courtFromNo = caseNo.includes("-") ? caseNo.split("-")[0] : "";
+  return {
+    id,
+    caseNo,
+    name: lawText(p["사건명"]),
+    court: String(p["법원명"] || courtFromNo || source),
+    date: dotDate(p["선고일자"]),
+    source,
+    kind: String(p["사건종류명"] ?? ""),
+    hasDetail: !NO_DETAIL_SOURCES.has(source),
+    publicUrl: casePublicUrl(id),
+  };
+}
+
+// ───────────────────────── 예규·판례 탭 (법원별로 나눠 보기) ─────────────────────────
+// 판례 목록 API 의 법원 거르기(org=400201 대법원)는 법원명 칸으로만 거른다. 국세법령정보시스템이 제공한
+// 판결(사건번호 "대법원-2025-두-35939", 심리불속행 등)은 법원명이 비어 있어 빠진다
+// (2026-12-12 실호출: '조세특례제한법' 판례명 검색 179건 중 사건번호상 대법원 판결이 앞 100건에만 18건인데, 대법원 거르기 결과는 4건).
+// 그래서 판례명 검색 결과를 모두 받아 사건번호·법원명으로 직접 나눈다.
+
+export type CourtTier = "supreme" | "lower";
+
+/** 대법원 판결인지 하급심(고등·지방·행정법원, 지원)인지. 법원명이 없으면 사건번호 앞부분으로 본다. */
+export function courtTier(c: Pick<CaseSummary, "court" | "caseNo">): CourtTier {
+  const court = c.court.trim();
+  if (court === "대법원" || /^대법원[-_ ]/.test(c.caseNo)) return "supreme";
+  return "lower";
+}
+
+const ALL_CASES_PER_PAGE = 100; // 판례 목록 API 의 한 번에 받는 최대 건수
+const ALL_CASES_MAX_PAGES = 120; // 1만2천 건까지 (2026-12-12 가장 많은 '소득세'가 5,456건)
+
+/**
+ * 판례명 검색 결과 전체 (선고일자 최신순). 메모리(하루) → 영구 저장소(하루 지나면 뒤에서 새로 받음) → 법제처.
+ * 건수가 많아(소득세 5천여 건) Next 데이터 캐시(항목당 2MB)에는 넣지 않는다.
+ */
+export function getAllCases(query: string): Promise<CaseSummary[]> {
+  return cached(`prec-all:${query}`, DAY, () =>
+    lawStoreConfigured() ? storedOrFetch(`prec-all-v1-${hashKey(query)}`, () => fetchAllCases(query)) : fetchAllCases(query),
+  );
+}
+
+function hashKey(s: string): string {
+  return createHash("sha1").update(s).digest("hex").slice(0, 16);
+}
+
+async function fetchAllCases(query: string): Promise<CaseSummary[]> {
+  const pageOf = async (page: number) => {
+    const json = (await drf("lawSearch.do", { target: "prec", query, display: ALL_CASES_PER_PAGE, page, sort: "ddes" })) as Raw;
+    const root = (json["PrecSearch"] ?? {}) as Raw;
+    return { total: Number(root["totalCnt"] ?? 0) || 0, items: asArray(root["prec"] as Raw | Raw[]).map(parseCaseSummary) };
+  };
+  const first = await pageOf(1);
+  const pages = Math.min(ALL_CASES_MAX_PAGES, Math.ceil(first.total / ALL_CASES_PER_PAGE));
+  // drf 가 동시 호출 수를 제한하므로 한꺼번에 걸어 둬도 된다.
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => pageOf(i + 2)));
+  const seen = new Set<string>();
+  const all: CaseSummary[] = [];
+  for (const c of [first, ...rest].flatMap((p) => p.items)) {
+    if (!c.id || seen.has(c.id)) continue;
+    seen.add(c.id);
+    all.push(c);
+  }
+  // 페이지 사이에 새 판례가 들어와 순서가 밀려도 최신순이 되게 다시 정렬한다.
+  return all.sort((a, b) => b.date.localeCompare(a.date) || Number(b.id) - Number(a.id));
+}
+
+export type ListSort = "new" | "old";
+
+/** 법원별 판례 목록 한 쪽. counts 는 대법원·하급심 건수. */
+export async function getCasesByTier(
+  query: string,
+  tier: CourtTier,
+  sort: ListSort,
+  page: number,
+  perPage = 20,
+): Promise<CaseList & { counts: Record<CourtTier, number> }> {
+  const all = await getAllCases(query);
+  const counts: Record<CourtTier, number> = { supreme: 0, lower: 0 };
+  const picked: CaseSummary[] = [];
+  for (const c of all) {
+    const t = courtTier(c);
+    counts[t]++;
+    if (t === tier) picked.push(c);
+  }
+  if (sort === "old") picked.reverse();
+  return { total: picked.length, page, perPage, items: picked.slice((page - 1) * perPage, page * perPage), counts };
+}
+
+// ───────────────────────── 법령해석 (국세청·행정안전부) ─────────────────────────
+// 법제처 Open API 의 중앙부처 1차 해석: 국세청 target=ntsCgmExpc, 행정안전부(지방세) target=moisCgmExpc.
+// 검색 변수: query, search(1 안건명 기본 / 2 본문), sort(lasc·ldes·dasc·ddes), display, page.
+// 국세청 해석은 법제처 API 로 본문을 받을 수 없어 국세법령정보시스템(taxlaw.nts.go.kr) 상세 링크로 연다.
+// 행정안전부 해석은 lawService.do target=moisCgmExpc 로 본문(질의요지·회답·이유)을 받는다.
+
+export type InterpAgency = "nts" | "mois";
+const INTERP_TARGET: Record<InterpAgency, string> = { nts: "ntsCgmExpc", mois: "moisCgmExpc" };
+
+export interface InterpSummary {
+  id: string; // 법령해석일련번호
+  name: string; // 안건명
+  no: string; // 안건번호
+  date: string; // 해석일자 YYYY-MM-DD
+  agency: string; // 해석기관
+  /** 국세법령정보시스템 상세 주소 (국세청 해석만). 없으면 세무인 상세 화면으로 연다. */
+  externalUrl: string;
+}
+
+export interface InterpList {
+  total: number;
+  page: number;
+  perPage: number;
+  items: InterpSummary[];
+}
+
+/** 목록 응답에서 key 를 가진 항목 배열을 찾는다. */
+function itemsWith(root: Raw, key: string): Raw[] {
+  for (const v of Object.values(root)) {
+    const arr = asArray(v as Raw | Raw[]);
+    if (arr.length && typeof arr[0] === "object" && arr[0] && key in (arr[0] as Raw)) return arr as Raw[];
+  }
+  return [];
+}
+
+function dotDate(v: unknown): string {
+  const s = String(v ?? "").trim();
+  const m = s.match(/^(\d{4})[.\-]?(\d{1,2})[.\-]?(\d{1,2})\.?$/);
+  return m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : s;
+}
+
+/** 국세법령정보시스템 상세 주소만 바깥 링크로 쓴다 (법제처 DRF 주소에는 인증값이 섞여 있어 쓰지 않는다). */
+function safeTaxlawUrl(v: unknown): string {
+  const s = String(v ?? "").trim();
+  return /^https:\/\/taxlaw\.nts\.go\.kr\/[^\s"<>]*$/.test(s) ? s : "";
+}
+
+export function searchInterpretations(
+  agency: InterpAgency,
+  query: string,
+  sort: ListSort,
+  page = 1,
+  perPage = 20,
+): Promise<InterpList> {
+  return cached(`interp:${agency}:${query}:${sort}:${page}:${perPage}`, 6 * 60 * 60 * 1000, () =>
+    searchInterpretationsShared(agency, query, sort, page, perPage),
+  );
+}
+
+const searchInterpretationsShared = unstable_cache(
+  async (agency: InterpAgency, query: string, sort: ListSort, page: number, perPage: number): Promise<InterpList> => {
+    const json = await drf("lawSearch.do", {
+      target: INTERP_TARGET[agency],
+      query,
+      sort: sort === "old" ? "dasc" : "ddes",
+      display: perPage,
+      page,
+    });
+    const root = firstObject(json);
+    const items = itemsWith(root, "안건명").map((d) => ({
+      id: String(d["법령해석일련번호"] ?? d["id"] ?? ""),
+      name: lawText(d["안건명"]),
+      no: lawText(d["안건번호"]),
+      date: dotDate(d["해석일자"]),
+      agency: lawText(d["해석기관명"] ?? d["해석기관"]),
+      externalUrl: safeTaxlawUrl(d["법령해석상세링크"]),
+    }));
+    return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
+  },
+  ["law-go-kr", "interp-search", "v1"],
+  { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
+);
+
+export interface InterpDetail {
+  id: string;
+  name: string;
+  no: string;
+  date: string;
+  agency: string;
+  question: string; // 질의요지
+  answer: string; // 회답
+  reason: string; // 이유
+}
+
+/** 행정안전부 법령해석 본문. 없으면 null. */
+export function getMoisInterpretation(id: string): Promise<InterpDetail | null> {
+  return cached(`mois-detail:${id}`, DAY, () => getMoisInterpretationShared(id));
+}
+
+const getMoisInterpretationShared = unstable_cache(
+  async (id: string): Promise<InterpDetail | null> => {
+    const d = firstObject(await drf("lawService.do", { target: INTERP_TARGET.mois, ID: id }));
+    if (!d["안건명"] && !d["질의요지"]) return null;
+    return {
+      id,
+      name: lawText(d["안건명"]),
+      no: lawText(d["안건번호"]),
+      date: dotDate(d["해석일자"]),
+      agency: lawText(d["해석기관명"] ?? d["해석기관"]),
+      question: lawText(d["질의요지"]),
+      answer: lawText(d["회답"]),
+      reason: lawText(d["이유"]),
+    };
+  },
+  ["law-go-kr", "mois-detail", "v1"],
+  { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
 export interface CaseDetail {
@@ -798,7 +993,7 @@ const searchCasesByCourtShared = unstable_cache(
         caseNo,
         name: lawText(p["사건명"]),
         court: String(p["법원명"] || courtFromNo || source),
-        date: String(p["선고일자"] ?? "").replace(/\./g, "-"),
+        date: dotDate(p["선고일자"]),
         source,
         kind: String(p["사건종류명"] ?? ""),
         hasDetail: !NO_DETAIL_SOURCES.has(source),
@@ -843,13 +1038,22 @@ export interface TribunalList {
 }
 
 /** 조세심판원 재결례 본문 검색. 의결일자 최신순. */
-export function searchTribunal(query: string, page = 1, perPage = 20): Promise<TribunalList> {
-  return cached(`ttsearch:${query}:${page}:${perPage}`, 6 * 60 * 60 * 1000, () => searchTribunalShared(query, page, perPage));
+export function searchTribunal(
+  query: string,
+  page = 1,
+  perPage = 20,
+  opts: { titleOnly?: boolean; sort?: ListSort } = {},
+): Promise<TribunalList> {
+  const search = opts.titleOnly ? 1 : 2;
+  const sort = opts.sort === "old" ? "dasc" : "ddes";
+  return cached(`ttsearch:${search}:${sort}:${query}:${page}:${perPage}`, 6 * 60 * 60 * 1000, () =>
+    searchTribunalShared(query, page, perPage, search, sort),
+  );
 }
 
 const searchTribunalShared = unstable_cache(
-  async (query: string, page: number, perPage: number): Promise<TribunalList> => {
-    const json = await drf("lawSearch.do", { target: "ttSpecialDecc", query, search: 2, sort: "ddes", display: perPage, page });
+  async (query: string, page: number, perPage: number, search = 2, sort = "ddes"): Promise<TribunalList> => {
+    const json = await drf("lawSearch.do", { target: "ttSpecialDecc", query, search, sort, display: perPage, page });
     const root = firstObject(json);
     const items = listItems(root).map((d) => ({
       id: String(d["특별행정심판재결례일련번호"] ?? d["행정심판재결례일련번호"] ?? d["id"] ?? ""),
