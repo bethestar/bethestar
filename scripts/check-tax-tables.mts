@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { shiftDeadline, HOLIDAYS } from "../src/data/tax-tables/holidays.ts";
 import { LATE_PAYMENT_DAILY_RATES, REFUND_ANNUAL_RATES, rateOn, splitByRate } from "../src/data/tax-tables/interestRates.ts";
 import { INCOME_TAX_RATES, incomeTaxOn, incomeTaxTableOn } from "../src/data/tax-tables/incomeTaxRates.ts";
+import { GENERAL_TRANSFER_RATES, generalTransferTaxOn } from "../src/data/tax-tables/transferTaxRates.ts";
 
 // 공휴일: 날짜 형식·중복·오름차순
 const dates = HOLIDAYS.map((h) => h.date);
@@ -63,5 +64,27 @@ assert.equal(incomeTaxOn("2011-12-31", 100_000_000), 20_100_000);
 assert.equal(incomeTaxOn("2012-01-01", 400_000_000), 128_100_000); // 9,010만 + 1억×38%
 assert.equal(incomeTaxOn("2001-12-31", 100_000_000), 27_000_000); // 1,900만 + 2,000만×40%
 assert.equal(incomeTaxOn("2023-01-01", 1_200_000_000), 474_060_000); // 3억8,406만 + 2억×45%
+
+// 양도소득세 일반 누진세율(제104조 제1항 제1호)
+for (const t of GENERAL_TRANSFER_RATES) {
+  if (!t.brackets) continue;
+  let lower = 0;
+  let acc = 0;
+  for (const b of t.brackets) {
+    assert.equal(b.base, acc, `양도 ${t.from} 기본세액 ${b.base} ≠ ${acc}`);
+    if (b.upTo !== null) {
+      acc += ((b.upTo - lower) * b.rate) / 100;
+      lower = b.upTo;
+    }
+  }
+}
+assert.equal(generalTransferTaxOn("1995-12-31", 1), null);
+assert.equal(generalTransferTaxOn("1998-12-31", 100_000_000), 41_000_000); // 2,100만 + 4,000만×50%
+assert.equal(generalTransferTaxOn("2001-12-31", 100_000_000), 31_000_000); // 1,500만 + 4,000만×40%
+assert.equal(generalTransferTaxOn("2003-06-30", 100_000_000), 24_300_000); // 제55조: 1,710만 + 2,000만×36%
+assert.equal(generalTransferTaxOn("2006-06-30", 100_000_000), 24_300_000); // 자체 표(제55조는 8~35%)
+assert.equal(generalTransferTaxOn("2008-12-31", 100_000_000), 24_300_000);
+assert.equal(generalTransferTaxOn("2009-01-01", 100_000_000), 20_860_000); // 제55조: 1,666만 + 1,200만×35%
+assert.equal(generalTransferTaxOn("2026-12-12", 100_000_000), 19_560_000);
 
 console.log("기준표 점검 통과");
