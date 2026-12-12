@@ -90,3 +90,109 @@ export function generalTransferTaxOn(date: string, taxBase: number): number | nu
   }
   return null;
 }
+
+/**
+ * 단기 보유 세율 연혁 (소득세법 제104조 제1항 중 보유기간별 호)
+ *
+ * 토지·건물과 부동산에 관한 권리(제94조 제1항 제1호·제2호 자산)의 보유기간별 단일세율(퍼센트)이에요.
+ * null 은 그 구간에 단기 세율이 따로 없어 일반 누진세율을 따른다는 뜻이에요.
+ *
+ * 출처: 제104조의 1996.1.1., 1999.1.1., 2000.1.1., 2001.1.1., 2002.1.1., 2002.12.18., 2004.1.1., 2005.1.1.,
+ * 2006.1.1., 2007.1.1., 2008.1.1., 2009.1.1., 2010.1.1., 2011.1.1., 2013.1.1., 2014.1.1., 2021.1.1.,
+ * 2021.6.1. 시행본과 현행본(2026-12-12 확인).
+ *
+ * 주의
+ * - 둘 이상의 세율에 해당하면 높은 쪽을 적용하는 규정, 다주택·비사업용 토지 중과, 2009~2013년 한시 특례
+ *   (당시 제104조 제6항), 분양권의 일반 세율 60%(현행 제1호 괄호)는 여기에 없어요.
+ * - 2014.1.1.과 2021.1.1. 시행본의 해당 호가 같은 것을 확인했고, 그 사이 판은 하나씩 열어 보지 않았어요.
+ * - 개정별 부칙 적용례 원문은 아직 대조 전이에요.
+ */
+export type ShortTermRate = {
+  from: string;
+  /** 보유 1년 미만 */
+  under1: { housing: number | null; other: number | null };
+  /** 보유 1년 이상 2년 미만 */
+  from1to2: { housing: number | null; other: number | null };
+  /** housing 에 들어가는 자산 */
+  housingMeans: string;
+  source: string;
+};
+
+export const SHORT_TERM_RATES: ShortTermRate[] = [
+  {
+    from: "1996-01-01",
+    under1: { housing: 50, other: 50 },
+    from1to2: { housing: 50, other: 50 },
+    housingMeans: "구분 없음",
+    source: "1996.1.1. 시행본 제104조 제1항 제2호: 2년 미만 50%",
+  },
+  {
+    from: "1999-01-01",
+    under1: { housing: 40, other: 40 },
+    from1to2: { housing: 40, other: 40 },
+    housingMeans: "구분 없음",
+    source: "1999.1.1. 시행본 제2호: 2년 미만 40%",
+  },
+  {
+    from: "2002-01-01",
+    under1: { housing: 36, other: 36 },
+    from1to2: { housing: null, other: null },
+    housingMeans: "구분 없음",
+    source: "2002.1.1. 시행본 제2호: 1년 미만 36%",
+  },
+  {
+    from: "2004-01-01",
+    under1: { housing: 50, other: 50 },
+    from1to2: { housing: 40, other: 40 },
+    housingMeans: "구분 없음",
+    source: "2004.1.1. 시행본 제2호·제2호의2: 1~2년 40%, 1년 미만 50%",
+  },
+  {
+    from: "2014-01-01",
+    under1: { housing: 40, other: 50 },
+    from1to2: { housing: null, other: 40 },
+    housingMeans: "주택(딸린 토지 포함)·조합원입주권",
+    source: "2014.1.1. 시행본 제2호·제3호",
+  },
+  {
+    from: "2021-06-01",
+    under1: { housing: 70, other: 50 },
+    from1to2: { housing: 60, other: 40 },
+    housingMeans: "주택(딸린 토지 포함)·조합원입주권·분양권",
+    source: "2021.6.1. 시행본 제2호·제3호(2020.8.18. 개정). 현행본도 같음",
+  },
+];
+
+/** 미등기양도자산 세율(퍼센트) 연혁 */
+export const UNREGISTERED_RATES: { from: string; rate: number; source: string }[] = [
+  { from: "1996-01-01", rate: 75, source: "1996.1.1. 시행본 제104조 제1항 제3호" },
+  { from: "1999-01-01", rate: 65, source: "1999.1.1. 시행본 제3호" },
+  { from: "2002-01-01", rate: 60, source: "2002.1.1. 시행본 제3호" },
+  { from: "2004-01-01", rate: 70, source: "2004.1.1. 시행본 제3호. 현행 제10호도 70%" },
+];
+
+function latest<T extends { from: string }>(table: T[], date: string): T | null {
+  let hit: T | null = null;
+  for (const t of table) if (t.from <= date) hit = t;
+  return hit;
+}
+
+/**
+ * 단기 보유 단일세율(퍼센트). 단기 세율이 없으면(2년 이상 포함) null, 수록 전 날짜면 undefined.
+ * holdYears 는 꽉 채운 햇수(11개월 → 0, 1년 6개월 → 1).
+ */
+export function shortTermRateOn(
+  date: string,
+  opt: { holdYears: number; housing: boolean },
+): number | null | undefined {
+  const t = latest(SHORT_TERM_RATES, date);
+  if (!t) return undefined;
+  if (opt.holdYears >= 2) return null;
+  const band = opt.holdYears < 1 ? t.under1 : t.from1to2;
+  return opt.housing ? band.housing : band.other;
+}
+
+/** 미등기양도자산 세율(퍼센트). 수록 전 날짜면 null */
+export function unregisteredRateOn(date: string): number | null {
+  return latest(UNREGISTERED_RATES, date)?.rate ?? null;
+}
