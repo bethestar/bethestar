@@ -79,9 +79,9 @@ export default function BuildingSection({
         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm sm:grid-cols-4 print:rounded-none">
           {[
             ["단지 대지면적(㎡)", plat(recap.platArea)],
-            ["단지 연면적(㎡)", num(recap.totalArea)],
+            ["단지 연면적(㎡)", plat(recap.totalArea)],
             ["세대수", recap.households ? recap.households.toLocaleString("ko-KR") : "-"],
-            ["건폐율·용적률(%)", recap.bcRat === null && recap.vlRat === null ? "-" : `${num(recap.bcRat)} · ${num(recap.vlRat)}`],
+            ["건폐율·용적률(%)", !recap.bcRat && !recap.vlRat ? "-" : `${plat(recap.bcRat)} · ${plat(recap.vlRat)}`],
           ].map(([k, v]) => (
             <div key={k} className="min-w-0">
               <dt className="text-[12px] text-gray-500">{k}</dt>
