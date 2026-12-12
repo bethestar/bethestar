@@ -1,3 +1,4 @@
+import { aptNotice } from "./aptNotice";
 import type { AddressCandidate, AptPrice, Fetched, HousePrice, LandLedger, LandYear } from "./types";
 import { isPnu, lotLabel, readLotQuery } from "./pnu";
 import * as demo from "./demo";
@@ -286,6 +287,8 @@ export async function getAptPrices(pnu: string, opt: { dong?: string; ho?: strin
         price: num(r.pblntfPc),
         code: str(r.aphusCode),
         pnu: str(r.pnu),
+        month: str(r.stdrMt),
+        noticeDate: aptNotice(Number(str(r.stdrYear)), str(r.stdrMt))?.date ?? "",
       }))
       .filter((r) => r.year > 0)
       .sort((a, b) => b.year - a.year || a.dong.localeCompare(b.dong, "ko", { numeric: true }) || a.ho.localeCompare(b.ho, "ko", { numeric: true }));
