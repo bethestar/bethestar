@@ -16,6 +16,7 @@ import {
   communityCategories,
 } from "@/lib/menuData";
 import { REALTY_MENU } from "@/lib/realty/menu";
+import { resetHome } from "@/lib/homeReset";
 
 // 펼침 메뉴 최대 높이: 화면 높이 - 상단 메뉴 아래 끝(--nav-bottom). 넘치면 메뉴 안에서 스크롤.
 const MENU_MAX_HEIGHT = "calc(100vh - var(--nav-bottom, 121px) - 8px)";
@@ -633,7 +634,7 @@ export default function Navbar() {
         {/* Logo row */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="flex items-center justify-between h-16">
-            <Link href="/" className="flex items-center" aria-label="세무인 홈">
+            <Link href="/" onClick={resetHome} className="flex items-center" aria-label="세무인 홈">
               <Image src="/semuin-logo.png" alt="세무인" width={98} height={40} priority className="h-10 w-auto" />
             </Link>
 

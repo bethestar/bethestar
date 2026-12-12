@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { resetHome } from "@/lib/homeReset";
 
 /**
  * 폰 화면 하단 탭바. 어느 화면으로 가도 같은 자리에 남아 있다.
@@ -52,6 +53,7 @@ export default function BottomTabBar() {
               <Link
                 href={t.href}
                 aria-current={active ? "page" : undefined}
+                onClick={t.href === "/" ? resetHome : undefined}
                 className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] ${
                   active ? "font-bold text-gray-900" : "text-gray-400"
                 }`}

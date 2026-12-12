@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import PostList from "@/components/community/PostList";
 import type { Post } from "@/lib/communityShared";
+import { HOME_RESET_EVENT } from "@/lib/homeReset";
 
 interface BoardLatest {
   id: string;
@@ -14,6 +15,12 @@ interface BoardLatest {
 /** 홈 화면: 게시판별 최신글 탭 */
 export default function HomeBoardTabs({ boards }: { boards: BoardLatest[] }) {
   const [active, setActive] = useState(0);
+  // 홈에서 로고·홈 버튼을 다시 누르면 첫 탭으로
+  useEffect(() => {
+    const reset = () => setActive(0);
+    window.addEventListener(HOME_RESET_EVENT, reset);
+    return () => window.removeEventListener(HOME_RESET_EVENT, reset);
+  }, []);
   const board = boards[active];
 
   return (
