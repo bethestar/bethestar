@@ -156,21 +156,11 @@ export default function QuickSearch({ compact = false }: { compact?: boolean }) 
     inputRef.current?.blur();
   }, []);
 
-  // 로고·하단 "홈"을 누를 때(이미 홈이어도), 그리고 뒤로 가기 등으로 홈(/)에 왔을 때 처음 상태로.
-  const pathname = usePathname();
+  // 로고·하단 "홈"을 누를 때만(이미 홈이어도) 처음 상태로. 뒤로 가기로 홈에 올 때는 그대로 둔다(사용자 결정 12/12).
   useEffect(() => {
     window.addEventListener(HOME_RESET_EVENT, reset);
     return () => window.removeEventListener(HOME_RESET_EVENT, reset);
   }, [reset]);
-  const [prevPathname, setPrevPathname] = useState(pathname);
-  if (pathname !== prevPathname) {
-    setPrevPathname(pathname);
-    if (pathname === "/") {
-      setQ("");
-      setType("all");
-      setOpen(false);
-    }
-  }
 
   const go = () => {
     const query = q.replace(/\s+/g, " ").trim();
