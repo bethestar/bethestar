@@ -10,6 +10,7 @@ import {
   unregisteredRateOn,
 } from "../src/data/tax-tables/transferTaxRates.ts";
 import { LONG_TERM_DEDUCTION, ltdRateOn } from "../src/data/tax-tables/longTermDeduction.ts";
+import { DESIGNATED_AREA_NOTICES, replayDesignatedAreas, isDesignatedOn } from "../src/data/tax-tables/designatedAreas.ts";
 
 // 공휴일: 날짜 형식·중복·오름차순
 const dates = HOLIDAYS.map((h) => h.date);
@@ -137,5 +138,27 @@ assert.deepEqual(
   ["1995-12-31", "1996-01-01", "1999-01-01", "2002-01-01", "2004-01-01", "2026-12-12"].map(unregisteredRateOn),
   [null, 75, 65, 60, 70, 70],
 );
+
+// 지정지역(투기지역) 공고: 모든 해제가 앞선 지정과 맞아야 함
+assert.equal(DESIGNATED_AREA_NOTICES.length, 49);
+for (let i = 1; i < DESIGNATED_AREA_NOTICES.length; i++) {
+  assert.ok(DESIGNATED_AREA_NOTICES[i - 1].date <= DESIGNATED_AREA_NOTICES[i].date);
+}
+const dzNow = replayDesignatedAreas("2026-12-12");
+assert.deepEqual(dzNow.issues, []);
+assert.deepEqual([...dzNow.housing].sort(), ["서울 강남구", "서울 서초구", "서울 송파구", "서울 용산구"]);
+assert.deepEqual(dzNow.land, []);
+const dz2012 = replayDesignatedAreas("2012-05-14");
+assert.deepEqual([...dz2012.housing].sort(), ["서울 강남구", "서울 서초구", "서울 송파구"]);
+assert.deepEqual(replayDesignatedAreas("2012-05-15").housing, []);
+assert.deepEqual(replayDesignatedAreas("2017-08-02").housing, []);
+assert.equal(isDesignatedOn("2003-04-29", "housing", "서울 강남구"), false);
+assert.equal(isDesignatedOn("2003-04-30", "housing", "서울 강남구"), true);
+assert.equal(isDesignatedOn("2008-11-06", "housing", "경기 수원시 영통구"), true); // 2003년 수원시 전체 지정
+assert.equal(isDesignatedOn("2008-11-07", "housing", "경기 수원시 영통구"), false);
+assert.equal(isDesignatedOn("2008-11-06", "land", "경기 고양시 일산동구"), true);
+assert.equal(isDesignatedOn("2022-09-25", "housing", "세종 행정중심복합도시 건설 예정지역"), true);
+assert.equal(isDesignatedOn("2022-09-26", "housing", "세종 행정중심복합도시 건설 예정지역"), false);
+assert.equal(isDesignatedOn("2023-01-05", "housing", "서울 마포구"), false);
 
 console.log("기준표 점검 통과");
