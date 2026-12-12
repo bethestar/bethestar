@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { shiftDeadline, HOLIDAYS } from "../src/data/tax-tables/holidays.ts";
 import { LATE_PAYMENT_DAILY_RATES, REFUND_ANNUAL_RATES, rateOn, splitByRate } from "../src/data/tax-tables/interestRates.ts";
+import { INCOME_TAX_RATES, incomeTaxOn, incomeTaxTableOn } from "../src/data/tax-tables/incomeTaxRates.ts";
 
 // 공휴일: 날짜 형식·중복·오름차순
 const dates = HOLIDAYS.map((h) => h.date);
@@ -38,5 +39,29 @@ const tax = 10_000_000;
 const add = s.reduce((sum, x) => sum + (tax * x.days * x.rate.num) / x.rate.den, 0);
 assert.equal(add, 65_800);
 assert.equal(splitByRate(LATE_PAYMENT_DAILY_RATES, "2010-12-31", "2011-01-05"), undefined);
+
+// 종합소득세 기본세율: 조문에 적힌 누진 기본세액이 앞 구간 계산과 맞는지
+for (const t of INCOME_TAX_RATES) {
+  let lower = 0;
+  let acc = 0;
+  for (const b of t.brackets) {
+    assert.equal(b.base, acc, `${t.from} 기본세액 ${b.base} ≠ ${acc}`);
+    if (b.upTo !== null) {
+      acc += ((b.upTo - lower) * b.rate) / 100;
+      lower = b.upTo;
+    }
+  }
+}
+for (let i = 1; i < INCOME_TAX_RATES.length; i++) {
+  assert.ok(INCOME_TAX_RATES[i - 1].from < INCOME_TAX_RATES[i].from);
+}
+assert.equal(incomeTaxTableOn("1995-12-31"), null);
+assert.equal(incomeTaxOn("2026-12-12", 100_000_000), 19_560_000); // 1,536만 + 1,200만×35%
+assert.equal(incomeTaxOn("2022-12-31", 100_000_000), 20_100_000); // 1,590만 + 1,200만×35%
+assert.equal(incomeTaxOn("2009-06-30", 50_000_000), 7_160_000); // 616만 + 400만×25%
+assert.equal(incomeTaxOn("2011-12-31", 100_000_000), 20_100_000);
+assert.equal(incomeTaxOn("2012-01-01", 400_000_000), 128_100_000); // 9,010만 + 1억×38%
+assert.equal(incomeTaxOn("2001-12-31", 100_000_000), 27_000_000); // 1,900만 + 2,000만×40%
+assert.equal(incomeTaxOn("2023-01-01", 1_200_000_000), 474_060_000); // 3억8,406만 + 2억×45%
 
 console.log("기준표 점검 통과");
