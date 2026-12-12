@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { shiftDeadline, HOLIDAYS } from "../src/data/tax-tables/holidays.ts";
 import { LATE_PAYMENT_DAILY_RATES, REFUND_ANNUAL_RATES, rateOn, splitByRate } from "../src/data/tax-tables/interestRates.ts";
 import { INCOME_TAX_RATES, incomeTaxOn, incomeTaxTableOn } from "../src/data/tax-tables/incomeTaxRates.ts";
-import { GENERAL_TRANSFER_RATES, generalTransferTaxOn } from "../src/data/tax-tables/transferTaxRates.ts";
+import {
+  GENERAL_TRANSFER_RATES,
+  generalTransferTaxOn,
+  shortTermRateOn,
+  unregisteredRateOn,
+} from "../src/data/tax-tables/transferTaxRates.ts";
 import { LONG_TERM_DEDUCTION, ltdRateOn } from "../src/data/tax-tables/longTermDeduction.ts";
 
 // 공휴일: 날짜 형식·중복·오름차순
@@ -110,5 +115,27 @@ assert.equal(o("2026-12-12", 3, 2), 20); // 보유 12 + 거주 8
 assert.equal(o("2026-12-12", 5, 3), 32); // 보유 20 + 거주 12
 assert.equal(o("2026-12-12", 2, 2), 0);
 assert.equal(LONG_TERM_DEDUCTION.find((p) => p.from === "2002-12-18")?.smallHighPriced?.[2][1], 50);
+
+// 단기 보유·미등기 세율(제104조 제1항)
+const st = (d: string, h: number, housing: boolean) => shortTermRateOn(d, { holdYears: h, housing });
+assert.equal(st("1995-12-31", 0, true), undefined);
+assert.equal(st("1998-12-31", 1, false), 50);
+assert.equal(st("2001-12-31", 1, true), 40);
+assert.equal(st("2003-12-31", 0, true), 36);
+assert.equal(st("2003-12-31", 1, true), null);
+assert.equal(st("2004-01-01", 0, false), 50);
+assert.equal(st("2013-12-31", 1, true), 40);
+assert.equal(st("2014-01-01", 0, true), 40);
+assert.equal(st("2014-01-01", 1, true), null);
+assert.equal(st("2014-01-01", 1, false), 40);
+assert.equal(st("2021-05-31", 0, true), 40);
+assert.equal(st("2021-06-01", 0, true), 70);
+assert.equal(st("2026-12-12", 1, true), 60);
+assert.equal(st("2026-12-12", 1, false), 40);
+assert.equal(st("2026-12-12", 2, true), null);
+assert.deepEqual(
+  ["1995-12-31", "1996-01-01", "1999-01-01", "2002-01-01", "2004-01-01", "2026-12-12"].map(unregisteredRateOn),
+  [null, 75, 65, 60, 70, 70],
+);
 
 console.log("기준표 점검 통과");
