@@ -63,25 +63,28 @@ export default function RealtyUnifiedView() {
       <SourceNote source={land.source} message={land.message} />
 
       <section className="mt-5 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
-        <p className="text-sm text-gray-500">소재지</p>
-        <h2 className="text-xl font-bold text-gray-900">{land.address}</h2>
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <p className="text-sm text-gray-500">소재지</p>
+            <h2 className="text-xl font-bold text-gray-900">{land.address}</h2>
+          </div>
+          <div className="print:hidden">
+            <form method="get" className="flex flex-wrap items-center gap-2 text-sm">
+              {[...keep].map(([k, v]) => (k !== "date" ? <input key={k} type="hidden" name={k} value={v} /> : null))}
+              <span className="flex items-center gap-2 text-gray-600">
+                기준일
+                <DateField name="date" label="기준일" defaultValue={date === today ? "" : date} min={dateMin} max={today} />
+              </span>
+              <button type="submit" className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700">
+                적용
+              </button>
+            </form>
+            <p className="mt-1 text-[12px] text-gray-500">20240501처럼 숫자로도 입력 · 비우면 오늘 · 화면 전체에 적용</p>
+          </div>
+        </div>
 
         <RegionRows label={`현재 (${fmt(today)})`} ldName={land.ldName} date={today} />
         {date !== today && <RegionRows label={`기준일 (${fmt(date)})`} ldName={land.ldName} date={date} />}
-
-        <form method="get" className="mt-4 flex flex-wrap items-center gap-2 text-sm print:hidden">
-          {[...keep].map(([k, v]) => (k !== "date" ? <input key={k} type="hidden" name={k} value={v} /> : null))}
-          <span className="flex items-center gap-2 text-gray-600">
-            기준일
-            <DateField name="date" label="기준일" defaultValue={date === today ? "" : date} min={dateMin} max={today} />
-          </span>
-          <button type="submit" className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700">
-            적용
-          </button>
-        </form>
-        <p className="mt-2 text-[13px] text-gray-500">
-          기준일은 20240501처럼 숫자로 치거나 달력에서 고릅니다. 그날의 조정대상지역 여부와, 그날 이미 고시돼 있던 가격을 현재와 나란히 보여 줍니다.
-        </p>
       </section>
 
       <Card title="토지정보" href={more("/realty/land", [])}>
