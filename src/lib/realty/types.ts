@@ -71,7 +71,7 @@ export interface HousePrice {
 
 export interface CommercialPrice {
   year: number;
-  /** 고시일자 YYYY-MM-DD */
+  /** 시행일 YYYY-MM-DD (국세청 파일의 고시일자 칸, 해마다 그해 1월 1일) */
   noticeDate: string;
   building: string;
   dong: string;
