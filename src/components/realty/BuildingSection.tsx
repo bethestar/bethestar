@@ -38,8 +38,11 @@ export default function BuildingSection({
   lotsMessage,
   limit,
   moreHref,
+  pnu,
 }: {
   address: string;
+  /** 대표 지번의 PNU. 있으면 대표 지번 줄에도 토지정보 링크를 단다 */
+  pnu?: string;
   buildings: BuildingInfo[];
   buildingsMessage: string;
   lots: AttachedLot[];
@@ -96,8 +99,17 @@ export default function BuildingSection({
       </h3>
       <ul className="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white text-sm print:rounded-none">
         <li className="flex items-center justify-between gap-3 px-3 py-2">
-          <span className="text-gray-900">{address}</span>
-          <span className="shrink-0 text-xs text-gray-500">대표 지번</span>
+          <span className="min-w-0 text-gray-900">
+            {address}
+            <span className="ml-1.5 inline-flex h-5 items-center rounded-full border border-brand-300 bg-brand-50 px-2 align-[1px] text-[11px] font-semibold text-brand-700">
+              대표
+            </span>
+          </span>
+          {pnu && (
+            <Link href={`/realty/land?pnu=${pnu}`} className="shrink-0 text-xs text-brand-700 underline underline-offset-2 print:hidden">
+              토지정보
+            </Link>
+          )}
         </li>
         {shownLots.map((l) => (
           <li key={l.pnu} className="flex items-center justify-between gap-3 px-3 py-2">

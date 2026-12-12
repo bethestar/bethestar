@@ -140,7 +140,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
 
         {kind !== "land" && (hasRows || d.lots.length > 0 || d.buildings.length > 0) && (
           <div className="mt-6">
-            <BuildingSection address={d.address} buildings={d.buildings} buildingsMessage={d.buildingsMessage} lots={d.lots} lotsMessage={d.lotsMessage} />
+            <BuildingSection pnu={pnu} address={d.address} buildings={d.buildings} buildingsMessage={d.buildingsMessage} lots={d.lots} lotsMessage={d.lotsMessage} />
           </div>
         )}
         <p className="mt-6 text-xs text-gray-400">출처: {KIND_SOURCE[kind]}</p>
