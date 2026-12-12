@@ -1,3 +1,4 @@
+import { APT_ADJUSTMENTS } from "./aptNotice";
 import type { AptPrice, AttachedLot, BuildingInfo, DataSource } from "./types";
 import { lotLabel } from "./pnu";
 import { getAptDongs, getAptPrices, getAptUnits, findLotsByName, getHousePrices, getLandLedger, getLandPrices } from "./vworld";
@@ -95,6 +96,7 @@ export function landTotal(pricePerM2: number | null, area: number | null): numbe
 }
 const APT_COLS: Column[] = [
   { key: "year", label: "기준연도" },
+  { key: "noticeDate", label: "공시일자" },
   { key: "complex", label: "단지명" },
   { key: "dong", label: "동" },
   { key: "ho", label: "호" },
@@ -215,6 +217,11 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt, b
       rows: h.data.filter((r) => inRange(r.year, from, to)).map((r) => ({ ...r })),
       source: h.source,
       message: h.message ?? "",
+      // 개별주택가격은 시장·군수·구청장이 결정·공시하고 시·군·구 게시판·홈페이지에 게시한다(시행령 제38조 제2항).
+      // 관보처럼 한곳에 모인 공시일 자료가 없어 공시일자 열은 두지 않는다.
+      notes: h.data.length
+        ? ["개별주택가격은 시·군·구가 공시해 공시일이 한곳에 모여 있지 않아 공시일자를 표시하지 않습니다. 법정 기한은 1월 1일 기준 4월 30일, 6월 1일 기준 9월 30일입니다(「부동산 가격공시에 관한 법률 시행령」 제38조 제1항·제34조)."]
+        : [],
     };
   }
 
@@ -242,13 +249,14 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt, b
     const notes = joined.length
       ? [`같은 단지(단지코드 ${mine.find((r) => r.code)?.code})의 같은 동·호가 연도에 따라 다른 지번에 등록돼 있어 이어서 보여 줍니다: ${joinedNote(pnu, mine)}.`]
       : [];
+    notes.push(aptNoticeNote(mine));
     return {
       ...base,
       subtitle: [mine[0]?.complex, unit.dong && `${unit.dong}동`, `${unit.ho}호`].filter(Boolean).join(" "),
       columns: APT_COLS,
       units: list,
       years: mine.map((r) => r.year),
-      rows: mine.filter((r) => inRange(r.year, from, to)).map((r) => ({ year: r.year, complex: r.complex, dong: r.dong, ho: r.ho, area: r.area, price: r.price })),
+      rows: mine.filter((r) => inRange(r.year, from, to)).map((r) => ({ year: r.year, noticeDate: r.noticeDate ?? "", complex: r.complex, dong: r.dong, ho: r.ho, area: r.area, price: r.price })),
       source: worst(units.source, a.source),
       message: a.message ?? "",
       notes,
@@ -323,6 +331,26 @@ async function joinOtherLots(
 }
 
 /** "2026년 1259, 2016~2025년 1258" 꼴 */
+
+/**
+ * 공동주택가격 표 아래 공시일 안내. 공시일은 관보 결정공시일(aptNotice.ts)이다.
+ * 이의신청 조정 공시는 따로 공고되지만 어느 세대가 조정됐는지는 브이월드 자료로 알 수 없어 안내만 한다.
+ */
+function aptNoticeNote(rows: AptPrice[]): string {
+  const june = rows.filter((r) => r.month === "06").map((r) => r.year);
+  const adj = APT_ADJUSTMENTS.filter((a) => rows.some((r) => r.year === a.year && (r.month === "06" ? 6 : 1) === a.month)).at(-1);
+  const d = (iso: string) => iso.replaceAll("-", ".") + ".";
+  return [
+    "공시일자는 관보에 공고된 결정공시일입니다(1월 1일 기준은 4월 말, 6월 1일 기준은 9월 말, 「부동산 가격공시에 관한 법률 시행령」 제43조 제1항).",
+    june.length ? `${june.join("·")}년은 6월 1일 기준 가격입니다(시행령 제44조).` : "",
+    adj
+      ? `이의신청으로 조정된 가격은 따로 조정공시됩니다(예: ${d(adj.date)} ${adj.no}). 어느 세대가 조정됐는지는 이 자료로 알 수 없으니 필요하면 부동산공시가격 알리미에서 확인하세요.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 function joinedNote(pnu: string, rows: AptPrice[]): string {
   const byLot = new Map<string, number[]>();
   for (const r of rows) {

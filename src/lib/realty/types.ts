@@ -49,6 +49,10 @@ export interface AptPrice {
   code?: string;
   /** 이 가격이 등록된 필지 */
   pnu?: string;
+  /** 기준월(stdrMt): "01" 1월 1일 기준, "06" 6월 1일 기준 */
+  month?: string;
+  /** 공시일(관보 게재일, aptNotice.ts). 브이월드 자료에는 없어 기준연도·기준월로 찾아 붙인다 */
+  noticeDate?: string;
 }
 
 export interface HousePrice {
