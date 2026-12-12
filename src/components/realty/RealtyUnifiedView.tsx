@@ -83,16 +83,16 @@ export default function RealtyUnifiedView() {
       <Card title="토지정보" href={more("/realty/land", [])}>
         {landPick.rows.length ? (
           <MiniTable
-            head={["가격 기준연도", "면적(㎡)", "지목", "개별공시지가(원/㎡)"]}
+            head={["가격 기준연도", "면적(㎡)", "지목", "개별공시지가(원/㎡)", "공시지가 총액(원)"]}
             rows={landPick.rows.map(({ year, tag }) => {
               const r = land.rows.find((x) => x.year === year);
-              return [`${year} (${tag})`, formatCell(r?.area ?? null, "area"), formatCell(r?.category ?? null), r ? formatCell(r.pricePerM2, "int") : "등록된 가격이 없음"];
+              return [`${year} (${tag})`, formatCell(r?.area ?? null, "area"), formatCell(r?.category ?? null), r ? formatCell(r.pricePerM2, "int") : "등록된 가격이 없음", r ? formatCell(r.landTotal, "int") : "-"];
             })}
           />
         ) : (
           <Empty>등록된 개별공시지가가 없습니다.</Empty>
         )}
-        {landPick.rows.length > 0 && <p className="mt-2 text-[13px] text-gray-500">면적·지목은 현재 토지대장 기준입니다.</p>}
+        {landPick.rows.length > 0 && <p className="mt-2 text-[13px] text-gray-500">면적·지목은 현재 토지대장 기준입니다. 공시지가 총액 = 개별공시지가 × 현재 면적(원 미만 반올림).</p>}
         <PickNote note={landPick.note} />
       </Card>
 

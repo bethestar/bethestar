@@ -80,8 +80,19 @@ const LAND_COLS: Column[] = [
   { key: "noticeDate", label: "공시일자" },
   { key: "pricePerM2", label: "개별공시지가(원/㎡)", fmt: "int" },
   { key: "area", label: "면적(㎡)", fmt: "area" },
+  { key: "landTotal", label: "공시지가 총액(원)", fmt: "int" },
   { key: "category", label: "지목" },
 ];
+
+/**
+ * 토지 기준시가는 개별공시지가(「소득세법」 제99조 제1항 제1호 가목)이고 개별공시지가는 ㎡당 가격이므로,
+ * 총액 = 개별공시지가 × 면적. 면적은 현재 토지대장 면적이라 과거 연도에 분할·합병이 있었으면 그해 실제 면적과 다를 수 있다.
+ * 원 미만은 반올림한다(상업용 총 기준시가와 같은 처리).
+ */
+export function landTotal(pricePerM2: number | null, area: number | null): number | null {
+  if (pricePerM2 === null || area === null) return null;
+  return Math.round(pricePerM2 * area);
+}
 const APT_COLS: Column[] = [
   { key: "year", label: "기준연도" },
   { key: "complex", label: "단지명" },
@@ -172,10 +183,10 @@ export async function loadDetail(kind: Kind, pnu: string, opt: LoadOpt = {}): Pr
       years: land.data.years.map((y) => y.year),
       rows: land.data.years
         .filter((y) => inRange(y.year, from, to))
-        .map((y) => ({ year: y.year, noticeDate: y.noticeDate, pricePerM2: y.pricePerM2, area: ledger.data?.area ?? null, category: ledger.data?.category ?? "" })),
+        .map((y) => ({ year: y.year, noticeDate: y.noticeDate, pricePerM2: y.pricePerM2, area: ledger.data?.area ?? null, landTotal: landTotal(y.pricePerM2, ledger.data?.area ?? null), category: ledger.data?.category ?? "" })),
       source: worst(land.source, ledger.source),
       message: land.message || ledger.message || "",
-      notes: ["면적·지목은 현재 토지대장 기준입니다. 과거 연도의 면적·지목은 제공되지 않습니다."],
+      notes: ["면적·지목은 현재 토지대장 기준입니다. 과거 연도의 면적·지목은 제공되지 않습니다.", "공시지가 총액 = 개별공시지가(원/㎡) × 현재 면적(소득세법 제99조 제1항 제1호 가목), 원 미만 반올림. 분할·합병된 필지는 과거 연도 총액이 실제와 다를 수 있습니다."],
     };
   }
 
