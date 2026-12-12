@@ -11,6 +11,9 @@ import { useDetail } from "@/components/realty/useDetail";
 import { isPnu } from "@/lib/realty/pnu";
 import { KIND_LABEL, KIND_SOURCE, formatCell, readDetailParams, type Detail, type Kind } from "@/lib/realty/detail";
 
+
+/** 폰에서 표를 옆으로 밀어도 첫 열(기준연도)은 왼쪽에 남긴다 */
+const STICKY_FIRST = "sticky left-0 z-[1] shadow-[1px_0_0_#e5e7eb] print:static print:shadow-none";
 /** /realty/{land|apt|house|commercial}?pnu=…&from=2015&to=2026&dong=101&ho=1203 */
 export default function RealtyDetailView({ kind }: { kind: Kind }) {
   const params = useSearchParams();
@@ -107,8 +110,8 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
             <table className="w-full min-w-[560px] text-sm">
               <thead>
                 <tr className="border-b border-gray-200 bg-gray-50 text-gray-700">
-                  {d.columns.map((c) => (
-                    <th key={c.key} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold ${c.fmt ? "text-right" : "text-left"}`}>
+                  {d.columns.map((c, ci) => (
+                    <th key={c.key} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold ${c.fmt ? "text-right" : "text-left"} ${ci === 0 ? STICKY_FIRST + " bg-gray-50" : ""}`}>
                       {c.label}
                     </th>
                   ))}
@@ -117,8 +120,8 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
               <tbody>
                 {d.rows.map((r, i) => (
                   <tr key={i} className="border-b border-gray-100 last:border-0">
-                    {d.columns.map((c) => (
-                      <td key={c.key} className={`whitespace-nowrap px-3 py-2 text-gray-900 ${c.fmt ? "text-right tabular-nums" : "text-left"}`}>
+                    {d.columns.map((c, ci) => (
+                      <td key={c.key} className={`whitespace-nowrap px-3 py-2 text-gray-900 ${c.fmt ? "text-right tabular-nums" : "text-left"} ${ci === 0 ? STICKY_FIRST + " bg-white" : ""}`}>
                         {formatCell(r[c.key], c.fmt)}
                       </td>
                     ))}
