@@ -10,6 +10,7 @@ import { useDetail } from "@/components/realty/useDetail";
 import { isPnu } from "@/lib/realty/pnu";
 import { formatCell, readDetailParams, type Cell, type Detail } from "@/lib/realty/detail";
 import { adjustmentArea, fmt, overcrowdedArea, todayKst, type RegionResult } from "@/lib/realty/regions";
+import { growthManagementArea, natureConservationArea } from "@/lib/realty/capitalZones";
 
 /** /realty?pnu=…&date=2024-05-01&dong=101&ho=1203&cdong=&cfloor=3&cho=301 */
 export default function RealtyUnifiedView() {
@@ -172,6 +173,8 @@ function RegionRows({ label, ldName, date }: { label: string; ldName: string; da
   const items = [
     { name: "조정대상지역", r: adjustmentArea(ldName, date) },
     { name: "과밀억제권역", r: overcrowdedArea(ldName, date) },
+    { name: "성장관리권역", r: growthManagementArea(ldName, date) },
+    { name: "자연보전권역", r: natureConservationArea(ldName, date) },
   ];
   return (
     <div className="mt-4">
