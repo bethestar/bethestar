@@ -12,6 +12,7 @@
     "boxes:check": "node --experimental-strip-types --no-warnings scripts/check-law-boxes.mts",
     "nts:fetch": "node --env-file=.env.local scripts/fetch-nts-rules.mjs",
     "nts:pdf": "node scripts/pdf-pages.mjs",
+    "tables:check": "node --experimental-strip-types --no-warnings scripts/check-tax-tables.mts",
     "links:check": "node --env-file=.env.local --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-law-links.mts"
   },
   "dependencies": {

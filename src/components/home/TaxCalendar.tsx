@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { shiftDeadline } from "@/data/tax-tables/holidays";
 
 /**
  * 다가오는 주요 세무 신고·납부 기한.
@@ -11,26 +12,23 @@ import { connection } from "next/server";
  * - 종합소득세 확정신고: 다음 연도 5.1~5.31 (소득세법 제70조 제1항)
  * - 종합부동산세: 12.1~12.15 (종합부동산세법 제16조 제1항·제3항)
  * 날짜는 한국 시간(UTC+9) 기준으로, 요청이 올 때 계산한다.
- * - 기한이 토·일요일이면 다음 날 (국세기본법 제5조 제1항 제1호). 공휴일은 반영하지 않는다.
+ * - 기한이 토·일요일, 공휴일·대체공휴일, 노동절이면 다음 날 (국세기본법 제5조 제1항). 공휴일 목록은 src/data/tax-tables/holidays.ts.
  */
 
 interface Deadline {
   date: Date;
   label: string;
   moved: boolean;
+  /** 미뤄진 이유 (예: "토요일", "설날") */
+  why: string;
 }
 
 // 모든 날짜는 UTC 자정 값으로 다루고 getUTC* 로 읽는다(서버 시간대와 무관하게).
 const ymd = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d));
 
-function shiftWeekend(d: Date): { date: Date; moved: boolean } {
-  const r = new Date(d);
-  let moved = false;
-  while (r.getUTCDay() === 0 || r.getUTCDay() === 6) {
-    r.setUTCDate(r.getUTCDate() + 1);
-    moved = true;
-  }
-  return { date: r, moved };
+function shiftWeekend(d: Date): { date: Date; moved: boolean; why: string } {
+  const r = shiftDeadline(d.toISOString().slice(0, 10));
+  return { date: new Date(`${r.date}T00:00:00Z`), moved: r.reasons.length > 0, why: [...new Set(r.reasons)].join("·") };
 }
 
 function upcoming(today: Date, count: number): Deadline[] {
@@ -71,7 +69,7 @@ export default function TaxCalendar() {
         <CalendarList />
       </Suspense>
       <p className="mt-2 text-xs leading-relaxed text-gray-400">
-        기한이 공휴일이면 다음 날로 미뤄져요(국세기본법 제5조). 공휴일은 이 목록에 반영하지 않았어요.
+        기한이 토·일요일, 공휴일·대체공휴일, 노동절이면 다음 날로 미뤄져요(국세기본법 제5조 제1항). 임시공휴일은 지정되면 반영해요.
       </p>
     </section>
   );
@@ -93,7 +91,7 @@ async function CalendarList() {
           </span>
           <span className="text-[15px] text-gray-800">
             {d.label}
-            {d.moved && <span className="ml-1 text-xs text-gray-400">· 주말이라 미뤄짐</span>}
+            {d.moved && <span className="ml-1 text-xs text-gray-400">· {d.why}이라 미뤄짐</span>}
           </span>
         </li>
       ))}
