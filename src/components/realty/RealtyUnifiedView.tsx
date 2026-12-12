@@ -12,6 +12,7 @@ import { formatCell, readDetailParams, type Cell, type Detail } from "@/lib/real
 import { adjustmentArea, fmt, overcrowdedArea, todayKst, type RegionResult } from "@/lib/realty/regions";
 import { growthManagementArea, natureConservationArea } from "@/lib/realty/capitalZones";
 import { transferRateView } from "@/lib/realty/transferRates";
+import { speculationArea } from "@/lib/realty/speculation";
 
 /** /realty?pnu=…&date=2024-05-01&dong=101&ho=1203&cdong=&cfloor=3&cho=301 */
 export default function RealtyUnifiedView() {
@@ -182,6 +183,7 @@ const VERDICT: Record<RegionResult["verdict"], { text: string; cls: string }> = 
 function RegionRows({ label, ldName, date }: { label: string; ldName: string; date: string }) {
   const items = [
     { name: "조정대상지역", r: adjustmentArea(ldName, date) },
+    { name: "투기지역", r: speculationArea(ldName, date) },
     { name: "과밀억제권역", r: overcrowdedArea(ldName, date) },
     { name: "성장관리권역", r: growthManagementArea(ldName, date) },
     { name: "자연보전권역", r: natureConservationArea(ldName, date) },
