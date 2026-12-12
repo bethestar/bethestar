@@ -96,7 +96,7 @@ export default function BuildingSection({
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50 text-gray-700">
                 {["건물·동", "주용도", "연면적(㎡)", "건축면적(㎡)", "대지면적(㎡)", "층수", "사용승인일"].map((h, i) => (
-                  <th key={h} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold ${i >= 2 && i <= 4 ? "text-right" : "text-left"}`}>
+                  <th key={h} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold text-center`}>
                     {h}
                   </th>
                 ))}
@@ -105,16 +105,16 @@ export default function BuildingSection({
             <tbody>
               {shownBuildings.map((b, i) => (
                 <tr key={i} className="border-b border-gray-100 last:border-0">
-                  <td className="whitespace-nowrap px-3 py-2 text-gray-900">
+                  <td className="whitespace-nowrap px-3 py-2 text-center text-gray-900">
                     {title(b)}
                     {b.mainOrSub && !b.mainOrSub.startsWith("주") && <span className="ml-1.5 text-xs text-gray-500">{b.mainOrSub}</span>}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-gray-900">{b.purpose || "-"}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-900">{num(b.totalArea)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-900">{num(b.archArea)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-gray-900">{plat(b.platArea)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-gray-900">{floors(b)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 tabular-nums text-gray-900">{day(b.approvalDate)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-center text-gray-900">{b.purpose || "-"}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{num(b.totalArea)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{num(b.archArea)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{plat(b.platArea)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-center text-gray-900">{floors(b)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{day(b.approvalDate)}</td>
                 </tr>
               ))}
             </tbody>

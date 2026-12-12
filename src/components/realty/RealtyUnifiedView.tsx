@@ -295,7 +295,7 @@ function MiniTable({ head, rows }: { head: string[]; rows: string[][] }) {
         <thead>
           <tr className="border-b border-gray-200 text-gray-600">
             {head.map((h, i) => (
-              <th key={h} scope="col" className={`px-2 py-2 align-bottom font-semibold ${i === 0 ? "text-left" : "text-right"} ${i < head.length - 1 ? "whitespace-nowrap" : ""}`}>
+              <th key={h} scope="col" className={`px-2 py-2 align-bottom font-semibold text-center ${i < head.length - 1 ? "whitespace-nowrap" : ""}`}>
                 {h}
               </th>
             ))}
@@ -305,7 +305,7 @@ function MiniTable({ head, rows }: { head: string[]; rows: string[][] }) {
           {rows.map((r) => (
             <tr key={r[0]} className="border-b border-gray-100 last:border-0">
               {r.map((c, i) => (
-                <td key={i} className={`whitespace-nowrap px-2 py-2 text-gray-900 ${i === 0 ? "text-left" : "text-right tabular-nums"}`}>
+                <td key={i} className={`whitespace-nowrap px-2 py-2 text-gray-900 text-center tabular-nums`}>
                   {c}
                 </td>
               ))}
