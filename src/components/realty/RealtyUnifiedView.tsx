@@ -11,6 +11,7 @@ import { isPnu } from "@/lib/realty/pnu";
 import { formatCell, readDetailParams, type Cell, type Detail } from "@/lib/realty/detail";
 import { adjustmentArea, fmt, overcrowdedArea, todayKst, type RegionResult } from "@/lib/realty/regions";
 import { growthManagementArea, natureConservationArea } from "@/lib/realty/capitalZones";
+import { transferRateView } from "@/lib/realty/transferRates";
 
 /** /realty?pnu=…&date=2024-05-01&dong=101&ho=1203&cdong=&cfloor=3&cho=301 */
 export default function RealtyUnifiedView() {
@@ -109,6 +110,15 @@ export default function RealtyUnifiedView() {
         <UnitSection d={commercial} prefix="c" label="동·층·호" asOf={asOf} cols={["buildingArea", "pricePerM2", "total"]} head={["건물면적(㎡)", "기준시가(원/㎡)", "총 기준시가(원)"]} />
       </Card>
 
+      <TransferRatesCard
+        keep={keep}
+        sale={date}
+        today={today}
+        acq={/^\d{4}-\d{2}-\d{2}$/.test(sp.acq ?? "") ? sp.acq : ""}
+        asset={sp.asset === "house" || sp.asset === "other" ? sp.asset : apt.units.length > 0 || house.years.length > 0 ? "house" : "other"}
+        live={/^\d{1,2}$/.test(sp.live ?? "") ? Number(sp.live) : undefined}
+      />
+
       {(house.buildings.length > 0 || house.lots.length > 0 || apt.units.length > 0 || house.years.length > 0 || commercial.units.length > 0) && (
         <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
           <BuildingSection pnu={pnu} address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} lots={house.lots} lotsMessage={house.lotsMessage} limit={5} moreHref={more(apt.units.length ? "/realty/apt" : commercial.units.length && !house.years.length ? "/realty/commercial" : "/realty/house", apt.units.length ? ["dong", "ho"] : [])} />
@@ -194,6 +204,67 @@ function RegionRows({ label, ldName, date }: { label: string; ldName: string; da
         ))}
       </dl>
     </div>
+  );
+}
+
+/**
+ * 취득일을 넣으면 기준일(없으면 오늘)을 양도일로 보고 보유기간·세율·장기보유특별공제율을 보인다.
+ * 계산은 src/lib/realty/transferRates.ts. 중과·비과세 판단은 하지 않는다.
+ */
+function TransferRatesCard({ keep, sale, today, acq, asset, live }: { keep: URLSearchParams; sale: string; today: string; acq: string; asset: "house" | "other"; live?: number }) {
+  const housing = asset === "house";
+  const v = acq ? transferRateView({ acq, sale, housing, liveYears: housing ? live : undefined }) : null;
+  const pct = (n: number | null | undefined) => (n === null || n === undefined ? "-" : `${n}%`);
+  return (
+    <Card title="양도소득세율·장기보유특별공제율">
+      <form method="get" className="flex flex-wrap items-center gap-2 text-sm print:hidden">
+        {[...keep].map(([k, val]) => (!["acq", "asset", "live"].includes(k) ? <input key={k} type="hidden" name={k} value={val} /> : null))}
+        <span className="flex items-center gap-2 text-gray-600">
+          취득일
+          <DateField name="acq" label="취득일" defaultValue={acq} min="1900-01-01" max={sale} />
+        </span>
+        <select name="asset" defaultValue={asset} aria-label="자산 종류" className="rounded-lg border border-gray-300 px-2 py-1.5">
+          <option value="house">주택(딸린 토지 포함)</option>
+          <option value="other">주택 외 토지·건물</option>
+        </select>
+        {housing && (
+          <label className="flex items-center gap-1.5 text-gray-600">
+            거주
+            <input name="live" type="number" min={0} max={99} defaultValue={live ?? ""} placeholder="년" className="w-16 rounded-lg border border-gray-300 px-2 py-1.5" />
+            년
+          </label>
+        )}
+        <button type="submit" className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700">
+          계산
+        </button>
+      </form>
+      {!acq ? (
+        <p className="mt-3 text-sm text-gray-600">취득일을 넣으면 양도일({fmt(sale)}{sale === today ? ", 오늘" : ", 기준일"}) 기준 보유기간과 적용 세율·공제율을 보여 줍니다.</p>
+      ) : !v ? (
+        <p className="mt-3 text-sm text-gray-600">취득일이 양도일({fmt(sale)})보다 앞서야 합니다.</p>
+      ) : (
+        <MiniTable
+          head={["항목", "값"]}
+          rows={[
+            ["양도일", `${fmt(sale)}${sale === today ? " (오늘)" : " (기준일)"}`],
+            ["보유기간", `${v.hold.years}년 ${v.hold.months}개월`],
+            ["세율", v.rate ? v.rate.text : "수록 전 기간"],
+            ["장기보유특별공제율(일반)", v.hold.years < 3 ? "0% (보유 3년 미만)" : pct(v.ltdGeneral)],
+            ...(v.ltdOneHouse
+              ? [
+                  ["1세대 1주택 보유기간분", v.hold.years < 3 ? "0% (보유 3년 미만)" : pct(v.ltdOneHouse.hold)],
+                  ["1세대 1주택 거주기간분", v.ltdOneHouse.live === null ? "거주기간을 넣으면 계산" : pct(v.ltdOneHouse.live)],
+                  ...(v.ltdOneHouse.total !== null ? [["1세대 1주택 합계", pct(v.ltdOneHouse.total)]] : []),
+                ]
+              : []),
+          ]}
+        />
+      )}
+      <p className="mt-2 text-[13px] text-gray-500">
+        보유기간은 취득일부터 양도일까지(소득세법 제95조 제4항·제104조 제2항, 첫날 불산입: 국세기본법 제4조·민법 제157조). 상속·이월과세 등 취득일 특례는 반영하지 않습니다.
+        세율·공제율은 양도일 당시 소득세법 제104조 제1항·제95조 제2항 표에서 고릅니다. 다주택 중과(제104조 제7항, 조정대상지역 여부는 위 칸 참고)·비사업용 토지·미등기 세율과 1세대 1주택 비과세·고가주택 계산, 1세대 1주택 거주요건은 판단하지 않습니다.
+      </p>
+    </Card>
   );
 }
 
