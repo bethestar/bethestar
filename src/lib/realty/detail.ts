@@ -113,7 +113,7 @@ const HOUSE_COLS: Column[] = [
 ];
 const COMMERCIAL_COLS: Column[] = [
   { key: "year", label: "기준연도" },
-  { key: "noticeDate", label: "고시일자" },
+  { key: "noticeDate", label: "시행일" },
   { key: "dong", label: "동" },
   { key: "floor", label: "층" },
   { key: "ho", label: "호" },
@@ -270,6 +270,10 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt, b
   const notes = [
     "기준시가는 ㎡당 가격입니다. 국세청이 고시한 건물(오피스텔, 일정 규모 이상 상업용 건물)만 값이 있습니다.",
     "총 기준시가 = ㎡당 기준시가 × 건물면적(전용면적 + 공유면적)입니다(국세청고시 제2025-38호 제5조 제1항). 원 미만은 반올림했습니다.",
+    // 시행일은 국세청 파일의 고시일자 칸 값(해마다 그해 1월 1일). 실제 고시는 전년 12월 말(관보 확인)이고,
+    // 고시 부칙이 "1월 1일 이후 최초로 상속개시·증여·양도하는 분부터 적용"으로 정한다(제2025-38호·제2024-39호 부칙 제2조).
+    // 재산정 고시(제2026-5호, 2026.2.27.)도 "2026년 1월 1일 이후 상속·증여·양도분부터 적용"이라 1월 1일 경계는 같다.
+    "시행일은 그해 1월 1일입니다. 국세청 고시 부칙에 따라 1월 1일 이후 상속·증여·양도분부터 적용됩니다(실제 고시는 전년 12월 말).",
   ];
   if (!picked) return { ...base, columns: COMMERCIAL_COLS, units: list, needUnit: list.length > 0, source: units.source, message: units.message ?? "", notes };
   const c = await getCommercialPrices(pnu, { dong: unit.dong ?? "", floor: unit.floor ?? "", ho: unit.ho });

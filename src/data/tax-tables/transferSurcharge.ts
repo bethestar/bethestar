@@ -1,0 +1,243 @@
+/**
+ * 양도소득세 다주택·비사업용 토지 중과 세율 연혁 (소득세법 제104조)
+ *
+ * 양도일 기준으로 법률 조문에 적힌 세율만 담았어요.
+ *
+ * 출처: 국가법령정보센터 소득세법 제104조의 2004.1.1., 2006.1.1., 2007.1.1., 2009.1.1., 2009.5.21.,
+ * 2010.1.1., 2011.1.1., 2013.1.1., 2014.1.1., 2016.1.1., 2017.1.1., 2018.4.1., 2021.1.1., 2021.6.1.
+ * 시행본과 2026.7.1. 시행 현행본, 그리고 법률 제7006호·제7837호·제9270호·제9672호·제12169호·제15225호
+ * 부칙을 열어 확인(2026-12-12).
+ *
+ * 주의
+ * - "1세대 3주택 이상", "1세대 2주택", 중과에서 빠지는 주택은 모두 대통령령(시행령 제167조의3 등)으로
+ *   정해요. 이 표에는 그 요건이 없어요. 시행령이 한시로 중과를 배제한 기간도 여기에 없어요.
+ * - 지정지역(제104조의2)·조정대상지역(주택법 제63조의2) 안에 있는지는 따로 판정해야 해요.
+ * - 2004.1.1.~2008.12.31. 당시 제104조 제4항의 탄력세율(시행령으로 ±15%p 조정)은 담지 않았어요.
+ * - 법률 제17477호(2020.8.18.)·제17757호(2020.12.29.) 부칙 원문은 아직 대조하지 못했어요.
+ *   2021.6.1. 은 그날 시행본 조문으로만 확인했어요.
+ */
+
+export type SurchargeKind =
+  /** 1세대 3주택 이상(2006.1.1.부터 주택+조합원입주권 합 3 이상, 2021.6.1.부터 분양권 포함) */
+  | "threeHouses"
+  /** 1세대 2주택(주택+조합원입주권 각 1개 포함, 2021.6.1.부터 분양권 포함) */
+  | "twoHouses"
+  /** 비사업용 토지(제104조의3)와 비사업용 토지 과다 보유 법인 주식 */
+  | "nonBusinessLand";
+
+export type SurchargeRate =
+  /** 과세표준에 곧바로 곱하는 단일 세율(퍼센트) */
+  | { type: "flat"; rate: number }
+  /** 그때의 기본세율(제55조 제1항)에 plus 퍼센트포인트를 더함. plus 0 이면 기본세율 */
+  | { type: "basicPlus"; plus: number };
+
+export type SurchargeRule = {
+  kind: SurchargeKind;
+  /** 양도일 기준 적용 시작일 */
+  from: string;
+  /** 양도일 기준 적용 마지막 날. null 이면 다음 개정 전까지 계속 */
+  to: string | null;
+  /** 어디에 있는 자산인지. all=지역 무관, designated=지정지역, adjusted=조정대상지역 */
+  scope: "all" | "designated" | "adjusted";
+  rate: SurchargeRate;
+  /** 보유 2년 미만이면 단기 보유 세율(로 계산한 세액)과 비교해 큰 쪽을 쓰는지 */
+  compareShortTerm: boolean;
+  note?: string;
+  source: string;
+};
+
+export const SURCHARGE_RULES: SurchargeRule[] = [
+  // ── 1세대 3주택 이상
+  {
+    kind: "threeHouses",
+    from: "2004-01-01",
+    to: "2008-12-31",
+    scope: "all",
+    rate: { type: "flat", rate: 60 },
+    compareShortTerm: false,
+    note:
+      "시행 전에 취득한 주택을 2004.12.31.까지 양도하면 적용하지 않음(2004.1.1. 이후 다른 주택을 새로 취득한 경우는 적용). " +
+      "주택과 조합원입주권 합이 3 이상인 경우는 2006.1.1.부터(2006.1.1. 이후 관리처분계획 인가분).",
+    source: "법률 제7006호 제104조 제1항 제2호의3, 부칙 제16조 / 법률 제7837호 제2호의4, 부칙 제1조·제12조",
+  },
+  {
+    kind: "threeHouses",
+    from: "2009-01-01",
+    to: "2009-03-15",
+    scope: "all",
+    rate: { type: "flat", rate: 45 },
+    compareShortTerm: false,
+    note: "보유 1년 미만이면 단기 보유 세율(50%).",
+    source: "법률 제9270호 제104조 제6항 제1호",
+  },
+  {
+    kind: "threeHouses",
+    from: "2009-03-16",
+    to: "2013-12-31",
+    scope: "all",
+    rate: { type: "basicPlus", plus: 0 },
+    compareShortTerm: true,
+    note: "기한은 2010.12.31. → 2012.12.31.(법률 제10408호) → 2013.12.31.(법률 제11611호)로 연장.",
+    source: "법률 제9672호 제104조 제6항, 부칙 제2항(2009.3.16. 이후 양도분)",
+  },
+  {
+    kind: "threeHouses",
+    from: "2009-03-16",
+    to: "2013-12-31",
+    scope: "designated",
+    rate: { type: "basicPlus", plus: 10 },
+    compareShortTerm: true,
+    source: "법률 제9672호 제104조 제4항 제1호·제2호, 부칙 제2항",
+  },
+  {
+    kind: "threeHouses",
+    from: "2014-01-01",
+    to: "2018-03-31",
+    scope: "designated",
+    rate: { type: "basicPlus", plus: 10 },
+    compareShortTerm: true,
+    note: "제1항의 다주택 중과 호(제4호~제7호)는 2014.1.1. 삭제. 지정지역 밖은 중과 없음.",
+    source: "법률 제12169호 제104조 제4항 제1호·제2호",
+  },
+  {
+    kind: "threeHouses",
+    from: "2018-04-01",
+    to: "2021-05-31",
+    scope: "adjusted",
+    rate: { type: "basicPlus", plus: 20 },
+    compareShortTerm: true,
+    note: "보유 1년 미만일 때 단기 보유 세율로 계산한 세액과 비교.",
+    source: "법률 제15225호 제104조 제7항 제3호·제4호, 부칙 제1조 제1호(2018.4.1. 시행)",
+  },
+  {
+    kind: "threeHouses",
+    from: "2021-06-01",
+    to: null,
+    scope: "adjusted",
+    rate: { type: "basicPlus", plus: 30 },
+    compareShortTerm: true,
+    source: "소득세법 제104조 제7항 제3호·제4호(2021.6.1. 시행본·현행본)",
+  },
+
+  // ── 1세대 2주택
+  {
+    kind: "twoHouses",
+    from: "2007-01-01",
+    to: "2008-12-31",
+    scope: "all",
+    rate: { type: "flat", rate: 50 },
+    compareShortTerm: false,
+    source: "법률 제7837호 제104조 제1항 제2호의5·제2호의6, 부칙 제1조(2007.1.1. 시행)",
+  },
+  {
+    kind: "twoHouses",
+    from: "2009-01-01",
+    to: "2013-12-31",
+    scope: "all",
+    rate: { type: "basicPlus", plus: 0 },
+    compareShortTerm: true,
+    source: "법률 제9270호 제104조 제6항 제2호 / 법률 제9672호 제104조 제6항",
+  },
+  {
+    kind: "twoHouses",
+    from: "2018-04-01",
+    to: "2021-05-31",
+    scope: "adjusted",
+    rate: { type: "basicPlus", plus: 10 },
+    compareShortTerm: true,
+    note: "보유 1년 미만일 때 단기 보유 세율로 계산한 세액과 비교.",
+    source: "법률 제15225호 제104조 제7항 제1호·제2호, 부칙 제1조 제1호(2018.4.1. 시행)",
+  },
+  {
+    kind: "twoHouses",
+    from: "2021-06-01",
+    to: null,
+    scope: "adjusted",
+    rate: { type: "basicPlus", plus: 20 },
+    compareShortTerm: true,
+    source: "소득세법 제104조 제7항 제1호·제2호(2021.6.1. 시행본·현행본)",
+  },
+
+  // ── 비사업용 토지
+  {
+    kind: "nonBusinessLand",
+    from: "2007-01-01",
+    to: "2009-03-15",
+    scope: "all",
+    rate: { type: "flat", rate: 60 },
+    compareShortTerm: false,
+    source: "법률 제7837호 제104조 제1항 제2호의7·제2호의8, 부칙 제1조(2007.1.1. 시행)",
+  },
+  {
+    kind: "nonBusinessLand",
+    from: "2009-03-16",
+    to: "2015-12-31",
+    scope: "all",
+    rate: { type: "basicPlus", plus: 0 },
+    compareShortTerm: true,
+    note:
+      "2013.12.31.까지는 당시 제104조 제6항, 2014.1.1.~2015.12.31.은 법률 제12169호 부칙 제20조(지정지역 밖만)에 따라 기본세율. " +
+      "2009.3.16.~2012.12.31.에 취득한 자산은 양도 시기와 상관없이 기본세율(법률 제9270호 부칙 제14조).",
+    source: "법률 제9672호 제104조 제6항, 부칙 제2항 / 법률 제12169호 부칙 제20조(2014.12.23. 개정)",
+  },
+  {
+    kind: "nonBusinessLand",
+    from: "2009-03-16",
+    to: "2017-12-31",
+    scope: "designated",
+    rate: { type: "basicPlus", plus: 10 },
+    compareShortTerm: true,
+    source: "법률 제9672호 제104조 제4항 제3호 / 법률 제12169호 제104조 제1항 제8호·제4항 제3호",
+  },
+  {
+    kind: "nonBusinessLand",
+    from: "2016-01-01",
+    to: null,
+    scope: "all",
+    rate: { type: "basicPlus", plus: 10 },
+    compareShortTerm: true,
+    note:
+      "조문은 자체 세율표(제8호·제9호)로 적혀 있고, 그 표는 그때의 제55조 제1항 세율에 10%p를 더한 값과 같아요. " +
+      "2009.3.16.~2012.12.31.에 취득한 자산은 기본세율(법률 제9270호 부칙 제14조).",
+    source: "법률 제13558호 제104조 제1항 제8호·제9호(2016.1.1. 시행본), 2017·2018·2021년 시행본, 현행본",
+  },
+  {
+    kind: "nonBusinessLand",
+    from: "2018-01-01",
+    to: null,
+    scope: "designated",
+    rate: { type: "basicPlus", plus: 20 },
+    compareShortTerm: true,
+    note: "제1항 제8호 세율(기본세율+10%p)에 다시 10%p를 더함.",
+    source: "법률 제15225호 제104조 제4항 제3호(2018.1.1. 시행), 현행본",
+  },
+];
+
+/** 조정대상지역 분양권(조합원입주권 제외) 세율: 2018.1.1.~2021.5.31. 양도분 50% (당시 제104조 제1항 제4호) */
+export const ADJUSTED_AREA_PRESALE_RIGHT = {
+  from: "2018-01-01",
+  to: "2021-05-31",
+  rate: 50,
+  note: "2021.6.1.부터는 지역과 상관없이 분양권 60%(보유 1년 미만 70%)로 바뀜(제1항 제1호~제3호).",
+  source: "법률 제15225호 제104조 제1항 제4호(2018.1.1. 시행), 2020.8.18. 삭제",
+} as const;
+
+/**
+ * 양도일·자산 종류·소재지에 맞는 중과 규칙. 없으면 null(그때 법률상 중과 없음).
+ * 지정지역·조정대상지역 규칙이 있으면 그쪽을 먼저 돌려줘요.
+ */
+export function surchargeRuleOn(
+  date: string,
+  kind: SurchargeKind,
+  where: { designated?: boolean; adjusted?: boolean } = {},
+): SurchargeRule | null {
+  const live = SURCHARGE_RULES.filter(
+    (r) => r.kind === kind && r.from <= date && (r.to === null || date <= r.to),
+  );
+  const pick = (scope: SurchargeRule["scope"]) => live.find((r) => r.scope === scope) ?? null;
+  return (
+    (where.designated ? pick("designated") : null) ??
+    (where.adjusted ? pick("adjusted") : null) ??
+    pick("all")
+  );
+}
