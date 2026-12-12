@@ -92,6 +92,30 @@ export interface AttachedLot {
 }
 
 /** 건축물대장 표제부 한 줄 (그 필지에 있는 건물 한 동) */
+/** 건축물대장 총괄표제부(여러 동으로 된 단지 전체). 동별 표제부에는 대지면적이 0으로 적힌다. */
+export interface BuildingRecap {
+  /** 건물명(단지명) */
+  name: string;
+  /** 대지면적(㎡) */
+  platArea: number | null;
+  /** 건축면적(㎡) */
+  archArea: number | null;
+  /** 연면적(㎡) */
+  totalArea: number | null;
+  /** 건폐율(%) */
+  bcRat: number | null;
+  /** 용적률(%) */
+  vlRat: number | null;
+  /** 세대수 */
+  households: number | null;
+  /** 주건축물 수 */
+  mainCount: number | null;
+  /** 부속건축물 수 */
+  subCount: number | null;
+  /** 사용승인일 YYYY-MM-DD */
+  approvalDate: string;
+}
+
 export interface BuildingInfo {
   /** 건물명 */
   name: string;

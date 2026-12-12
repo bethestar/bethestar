@@ -111,7 +111,7 @@ export default function RealtyUnifiedView() {
 
       {(house.buildings.length > 0 || house.lots.length > 0 || apt.units.length > 0 || house.years.length > 0 || commercial.units.length > 0) && (
         <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
-          <BuildingSection pnu={pnu} address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} lots={house.lots} lotsMessage={house.lotsMessage} limit={5} moreHref={more(apt.units.length ? "/realty/apt" : commercial.units.length && !house.years.length ? "/realty/commercial" : "/realty/house", apt.units.length ? ["dong", "ho"] : [])} />
+          <BuildingSection pnu={pnu} address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} recap={house.recap} lots={house.lots} lotsMessage={house.lotsMessage} limit={5} moreHref={more(apt.units.length ? "/realty/apt" : commercial.units.length && !house.years.length ? "/realty/commercial" : "/realty/house", apt.units.length ? ["dong", "ho"] : [])} />
         </section>
       )}
 

@@ -1,5 +1,5 @@
 import "server-only";
-import type { AttachedLot, BuildingInfo, Fetched } from "./types";
+import type { AttachedLot, BuildingInfo, BuildingRecap, Fetched } from "./types";
 import * as demo from "./demo";
 import { lotLabel, makePnu, parsePnu } from "./pnu";
 
@@ -89,6 +89,38 @@ export async function getBuildings(pnu: string): Promise<Fetched<BuildingInfo[]>
     return { data: out, source: "live" };
   } catch (e) {
     return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
+  }
+}
+
+/**
+ * 총괄표제부(getBrRecapTitleInfo). 여러 동으로 된 단지는 동별 표제부의 대지면적이 0이라 단지 대지면적은 여기서 본다.
+ * 응답 항목 이름(platArea·archArea·totArea·bcRat·vlRat·hhldCnt·mainBldCnt·atchBldCnt·useAprDay)은 표제부와 같은 꼴로 보고 썼다.
+ * 총괄표제부가 없는 필지(동 하나짜리 건물)는 null.
+ */
+export async function getRecap(pnu: string): Promise<Fetched<BuildingRecap | null>> {
+  if (!buildingHubConfigured) return { data: null, source: "demo" };
+  try {
+    const rows = await call("getBrRecapTitleInfo", pnu);
+    if (!rows.length) return { data: null, source: "live" };
+    // 한 필지에 총괄표제부가 여럿이면(드묾) 대지면적이 가장 큰 것
+    const r = [...rows].sort((a, b) => (n(b.platArea) ?? 0) - (n(a.platArea) ?? 0))[0];
+    return {
+      data: {
+        name: s(r.bldNm),
+        platArea: n(r.platArea),
+        archArea: n(r.archArea),
+        totalArea: n(r.totArea),
+        bcRat: n(r.bcRat),
+        vlRat: n(r.vlRat),
+        households: n(r.hhldCnt),
+        mainCount: n(r.mainBldCnt),
+        subCount: n(r.atchBldCnt),
+        approvalDate: ymd(r.useAprDay),
+      },
+      source: "live",
+    };
+  } catch (e) {
+    return { data: null, source: "error", message: e instanceof Error ? e.message : "조회 실패" };
   }
 }
 

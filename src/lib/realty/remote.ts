@@ -1,4 +1,4 @@
-import type { AttachedLot, BuildingInfo, CommercialPrice, Fetched } from "./types";
+import type { AttachedLot, BuildingInfo, BuildingRecap, CommercialPrice, Fetched } from "./types";
 
 /**
  * 서버를 거쳐야 하는 자료(공공데이터포털 건축물대장, DB의 상업용 기준시가)를 브라우저에서 받아 온다.
@@ -19,7 +19,7 @@ function get<T>(url: string): Promise<T> {
   return hit;
 }
 
-export async function getBuildingData(pnu: string, ldName: string): Promise<{ lots: Fetched<AttachedLot[]>; buildings: Fetched<BuildingInfo[]> }> {
+export async function getBuildingData(pnu: string, ldName: string): Promise<{ lots: Fetched<AttachedLot[]>; buildings: Fetched<BuildingInfo[]>; recap?: Fetched<BuildingRecap | null> }> {
   try {
     return await get(`/api/realty/building?${new URLSearchParams({ pnu, ld: ldName })}`);
   } catch (e) {
