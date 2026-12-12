@@ -15,8 +15,7 @@ import LawPageHeader from "@/components/law/LawPageHeader";
 import TaxRuleText, { NoRulesNotice } from "@/components/law/TaxRuleText";
 import { getExecStandards, getRelatedByArticle, getTaxRules, type ArticleRelated } from "@/lib/taxRules";
 import AppendixList from "@/components/law/AppendixList";
-import { RulingTabs, RulingsList, type RulingTab } from "@/components/law/RulingsView";
-import type { ListSort } from "@/lib/lawGoKr";
+import { RulingTabs, RulingsList, type RulingsState } from "@/components/law/RulingsView";
 import { getDelegationMap } from "@/lib/lawDelegationData";
 import type { DelegationMap } from "@/lib/lawDelegation";
 import { getPrecCounts } from "@/lib/lawPrecs";
@@ -52,6 +51,8 @@ function printInfo(lawLabel: string, sectionLabel: string, subSection: string, i
   return undefined;
 }
 
+const DEFAULT_RULINGS: RulingsState = { tab: "supreme", sort: "new", size: 20, q: "" };
+
 /** 세목별 법령 화면 (법·시행령·시행규칙·통칙·판례·집행기준·별표·서식 탭). */
 export default async function TaxSectionView({
   lawId,
@@ -63,7 +64,7 @@ export default async function TaxSectionView({
   subSection: string;
   page?: number;
   /** 예규·판례 탭의 분류·정렬 */
-  rulings?: { tab: RulingTab; sort: ListSort };
+  rulings?: RulingsState;
 }) {
   const { law, section, ids } = resolve(lawId, subSection);
 
@@ -82,16 +83,10 @@ export default async function TaxSectionView({
 
       {subSection === "rulings" ? (
         <>
-          <RulingTabs lawId={law.id} tab={rulings?.tab ?? "supreme"} sort={rulings?.sort ?? "new"} />
+          <RulingTabs lawId={law.id} state={rulings ?? DEFAULT_RULINGS} />
           {lawApiConfigured() ? (
-            <Suspense key={`rulings-${rulings?.tab}-${rulings?.sort}-${page}`} fallback={<LoadingText />}>
-              <RulingsList
-                lawId={law.id}
-                query={CASE_QUERY[law.id] ?? ids.law.name}
-                tab={rulings?.tab ?? "supreme"}
-                sort={rulings?.sort ?? "new"}
-                page={page}
-              />
+            <Suspense key={`rulings-${JSON.stringify(rulings)}-${page}`} fallback={<LoadingText />}>
+              <RulingsList lawId={law.id} query={CASE_QUERY[law.id] ?? ids.law.name} state={rulings ?? DEFAULT_RULINGS} page={page} />
             </Suspense>
           ) : (
             <SetupNotice />

@@ -719,11 +719,18 @@ export async function getCasesByTier(
   sort: ListSort,
   page: number,
   perPage = 20,
+  keyword = "",
 ): Promise<CaseList & { counts: Record<CourtTier, number> }> {
   const all = await getAllCases(query);
+  // 결과 내 검색: 띄어쓴 낱말이 모두 사건명이나 사건번호에 들어간 것만 (판례 API 의 띄어쓰기 AND 와 같게)
+  const terms = keyword.toLowerCase().split(/\s+/).filter(Boolean);
   const counts: Record<CourtTier, number> = { supreme: 0, lower: 0 };
   const picked: CaseSummary[] = [];
   for (const c of all) {
+    if (terms.length) {
+      const hay = `${c.name} ${c.caseNo} ${c.court}`.toLowerCase();
+      if (!terms.every((t) => hay.includes(t))) continue;
+    }
     const t = courtTier(c);
     counts[t]++;
     if (t === tier) picked.push(c);
