@@ -24,7 +24,25 @@ function toIso(text: string, min: string, max: string) {
  * 날짜 입력: 연·월·일 순서로 직접 치거나(20261211 → 2026.12.11) 달력 버튼으로 고른다.
  * 폼에는 name 값이 YYYY-MM-DD로 들어간다. 비우면 값 없음.
  */
-export default function DateField({ name, defaultValue, min, max, label }: { name: string; defaultValue: string; min: string; max: string; label: string }) {
+export default function DateField({
+  name,
+  defaultValue,
+  min,
+  max,
+  label,
+  placeholder = "연.월.일",
+  width = "w-[7.5rem]",
+}: {
+  name: string;
+  defaultValue: string;
+  min: string;
+  max: string;
+  label: string;
+  /** 칸 안 회색 안내 */
+  placeholder?: string;
+  /** 입력 칸 너비(Tailwind) */
+  width?: string;
+}) {
   const [text, setText] = useState(defaultValue ? mask(defaultValue) : "");
   const picker = useRef<HTMLInputElement>(null);
   const iso = toIso(text, min, max);
@@ -40,7 +58,7 @@ export default function DateField({ name, defaultValue, min, max, label }: { nam
           autoComplete="off"
           aria-label={`${label} (연월일 8자리)`}
           aria-invalid={invalid}
-          placeholder="연.월.일"
+          placeholder={placeholder}
           value={text}
           onChange={(e) => setText(mask(e.target.value))}
           onKeyDown={(e) => {
@@ -49,7 +67,7 @@ export default function DateField({ name, defaultValue, min, max, label }: { nam
             e.preventDefault();
             if (!invalid) e.currentTarget.form?.requestSubmit();
           }}
-          className="w-[7.5rem] rounded-lg bg-transparent py-1.5 pl-2.5 pr-1 text-sm tabular-nums text-gray-900 outline-none placeholder:text-gray-400"
+          className={`rounded-lg bg-transparent py-1.5 pl-2.5 pr-1 text-sm tabular-nums text-gray-900 outline-none placeholder:text-gray-400 ${width}`}
         />
         <button
           type="button"
