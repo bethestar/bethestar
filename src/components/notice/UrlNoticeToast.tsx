@@ -10,7 +10,7 @@ import Toast from "./Toast";
  * 띄운 뒤에는 주소에서 notice를 지워 새로고침해도 다시 뜨지 않게 한다.
  */
 const MESSAGES: Record<string, string> = {
-  joined: "세무인 가입이 완료됐어요. 로그인된 상태예요.",
+  joined: "가입이 완료되었습니다. 자동로그인 되었습니다.",
   bye: "탈퇴가 끝났어요. 그동안 이용해 주셔서 고맙습니다.",
 };
 
