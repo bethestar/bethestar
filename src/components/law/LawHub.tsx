@@ -46,7 +46,7 @@ export default function LawHub({ current }: { current: string }) {
         {heading} {rows.length}개
       </p>
       {/* 폰·태블릿(lg 미만): 한 줄에 하나씩 놓는 목록. PC(lg 이상): 세 칸 카드(계산기 화면과 같은 틀) */}
-      <ul className="mt-1 divide-y divide-gray-100 lg:mt-3 lg:grid lg:grid-cols-3 lg:gap-4 lg:divide-y-0">
+      <ul className="mt-1 divide-y divide-gray-100 lg:mt-3 lg:grid lg:auto-rows-fr lg:grid-cols-3 lg:gap-4 lg:divide-y-0">
         {rows.map((r) => (
           <li
             key={r.key}
