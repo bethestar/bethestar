@@ -10,10 +10,19 @@ export const lawHubCategories = otherLawCategories;
 export const LOCAL_TAX_CATEGORY = "local-tax";
 export const LOCAL_TAX_LAW = "local-tax";
 
+/** 세금 법 분야 칩(국세 칩 다음). 이 뒤부터 일반 법이라 칩 줄에 옅은 구분선을 넣는다. */
+const TAX_LAW_CATEGORIES = ["local-tax", "other-tax-related", "tax-procedure-law"];
+
 export function lawHubChips(current: string) {
+  const firstNonTax = lawHubCategories.find((c) => !TAX_LAW_CATEGORIES.includes(c.id))?.id;
   return [
     { href: "/tax", label: "국세", active: current === "tax" },
-    ...lawHubCategories.map((c) => ({ href: `/other-laws/${c.id}`, label: c.label, active: current === c.id })),
+    ...lawHubCategories.map((c) => ({
+      href: `/other-laws/${c.id}`,
+      label: c.label,
+      active: current === c.id,
+      dividerBefore: c.id === firstNonTax,
+    })),
   ];
 }
 
