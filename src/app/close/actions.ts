@@ -9,7 +9,7 @@ export interface AlertState {
   done?: string;
 }
 
-const WHO = ["employer", "corp", "individual"] as const;
+const WHO = ["employer", "corp", "individual", "realty"] as const;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** 기한 알림 신청·수정 (본인 줄만, RLS) */
