@@ -4,6 +4,7 @@ import { communityCategories } from "@/lib/menuData";
 import { getLatestPosts, QNA_TAGS } from "@/lib/community";
 import BoardTabs from "@/components/community/BoardTabs";
 import PostList from "@/components/community/PostList";
+import WriteFab, { PencilIcon } from "@/components/community/WriteFab";
 
 export function generateStaticParams() {
   return communityCategories.map((c) => ({ boardId: c.id }));
@@ -48,8 +49,9 @@ export default async function BoardPage({
         <p className="text-sm text-gray-500">{board.description}</p>
         <Link
           href={`/community/${board.id}/write`}
-          className="hidden h-10 shrink-0 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 lg:inline-flex"
+          className="hidden h-10 shrink-0 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 lg:inline-flex lg:gap-1.5"
         >
+          <PencilIcon />
           {isQna ? "질문하기" : "글쓰기"}
         </Link>
       </div>
@@ -83,12 +85,7 @@ export default async function BoardPage({
         />
       </div>
 
-      <Link
-        href={`/community/${board.id}/write`}
-        className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-12 items-center rounded-full bg-brand-600 px-5 text-sm font-bold text-white shadow-lg hover:bg-brand-700 lg:hidden"
-      >
-        {isQna ? "질문하기" : "글쓰기"}
-      </Link>
+      <WriteFab href={`/community/${board.id}/write`} label={isQna ? "질문하기" : "글쓰기"} />
     </div>
   );
 }

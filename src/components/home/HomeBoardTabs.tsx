@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import PostList from "@/components/community/PostList";
+import { PencilIcon } from "@/components/community/WriteFab";
 import type { Post } from "@/lib/communityShared";
 import { HOME_RESET_EVENT } from "@/lib/homeReset";
 
@@ -49,9 +50,18 @@ export default function HomeBoardTabs({ boards }: { boards: BoardLatest[] }) {
           writeHref={`/community/${board.id}/write`}
         />
       </div>
-      <Link href={`/community/${board.id}`} className="mt-1 inline-block text-sm text-gray-500 hover:text-brand-700">
-        {`${board.label} 전체 보기 →`}
-      </Link>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <Link href={`/community/${board.id}`} className="text-sm text-gray-500 hover:text-brand-700">
+          {`${board.label} 전체 보기 →`}
+        </Link>
+        <Link
+          href={`/community/${board.id}/write`}
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-brand-600 px-4 text-sm font-bold text-white hover:bg-brand-700"
+        >
+          <PencilIcon />
+          {board.id === "qna" ? "질문하기" : "글쓰기"}
+        </Link>
+      </div>
     </div>
   );
 }
