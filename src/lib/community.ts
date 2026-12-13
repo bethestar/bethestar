@@ -77,6 +77,28 @@ export async function getLatestPosts(boardId?: string, limit = 20, filter = ""):
   return (data as unknown as Row[]).map(toPost);
 }
 
+/**
+ * 세무사 전용 게시판을 세무사가 아닌 사람에게 회색 목록으로 보일 때 쓰는 목록.
+ * DB 함수 semusa_titles(0010)가 제목·댓글 수·추천 수·날짜만 돌려준다. 글쓴이는 *** 로 가린다.
+ */
+export async function getSemusaTitles(limit = 50): Promise<Post[]> {
+  const supabase = await createClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc("semusa_titles", { lim: limit });
+  if (error) console.error("[community] semusa titles failed:", error.code, error.message);
+  if (error || !data) return [];
+  return (data as { id: number; title: string; comment_count: number; like_count: number; created_at: string }[]).map((r) => ({
+    id: String(r.id),
+    boardId: "semusa",
+    title: r.title,
+    authorRole: "***",
+    authorName: "",
+    createdAt: timeAgo(r.created_at),
+    comments: r.comment_count,
+    likes: r.like_count,
+  }));
+}
+
 /** 오늘의 인기글: 최근 7일 글 중 추천 1개 이상, 추천·댓글 많은 순 */
 export async function getPopularPosts(limit = 5): Promise<Post[]> {
   const supabase = await createClient();

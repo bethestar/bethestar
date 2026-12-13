@@ -5,10 +5,21 @@ import Link from "next/link";
  * - kind "login": 로그아웃 상태. 글 내용은 회원만 본다.
  * - kind "semusa": 세무사 전용 게시판인데 하시는 일이 세무사가 아니다(로그아웃 포함).
  */
-export default function MembersGate({ kind, next, signedIn = false }: { kind: "login" | "semusa"; next: string; signedIn?: boolean }) {
+export default function MembersGate({
+  kind,
+  next,
+  signedIn = false,
+  floating = false,
+}: {
+  kind: "login" | "semusa";
+  next: string;
+  signedIn?: boolean;
+  /** 회색 목록 위에 띄우는 창 안에 넣을 때(바깥 여백·테두리 없이) */
+  floating?: boolean;
+}) {
   const loginHref = `/login?next=${encodeURIComponent(next)}`;
   return (
-    <div className="mt-6 rounded-xl border border-gray-200 bg-gray-50 px-5 py-8 text-center">
+    <div className={floating ? "px-5 py-8 text-center" : "mt-6 rounded-xl border border-gray-200 bg-gray-50 px-5 py-8 text-center"}>
       {kind === "login" ? (
         <>
           <p className="text-[15px] font-semibold text-gray-900">글 내용은 회원만 볼 수 있어요.</p>
