@@ -50,17 +50,17 @@ export default function LawHub({ current }: { current: string }) {
         {rows.map((r) => (
           <li
             key={r.key}
-            className="flex items-center gap-3 py-3 lg:min-h-[120px] lg:items-stretch lg:rounded-xl lg:border lg:border-gray-200 lg:px-6 lg:py-5 lg:transition lg:hover:border-brand-300 lg:hover:shadow-sm"
+            className="flex items-center gap-3 py-3 lg:items-stretch lg:rounded-xl lg:border lg:border-gray-200 lg:px-6 lg:py-6 lg:transition lg:hover:border-brand-300 lg:hover:shadow-sm"
           >
             <div className="min-w-0 flex-1 lg:flex lg:flex-col">
               <Link
                 href={r.href}
-                className="block text-[15px] font-semibold text-gray-900 hover:text-brand-700 lg:break-keep lg:text-[18px] lg:leading-snug"
+                className="block text-[15px] font-semibold text-gray-900 hover:text-brand-700 lg:break-keep lg:text-[18px] lg:leading-tight"
               >
                 {r.label}
               </Link>
               {r.subs.length > 0 && (
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-gray-500 lg:mt-auto lg:gap-x-4 lg:pt-3 lg:text-[14.5px] lg:text-gray-600">
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-gray-500 lg:mt-2.5 lg:gap-x-4 lg:text-[14.5px] lg:text-gray-600">
                   {r.subs.map((s) => (
                     <Link key={s.href} href={s.href} className="hover:text-brand-700">
                       {s.label}
