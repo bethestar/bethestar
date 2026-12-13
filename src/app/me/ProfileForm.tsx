@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { updateProfile, type AuthState } from "@/app/auth/actions";
 import { ROLES } from "@/lib/communityShared";
+import Toast from "@/components/notice/Toast";
 
 export default function ProfileForm({ nickname, role }: { nickname: string; role: string }) {
   const [state, action, pending] = useActionState<AuthState, FormData>(updateProfile, {});
@@ -25,11 +26,12 @@ export default function ProfileForm({ nickname, role }: { nickname: string; role
         </div>
       </fieldset>
       {state.error && <p className="text-sm text-red-600" role="alert">{state.error}</p>}
-      {state.done && <p className="text-sm text-brand-700" role="status">{state.done}</p>}
       <button type="submit" disabled={pending}
         className="h-12 w-full rounded-lg bg-ink text-[15px] font-semibold text-white hover:bg-black disabled:opacity-60">
-        저장
+        {pending ? "저장 중…" : "저장"}
       </button>
+      {/* 저장 안내는 버튼 위 작은 글씨로는 잘 안 보여서 화면 아래 토스트로 띄운다 */}
+      {state.done && <Toast key={state.at} message={state.done} />}
     </form>
   );
 }

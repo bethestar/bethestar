@@ -13,8 +13,14 @@ export async function GET(request: NextRequest) {
 
   const supabase = await createClient();
   if (supabase && code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
-    if (!error) return NextResponse.redirect(new URL(next, url.origin));
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
+    if (!error) {
+      const dest = new URL(next, url.origin);
+      // 카카오 첫 로그인(=가입)이면 "가입 완료" 안내. 계정이 방금(2분 안) 만들어졌는지로 판단한다
+      const created = data.user?.created_at ? Date.parse(data.user.created_at) : NaN;
+      if (Date.now() - created < 2 * 60 * 1000) dest.searchParams.set("notice", "joined");
+      return NextResponse.redirect(dest);
+    }
     console.error("[auth/callback] exchange failed:", error.name, error.message);
     // 옛 양식의 가입 인증 메일을 다른 브라우저(폰 메일 앱 등)에서 연 경우:
     // 인증은 Supabase 에서 이미 끝났고 로그인 세션만 못 만든 것이라 오류 대신 로그인 안내를 띄운다
