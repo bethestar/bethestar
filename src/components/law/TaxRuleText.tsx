@@ -9,14 +9,14 @@ const HEADING_CLS = [
   "text-sm font-semibold text-gray-700",
 ];
 
-const UNIT: Record<RuleKind, string> = { bsc: "통칙", exe: "집행기준", local: "운영예규" };
+const UNIT: Record<RuleKind, string> = { bsc: "통칙", exe: "집행기준", local: "운영예규", office: "조" };
 
 /** 통칙·집행기준·운영예규 본문: 왼쪽 목차, 오른쪽 항목. 항목마다 #앵커와 관련 법·시행령 조문 링크가 있다. */
 export default function TaxRuleText({ doc, lawPath, decreePath }: { doc: TaxRuleDoc; lawPath: string; decreePath?: string }) {
   const unit = UNIT[doc.kind ?? "bsc"];
   // 삭제된 통칙은 번호만 남아 있어 목록에서 뺀다.
   const items = doc.items.filter((i) => i.kind === "heading" || !i.deleted);
-  const live = items.filter((i): i is TaxRule => i.kind === "rule");
+  const live = items.filter((i): i is TaxRule => i.kind === "rule" && i.no !== "부칙");
   const deletedCount = doc.items.filter((i) => i.kind === "rule" && i.deleted).length;
 
   return (
@@ -101,7 +101,8 @@ function Rule({ item, lawPath, decreePath }: { item: TaxRule; lawPath: string; d
           </a>
         </h3>
         <span className="flex shrink-0 gap-3 text-xs text-gray-500">
-          {item.lawStale ? (
+          {/* 사무처리규정은 법 조문 번호가 없어 연결 링크를 두지 않는다 */}
+          {!item.lawAnchor ? null : item.lawStale ? (
             <StaleRef label={`법 ${articleLabel(item.lawArticle)}`} why={item.lawStale} />
           ) : (
             <Link href={`${lawPath}#${item.lawAnchor}`} className="hover:text-brand-700">
@@ -133,7 +134,29 @@ function Paragraph({ p }: { p: RuleParagraph }) {
     return <p className={/^\d+(?:의\d+)?\.\s|^[가-힣]\.\s|^\(\d+\)/.test(p) ? "pl-5" : ""}>{renderParagraph(p)}</p>;
   }
   if ("sub" in p) return <p className="pt-2 font-semibold text-gray-900">{p.sub}</p>;
+  if ("table" in p) return <TableBlock rows={p.table} />;
   return <BoxBlock lines={p.box} />;
+}
+
+/** 사무처리규정 원문의 표. 첫 줄은 머리글로 굵게, 폰에서는 옆으로 밀어 본다. */
+function TableBlock({ rows }: { rows: string[][] }) {
+  return (
+    <div className="my-2 overflow-x-auto rounded-lg border border-gray-200">
+      <table className="min-w-full border-collapse text-[13px] leading-6 text-gray-700">
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i} className={i === 0 ? "bg-gray-50 font-semibold text-gray-900" : "border-t border-gray-200"}>
+              {row.map((cell, j) => (
+                <td key={j} className="whitespace-pre-line border-l border-gray-200 px-3 py-1.5 align-top first:border-l-0">
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 /**
