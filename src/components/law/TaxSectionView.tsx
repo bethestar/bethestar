@@ -16,7 +16,7 @@ import TaxRuleText, { NoRulesNotice } from "@/components/law/TaxRuleText";
 import { getExecStandards, getRelatedByArticle, getTaxRules, type ArticleRelated } from "@/lib/taxRules";
 import AppendixList from "@/components/law/AppendixList";
 import { RulingTabs, RulingsList, type RulingsState } from "@/components/law/RulingsView";
-import { getDelegationMap } from "@/lib/lawDelegationData";
+import { getPageLinks } from "@/lib/lawDelegationData";
 import type { DelegationMap } from "@/lib/lawDelegation";
 import { getPrecCounts } from "@/lib/lawPrecs";
 import LawBodyFallbackNotice from "@/components/law/LawBodyFallbackNotice";
@@ -140,9 +140,8 @@ async function SectionContent({
       // 법·시행령 조문에는 관련 통칙·집행기준을 함께 표시한다.
       const related = level === "rule" ? undefined : await getRelatedByArticle(lawId, level);
       const doc = await getLawDocument(ids[level].id);
-      // 법률·시행령의 위임 문구 → 시행령·시행규칙 조문 (실패해도 본문은 보인다)
-      const delegations =
-        level === "rule" ? undefined : await getDelegationMap(doc, level, { law: ids.law.id, decree: ids.decree.id, rule: ids.rule.id });
+      // 위임 문구 → 시행령·시행규칙 조문(법률·시행령 화면), 위임 행정규칙(모든 화면). 실패해도 본문은 보인다.
+      const delegations = await getPageLinks(doc, level, { law: ids.law.id, decree: ids.decree.id, rule: ids.rule.id });
       // 조문별 판례 색인 (src/data/law-precs, 없으면 칩을 띄우지 않음)
       const precCounts = await getPrecCounts(lawId, level);
       loaded = { kind: "law", doc, related, delegations, precCounts };
