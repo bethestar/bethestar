@@ -231,7 +231,7 @@ function FormsMegaMenu() {
           ))}
         </ul>
         <div className="mt-4 pt-4 border-t border-gray-100">
-          <p className="text-xs text-gray-400">PDF, HWP, Excel 형식 제공</p>
+          <p className="text-xs text-gray-400">국가법령정보센터 별지 서식 (PDF·HWP)</p>
         </div>
       </div>
     </div>
