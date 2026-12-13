@@ -3,12 +3,15 @@
 //   제7조(고의·중과실 면책 금지), 제9조(해지), 제10조(일방 변경·중지), 제12조(의사표시 의제), 제14조(재판관할) 에 걸리지 않게 쓴다.
 // - 「정보통신망법」 제44조의2제5항·제44조의3제2항: 삭제·임시조치의 내용·절차를 약관에 미리 밝힌다(제10조).
 // - 세무사법 제2조·제20조: 세무인은 세무대리(조세 상담·자문 포함)를 하지 않는다(제6조).
+// - 변경 공지 7일·불리하면 30일(제3조)은 법률상 의무가 아니라 공정거래위원회 고시 「전자상거래 등에서의 소비자보호 지침」
+//   Ⅲ.4.가(권고사항, 사이버몰 약관 개정)를 따른 것이다.
 // 회원 정보·탈퇴 처리 내용은 /privacy(개인정보 처리방침)와 맞아야 한다.
 
 import Link from "next/link";
 
 export const metadata = { title: "이용약관 | 세무인" };
 
+const OPERATOR = "최은희";
 const CONTACT = "semuin.help@gmail.com";
 const EFFECTIVE = "2026년 12월 14일";
 
@@ -16,7 +19,9 @@ export default function TermsPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 pb-16 pt-8 sm:px-6">
       <h1 className="text-2xl font-bold text-gray-900">이용약관</h1>
-      <p className="mt-2 text-sm text-gray-500">시행일 {EFFECTIVE}</p>
+      <p className="mt-2 text-sm text-gray-500">
+        시행일 {EFFECTIVE} · 운영자 {OPERATOR} · 문의 {CONTACT}
+      </p>
 
       <div className="mt-8 space-y-8 text-[15px] leading-relaxed text-gray-700 [&_b]:font-semibold [&_b]:text-gray-900 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-gray-900 [&_ol]:space-y-1.5 [&_ol>li]:ml-5 [&_ol>li]:list-decimal [&_ul>li]:ml-5 [&_ul>li]:list-disc">
         <section>
@@ -42,8 +47,8 @@ export default function TermsPage() {
           <ol>
             <li>세무인은 이 약관을 사이트 아래쪽 &lsquo;이용약관&rsquo; 링크와 회원 가입 화면에서 볼 수 있게 합니다.</li>
             <li>
-              세무인은 관련 법령을 어기지 않는 범위에서 약관을 바꿀 수 있습니다. 바꿀 때는 바뀌는 내용과 시행일을 시행일 7일 전부터 사이트에 알리고,
-              회원에게 불리한 변경은 시행일 30일 전부터 알립니다.
+              세무인은 관련 법령을 어기지 않는 범위에서 약관을 바꿀 수 있습니다. 바꿀 때는 시행일, 바뀌는 내용과 이유를 시행일 7일 전부터 사이트에
+              알리고, 회원에게 불리한 변경은 시행일 30일 전부터 바꾸기 전과 후를 비교해 알립니다.
             </li>
             <li>
               회원은 바뀐 약관에 동의하지 않으면 탈퇴할 수 있습니다. <b>세무인이 제2항에 따라 알리면서 &ldquo;시행일까지 거부 의사를 밝히지 않으면
@@ -117,7 +122,6 @@ export default function TermsPage() {
             </li>
             <li>욕설·음란물·혐오 표현 등 법령이나 공공질서에 어긋나는 내용을 올리는 행위</li>
             <li>세무인이 허락하지 않은 광고·홍보·영리 목적의 글을 반복해서 올리는 행위</li>
-            <li>최저임금에 못 미치는 조건 등 법령에 어긋나는 구인 글을 올리는 행위</li>
             <li>자동화 수단으로 서비스 정보를 대량으로 수집하거나 서비스 운영을 방해하는 행위</li>
           </ol>
         </section>

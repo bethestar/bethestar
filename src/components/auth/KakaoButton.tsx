@@ -1,12 +1,22 @@
 import { signInWithKakao } from "@/app/auth/actions";
 
-export default function KakaoButton({ next, label = "카카오로 시작하기" }: { next?: string; label?: string }) {
+export default function KakaoButton({
+  next,
+  label = "카카오로 시작하기",
+  disabled = false,
+}: {
+  next?: string;
+  label?: string;
+  /** 가입 화면에서 약관 동의 전에는 누를 수 없게 한다 */
+  disabled?: boolean;
+}) {
   return (
     <form action={signInWithKakao}>
       <input type="hidden" name="next" value={next ?? "/community"} />
       <button
         type="submit"
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#FEE500] text-[15px] font-semibold text-black/85 hover:brightness-95"
+        disabled={disabled}
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#FEE500] text-[15px] font-semibold text-black/85 hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:brightness-100"
       >
         <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
           <path
