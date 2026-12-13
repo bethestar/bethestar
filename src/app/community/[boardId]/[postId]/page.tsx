@@ -26,7 +26,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
   const loginHref = `/login?next=/community/${boardId}/${postId}`;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+    <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
       <BoardTabs current={boardId} />
 
       <article className="mt-5">

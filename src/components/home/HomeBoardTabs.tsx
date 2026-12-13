@@ -28,21 +28,30 @@ export default function HomeBoardTabs({ boards }: { boards: BoardLatest[] }) {
 
   return (
     <div>
-      <div role="tablist" aria-label="게시판 최신글" className="-mx-1 flex gap-4 overflow-x-auto px-1 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {boards.map((b, i) => (
-          <button
-            key={b.id}
-            type="button"
-            role="tab"
-            aria-selected={i === active}
-            onClick={() => setActive(i)}
-            className={`border-b-2 pb-2 text-[15px] font-bold ${
-              i === active ? "border-brand-600 text-brand-600" : "border-transparent text-gray-500 hover:text-gray-900"
-            }`}
-          >
-            {b.label}
-          </button>
-        ))}
+      <div className="flex items-start justify-between gap-4">
+        <div role="tablist" aria-label="게시판 최신글" className="-mx-1 flex min-w-0 gap-4 overflow-x-auto px-1 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {boards.map((b, i) => (
+            <button
+              key={b.id}
+              type="button"
+              role="tab"
+              aria-selected={i === active}
+              onClick={() => setActive(i)}
+              className={`border-b-2 pb-2 text-[15px] font-bold ${
+                i === active ? "border-brand-600 text-brand-600" : "border-transparent text-gray-500 hover:text-gray-900"
+              }`}
+            >
+              {b.label}
+            </button>
+          ))}
+        </div>
+        {/* PC용 글쓰기 버튼(지금 고른 탭의 게시판). 폰은 떠 있는 버튼 */}
+        <Link
+          href={writeHref}
+          className="-mt-1 hidden h-9 shrink-0 items-center rounded-lg bg-brand-600 px-3.5 text-sm font-semibold text-white hover:bg-brand-700 lg:inline-flex"
+        >
+          {board.id === "qna" ? "질문하기" : "글쓰기"}
+        </Link>
       </div>
       <div role="tabpanel" className="border-t border-gray-100">
         <PostList
@@ -56,7 +65,7 @@ export default function HomeBoardTabs({ boards }: { boards: BoardLatest[] }) {
       <Link href={`/community/${board.id}`} className="mt-2 inline-block text-sm text-gray-500 hover:text-brand-700">
         {board.id === "all" ? "전체 글 보기 →" : `${board.label} 전체 보기 →`}
       </Link>
-      {/* 떠 있는 글쓰기 버튼: 지금 고른 탭의 게시판으로 */}
+      {/* 폰용 떠 있는 글쓰기 버튼: 지금 고른 탭의 게시판으로 */}
       <WriteFab href={writeHref} label={board.id === "qna" ? "질문하기" : "글쓰기"} />
     </div>
   );

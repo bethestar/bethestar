@@ -8,7 +8,7 @@ import HomeBoardTabs from "@/components/home/HomeBoardTabs";
 export default async function HomeCommunity() {
   const boardsShown = communityCategories.filter((c) => c.id !== "jobs");
   const [popular, all, ...latest] = await Promise.all([
-    getPopularPosts(5),
+    getPopularPosts(5), // 홈은 PC·폰 모두 5개, 전체(최대 50개)는 /community
     getLatestPosts(undefined, 5),
     ...boardsShown.map((b) => getLatestPosts(b.id, 5)),
   ]);
