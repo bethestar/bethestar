@@ -25,7 +25,7 @@ export default function SignupChoices() {
           <Link href="/privacy" target="_blank" className="underline">개인정보 처리방침</Link>에 동의합니다.
         </span>
       </label>
-      <KakaoButton disabled={!agreed} />
+      <KakaoButton disabled={!agreed} agreed={agreed} />
       <p className="-mt-3 text-xs text-gray-400">카카오로 가입하면 닉네임은 카카오 별명으로 시작하고, 내 정보에서 바꿀 수 있어요.</p>
       <div className="flex items-center gap-3 text-xs text-gray-400">
         <span className="h-px flex-1 bg-gray-200" />또는 이메일로<span className="h-px flex-1 bg-gray-200" />

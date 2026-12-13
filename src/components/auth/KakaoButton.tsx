@@ -4,15 +4,19 @@ export default function KakaoButton({
   next,
   label = "카카오로 시작하기",
   disabled = false,
+  agreed = false,
 }: {
   next?: string;
   label?: string;
   /** 가입 화면에서 약관 동의 전에는 누를 수 없게 한다 */
   disabled?: boolean;
+  /** 가입 화면에서 약관 동의를 하고 누름 → 콜백에서 동의 일시 기록 */
+  agreed?: boolean;
 }) {
   return (
     <form action={signInWithKakao}>
       <input type="hidden" name="next" value={next ?? "/community"} />
+      {agreed && <input type="hidden" name="agreed" value="1" />}
       <button
         type="submit"
         disabled={disabled}

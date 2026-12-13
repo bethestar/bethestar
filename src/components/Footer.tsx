@@ -45,19 +45,15 @@ export default function Footer() {
           <div>
             <h3 className="text-sm font-semibold text-gray-900 mb-3">고객지원</h3>
             <ul className="space-y-2 text-sm">
+              {/* 공지사항·자주 묻는 질문은 내용이 생기면 페이지와 함께 다시 넣는다(없는 주소라 404였음) */}
               <li>
-                <Link href="/notice" className="hover:text-brand-700 transition-colors">
-                  공지사항
-                </Link>
-              </li>
-              <li>
-                <Link href="/faq" className="hover:text-brand-700 transition-colors">
-                  자주 묻는 질문
-                </Link>
-              </li>
-              <li>
-                <Link href="/contact" className="hover:text-brand-700 transition-colors">
+                <a href="mailto:semuin.help@gmail.com" className="hover:text-brand-700 transition-colors">
                   문의하기
+                </a>
+              </li>
+              <li>
+                <Link href="/terms" className="hover:text-brand-700 transition-colors">
+                  이용약관
                 </Link>
               </li>
             </ul>

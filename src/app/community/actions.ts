@@ -18,6 +18,11 @@ async function requireUser() {
   return { supabase, user: data.user } as const;
 }
 
+/** 약관 동의 기록이 없는 회원은 글·댓글을 쓰기 전에 동의 화면(/agree)으로 보낸다 */
+function requireAgreed(user: { user_metadata?: Record<string, unknown> }, back: string) {
+  if (!user.user_metadata?.terms_agreed_at) redirect(`/agree?next=${encodeURIComponent(back)}`);
+}
+
 export async function createPost(_prev: FormState, form: FormData): Promise<FormState> {
   const boardId = String(form.get("boardId") ?? "");
   const title = String(form.get("title") ?? "").trim();
@@ -32,6 +37,7 @@ export async function createPost(_prev: FormState, form: FormData): Promise<Form
   const { supabase, user } = await requireUser();
   if (!supabase) return { error: "회원 기능 준비 중이에요." };
   if (!user) redirect(`/login?next=/community/${boardId}/write`);
+  requireAgreed(user, `/community/${boardId}/write`);
 
   const { data, error } = await supabase
     .from("posts")
@@ -57,6 +63,7 @@ export async function addComment(_prev: FormState, form: FormData): Promise<Form
   const { supabase, user } = await requireUser();
   if (!supabase) return { error: "회원 기능 준비 중이에요." };
   if (!user) redirect(`/login?next=/community/${boardId}/${postId}`);
+  requireAgreed(user, `/community/${boardId}/${postId}`);
 
   // 답글에 단 답글은 DB(0006 트리거)가 맨 위 댓글 아래로 붙인다
   const row = { post_id: Number(postId), body, author_id: user.id, ...(parentRaw ? { parent_id: Number(parentRaw) } : {}) };
