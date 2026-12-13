@@ -10,11 +10,13 @@ const MIN_SCROLL = 400;
 /**
  * 맨 위로 가는 동그란 버튼. 가만히 있을 때는 안 보이고, 스크롤을 움직이면 나타났다가 멈추면 사라진다.
  * 폰: 하단 탭바 위 가운데 (오른쪽 아래는 커뮤니티 글쓰기 버튼 자리), PC: 오른쪽 아래.
+ * 삼성 인터넷은 스크롤할 때 자체 맨 위로 버튼을 띄워 겹치므로, 그 브라우저(UA "SamsungBrowser")에서는 그리지 않는다.
  */
 export default function ScrollTopButton() {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
+    if (/SamsungBrowser/i.test(navigator.userAgent)) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
       const far = window.scrollY > MIN_SCROLL;
