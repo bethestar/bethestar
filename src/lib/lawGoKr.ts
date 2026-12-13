@@ -1119,3 +1119,184 @@ const getTribunalShared = unstable_cache(
   ["law-go-kr", "tt-detail", "v1"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
+
+// ───────────────────────── 위임 행정규칙 (훈령·고시·예규) ─────────────────────────
+//
+// 위임 법령 조회(target=lsDelegated, ID=법령ID). 2026-12-13 실호출로 확인한 구조:
+// { lsDelegated: { 법령: { 법령정보, 위임조문정보: [{ 조정보: { 조문번호, 조문가지번호 },
+//   위임정보: { 위임구분, 위임행정규칙조문정보: { 위임행정규칙제목, 위임행정규칙일련번호, 라인텍스트, 링크텍스트, 조항호목 } } }] } } }
+// 항목이 하나면 객체, 여럿이면 배열로 온다.
+// 주의: 같은 날 국가법령정보센터 웹 화면의 '위임행정규칙' 목록은 현행본(2026년 고시·훈령 제417호)을 보여 주는데
+// 이 API 는 옛 판 일련번호(2022~2024년 고시, 훈령 옛 판)를 돌려줬다. 그래서 resolveAdmRule 로 현행본을 다시 찾는다.
+
+/** 법령 조문의 위임 문구 하나가 가리키는 행정규칙 (API 가 준 그대로) */
+export interface DelegatedAdmRule {
+  /** 조 키 "3", "4-2" */
+  jo: string;
+  /** 조항호목 "제4조제1항제1호의2" */
+  loc: string;
+  linkText: string;
+  lineText: string;
+  serial: string;
+  title: string;
+}
+
+/** 화면에 보여 줄 행정규칙 */
+export interface AdmRuleInfo {
+  serial: string;
+  title: string;
+  /** 훈령·예규·고시 … */
+  kind: string;
+  /** 발령번호 (예: 행정안전부훈령 제417호) */
+  no: string;
+  /** 시행일 YYYY-MM-DD */
+  effectiveAt: string;
+  url: string;
+  /**
+   * current: 국가법령정보센터가 현행으로 표시한 판 (위임 정보의 일련번호이거나 같은 행정규칙ID 의 현행본)
+   * unverified: 현행본을 확인하지 못해 위임 정보 그대로 (옛 판일 수 있음)
+   */
+  status: "current" | "unverified";
+  /** 위임 정보가 가리킨 원래 행정규칙 제목 (현행본과 다를 때) */
+  original?: string;
+}
+
+function findDeep(v: unknown, test: (o: Raw) => boolean, depth = 0): Raw | undefined {
+  if (!v || typeof v !== "object" || depth > 6) return undefined;
+  if (!Array.isArray(v) && test(v as Raw)) return v as Raw;
+  for (const x of Array.isArray(v) ? v : Object.values(v as Raw)) {
+    const hit = findDeep(x, test, depth + 1);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
+
+export function parseDelegatedAdmRules(json: unknown): DelegatedAdmRule[] {
+  const law = findDeep(json, (o) => "위임조문정보" in o);
+  if (!law) throw new LawApiError("위임 법령 정보를 찾지 못했습니다.");
+  const out: DelegatedAdmRule[] = [];
+  for (const row of asArray(law["위임조문정보"] as Raw | Raw[])) {
+    const jo = (row["조정보"] ?? {}) as Raw;
+    const key = joKey(jo["조문번호"], jo["조문가지번호"]);
+    if (!key) continue;
+    for (const info of asArray(row["위임정보"] as Raw | Raw[])) {
+      for (const a of asArray(info["위임행정규칙조문정보"] as Raw | Raw[])) {
+        const serial = str(a["위임행정규칙일련번호"]);
+        const linkText = str(a["링크텍스트"]);
+        if (!/^\d+$/.test(serial) || !linkText) continue;
+        out.push({
+          jo: key,
+          loc: str(a["조항호목"]),
+          linkText,
+          lineText: str(a["라인텍스트"]),
+          serial,
+          title: str(a["위임행정규칙제목"]),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** 법령의 위임 행정규칙 목록 (작은 결과만 캐시, 하루) */
+export function getDelegatedAdmRules(lawId: string): Promise<DelegatedAdmRule[]> {
+  return cached(`lsdeleg:${lawId}`, DAY, () => delegatedAdmRulesShared(lawId));
+}
+
+const delegatedAdmRulesShared = unstable_cache(
+  async (lawId: string): Promise<DelegatedAdmRule[]> => {
+    const load = async () => parseDelegatedAdmRules(await drf("lawService.do", { target: "lsDelegated", ID: lawId }));
+    return lawStoreConfigured() ? storedOrFetch(`lsdeleg-${lawId}`, load) : load();
+  },
+  ["law-go-kr", "lsdeleg", "v1"],
+  { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
+);
+
+function ymd8(v: unknown): string {
+  const d = str(v).replace(/\D/g, "");
+  return d.length === 8 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : "";
+}
+
+export function admRulePublicUrl(serial: string): string {
+  return `${BASE}/admRulInfoP.do?admRulSeq=${serial}`;
+}
+
+/** 행정규칙 본문 조회(target=admrul) 응답의 기본정보 */
+interface AdmRuleBase {
+  serial: string;
+  id: string;
+  title: string;
+  kind: string;
+  no: string;
+  issuedAt: string;
+  effectiveAt: string;
+  current?: boolean;
+}
+
+export function parseAdmRuleBase(json: unknown): AdmRuleBase | undefined {
+  const b = findDeep(json, (o) => "행정규칙명" in o && ("행정규칙일련번호" in o || "행정규칙ID" in o));
+  if (!b) return undefined;
+  const cur = str(b["현행여부"]);
+  const kind = str(b["행정규칙종류"]);
+  const no = str(b["발령번호"]);
+  return {
+    serial: str(b["행정규칙일련번호"]),
+    id: str(b["행정규칙ID"]),
+    title: str(b["행정규칙명"]),
+    kind,
+    no: no && kind && !no.includes(kind) ? `${str(b["소관부처명"])}${kind} 제${no.replace(/^제|호$/g, "")}호` : no,
+    issuedAt: ymd8(b["발령일자"]),
+    effectiveAt: ymd8(b["시행일자"]),
+    current: cur ? /^(Y|현행)$/.test(cur) : undefined,
+  };
+}
+
+/**
+ * 위임 정보가 가리킨 행정규칙의 현행본.
+ * 행정규칙일련번호는 판(版)마다 새로 붙고, 행정규칙ID 는 개정·연도별 재고시를 거쳐도 같은 계보 번호다
+ * (2026-12-13 실호출: 2022년 오피스텔 고시와 2026년 고시가 같은 ID 80260, 기준가격 정기·재산정 고시도 같은 ID 80259).
+ * 1. 일련번호로 본문 조회 → 현행여부 Y 이면 그대로
+ * 2. 아니면 같은 행정규칙ID(LID)로 조회 → 현행본
+ * 3. 확인하지 못하면 위임 정보 그대로(unverified)
+ */
+export function resolveAdmRule(serial: string, title: string): Promise<AdmRuleInfo> {
+  return cached(`admrule:${serial}`, DAY, () => admRuleShared(serial, title));
+}
+
+const admRuleShared = unstable_cache(
+  async (serial: string, title: string): Promise<AdmRuleInfo> => {
+    const load = () => resolveAdmRuleNow(serial, title);
+    return lawStoreConfigured() ? storedOrFetch(`admrule-${serial}`, load) : load();
+  },
+  ["law-go-kr", "admrule", "v1"],
+  { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
+);
+
+async function resolveAdmRuleNow(serial: string, title: string): Promise<AdmRuleInfo> {
+  const toInfo = (b: AdmRuleBase, status: AdmRuleInfo["status"]): AdmRuleInfo => ({
+    serial: b.serial || serial,
+    title: b.title || title,
+    kind: b.kind,
+    no: b.no,
+    effectiveAt: b.effectiveAt,
+    url: admRulePublicUrl(b.serial || serial),
+    status,
+    original: b.serial && b.serial !== serial && b.title !== title ? title : undefined,
+  });
+  let base: AdmRuleBase | undefined;
+  try {
+    base = parseAdmRuleBase(await drf("lawService.do", { target: "admrul", ID: serial }));
+    if (base?.current) return toInfo(base, "current");
+    if (base?.id) {
+      const now = parseAdmRuleBase(await drf("lawService.do", { target: "admrul", LID: base.id }));
+      if (now?.serial && now.current) return toInfo(now, "current");
+    }
+  } catch {
+    // 아래에서 위임 정보 그대로 보여 준다.
+  }
+  return base
+    ? toInfo(base, "unverified")
+    : { serial, title, kind: "", no: "", effectiveAt: "", url: admRulePublicUrl(serial), status: "unverified" };
+}

@@ -29,15 +29,30 @@ export interface DelegationTarget {
   cites: string[];
 }
 
+/** 위임 행정규칙(훈령·고시·예규) 하나. lawGoKr.ts 의 AdmRuleInfo 와 같은 모양 (이 파일은 브라우저에서도 쓰여 따로 적는다). */
+export interface AdmRuleTarget {
+  serial: string;
+  title: string;
+  kind: string;
+  no: string;
+  effectiveAt: string;
+  url: string;
+  status: "current" | "unverified";
+  original?: string;
+}
+
 export interface PhraseLink {
   start: number;
   end: number;
-  level: DelegateLevel;
+  /** admrul: "○○부장관이 정하는" 같은 문구 → 위임 행정규칙 (admrules 에 목록) */
+  level: DelegateLevel | "admrul";
   /** matched: 인용으로 특정함, list: 특정하지 못해 3단비교 후보 목록만 */
   status: "matched" | "list";
   /** 시행령 화면의 후보: 같은 법률 조문에 함께 묶인 시행규칙 조문 */
   sibling?: boolean;
   targets: DelegationTarget[];
+  /** level 이 admrul 일 때 국가법령정보센터 위임 법령 조회(lsDelegated)가 이 문구에 연결한 행정규칙 */
+  admrules?: AdmRuleTarget[];
 }
 
 /** /api/law-article 응답 */
@@ -448,6 +463,107 @@ export function buildDelegationMap(input: DelegationInput): DelegationMap {
     }
   }
   return map;
+}
+
+// ───────────────────────── 위임 행정규칙 문구 ─────────────────────────
+
+/** "제4조제1항제1호의2" → { hang: 1, ho: "1-2" } (조만 있으면 빈 객체) */
+export function parseJoLoc(loc: string): LawLoc {
+  const out: LawLoc = {};
+  const h = loc.match(/제\d+항/);
+  if (h) out.hang = parseInt(h[0].slice(1), 10);
+  const ho = loc.match(/제(\d+)호(?:의(\d+))?/);
+  if (ho) out.ho = ho[2] ? `${ho[1]}-${ho[2]}` : ho[1];
+  const mok = loc.match(/([가-하])목/);
+  if (mok) out.mok = mok[1];
+  return out;
+}
+
+/** 링크텍스트를 줄에서 찾는 정규식. 가운뎃점은 ·ㆍ. 를 같게, 띄어쓰기는 있든 없든 맞춘다. */
+function linkTextRe(t: string): RegExp {
+  const esc = [...t.replace(/\s+/g, "")]
+    .map((c) => (/[·ㆍ.・]/.test(c) ? "[·ㆍ.・]" : c.replace(/[\\^$*+?()[\]{}|]/g, "\\$&")))
+    .join("\\s*");
+  return new RegExp(esc, "g");
+}
+
+export interface AdmRulePhrase {
+  jo: string;
+  loc: string;
+  linkText: string;
+  lineText: string;
+  rules: AdmRuleTarget[];
+}
+
+/**
+ * 위임 법령 조회가 준 (조·조항호목·링크텍스트) 를 화면 줄에 붙인다.
+ * 그 조의 줄 중 조항호목과 같은 자리(항·호·목)에 있는 줄에서 링크텍스트를 찾고, 없으면 그 조 전체에서 찾는다.
+ * 한 줄에 같은 문구가 여럿이면 라인텍스트가 있는 자리의 것을 고른다. 못 찾으면 링크를 만들지 않는다.
+ */
+export function buildAdmRuleMap(page: LawDocument, phrases: AdmRulePhrase[]): DelegationMap {
+  const map: DelegationMap = {};
+  const arts = new Map(
+    page.items.filter((i): i is LawArticle => i.kind === "article" && !i.deleted).map((a) => [articleKey(a.anchor), a]),
+  );
+  for (const ph of phrases) {
+    const art = arts.get(ph.jo);
+    if (!art || !ph.rules.length) continue;
+    const want = parseJoLoc(ph.loc);
+    const re = linkTextRe(ph.linkText);
+    const lineRe = ph.lineText ? linkTextRe(ph.lineText) : undefined;
+    const rows = art.lines.map((line, i) => ({ i, loc: line.loc ?? {}, text: displayLineText(line, i) }));
+    const exact = rows.filter(
+      (r) =>
+        (want.hang === undefined || r.loc.hang === want.hang) &&
+        (want.ho ?? undefined) === (r.loc.ho ?? undefined) &&
+        (want.mok ?? undefined) === (r.loc.mok ?? undefined),
+    );
+    const near = rows.filter(
+      (r) => (want.hang === undefined || r.loc.hang === want.hang) && (want.ho === undefined || r.loc.ho === want.ho),
+    );
+    let placed = false;
+    for (const pool of [exact, near, rows]) {
+      for (const r of pool) {
+        const hits = [...r.text.matchAll(re)];
+        if (!hits.length) continue;
+        let hit = hits[0];
+        if (hits.length > 1 && lineRe) {
+          const ln = [...r.text.matchAll(lineRe)][0];
+          if (ln) hit = hits.find((h) => h.index! >= ln.index! && h.index! < ln.index! + ln[0].length) ?? hit;
+        }
+        const start = hit.index!;
+        const end = start + hit[0].length;
+        const list = ((map[art.anchor] ??= {})[r.i] ??= []);
+        const same = list.find((l) => l.start === start && l.end === end && l.level === "admrul");
+        if (same) {
+          for (const rule of ph.rules) if (!same.admrules!.some((x) => x.serial === rule.serial)) same.admrules!.push(rule);
+        } else if (!list.some((l) => l.start < end && start < l.end)) {
+          list.push({ start, end, level: "admrul", status: "matched", targets: [], admrules: [...ph.rules] });
+        }
+        placed = true;
+        break;
+      }
+      if (placed) break;
+    }
+  }
+  return map;
+}
+
+/** 두 링크 지도를 합친다. 겹치는 문구는 먼저 있던 링크를 남긴다. */
+export function mergeLinkMaps(a?: DelegationMap, b?: DelegationMap): DelegationMap | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  const out: DelegationMap = {};
+  for (const src of [a, b]) {
+    for (const [anchor, lines] of Object.entries(src)) {
+      for (const [ln, links] of Object.entries(lines)) {
+        const list = ((out[anchor] ??= {})[Number(ln)] ??= []);
+        for (const l of links) if (!list.some((x) => x.start < l.end && l.start < x.end)) list.push(l);
+        list.sort((x, y) => x.start - y.start);
+      }
+    }
+  }
+  return out;
 }
 
 export { keyLabel };

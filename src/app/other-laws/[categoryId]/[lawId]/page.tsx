@@ -8,7 +8,7 @@ import { getLawDocument, lawApiConfigured, type LawDocument } from "@/lib/lawGoK
 import LawText from "@/components/law/LawText";
 import LawPageHeader from "@/components/law/LawPageHeader";
 import AppendixList from "@/components/law/AppendixList";
-import { getDelegationMap } from "@/lib/lawDelegationData";
+import { getAdmRuleMap, getPageLinks } from "@/lib/lawDelegationData";
 import type { DelegationMap } from "@/lib/lawDelegation";
 import TaxRuleText from "@/components/law/TaxRuleText";
 import {
@@ -163,9 +163,9 @@ async function TabContent({
       const doc = await getLawDocument(target.id);
       // 법률·시행령의 위임 문구 → 시행령·시행규칙 조문 (3단비교 기준, 실패해도 본문은 보인다)
       const delegations =
-        main.key === "law" && (target.key === "law" || target.key === "decree")
-          ? await getDelegationMap(doc, target.key, { law: main.id, decree: decree?.id, rule: rule?.id })
-          : undefined;
+        main.key === "law"
+          ? await getPageLinks(doc, target.key, { law: main.id, decree: decree?.id, rule: rule?.id })
+          : await getAdmRuleMap(doc);
       // 법·시행령 조문에 관련 통칙·집행기준 (데이터가 있는 법만)
       const related =
         main.key === "law" && (target.key === "law" || target.key === "decree") && (hasTaxRules(lawId) || hasExecStandards(lawId))

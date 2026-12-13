@@ -3,7 +3,7 @@ import { findLawIdByName, getLawDocument, lawApiConfigured, TAX_LAW_IDS, type La
 import { OTHER_LAW_DOCS } from "@/lib/otherLawIds";
 import { otherLawCategories } from "@/lib/menuData";
 import { articleUnits, displayLineText, type LawArticleResponse } from "@/lib/lawDelegation";
-import { getDelegationMap, type LawFamily } from "@/lib/lawDelegationData";
+import { getAdmRuleMap, getPageLinks, type LawFamily } from "@/lib/lawDelegationData";
 
 // 위임 문구·조문 인용을 눌렀을 때 펼쳐 보일 조문.
 // GET /api/law-article?id=<법령ID>&a=<앵커 a38>&u=<항 순번 0,2>  — 이 사이트 메뉴에 있는 법령
@@ -125,7 +125,7 @@ export async function GET(req: NextRequest) {
     }
     // 펼친 상자 안에서 한 번 더 펼칠 수 있게 링크 정보를 함께 보낸다 (nest=1 일 때만).
     let nest: LawArticleResponse["nest"];
-    let delegations: Awaited<ReturnType<typeof getDelegationMap>>;
+    let delegations: Awaited<ReturnType<typeof getPageLinks>>;
     if (sp.get("nest") === "1") {
       const fam = FAMILIES.get(id);
       const level = fam?.level ?? levelByName(doc.name);
@@ -137,7 +137,7 @@ export async function GET(req: NextRequest) {
         family,
         hrefs: { decree: family.decree?.href, rule: family.rule?.href },
       };
-      if (fam?.ids && (level === "law" || level === "decree")) delegations = await getDelegationMap(doc, level, fam.ids);
+      delegations = fam?.ids ? await getPageLinks(doc, level, fam.ids) : await getAdmRuleMap(doc);
     }
     const lineLinks = delegations?.[anchor];
     const minDepth = Math.min(...picked.flatMap((u) => u.lines.map(({ line }) => line.depth)));

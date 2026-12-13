@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import LawLineText, { splitBoxTables } from "./LawLineText";
-import type { DelegateLevel, DelegationTarget, LawArticleResponse, PhraseLink } from "@/lib/lawDelegation";
+import type { AdmRuleTarget, DelegateLevel, DelegationTarget, LawArticleResponse, PhraseLink } from "@/lib/lawDelegation";
 import { findArticleRefs } from "@/lib/lawRefs";
 import { resolveRef, type ResolvedRef } from "@/lib/lawRefResolve";
 import { LAW_REF_SKIP } from "@/data/lawRefSkip";
@@ -121,7 +121,10 @@ export default function DelegatedLine({
   const box = active && (
     // 상자가 열렸을 때만 감싼다 (빈 div 가 줄 사이 간격(space-y)을 늘리지 않게)
     <div ref={boxRef}>
-      {active.kind === "d" && (
+      {active.kind === "d" && active.link.level === "admrul" && (
+        <AdmRuleBox rules={active.link.admrules ?? []} depth={depth + 1} flush={flushBox} onClose={() => setOpen(null)} />
+      )}
+      {active.kind === "d" && active.link.level !== "admrul" && (
         <DelegationBox link={active.link} hrefs={hrefs} articleLabel={articleLabel} indent={indent} depth={depth + 1} flush={flushBox} onClose={() => setOpen(null)} />
       )}
       {active.kind === "r" && <RefBox target={active.ref} indent={indent} depth={depth + 1} flush={flushBox} onClose={() => setOpen(null)} />}
@@ -316,7 +319,7 @@ function DelegationBox({
   indent: string;
   depth: number;
 }) {
-  const levelName = LEVEL_NAME[link.level];
+  const levelName = link.level === "admrul" ? "행정규칙" : LEVEL_NAME[link.level];
   return (
     <div className={indent}>
       <div className={boxClass(depth, flush)}>
@@ -359,6 +362,50 @@ function DelegationBox({
             )}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** "2026-01-01" → "2026. 1. 1." */
+function dotDate(ymd: string): string {
+  const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[1]}. ${Number(m[2])}. ${Number(m[3])}.` : ymd;
+}
+
+/** 위임 행정규칙(훈령·고시·예규) 목록. 본문은 펼치지 않고 국가법령정보센터 원문으로 연결한다 (사용자 선택 2026-12-13, A안). */
+function AdmRuleBox({ rules, depth, flush, onClose }: { rules: AdmRuleTarget[]; depth: number; flush?: boolean; onClose?: () => void }) {
+  return (
+    <div>
+      <div className={boxClass(depth, flush)}>
+        <CloseButton onClose={onClose} />
+        <p className="mb-2 mr-7 text-xs text-gray-500">이 문구로 정하도록 맡긴 행정규칙 {rules.length}건</p>
+        <ul className="divide-y divide-gray-200">
+          {rules.map((r) => (
+            <li key={r.serial} className="flex items-start gap-2.5 py-2.5 first:pt-0 last:pb-0">
+              <span className="mt-0.5 shrink-0 rounded-md bg-brand-100 px-1.5 text-xs font-semibold leading-6 text-brand-800">
+                {(r.kind || "행정규칙").replace(/^.*?(훈령|예규|고시|지침|공고|규정)$/, "$1")}
+              </span>
+              <div className="min-w-0">
+                <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-gray-900 hover:text-brand-800 hover:underline">
+                  {r.title}
+                  <span className="ml-1.5 whitespace-nowrap text-xs font-medium text-brand-700">원문 ↗</span>
+                </a>
+                {(r.no || r.effectiveAt) && (
+                  <p className="text-xs text-gray-400">
+                    {r.no}
+                    {r.no && r.effectiveAt && " · "}
+                    {r.effectiveAt && `시행 ${dotDate(r.effectiveAt)}`}
+                  </p>
+                )}
+                {r.status === "unverified" && (
+                  <p className="mt-0.5 text-xs text-amber-700">현행본인지 확인하지 못했어요. 옛 판일 수 있으니 원문에서 확인하세요.</p>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-xs text-gray-400">국가법령정보센터 위임행정규칙 기준 · 원문은 새 창에서 열려요</p>
       </div>
     </div>
   );
