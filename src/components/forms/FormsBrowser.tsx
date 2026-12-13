@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 
+/** 자주 찾는 서식은 처음에 이만큼만 보여 준다. */
+const FREQUENT_FIRST = 8;
+
 export interface FormItem {
   key: string;
   label: string; // [별지 제40호서식]
@@ -26,6 +29,8 @@ export default function FormsBrowser({
   frequentSource?: { label: string; url: string };
 }) {
   const [q, setQ] = useState("");
+  const [moreFrequent, setMoreFrequent] = useState(false);
+  const shownFrequent = moreFrequent ? frequent : frequent.slice(0, FREQUENT_FIRST);
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const total = groups.reduce((n, g) => n + g.items.length, 0);
 
@@ -73,7 +78,16 @@ export default function FormsBrowser({
                   </a>
                 )}
               </div>
-              <FormRows items={frequent} showSource={groups.length > 1} />
+              <FormRows items={shownFrequent} showSource={groups.length > 1} />
+              {frequent.length > FREQUENT_FIRST && (
+                <button
+                  type="button"
+                  onClick={() => setMoreFrequent((v) => !v)}
+                  className="mt-2 w-full rounded-lg py-2 text-sm text-gray-500 hover:bg-gray-50 hover:text-brand-700"
+                >
+                  {moreFrequent ? "접기" : `${frequent.length - FREQUENT_FIRST}건 더 보기`}
+                </button>
+              )}
             </section>
           )}
 
