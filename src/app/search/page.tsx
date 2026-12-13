@@ -22,6 +22,7 @@ import {
   searchOtherLaws,
   siteLawHref,
   sortLawsForSite,
+  strictCaseQuery,
   type ArticleHit,
   type CaseCourtTab,
   type SearchType,
@@ -433,7 +434,9 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
   if (!lawApiConfigured()) return <Notice>국가법령정보 API가 설정되지 않았어요.</Notice>;
   let data: CaseList | TribunalList;
   try {
-    data = court === "tribunal" ? await searchTribunal(q, page, perPage) : await searchCasesByCourt(q, court, page, perPage);
+    // 낱말이 모두 그대로 들어간 결과만 (strictCaseQuery 설명 참조)
+    const apiQ = strictCaseQuery(q) || q;
+    data = court === "tribunal" ? await searchTribunal(apiQ, page, perPage) : await searchCasesByCourt(apiQ, court, page, perPage);
   } catch (err) {
     return <Notice>{errorText(err)}</Notice>;
   }
