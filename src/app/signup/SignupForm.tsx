@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { signUpWithEmail, type AuthState } from "@/app/auth/actions";
 import { ROLES } from "@/lib/communityShared";
@@ -43,7 +44,9 @@ export default function SignupForm() {
       </div>
       <label className="flex items-start gap-2 text-sm text-gray-600">
         <input type="checkbox" name="agree" required className="mt-0.5 accent-brand-600" />
-        이용약관과 개인정보 수집·이용(이메일, 닉네임, 하시는 일)에 동의합니다.
+        <span>
+          <Link href="/terms" target="_blank" className="underline hover:text-gray-900">이용약관</Link>과 개인정보 수집·이용(이메일, 닉네임, 하시는 일)에 동의합니다.
+        </span>
       </label>
       {state.error && <p className="text-sm text-red-600" role="alert">{state.error}</p>}
       <button type="submit" disabled={pending}

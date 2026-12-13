@@ -26,8 +26,9 @@ export default async function SignupPage() {
             </div>
             <SignupForm />
             <p className="text-xs leading-relaxed text-gray-400">
-              만 14세 이상만 가입할 수 있어요. 가입하기 전에{" "}
-              <Link href="/privacy" className="underline hover:text-gray-600">개인정보 처리방침</Link>을 확인해 주세요.
+              만 14세 이상만 가입할 수 있어요. 카카오나 이메일로 가입하면{" "}
+              <Link href="/terms" className="underline hover:text-gray-600">이용약관</Link>과{" "}
+              <Link href="/privacy" className="underline hover:text-gray-600">개인정보 처리방침</Link>에 동의하게 돼요.
             </p>
             <p className="text-center text-sm text-gray-500">
               이미 회원이신가요?{" "}

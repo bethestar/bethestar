@@ -40,6 +40,11 @@ export default async function LoginPage({
               </p>
             )}
             <KakaoButton next={next} label="카카오로 로그인" />
+            <p className="-mt-3 text-xs text-gray-400">
+              카카오로 처음 로그인하면{" "}
+              <Link href="/terms" className="underline hover:text-gray-600">이용약관</Link>과{" "}
+              <Link href="/privacy" className="underline hover:text-gray-600">개인정보 처리방침</Link>에 동의하고 가입돼요.
+            </p>
             <div className="flex items-center gap-3 text-xs text-gray-400">
               <span className="h-px flex-1 bg-gray-200" />또는<span className="h-px flex-1 bg-gray-200" />
             </div>
