@@ -73,7 +73,7 @@ export default function RealtyUnifiedView() {
               {[...keep].map(([k, v]) => (k !== "date" ? <input key={k} type="hidden" name={k} value={v} /> : null))}
               <span className="flex items-center gap-2 text-gray-600">
                 기준일
-                <DateField name="date" label="기준일" defaultValue={date === today ? "" : date} min={dateMin} max={today} placeholder="예: 20260101 · 비우면 오늘" width="w-[11rem] text-[13px] sm:w-[12.5rem] sm:text-sm" />
+                <DateField name="date" label="기준일" defaultValue={date === today ? "" : date} min={dateMin} max={today} placeholder="예: 20260101" placeholderWide="예: 20260101 · 비우면 오늘" width="w-[8.5rem] sm:w-[12.5rem]" />
               </span>
               <button type="submit" className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700">
                 적용
