@@ -21,6 +21,9 @@ export function useSignedIn() {
   return signedIn;
 }
 
+/** 내 정보에서 닉네임·하시는 일을 저장했을 때 보내는 브라우저 이벤트 이름 */
+export const PROFILE_UPDATED = "semuin:profile-updated";
+
 export interface MeSummary {
   nickname: string;
   role: string;
@@ -44,8 +47,11 @@ export function useMeSummary(): MeSummary | null {
     const { data } = supabase.auth.onAuthStateChange((_e, session) => {
       load(session?.user.id);
     });
+    const reload = () => supabase.auth.getSession().then(({ data }) => load(data.session?.user.id));
+    window.addEventListener(PROFILE_UPDATED, reload);
     return () => {
       alive = false;
+      window.removeEventListener(PROFILE_UPDATED, reload);
       data.subscription.unsubscribe();
     };
   }, [pathname]);

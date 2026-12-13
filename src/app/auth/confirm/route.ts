@@ -20,7 +20,12 @@ export async function GET(request: NextRequest) {
   const supabase = await createClient();
   if (supabase && tokenHash && typeRaw && TYPES.includes(typeRaw)) {
     const { error } = await supabase.auth.verifyOtp({ type: typeRaw, token_hash: tokenHash });
-    if (!error) return NextResponse.redirect(new URL(next, url.origin));
+    if (!error) {
+      // 가입 인증 링크(메일 양식은 type=email)로 들어온 경우 "가입 완료" 안내를 띄운다
+      const dest = new URL(next, url.origin);
+      if (typeRaw === "signup" || typeRaw === "email") dest.searchParams.set("notice", "joined");
+      return NextResponse.redirect(dest);
+    }
     console.error("[auth/confirm] verify failed:", error.name, error.message);
   } else {
     console.error("[auth/confirm] bad link:", Boolean(tokenHash), typeRaw);

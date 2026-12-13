@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist_Mono } from "next/font/google";
 // 본문 글꼴: Pretendard (SIL Open Font License), 사이트에서 직접 제공
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
@@ -6,6 +7,7 @@ import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import BottomTabBar from "@/components/BottomTabBar";
+import UrlNoticeToast from "@/components/notice/UrlNoticeToast";
 import { siteIndexable } from "@/lib/siteIndexing";
 
 const geistMono = Geist_Mono({
@@ -47,6 +49,10 @@ export default function RootLayout({
         {/* 폰 하단 탭바 높이만큼 아래를 비워 푸터가 가려지지 않게 한다 */}
         <div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] lg:hidden" aria-hidden="true" />
         <BottomTabBar />
+        {/* 가입 완료·탈퇴 같은 한 번짜리 안내(?notice=) */}
+        <Suspense fallback={null}>
+          <UrlNoticeToast />
+        </Suspense>
       </body>
     </html>
   );

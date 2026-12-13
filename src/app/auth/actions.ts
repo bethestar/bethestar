@@ -8,6 +8,8 @@ import { ROLES } from "@/lib/community";
 export interface AuthState {
   error?: string;
   done?: string;
+  /** 같은 안내를 연달아 띄울 때 구분하는 값(저장 시각) */
+  at?: number;
 }
 
 /** 로그인 뒤 돌아갈 주소. 사이트 안의 경로만 허용 */
@@ -117,9 +119,17 @@ export async function updateProfile(_prev: AuthState, form: FormData): Promise<A
   const role = String(form.get("role") ?? "");
   if (nickname.length < 2 || nickname.length > 20) return { error: "닉네임은 2~20자로 정해 주세요." };
   if (!(ROLES as readonly string[]).includes(role)) return { error: "하시는 일을 골라 주세요." };
-  const { error } = await supabase.from("profiles").update({ nickname, role }).eq("id", data.user.id);
-  if (error) return { error: "저장하지 못했어요." };
-  return { done: "저장했어요." };
+  // .select()로 실제 바뀐 줄을 받아, 오류 없이 0줄만 바뀐 경우도 실패로 알린다
+  const { data: rows, error } = await supabase
+    .from("profiles")
+    .update({ nickname, role })
+    .eq("id", data.user.id)
+    .select("id");
+  if (error || !rows?.length) {
+    if (error) console.error("[updateProfile] failed:", error.code, error.message);
+    return { error: "저장하지 못했어요. 잠시 뒤 다시 해 주세요." };
+  }
+  return { done: "저장되었습니다.", at: Date.now() };
 }
 
 /** 회원 탈퇴: 본인 계정과 글·댓글·추천을 모두 지운다 (supabase/migrations/0002_delete_account.sql). */
@@ -132,5 +142,5 @@ export async function deleteAccount(_prev: AuthState, form: FormData): Promise<A
   const { error } = await supabase.rpc("delete_my_account");
   if (error) return { error: "탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요." };
   await supabase.auth.signOut();
-  redirect("/?bye=1");
+  redirect("/?notice=bye");
 }
