@@ -139,6 +139,9 @@ export async function deleteAccount(_prev: AuthState, form: FormData): Promise<A
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect("/login?next=/me");
   if (String(form.get("confirm") ?? "") !== "탈퇴") return { error: "확인란에 '탈퇴'라고 적어 주세요." };
+  // 프로필 사진 파일은 DB cascade 로 지워지지 않으므로 먼저 지운다 (0012_avatars.sql)
+  const { data: pics } = await supabase.storage.from("avatars").list(data.user.id, { limit: 100 });
+  if (pics?.length) await supabase.storage.from("avatars").remove(pics.map((f) => `${data.user.id}/${f.name}`));
   const { error } = await supabase.rpc("delete_my_account");
   if (error) return { error: "탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요." };
   await supabase.auth.signOut();
