@@ -100,13 +100,29 @@ export async function getPost(id: string): Promise<PostDetail | null> {
   const supabase = await createClient();
   if (!supabase) return null;
   const get = (cols: string) => supabase.from("posts").select(cols).eq("id", Number(id)).maybeSingle();
-  let { data, error } = await get(`${POST_COLUMNS}, body, author_id, edited_at`);
-  // 0008(edited_at) 전 DB
-  if (error) ({ data, error } = await get(`${POST_COLUMNS}, body, author_id`));
+  // 0010 뒤에는 로그아웃 상태에 본문(body) 칸 권한이 없다(42501) → 본문 없이 목록 칸만 읽는다.
+  // 0008(edited_at) 전 DB면 edited_at 없이 다시 읽는다.
+  let data: unknown = null;
+  let error: { code: string; message: string } | null = null;
+  let bodyHidden = false;
+  for (const extra of [", body, author_id, edited_at", ", body, author_id", ", author_id, edited_at", ", author_id"]) {
+    ({ data, error } = await get(`${POST_COLUMNS}${extra}`));
+    if (!error) {
+      bodyHidden = !extra.includes("body");
+      break;
+    }
+  }
   if (error) console.error("[community] getPost failed:", error.code, error.message);
   if (!data) return null;
   const r = data as unknown as Row & { edited_at?: string | null };
-  return { ...toPost(r), body: r.body ?? "", authorId: r.author_id ?? "", createdAtIso: r.created_at, edited: Boolean(r.edited_at) };
+  return {
+    ...toPost(r),
+    body: r.body ?? "",
+    bodyHidden,
+    authorId: r.author_id ?? "",
+    createdAtIso: r.created_at,
+    edited: Boolean(r.edited_at),
+  };
 }
 
 const COMMENT_COLUMNS = "id, body, author_id, created_at, author:profiles!comments_author_id_fkey(nickname, role)";

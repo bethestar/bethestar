@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { getLatestPosts, QNA_TAGS } from "@/lib/community";
+import { canSeeBoard, getLatestPosts, QNA_TAGS } from "@/lib/community";
+import { getMe } from "@/lib/supabase/server";
 import BoardTabs from "@/components/community/BoardTabs";
 import PostList from "@/components/community/PostList";
+import MembersGate from "@/components/community/MembersGate";
 
 export function generateStaticParams() {
   return communityCategories.map((c) => ({ boardId: c.id }));
@@ -34,6 +36,18 @@ export default async function BoardPage({
   const { f = "" } = await searchParams;
   const board = communityCategories.find((c) => c.id === boardId);
   if (!board) notFound();
+
+  // 세무사 전용 게시판: 세무사가 아니면 목록 대신 안내(DB도 세무사에게만 글을 돌려준다)
+  const me = board.id === "semusa" ? await getMe() : null;
+  if (!canSeeBoard(board.id, me?.role)) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
+        <BoardTabs current={board.id} />
+        <h1 className="sr-only">{board.label}</h1>
+        <MembersGate kind="semusa" next={`/community/${board.id}`} signedIn={Boolean(me)} />
+      </div>
+    );
+  }
 
   const posts = await getLatestPosts(board.id, 50, board.id === "qna" ? f : "");
   const isQna = board.id === "qna";

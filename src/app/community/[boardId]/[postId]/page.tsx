@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { ANSWER_LABEL, getComments, getPost, hasLiked } from "@/lib/community";
+import { ANSWER_LABEL, canSeeBoard, getComments, getPost, hasLiked } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
 import BoardTabs from "@/components/community/BoardTabs";
+import MembersGate from "@/components/community/MembersGate";
 import CommentForm from "./CommentForm";
 import CommentList from "./CommentList";
 import LikeButton from "./LikeButton";
@@ -18,12 +19,29 @@ export async function generateMetadata({ params }: { params: Promise<{ postId: s
 export default async function PostPage({ params }: { params: Promise<{ boardId: string; postId: string }> }) {
   const { boardId, postId } = await params;
   const board = communityCategories.find((c) => c.id === boardId);
-  const post = await getPost(postId);
-  if (!board || !post || post.boardId !== boardId) notFound();
+  if (!board) notFound();
+  const [post, me] = await Promise.all([getPost(postId), getMe()]);
+  const here = `/community/${boardId}/${postId}`;
 
-  const [comments, me] = await Promise.all([getComments(postId), getMe()]);
-  const liked = me ? await hasLiked(postId, me.id) : false;
-  const loginHref = `/login?next=/community/${boardId}/${postId}`;
+  // 세무사 전용 글은 DB가 세무사에게만 돌려준다. 그 밖의 사람에게는 없는 글 대신 안내를 보인다.
+  if (!canSeeBoard(boardId, me?.role)) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+        <BoardTabs current={boardId} />
+        <h1 className="sr-only">{board.label}</h1>
+        <MembersGate kind="semusa" next={here} signedIn={Boolean(me)} />
+      </div>
+    );
+  }
+  if (!post || post.boardId !== boardId) notFound();
+
+  // 글 내용(본문·댓글)은 회원만. 로그아웃이면 제목·글쓴이까지만 보이고 본문 자리에 로그인 안내.
+  const membersOnly = !me || post.bodyHidden;
+  const [comments, liked] = await Promise.all([
+    membersOnly ? Promise.resolve([]) : getComments(postId),
+    me ? hasLiked(postId, me.id) : Promise.resolve(false),
+  ]);
+  const loginHref = `/login?next=${here}`;
 
   return (
     <div className="mx-auto max-w-4xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
@@ -40,9 +58,13 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
           {post.authorName} · {post.authorRole} · {post.createdAt}
           {post.edited && <span className="ml-1 text-gray-400">(수정됨)</span>}
         </p>
-        <div className="mt-6 whitespace-pre-wrap break-words border-t border-gray-100 pt-6 text-[16px] leading-relaxed text-gray-900">
-          {post.body}
-        </div>
+        {membersOnly ? (
+          <MembersGate kind="login" next={here} />
+        ) : (
+          <div className="mt-6 whitespace-pre-wrap break-words border-t border-gray-100 pt-6 text-[16px] leading-relaxed text-gray-900">
+            {post.body}
+          </div>
+        )}
 
         <div className="mt-8 flex items-center justify-center gap-3">
           {me ? (
@@ -63,27 +85,29 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
         </div>
       </article>
 
-      <section className="mt-10 border-t border-gray-200 pt-6" aria-label="댓글">
-        <h2 className="text-lg font-extrabold text-gray-900">댓글 {comments.filter((c) => !c.deleted).length}</h2>
-        <CommentList
-          comments={comments}
-          postId={postId}
-          boardId={boardId}
-          postAuthorId={post.authorId}
-          signedIn={Boolean(me)}
-          meId={me?.id}
-          loginHref={loginHref}
-        />
-        <div className="mt-4">
-          {me ? (
-            <CommentForm postId={postId} boardId={boardId} />
-          ) : (
-            <Link href={loginHref} className="block rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 hover:border-gray-400">
-              로그인하고 댓글 쓰기
-            </Link>
-          )}
-        </div>
-      </section>
+      {!membersOnly && (
+        <section className="mt-10 border-t border-gray-200 pt-6" aria-label="댓글">
+          <h2 className="text-lg font-extrabold text-gray-900">댓글 {comments.filter((c) => !c.deleted).length}</h2>
+          <CommentList
+            comments={comments}
+            postId={postId}
+            boardId={boardId}
+            postAuthorId={post.authorId}
+            signedIn={Boolean(me)}
+            meId={me?.id}
+            loginHref={loginHref}
+          />
+          <div className="mt-4">
+            {me ? (
+              <CommentForm postId={postId} boardId={boardId} />
+            ) : (
+              <Link href={loginHref} className="block rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 hover:border-gray-400">
+                로그인하고 댓글 쓰기
+              </Link>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -118,6 +118,8 @@ type Row = {
 };
 
 export interface PostHitList {
+  /** 로그아웃이라 제목에서만 찾음(본문은 회원만) */
+  titleOnly?: boolean;
   total: number;
   page: number;
   perPage: number;
@@ -136,11 +138,20 @@ export async function searchPosts(q: string, page = 1, perPage = 20): Promise<Po
   if (!terms.length) return empty;
   const supabase = await createClient();
   if (!supabase) return empty;
-  let req = supabase.from("posts").select(POST_COLUMNS, { count: "exact" });
-  // or() 를 여러 번 걸면 서로 AND 로 묶인다: (제목에 A 또는 본문에 A) 그리고 (제목에 B 또는 본문에 B)
-  for (const t of terms) req = req.or(`title.ilike.*${t}*,body.ilike.*${t}*`);
   const from = (page - 1) * perPage;
-  const { data, error, count } = await req.order("created_at", { ascending: false }).range(from, from + perPage - 1);
+  const run = (withBody: boolean) => {
+    let req = supabase.from("posts").select(POST_COLUMNS, { count: "exact" });
+    // or() 를 여러 번 걸면 서로 AND 로 묶인다: (제목에 A 또는 본문에 A) 그리고 (제목에 B 또는 본문에 B)
+    for (const t of terms) req = withBody ? req.or(`title.ilike.*${t}*,body.ilike.*${t}*`) : req.ilike("title", `%${t}%`);
+    return req.order("created_at", { ascending: false }).range(from, from + perPage - 1);
+  };
+  let titleOnly = false;
+  let { data, error, count } = await run(true);
+  // 0010 뒤 로그아웃 상태는 본문(body) 칸 권한이 없다(42501) → 제목에서만 찾는다
+  if (error?.code === "42501") {
+    titleOnly = true;
+    ({ data, error, count } = await run(false));
+  }
   if (error) console.error("[search] posts failed:", error.code, error.message);
   if (error || !data) return empty;
   const items = (data as unknown as Row[]).map((r) => {
@@ -158,7 +169,7 @@ export async function searchPosts(q: string, page = 1, perPage = 20): Promise<Po
       answer: r.answer_state ?? undefined,
     };
   });
-  return { total: count ?? items.length, page, perPage, items };
+  return { total: count ?? items.length, page, perPage, items, titleOnly };
 }
 
 // ───────────── 조문 단위 검색 ─────────────
