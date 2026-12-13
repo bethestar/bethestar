@@ -9,6 +9,8 @@ export interface Chip {
   active?: boolean;
   /** 맨 앞 "인기" 같은 칩에 붙는 작은 불꽃 아이콘 */
   flame?: boolean;
+  /** 이 칩 앞에 옅은 세로 구분선 (법령 분야: 세법 | 일반 법) */
+  dividerBefore?: boolean;
 }
 
 /**
@@ -43,7 +45,8 @@ export default function StickyChips({ label, chips }: { label: string; chips: Ch
     >
       <ul className="flex gap-2 overflow-x-auto whitespace-nowrap px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
         {chips.map((c) => (
-          <li key={c.href} className="shrink-0">
+          <li key={c.href} className="flex shrink-0 items-center">
+            {c.dividerBefore && <span aria-hidden="true" className="mr-2 h-4 w-px bg-gray-300" />}
             <Link
               ref={c.active ? activeRef : undefined}
               href={c.href}
