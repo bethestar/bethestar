@@ -4,6 +4,8 @@ import { connection } from "next/server";
 import { monthItems } from "@/lib/monthClose";
 import { HOLIDAY_YEARS } from "@/data/tax-tables/holidays";
 import CloseChecklist from "@/components/close/CloseChecklist";
+import CloseAlertForm, { type AlertSettings } from "@/components/close/CloseAlertForm";
+import { createClient, getMe } from "@/lib/supabase/server";
 
 export const metadata = {
   title: "월 마감 도우미 | 세무인",
@@ -80,6 +82,24 @@ async function CloseBody({ searchParams }: { searchParams: Search }) {
         </p>
       )}
       <CloseChecklist items={items} today={today} />
+      <AlertSection />
     </div>
   );
+}
+
+/** 기한 알림 메일 신청 칸. 로그인 회원만. */
+async function AlertSection() {
+  const me = await getMe();
+  if (!me) {
+    return (
+      <p className="mt-8 rounded-2xl border border-gray-200 bg-white p-5 text-sm text-gray-600">
+        <Link href="/login?next=/close" className="font-semibold text-brand-700 underline">로그인</Link>하면 기한 며칠 전에 메일로 알려 드려요.
+      </p>
+    );
+  }
+  const supabase = await createClient();
+  const { data } = supabase
+    ? await supabase.from("close_alert_subs").select("email, who, days_before").eq("user_id", me.id).maybeSingle()
+    : { data: null };
+  return <CloseAlertForm current={(data as AlertSettings | null) ?? null} defaultEmail={me.email} />;
 }

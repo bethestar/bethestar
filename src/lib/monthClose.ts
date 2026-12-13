@@ -166,3 +166,18 @@ export function monthItems(y: number, m: number): CloseItem[] {
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label, "ko"));
 }
+
+/** 고른 대상(빈 배열 = 전체)에 맞는 항목인지. 화면 필터와 같은 기준: 고른 대상 중 하나라도 항목 대상에 있으면 보여 준다. */
+export function matchesWho(item: CloseItem, who: readonly Who[]): boolean {
+  return who.length === 0 || who.some((w) => item.who.includes(w));
+}
+
+/** 미룬 뒤 기한이 정확히 date(YYYY-MM-DD)인 항목 */
+export function itemsDueOn(date: string): CloseItem[] {
+  return monthItems(Number(date.slice(0, 4)), Number(date.slice(5, 7))).filter((i) => i.date === date);
+}
+
+/** YYYY-MM-DD 에 n일을 더한다 */
+export function addDays(date: string, n: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
