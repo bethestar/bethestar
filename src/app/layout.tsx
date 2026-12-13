@@ -7,6 +7,7 @@ import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import BottomTabBar from "@/components/BottomTabBar";
+import ScrollTopButton from "@/components/ScrollTopButton";
 import UrlNoticeToast from "@/components/notice/UrlNoticeToast";
 import { siteIndexable } from "@/lib/siteIndexing";
 
@@ -49,6 +50,8 @@ export default function RootLayout({
         {/* 폰 하단 탭바 높이만큼 아래를 비워 푸터가 가려지지 않게 한다 */}
         <div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] lg:hidden" aria-hidden="true" />
         <BottomTabBar />
+        {/* 스크롤할 때만 잠깐 나타나는 맨 위로 버튼 */}
+        <ScrollTopButton />
         {/* 가입 완료·탈퇴 같은 한 번짜리 안내(?notice=) */}
         <Suspense fallback={null}>
           <UrlNoticeToast />
