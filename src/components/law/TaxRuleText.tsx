@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { RuleBoxLine, RuleKind, RuleParagraph, TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
 import MobileToc from "./MobileToc";
 
@@ -12,7 +13,18 @@ const HEADING_CLS = [
 const UNIT: Record<RuleKind, string> = { bsc: "통칙", exe: "집행기준", local: "운영예규", office: "조문" };
 
 /** 통칙·집행기준·운영예규 본문: 왼쪽 목차, 오른쪽 항목. 항목마다 #앵커와 관련 법·시행령 조문 링크가 있다. */
-export default function TaxRuleText({ doc, lawPath, decreePath }: { doc: TaxRuleDoc; lawPath: string; decreePath?: string }) {
+export default function TaxRuleText({
+  doc,
+  lawPath,
+  decreePath,
+  titleSlot,
+}: {
+  doc: TaxRuleDoc;
+  lawPath: string;
+  decreePath?: string;
+  /** 안내 상자의 제목 자리에 대신 넣을 것 (사무처리규정이 여럿인 법의 규정 고르기) */
+  titleSlot?: ReactNode;
+}) {
   const unit = UNIT[doc.kind ?? "bsc"];
   // 삭제된 통칙은 번호만 남아 있어 목록에서 뺀다.
   const items = doc.items.filter((i) => i.kind === "heading" || !i.deleted);
@@ -42,7 +54,7 @@ export default function TaxRuleText({ doc, lawPath, decreePath }: { doc: TaxRule
 
       <article className="min-w-0">
         <div className="mb-8 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
-          <span className="font-semibold text-gray-900">{doc.title}</span>
+          {titleSlot ?? <span className="font-semibold text-gray-900">{doc.title}</span>}
           <span className="ml-3">
             현행 {live.length}개{deletedCount > 0 && ` (삭제된 ${unit} ${deletedCount}개는 숨김)`}
           </span>
