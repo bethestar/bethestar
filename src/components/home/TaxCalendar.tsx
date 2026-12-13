@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { connection } from "next/server";
 import { shiftDeadline } from "@/data/tax-tables/holidays";
 
@@ -64,7 +65,12 @@ const DAY = ["일", "월", "화", "수", "목", "금", "토"];
 export default function TaxCalendar() {
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-6">
-      <h2 className="mb-2 text-lg font-bold text-gray-900">다가오는 세무 일정</h2>
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <h2 className="text-lg font-bold text-gray-900">다가오는 세무 일정</h2>
+        <Link href="/close" className="shrink-0 text-sm font-semibold text-brand-600 hover:text-brand-700">
+          월 마감 도우미 →
+        </Link>
+      </div>
       <Suspense fallback={<ul className="min-h-[220px]" />}>
         <CalendarList />
       </Suspense>
