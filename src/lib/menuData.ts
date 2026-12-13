@@ -35,6 +35,8 @@ export const lawSubSections: SubLawSection[] = [
   { id: "general-rules", label: "통칙" },
   { id: "rulings", label: "예규·판례" },
   { id: "execution-standards", label: "집행기준" },
+  // 국세청 사무처리규정이 붙은 법에만 보인다 (src/lib/officeRules.ts hasOfficeRules)
+  { id: "office-rules", label: "사무처리규정" },
   { id: "appendix", label: "별표" },
   { id: "forms", label: "서식" },
 ];

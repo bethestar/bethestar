@@ -20,6 +20,8 @@ import { getPageLinks } from "@/lib/lawDelegationData";
 import type { DelegationMap } from "@/lib/lawDelegation";
 import { getPrecCounts } from "@/lib/lawPrecs";
 import LawBodyFallbackNotice from "@/components/law/LawBodyFallbackNotice";
+import OfficeRulesView from "@/components/law/OfficeRulesView";
+import { getOfficeRule, getOfficeRuleRefs, hasOfficeRules } from "@/lib/officeRules";
 
 
 const LEVEL_BY_SECTION: Record<string, LawLevel> = {
@@ -28,9 +30,14 @@ const LEVEL_BY_SECTION: Record<string, LawLevel> = {
   "enforcement-rules": "rule",
 };
 
+/** 그 법에 보이는 탭 (사무처리규정은 규정이 붙은 법만) */
+export function sectionsOf(law: (typeof taxLaws)[number]) {
+  return law.sections.filter((s) => s.id !== "office-rules" || hasOfficeRules(law.id));
+}
+
 function resolve(lawId: string, subSection: string) {
   const law = taxLaws.find((l) => l.id === lawId);
-  const section = law?.sections.find((s) => s.id === subSection);
+  const section = law && sectionsOf(law).find((s) => s.id === subSection);
   const ids = TAX_LAW_IDS[lawId];
   if (!law || !section || !ids) notFound();
   return { law, section, ids };
@@ -47,7 +54,7 @@ export function taxSectionMetadata(lawId: string, subSection: string) {
 function printInfo(lawLabel: string, sectionLabel: string, subSection: string, ids: (typeof TAX_LAW_IDS)[string]) {
   const level = LEVEL_BY_SECTION[subSection];
   if (level) return { fileName: ids[level].name, source: "국가법령정보센터(www.law.go.kr)" };
-  if (subSection === "general-rules" || subSection === "execution-standards") return { fileName: `${lawLabel} ${sectionLabel}` };
+  if (subSection === "general-rules" || subSection === "execution-standards" || subSection === "office-rules") return { fileName: `${lawLabel} ${sectionLabel}` };
   return undefined;
 }
 
@@ -59,10 +66,13 @@ export default async function TaxSectionView({
   subSection,
   page = 1,
   rulings,
+  officeSlug,
 }: {
   lawId: string;
   subSection: string;
   page?: number;
+  /** 사무처리규정 탭에서 고른 규정 번호 (없으면 첫 규정) */
+  officeSlug?: string;
   /** 예규·판례 탭의 분류·정렬 */
   rulings?: RulingsState;
 }) {
@@ -77,7 +87,7 @@ export default async function TaxSectionView({
         ]}
         title={law.label}
         sub={subSection === "law" ? undefined : section.label}
-        chips={law.sections.map((s) => ({ href: `/tax/${law.id}/${s.id}`, label: s.label, active: s.id === subSection }))}
+        chips={sectionsOf(law).map((s) => ({ href: `/tax/${law.id}/${s.id}`, label: s.label, active: s.id === subSection }))}
         print={printInfo(law.label, section.label, subSection, ids)}
       />
 
@@ -93,8 +103,8 @@ export default async function TaxSectionView({
           )}
         </>
       ) : (
-        <Suspense key={`${subSection}-${page}`} fallback={<LoadingText />}>
-          <SectionContent lawId={law.id} subSection={subSection} ids={ids} />
+        <Suspense key={`${subSection}-${page}-${officeSlug ?? ""}`} fallback={<LoadingText />}>
+          <SectionContent lawId={law.id} subSection={subSection} ids={ids} officeSlug={officeSlug} />
         </Suspense>
       )}
     </div>
@@ -105,11 +115,19 @@ async function SectionContent({
   lawId,
   subSection,
   ids,
+  officeSlug,
 }: {
   lawId: string;
   subSection: string;
   ids: (typeof TAX_LAW_IDS)[string];
+  officeSlug?: string;
 }) {
+  if (subSection === "office-rules") {
+    // 국세청 사무처리규정 (미리 만든 데이터, 법령 API 불필요)
+    const doc = await getOfficeRule(lawId, officeSlug);
+    if (!doc) notFound();
+    return <OfficeRulesView refs={getOfficeRuleRefs(lawId)} doc={doc} hrefOf={(slug) => `/tax/${lawId}/office-rules/${slug}`} />;
+  }
   if (subSection === "general-rules" || subSection === "execution-standards") {
     // 통칙·집행기준은 국세청 자료로 미리 만든 데이터가 있으면 바로 보여 준다 (법령 API 불필요).
     const rules = subSection === "general-rules" ? await getTaxRules(lawId) : await getExecStandards(lawId);

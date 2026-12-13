@@ -1,6 +1,6 @@
 import { taxLaws } from "@/lib/menuData";
 import { TAX_LAW_IDS } from "@/lib/lawGoKr";
-import TaxSectionView, { taxSectionMetadata } from "@/components/law/TaxSectionView";
+import TaxSectionView, { sectionsOf, taxSectionMetadata } from "@/components/law/TaxSectionView";
 
 type Params = Promise<{ lawId: string; subSection: string }>;
 
@@ -13,7 +13,7 @@ export const dynamicParams = false;
 export function generateStaticParams() {
   return taxLaws
     .filter((l) => TAX_LAW_IDS[l.id])
-    .flatMap((l) => l.sections.filter((s) => s.id !== "rulings").map((s) => ({ lawId: l.id, subSection: s.id })));
+    .flatMap((l) => sectionsOf(l).filter((s) => s.id !== "rulings").map((s) => ({ lawId: l.id, subSection: s.id })));
 }
 
 export async function generateMetadata({ params }: { params: Params }) {
