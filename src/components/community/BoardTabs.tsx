@@ -14,7 +14,7 @@ export default function BoardTabs({ current }: { current?: string }) {
       action={
         <Link
           href={`/community/${!current || current === "all" ? "free" : current}/write`}
-          className="inline-flex h-8 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700"
+          className="inline-flex h-8 items-center rounded-lg bg-brand-500 px-4 text-sm font-semibold text-white hover:bg-brand-600"
         >
           {current === "qna" ? "질문하기" : "글쓰기"}
         </Link>
