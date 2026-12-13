@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
 import { supabaseReady } from "@/lib/supabase/config";
@@ -27,8 +28,27 @@ export default async function WritePage({ params }: { params: Promise<{ boardId:
 
   return (
     <div className="mx-auto max-w-2xl px-4 pb-16 pt-6 sm:px-6">
-      <p className="text-sm text-gray-500">{board.label}</p>
-      <h1 className="mt-1 text-2xl font-extrabold text-gray-900">{boardId === "qna" ? "질문하기" : "글쓰기"}</h1>
+      {/* 어느 게시판에 쓸지 여기서 바꾼다(인기 화면·홈에서 들어와도 고를 수 있게). 바꾸면 쓰던 내용은 지워지므로 맨 위에 둔다 */}
+      <ul className="flex flex-wrap gap-1.5" aria-label="게시판 고르기">
+        {communityCategories.map((c) => {
+          const active = c.id === board.id;
+          return (
+            <li key={c.id}>
+              <Link
+                href={`/community/${c.id}/write`}
+                replace
+                aria-current={active ? "page" : undefined}
+                className={`inline-flex h-8 items-center rounded-full border px-3 text-[13px] ${
+                  active ? "border-brand-600 bg-brand-600 font-semibold text-white" : "border-gray-300 text-gray-600 hover:border-gray-400"
+                }`}
+              >
+                {c.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <h1 className="mt-4 text-2xl font-extrabold text-gray-900">{boardId === "qna" ? "질문하기" : "글쓰기"}</h1>
       <div className="mt-6">{supabaseReady ? <WriteForm boardId={board.id} /> : <NotReady />}</div>
     </div>
   );

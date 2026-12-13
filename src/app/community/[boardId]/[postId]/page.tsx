@@ -26,7 +26,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
   // 세무사 전용 글은 DB가 세무사에게만 돌려준다. 그 밖의 사람에게는 없는 글 대신 안내를 보인다.
   if (!canSeeBoard(boardId, me?.role)) {
     return (
-      <div className="mx-auto max-w-4xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+      <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
         <BoardTabs current={boardId} />
         <h1 className="sr-only">{board.label}</h1>
         <MembersGate kind="semusa" next={here} signedIn={Boolean(me)} />
@@ -44,7 +44,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
   const loginHref = `/login?next=${here}`;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+    <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
       <BoardTabs current={boardId} />
 
       <article className="mt-5">

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export interface Chip {
   href: string;
@@ -17,9 +17,10 @@ export interface Chip {
 
 /**
  * 둥근 칩 줄. 옆으로 밀어서 넘기고, 세로로 내려도 상단 메뉴(header) 바로 아래에 붙어 있다.
- * 커뮤니티 게시판·법령 분야 메뉴에 같이 쓴다. 감싸는 페이지의 위·옆 여백(pt-6 sm:pt-8, px-4 sm:px-6)만큼 넓혀 붙인다.
+ * 커뮤니티 게시판·법령 분야 메뉴에 같이 쓴다. action 을 주면 PC(lg 이상)에서만 줄 오른쪽 끝(칩 스크롤 밖)에 붙인다(커뮤니티 글쓰기 버튼).
+ * 감싸는 페이지의 위·옆 여백(pt-6 sm:pt-8, px-4 sm:px-6)만큼 넓혀 붙인다.
  */
-export default function StickyChips({ label, chips }: { label: string; chips: Chip[] }) {
+export default function StickyChips({ label, chips, action }: { label: string; chips: Chip[]; action?: ReactNode }) {
   const [top, setTop] = useState(0);
   const activeRef = useRef<HTMLAnchorElement>(null);
 
@@ -45,7 +46,8 @@ export default function StickyChips({ label, chips }: { label: string; chips: Ch
       style={{ top }}
       className="sticky z-30 -mx-4 -mt-6 border-b border-gray-200 bg-white/95 backdrop-blur sm:-mx-6 sm:-mt-8"
     >
-      <ul className="flex gap-2 overflow-x-auto whitespace-nowrap px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
+      <div className="flex items-center">
+      <ul className="flex min-w-0 flex-1 gap-2 overflow-x-auto whitespace-nowrap px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
         {chips.map((c) => (
           <li key={c.href} className="flex shrink-0 items-center">
             {c.dividerBefore && <span aria-hidden="true" className="mr-2 h-4 w-px bg-gray-300" />}
@@ -74,6 +76,8 @@ export default function StickyChips({ label, chips }: { label: string; chips: Ch
           </li>
         ))}
       </ul>
+      {action && <div className="hidden shrink-0 pr-4 sm:pr-6 lg:block">{action}</div>}
+      </div>
     </nav>
   );
 }

@@ -4,26 +4,31 @@ import { getLatestPosts, getPopularPosts, SEMUSA_BOARD } from "@/lib/community";
 import PostList from "@/components/community/PostList";
 import HomeBoardTabs from "@/components/home/HomeBoardTabs";
 
-/** 홈 화면의 커뮤니티 영역: 오늘의 인기글 + 게시판별 최신글 */
+/** 홈 화면의 커뮤니티 영역: 이번 주 인기글 + 게시판별 최신글 */
 export default async function HomeCommunity() {
   // 세무사 전용은 홈 탭에 두지 않는다(세무사가 아니면 늘 빈 목록으로 보여서)
   const boardsShown = communityCategories.filter((c) => c.id !== "jobs" && c.id !== SEMUSA_BOARD);
-  const [popular, ...latest] = await Promise.all([
-    getPopularPosts(5),
+  const [popular, all, ...latest] = await Promise.all([
+    getPopularPosts(5), // 홈은 PC·폰 모두 5개, 전체(최대 50개)는 /community
+    getLatestPosts(undefined, 5),
     ...boardsShown.map((b) => getLatestPosts(b.id, 5)),
   ]);
-  const boards = boardsShown.map((b, i) => ({ id: b.id, label: b.label, posts: latest[i] }));
+  // 맨 앞 "전체" 탭은 게시판 구분 없는 최신글(구인·구직 포함)
+  const boards = [
+    { id: "all", label: "전체", posts: all },
+    ...boardsShown.map((b, i) => ({ id: b.id, label: b.label, posts: latest[i] })),
+  ];
 
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-lg font-extrabold text-gray-900">오늘의 인기글</h2>
+        <h2 className="text-lg font-extrabold text-gray-900">이번 주 인기글</h2>
         <Link href="/community" className="text-sm text-gray-500 hover:text-brand-700">
-          커뮤니티 &rarr;
+          더보기 &rarr;
         </Link>
       </div>
       <div className="mt-1">
-        <PostList posts={popular} ranked compact emptyText="추천을 받은 글이 여기에 모여요." />
+        <PostList posts={popular} ranked compact showBoard emptyText="이번 주 추천을 받은 글이 여기에 모여요." />
       </div>
 
       <div className="mt-6">
