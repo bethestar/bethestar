@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { getMe } from "@/lib/supabase/server";
 import { getNotifications } from "@/lib/notifications";
-import { markAllRead } from "./actions";
+import MarkSeen from "./MarkSeen";
 
 export const metadata = { title: "알림 | 세무인" };
 export const dynamic = "force-dynamic";
@@ -21,11 +21,7 @@ export default async function NotificationsPage() {
     <div className="mx-auto w-full max-w-2xl px-4 py-8">
       <div className="flex items-end justify-between">
         <h1 className="text-2xl font-extrabold text-gray-900">알림</h1>
-        {unread > 0 && (
-          <form action={markAllRead}>
-            <button type="submit" className="text-sm text-gray-500 hover:text-gray-800">모두 읽음</button>
-          </form>
-        )}
+        {unread > 0 && <MarkSeen />}
       </div>
       {items.length === 0 ? (
         <p className="py-16 text-center text-sm text-gray-500">

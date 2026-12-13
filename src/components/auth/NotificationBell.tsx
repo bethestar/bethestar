@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 
 /**
  * 상단 종 아이콘: 로그인했을 때만 보이고, 안 읽은 알림 수를 빨간 숫자로 보인다.
- * 화면을 옮길 때, 창으로 돌아올 때, 1분마다 다시 센다.
+ * 화면을 옮길 때, 창으로 돌아올 때, 알림을 읽었을 때("semuin:notifications"), 1분마다 다시 센다.
  */
 export default function NotificationBell({ className = "" }: { className?: string }) {
   const pathname = usePathname();
@@ -32,11 +32,16 @@ export default function NotificationBell({ className = "" }: { className?: strin
     const timer = setInterval(load, 60_000);
     const onFocus = () => load();
     window.addEventListener("focus", onFocus);
+    window.addEventListener("semuin:notifications", onFocus);
+    // 휴대폰 브라우저에서 "뒤로"로 돌아오면 예전 화면을 그대로 꺼내 쓰므로 그때도 다시 센다
+    window.addEventListener("pageshow", onFocus);
     const { data } = supabase.auth.onAuthStateChange(() => load());
     return () => {
       alive = false;
       clearInterval(timer);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("semuin:notifications", onFocus);
+      window.removeEventListener("pageshow", onFocus);
       data.subscription.unsubscribe();
     };
   }, [pathname]);
