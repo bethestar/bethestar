@@ -43,6 +43,23 @@ export function queryTerms(q: string): string[] {
   return terms.slice(0, 5);
 }
 
+/**
+ * 법제처 판례·심판례 본문검색에 보낼 검색어: 낱말마다 큰따옴표로 묶어 그 낱말이 그대로 들어간 결과만 받는다.
+ * 따옴표 없이 보내면 "상시근로자 수"로 찾아도 "상시근로자"가 없는 판결(2025두35058 등)까지 온다.
+ * 따옴표로 묶으면 조사가 붙은 말("상시근로자의")·띄어 쓴 말("상시 근로자의")까지는 찾는다 (2026-12-13 실호출).
+ * 한 글자 낱말("수")만 따로 묶으면 "수의"·"수가"를 놓쳐서 앞 낱말과 한 문구로 묶는다 → "상시근로자 수".
+ */
+export function strictCaseQuery(q: string): string {
+  const groups: string[] = [];
+  for (const t of queryTerms(q)) {
+    const word = t.replace(/"/g, "").trim();
+    if (!word) continue;
+    if ([...word.replace(/\s+/g, "")].length < 2 && groups.length) groups[groups.length - 1] += ` ${word}`;
+    else groups.push(word);
+  }
+  return groups.map((g) => `"${g}"`).join(" ");
+}
+
 // ───────────── 법령ID → 사이트 안 주소 ─────────────
 
 const SITE_LAW_HREF = new Map<string, string>();
