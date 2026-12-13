@@ -1,12 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { updateProfile, type AuthState } from "@/app/auth/actions";
 import { ROLES } from "@/lib/communityShared";
 import Toast from "@/components/notice/Toast";
+import { PROFILE_UPDATED } from "@/components/auth/AuthLinks";
 
 export default function ProfileForm({ nickname, role }: { nickname: string; role: string }) {
   const [state, action, pending] = useActionState<AuthState, FormData>(updateProfile, {});
+  // 폰 메뉴 서랍의 닉네임은 주소가 바뀔 때만 다시 읽어서, 저장해도 옛 닉네임이 남아 보였다 → 저장 뒤 다시 읽게 알린다
+  useEffect(() => {
+    if (state.at) window.dispatchEvent(new Event(PROFILE_UPDATED));
+  }, [state.at]);
   return (
     <form action={action} className="space-y-4">
       <div>
