@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { ANSWER_LABEL, type Post } from "@/lib/communityShared";
+import { communityCategories } from "@/lib/menuData";
+
+const BOARD_LABEL = Object.fromEntries(communityCategories.map((c) => [c.id, c.label]));
 
 /** 게시판 글 목록(제목 한 줄씩). 글이 없으면 emptyText 를 보여 준다. */
 export default function PostList({
@@ -8,12 +11,15 @@ export default function PostList({
   writeHref,
   ranked = false,
   compact = false,
+  showBoard = false,
 }: {
   posts: Post[];
   emptyText: string;
   writeHref?: string;
   ranked?: boolean;
   compact?: boolean;
+  /** 여러 게시판 글이 섞인 목록(인기·전체)에서 글 앞에 게시판 이름을 붙인다 */
+  showBoard?: boolean;
 }) {
   if (posts.length === 0) {
     return (
@@ -39,6 +45,11 @@ export default function PostList({
             {ranked && <span className="w-4 shrink-0 font-extrabold text-brand-600">{i + 1}</span>}
             <span className="min-w-0 flex-1">
               <span className="text-[15px] text-gray-900">
+                {showBoard && BOARD_LABEL[p.boardId] && (
+                  <span className="mr-1.5 inline-block rounded bg-gray-100 px-1.5 py-px align-[1px] text-[11px] font-medium text-gray-500">
+                    {BOARD_LABEL[p.boardId]}
+                  </span>
+                )}
                 {p.tag && <span className="text-gray-400">[{p.tag}] </span>}
                 {p.title}
                 {p.comments > 0 && <span className="ml-1 text-xs font-bold text-brand-600">[{p.comments}]</span>}

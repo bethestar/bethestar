@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import PostList from "@/components/community/PostList";
-import { PencilIcon } from "@/components/community/WriteFab";
+import WriteFab from "@/components/community/WriteFab";
 import type { Post } from "@/lib/communityShared";
 import { HOME_RESET_EVENT } from "@/lib/homeReset";
 
@@ -13,7 +13,7 @@ interface BoardLatest {
   posts: Post[];
 }
 
-/** 홈 화면: 게시판별 최신글 탭 */
+/** 홈 화면: 게시판별 최신글 탭(맨 앞 "전체"는 게시판 구분 없음, id "all" → /community/all) */
 export default function HomeBoardTabs({ boards }: { boards: BoardLatest[] }) {
   const [active, setActive] = useState(0);
   // 홈에서 로고·홈 버튼을 다시 누르면 첫 탭으로
@@ -23,6 +23,8 @@ export default function HomeBoardTabs({ boards }: { boards: BoardLatest[] }) {
     return () => window.removeEventListener(HOME_RESET_EVENT, reset);
   }, []);
   const board = boards[active];
+  // "전체" 탭은 게시판이 없으므로 자유 게시판 글쓰기로 연다(글쓰기 화면에서 게시판을 바꿀 수 있다)
+  const writeHref = `/community/${board.id === "all" ? "free" : board.id}/write`;
 
   return (
     <div>
@@ -46,22 +48,16 @@ export default function HomeBoardTabs({ boards }: { boards: BoardLatest[] }) {
         <PostList
           posts={board.posts}
           compact
+          showBoard={board.id === "all"}
           emptyText={board.id === "qna" ? "아직 올라온 질문이 없어요." : "아직 올라온 글이 없어요."}
-          writeHref={`/community/${board.id}/write`}
+          writeHref={writeHref}
         />
       </div>
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <Link href={`/community/${board.id}`} className="text-sm text-gray-500 hover:text-brand-700">
-          {`${board.label} 전체 보기 →`}
-        </Link>
-        <Link
-          href={`/community/${board.id}/write`}
-          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-brand-600 px-4 text-sm font-bold text-white hover:bg-brand-700"
-        >
-          <PencilIcon />
-          {board.id === "qna" ? "질문하기" : "글쓰기"}
-        </Link>
-      </div>
+      <Link href={`/community/${board.id}`} className="mt-2 inline-block text-sm text-gray-500 hover:text-brand-700">
+        {board.id === "all" ? "전체 글 보기 →" : `${board.label} 전체 보기 →`}
+      </Link>
+      {/* 떠 있는 글쓰기 버튼: 지금 고른 탭의 게시판으로 */}
+      <WriteFab href={writeHref} label={board.id === "qna" ? "질문하기" : "글쓰기"} />
     </div>
   );
 }
