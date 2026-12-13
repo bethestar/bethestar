@@ -30,7 +30,7 @@ export async function getMe() {
   if (!data.user) return null;
   const { data: profile } = await supabase
     .from("profiles")
-    .select("nickname, role")
+    .select("*") // avatar_path 칸(0012)이 아직 없어도 깨지지 않게 * 로 읽는다
     .eq("id", data.user.id)
     .maybeSingle();
   return {
@@ -39,5 +39,6 @@ export async function getMe() {
     provider: (data.user.app_metadata?.provider as string | undefined) ?? "email",
     nickname: (profile?.nickname as string | undefined) ?? "",
     role: (profile?.role as string | undefined) ?? "",
+    avatarPath: (profile?.avatar_path as string | null | undefined) ?? null,
   };
 }

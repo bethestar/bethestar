@@ -4,6 +4,8 @@ import { getMe } from "@/lib/supabase/server";
 import { signOut } from "@/app/auth/actions";
 import ProfileInfo from "./ProfileInfo";
 import DeleteAccount from "./DeleteAccount";
+import AvatarEditor from "./AvatarEditor";
+import { avatarUrl } from "@/lib/avatar";
 
 export const metadata = { title: "내 정보 | 세무인" };
 
@@ -21,9 +23,7 @@ export default async function MePage() {
     <div className="mx-auto w-full max-w-lg px-4 py-10">
       {/* 첫 화면은 보기 전용: 이름·하시는 일만 보여 주고, 고치는 건 아래 가입 정보의 [변경]에서 */}
       <div className="flex items-center gap-4">
-        <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xl font-bold text-brand-700">
-          {(me.nickname || "?").slice(0, 1)}
-        </div>
+        <AvatarEditor uid={me.id} nickname={me.nickname} url={avatarUrl(me.avatarPath)} />
         <div className="min-w-0">
           <p className="truncate text-xl font-extrabold text-gray-900">{me.nickname || "닉네임 없음"}</p>
           <p className="mt-0.5 text-sm text-gray-500">{me.role || "하시는 일 미선택"}</p>
