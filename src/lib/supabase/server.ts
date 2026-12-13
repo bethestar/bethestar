@@ -36,6 +36,7 @@ export async function getMe() {
   return {
     id: data.user.id,
     email: data.user.email ?? "",
+    provider: (data.user.app_metadata?.provider as string | undefined) ?? "email",
     nickname: (profile?.nickname as string | undefined) ?? "",
     role: (profile?.role as string | undefined) ?? "",
   };
