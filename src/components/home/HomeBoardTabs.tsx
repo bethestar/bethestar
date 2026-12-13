@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import PostList from "@/components/community/PostList";
-import WriteFab from "@/components/community/WriteFab";
 import type { Post } from "@/lib/communityShared";
 import { HOME_RESET_EVENT } from "@/lib/homeReset";
 
@@ -45,15 +44,8 @@ export default function HomeBoardTabs({ boards }: { boards: BoardLatest[] }) {
             </button>
           ))}
         </div>
-        <div className="flex shrink-0 items-center gap-3">
-          {/* PC용 글쓰기 버튼(지금 고른 탭의 게시판). 폰은 떠 있는 버튼 */}
-          <Link
-            href={writeHref}
-            className="-mt-1 hidden h-9 items-center rounded-lg bg-brand-600 px-3.5 text-sm font-semibold text-white hover:bg-brand-700 lg:inline-flex"
-          >
-            {board.id === "qna" ? "질문하기" : "글쓰기"}
-          </Link>
-          {/* 인기글 "더보기"와 같은 자리(오른쪽 끝)·같은 모양. 고른 탭의 게시판(전체 탭이면 /community/all)으로 */}
+        <div className="flex shrink-0 items-center">
+          {/* 메인에는 글쓰기 버튼을 두지 않는다(사용자 결정 12/13). 글이 없을 때 "첫 글 쓰기"만. 인기글 "더보기"와 같은 자리(오른쪽 끝)·같은 모양. 고른 탭의 게시판(전체 탭이면 /community/all)으로 */}
           <Link href={`/community/${board.id}`} className="text-sm text-gray-500 hover:text-brand-700">
             더보기 &rarr;
           </Link>
@@ -68,8 +60,6 @@ export default function HomeBoardTabs({ boards }: { boards: BoardLatest[] }) {
           writeHref={writeHref}
         />
       </div>
-      {/* 폰용 떠 있는 글쓰기 버튼: 지금 고른 탭의 게시판으로 */}
-      <WriteFab href={writeHref} label={board.id === "qna" ? "질문하기" : "글쓰기"} />
     </div>
   );
 }
