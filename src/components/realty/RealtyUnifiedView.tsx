@@ -73,13 +73,12 @@ export default function RealtyUnifiedView() {
               {[...keep].map(([k, v]) => (k !== "date" ? <input key={k} type="hidden" name={k} value={v} /> : null))}
               <span className="flex items-center gap-2 text-gray-600">
                 기준일
-                <DateField name="date" label="기준일" defaultValue={date === today ? "" : date} min={dateMin} max={today} />
+                <DateField name="date" label="기준일" defaultValue={date === today ? "" : date} min={dateMin} max={today} placeholder="예: 20260101" placeholderWide="예: 20260101 · 비우면 오늘" width="w-[8.5rem] sm:w-[12.5rem]" />
               </span>
               <button type="submit" className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700">
                 적용
               </button>
             </form>
-            <p className="mt-1 text-[12px] text-gray-500">20240501처럼 숫자로도 입력 · 비우면 오늘 · 화면 전체에 적용</p>
           </div>
         </div>
 
@@ -228,7 +227,7 @@ function TransferRatesCard({ keep, sale, today, acq, asset, live }: { keep: URLS
         {[...keep].map(([k, val]) => (!["acq", "asset", "live"].includes(k) ? <input key={k} type="hidden" name={k} value={val} /> : null))}
         <span className="flex items-center gap-2 text-gray-600">
           취득일
-          <DateField name="acq" label="취득일" defaultValue={acq} min="1900-01-01" max={sale} />
+          <DateField name="acq" label="취득일" defaultValue={acq} min="1900-01-01" max={sale} placeholder="예: 20150110" width="w-[8.5rem]" />
         </span>
         <select name="asset" defaultValue={asset} aria-label="자산 종류" className="rounded-lg border border-gray-300 px-2 py-1.5">
           <option value="house">주택(딸린 토지 포함)</option>

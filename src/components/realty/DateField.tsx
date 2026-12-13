@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 
 /** 숫자만 뽑아 "2026.12.11" 꼴로 (입력 중에도 연.월.일 순서로 점을 넣는다) */
 function mask(raw: string) {
@@ -20,11 +20,41 @@ function toIso(text: string, min: string, max: string) {
   return iso >= min && iso <= max ? iso : "";
 }
 
+const WIDE = "(min-width: 640px)";
+function subscribeWide(cb: () => void) {
+  const m = window.matchMedia(WIDE);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+}
+const isWide = () => window.matchMedia(WIDE).matches;
+
 /**
  * 날짜 입력: 연·월·일 순서로 직접 치거나(20261211 → 2026.12.11) 달력 버튼으로 고른다.
  * 폼에는 name 값이 YYYY-MM-DD로 들어간다. 비우면 값 없음.
  */
-export default function DateField({ name, defaultValue, min, max, label }: { name: string; defaultValue: string; min: string; max: string; label: string }) {
+export default function DateField({
+  name,
+  defaultValue,
+  min,
+  max,
+  label,
+  placeholder = "연.월.일",
+  placeholderWide,
+  width = "w-[7.5rem]",
+}: {
+  name: string;
+  defaultValue: string;
+  min: string;
+  max: string;
+  label: string;
+  /** 칸 안 회색 안내 */
+  placeholder?: string;
+  /** 640px 이상 화면에서 쓸 안내(없으면 placeholder) */
+  placeholderWide?: string;
+  /** 입력 칸 너비(Tailwind) */
+  width?: string;
+}) {
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
   const [text, setText] = useState(defaultValue ? mask(defaultValue) : "");
   const picker = useRef<HTMLInputElement>(null);
   const iso = toIso(text, min, max);
@@ -40,7 +70,7 @@ export default function DateField({ name, defaultValue, min, max, label }: { nam
           autoComplete="off"
           aria-label={`${label} (연월일 8자리)`}
           aria-invalid={invalid}
-          placeholder="연.월.일"
+          placeholder={wide && placeholderWide ? placeholderWide : placeholder}
           value={text}
           onChange={(e) => setText(mask(e.target.value))}
           onKeyDown={(e) => {
@@ -49,7 +79,7 @@ export default function DateField({ name, defaultValue, min, max, label }: { nam
             e.preventDefault();
             if (!invalid) e.currentTarget.form?.requestSubmit();
           }}
-          className="w-[7.5rem] rounded-lg bg-transparent py-1.5 pl-2.5 pr-1 text-sm tabular-nums text-gray-900 outline-none placeholder:text-gray-400"
+          className={`rounded-lg bg-transparent py-1.5 pl-2.5 pr-1 text-sm tabular-nums text-gray-900 outline-none placeholder:text-gray-400 ${width}`}
         />
         <button
           type="button"
