@@ -4,6 +4,7 @@ import { communityCategories } from "@/lib/menuData";
 import { getLatestPosts, QNA_TAGS } from "@/lib/community";
 import BoardTabs from "@/components/community/BoardTabs";
 import PostList from "@/components/community/PostList";
+import WriteFab from "@/components/community/WriteFab";
 
 export function generateStaticParams() {
   return communityCategories.map((c) => ({ boardId: c.id }));
@@ -39,10 +40,10 @@ export default async function BoardPage({
   const isQna = board.id === "qna";
 
   return (
-    <div className="mx-auto max-w-4xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
+    <div className="mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
       <BoardTabs current={board.id} />
 
-      {/* 게시판 이름은 위 탭에 이미 있으므로 화면에선 숨기고, 설명 한 줄과 PC용 글쓰기 버튼만 둔다 */}
+      {/* 게시판 이름은 위 탭에 이미 있으므로 화면에선 숨기고 설명 한 줄만 둔다. 글쓰기는 PC는 오른쪽 버튼, 폰은 떠 있는 버튼(WriteFab) */}
       <h1 className="sr-only">{board.label}</h1>
       <div className="mt-4 flex items-center justify-between gap-4">
         <p className="text-sm text-gray-500">{board.description}</p>
@@ -83,12 +84,7 @@ export default async function BoardPage({
         />
       </div>
 
-      <Link
-        href={`/community/${board.id}/write`}
-        className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-12 items-center rounded-full bg-brand-600 px-5 text-sm font-bold text-white shadow-lg hover:bg-brand-700 lg:hidden"
-      >
-        {isQna ? "질문하기" : "글쓰기"}
-      </Link>
+      <WriteFab href={`/community/${board.id}/write`} label={isQna ? "질문하기" : "글쓰기"} />
     </div>
   );
 }

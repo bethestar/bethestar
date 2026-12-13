@@ -77,7 +77,7 @@ export async function getLatestPosts(boardId?: string, limit = 20, filter = ""):
   return (data as unknown as Row[]).map(toPost);
 }
 
-/** 오늘의 인기글: 최근 7일 글 중 추천 1개 이상, 추천·댓글 많은 순 */
+/** 이번 주 인기글: 최근 7일(지금부터 거꾸로 7×24시간) 글 중 추천 1개 이상, 추천·댓글 많은 순 */
 export async function getPopularPosts(limit = 5): Promise<Post[]> {
   const supabase = await createClient();
   if (!supabase) return [];
