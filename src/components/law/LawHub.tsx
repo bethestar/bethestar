@@ -45,15 +45,22 @@ export default function LawHub({ current }: { current: string }) {
       <p className="mt-4 text-[13px] text-gray-500">
         {heading} {rows.length}개
       </p>
-      <ul className="mt-1 divide-y divide-gray-100">
+      {/* 폰·태블릿(lg 미만): 한 줄에 하나씩 놓는 목록. PC(lg 이상): 세 칸 카드(계산기 화면과 같은 틀) */}
+      <ul className="mt-1 divide-y divide-gray-100 lg:mt-3 lg:grid lg:auto-rows-fr lg:grid-cols-3 lg:gap-4 lg:divide-y-0">
         {rows.map((r) => (
-          <li key={r.key} className="flex items-center gap-3 py-3">
-            <div className="min-w-0 flex-1">
-              <Link href={r.href} className="block text-[15px] font-semibold text-gray-900 hover:text-brand-700">
+          <li
+            key={r.key}
+            className="flex items-center gap-3 py-3 lg:items-stretch lg:rounded-xl lg:border lg:border-gray-200 lg:px-6 lg:py-6 lg:transition lg:hover:border-brand-300 lg:hover:shadow-sm"
+          >
+            <div className="min-w-0 flex-1 lg:flex lg:flex-col">
+              <Link
+                href={r.href}
+                className="block text-[15px] font-semibold text-gray-900 hover:text-brand-700 lg:break-keep lg:text-[18px] lg:leading-tight"
+              >
                 {r.label}
               </Link>
               {r.subs.length > 0 && (
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-gray-500">
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-gray-500 lg:mt-2.5 lg:gap-x-4 lg:text-[14.5px] lg:text-gray-600">
                   {r.subs.map((s) => (
                     <Link key={s.href} href={s.href} className="hover:text-brand-700">
                       {s.label}
@@ -62,7 +69,7 @@ export default function LawHub({ current }: { current: string }) {
                 </div>
               )}
             </div>
-            <Link href={r.href} aria-label={`${r.label} 보기`} className="shrink-0 p-1 text-gray-300 hover:text-brand-600">
+            <Link href={r.href} aria-label={`${r.label} 보기`} className="shrink-0 p-1 text-gray-300 hover:text-brand-600 lg:hidden">
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M9 6l6 6-6 6" />
               </svg>
