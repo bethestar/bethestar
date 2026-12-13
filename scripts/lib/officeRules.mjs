@@ -15,6 +15,8 @@ export const OFFICE_RULES = [
   { ntarBscId: "100000000000038139", name: "법인세 공제·감면 컨설팅 사무처리규정", sites: ["corporate-tax"] },
   { ntarBscId: "100000000000000242", name: "성실납세 협약제도 사무처리규정", sites: ["corporate-tax"] },
   { ntarBscId: "100000000000037184", name: "원천징수사무처리규정", sites: ["income-tax", "corporate-tax"] },
+  // 제2조: 소득자료 = 소득세법 제164조·제164조의3·제173조 자료
+  { ntarBscId: "100000000000083501", name: "소득자료 사무처리규정", sites: ["income-tax"] },
   { ntarBscId: "100000000000037090", name: "부가가치세 사무처리규정", sites: ["vat"] },
   { ntarBscId: "100000000000037077", name: "상속세 및 증여세 사무처리규정", sites: ["inheritance-gift-tax"] },
   { ntarBscId: "100000000000084142", name: "공익법인 특수관계인 해당여부 사전상담제 사무처리규정", sites: ["inheritance-gift-tax"] },
@@ -41,7 +43,6 @@ export const OFFICE_RULES = [
 
 /** 이름은 사무처리규정이지만 붙일 법이 분명하지 않아 사용자 확인 전까지 받기만 하고 싣지 않는 것 */
 export const OFFICE_RULES_PENDING = [
-  { ntarBscId: "100000000000083501", name: "소득자료 사무처리규정" },
   { ntarBscId: "100000000000021023", name: "세무대리업무에관한사무처리규정" },
   { ntarBscId: "100000000000038468", name: "취업 후 학자금 상환 사무처리규정" },
 ];
