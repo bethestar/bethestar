@@ -29,13 +29,6 @@ export default async function CommunityPage() {
             <h2 className="text-lg font-extrabold text-gray-900">이번 주 인기글</h2>
             <p className="mt-0.5 text-xs text-gray-500">최근 7일 동안 추천을 받은 글, 추천·댓글 많은 순</p>
           </div>
-          {/* PC용 글쓰기 버튼. 폰은 아래 떠 있는 버튼 */}
-          <Link
-            href={WRITE_HREF}
-            className="hidden h-10 shrink-0 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 lg:inline-flex"
-          >
-            글쓰기
-          </Link>
         </div>
         <div className="mt-3 border-t border-gray-200">
           <PostList posts={popular} ranked showBoard emptyText="이번 주 추천을 받은 글이 아직 없어요." writeHref={WRITE_HREF} />
