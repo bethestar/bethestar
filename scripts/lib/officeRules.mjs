@@ -11,10 +11,10 @@
 export const OFFICE_RULES = [
   { ntarBscId: "100000000000021037", name: "소득세 사무처리규정", sites: ["income-tax"] },
   { ntarBscId: "100000000000021064", name: "양도소득세 사무처리규정", sites: ["income-tax"] },
-  { ntarBscId: "100000000000037184", name: "원천징수사무처리규정", sites: ["income-tax", "corporate-tax"] },
   { ntarBscId: "100000000000021086", name: "법인세 사무처리규정", sites: ["corporate-tax"] },
   { ntarBscId: "100000000000038139", name: "법인세 공제·감면 컨설팅 사무처리규정", sites: ["corporate-tax"] },
   { ntarBscId: "100000000000000242", name: "성실납세 협약제도 사무처리규정", sites: ["corporate-tax"] },
+  { ntarBscId: "100000000000037184", name: "원천징수사무처리규정", sites: ["income-tax", "corporate-tax"] },
   { ntarBscId: "100000000000037090", name: "부가가치세 사무처리규정", sites: ["vat"] },
   { ntarBscId: "100000000000037077", name: "상속세 및 증여세 사무처리규정", sites: ["inheritance-gift-tax"] },
   { ntarBscId: "100000000000084142", name: "공익법인 특수관계인 해당여부 사전상담제 사무처리규정", sites: ["inheritance-gift-tax"] },
@@ -34,8 +34,10 @@ export const OFFICE_RULES = [
   { ntarBscId: "100000000000034634", name: "국세심판 사무처리규정", sites: ["national-tax-basic"] },
   { ntarBscId: "100000000000035533", name: "납세자보호사무처리규정", sites: ["national-tax-basic"] },
   { ntarBscId: "100000000000034942", name: "과세사실판단자문사무처리규정", sites: ["national-tax-basic"] },
-  { ntarBscId: "100000000000032211", name: "세법해석 사전답변에 관한 사무처리규정", sites: ["national-tax-basic"] },
 ];
+
+// 「세법해석 사전답변에 관한 사무처리규정」(100000000000032211)은 국세청 화면 목록에는 있으나 본문이
+// 「법령사무처리규정」 부칙(제1803호, 2009.12.15.)으로 폐지되었다는 문장뿐이라 싣지 않는다 (2026-12-14 받은 원자료 확인).
 
 /** 이름은 사무처리규정이지만 붙일 법이 분명하지 않아 사용자 확인 전까지 받기만 하고 싣지 않는 것 */
 export const OFFICE_RULES_PENDING = [

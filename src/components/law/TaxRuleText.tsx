@@ -9,7 +9,7 @@ const HEADING_CLS = [
   "text-sm font-semibold text-gray-700",
 ];
 
-const UNIT: Record<RuleKind, string> = { bsc: "통칙", exe: "집행기준", local: "운영예규", office: "조" };
+const UNIT: Record<RuleKind, string> = { bsc: "통칙", exe: "집행기준", local: "운영예규", office: "조문" };
 
 /** 통칙·집행기준·운영예규 본문: 왼쪽 목차, 오른쪽 항목. 항목마다 #앵커와 관련 법·시행령 조문 링크가 있다. */
 export default function TaxRuleText({ doc, lawPath, decreePath }: { doc: TaxRuleDoc; lawPath: string; decreePath?: string }) {
@@ -24,6 +24,7 @@ export default function TaxRuleText({ doc, lawPath, decreePath }: { doc: TaxRule
       {/* 폰: 상단에 붙어 따라오는 현재 위치 줄 + 목록 팝업 */}
       <MobileToc
         unit={unit}
+        count={live.length}
         entries={items.map((i) =>
           i.kind === "heading"
             ? { kind: "heading" as const, level: i.level, text: i.text }

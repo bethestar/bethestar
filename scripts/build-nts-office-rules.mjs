@@ -40,7 +40,8 @@ function parseTable(html) {
   for (const tr of html.match(/<tr[\s\S]*?<\/tr>/gi) ?? []) {
     const cells = (tr.match(/<t[dh][\s\S]*?<\/t[dh]>/gi) ?? []).map((td) =>
       td
-        .replace(/<br\s*\/?>/gi, "\n")
+        // 칸 안 글은 원문(한글 문서)의 줄이 <span> 조각으로 들어 있고, 줄 사이에 빈칸이 있다 → 줄바꿈으로
+        .replace(/<br\s*\/?>|<\/span>(?:\s|&nbsp;)+<span[^>]*>/gi, "\n")
         .split("\n")
         .map(text)
         .filter(Boolean)
@@ -58,6 +59,9 @@ function paragraphs(html) {
   for (const part of parts) {
     if (/^<table/i.test(part)) {
       const table = parseTable(part);
+      // 원문은 표 바로 앞에 표 글을 한 줄로 이어 붙인 사본을 하나 더 두는 경우가 있어 지운다 (부가가치세 사무처리규정 제18조 등)
+      const flat = (v) => v.replace(/[^가-힣0-9A-Za-z]/g, "");
+      if (typeof out.at(-1) === "string" && flat(out.at(-1)) === flat(table.flat().join(""))) out.pop();
       if (table.length) out.push({ table });
       continue;
     }
@@ -71,7 +75,8 @@ function paragraphs(html) {
 
 /** "제3조(내부업무 처리자 및 업무별 처리자(반) 지정) ① …" → 제목과 나머지. 괄호가 겹쳐 있어도 짝을 맞춰 자른다. */
 function splitTitle(first) {
-  const m = first.match(/^제\s*(\d+)\s*조(?:\s*의\s*(\d+))?\s*/);
+  // "제78조의2" 를 원문이 "제78조2" 로 적은 곳도 있다 (국세심사사무처리규정 등)
+  const m = first.match(/^제\s*(\d+)\s*조(?:\s*의\s*(\d+)|(\d+))?\s*/);
   if (!m) return null;
   let rest = first.slice(m[0].length);
   let title = "";
@@ -85,7 +90,8 @@ function splitTitle(first) {
     title = rest.slice(1, i);
     rest = rest.slice(i + 1).trim();
   }
-  return { article: m[2] ? `${m[1]}의${m[2]}` : m[1], title, rest };
+  const branch = m[2] ?? m[3];
+  return { article: branch ? `${m[1]}의${branch}` : m[1], title, rest };
 }
 
 const HEADING_LEVEL = { 1: 0, 2: 1, 3: 2, 4: 3 };
@@ -94,18 +100,29 @@ function build(raw, rule) {
   const items = [];
   const warnings = [];
   const rows = [...raw.rows].sort((a, b) => (a.ntarTextSn ?? 0) - (b.ntarTextSn ?? 0));
-  let addenda = null;
+  const addenda = []; // 부칙 HTML 조각 (마지막 조 뒤에 붙은 것, lawClCd 0 행)
   for (const row of rows) {
     const cls = Number(row.lawClCd);
     let html = row.ntarTextCntn ?? "";
+    if (cls === 0) {
+      // 부칙 행 (원문에서 장·조 분류 없이 "부칙 …" 으로 들어옴)
+      if (text(html)) addenda.push(html);
+      continue;
+    }
     if (cls in HEADING_LEVEL) {
-      items.push({ kind: "heading", level: HEADING_LEVEL[cls], text: text(html.replace(/<br\s*\/?>/gi, " ")) || row.ntarTextNm });
+      // 절 행에 아래 관 제목이 줄바꿈으로 함께 들어 있기도 하다 ("제1절 사업자등록관리<br>제1관 일반사항") → 줄마다 제목 하나
+      const lines = html.split(/<br\s*\/?>/i).map(text).filter(Boolean);
+      if (!lines.length) lines.push(row.ntarTextNm);
+      for (const t of lines) {
+        const unit = t.match(/^제\s*\d+\s*(편|장|절|관)/)?.[1];
+        items.push({ kind: "heading", level: unit ? { 편: 0, 장: 1, 절: 2, 관: 3 }[unit] : HEADING_LEVEL[cls], text: t });
+      }
       continue;
     }
     // 부칙: 본문 안의 "부칙" 줄부터 끝까지
     const ad = html.search(/(?:^|<br\s*\/?>)\s*부\s*칙\s*(?:[(<]|$)/i);
     if (ad >= 0) {
-      addenda = html.slice(ad).replace(/^<br\s*\/?>/i, "");
+      addenda.push(html.slice(ad).replace(/^<br\s*\/?>/i, ""));
       html = html.slice(0, ad);
     }
     const paras = paragraphs(html);
@@ -117,6 +134,12 @@ function build(raw, rule) {
     }
     if (first.rest) paras[0] = first.rest;
     else paras.shift();
+    // 조 본문 끝에 다음 장·절 제목이 붙어 온 경우 (주세사무처리규정 제66조 뒤 "제2절 …") 제목으로 떼어 낸다
+    const trailing = [];
+    while (paras.length && typeof paras.at(-1) === "string" && /^제\s*\d+\s*(장|절|관)\s/.test(paras.at(-1))) {
+      const t = paras.pop();
+      trailing.unshift({ kind: "heading", level: { 장: 1, 절: 2, 관: 3 }[t.match(/(장|절|관)/)[1]], text: t });
+    }
     const deleted = /^삭\s*제/.test(first.title || (typeof paras[0] === "string" ? paras[0] : "")) && paras.length <= 1;
     const anchor = `o${first.article.replace("의", "-")}`;
     if (items.some((i) => i.anchor === anchor)) warnings.push(`조문 번호 겹침 ${anchor}`);
@@ -130,9 +153,10 @@ function build(raw, rule) {
       paragraphs: paras,
       deleted,
     });
+    items.push(...trailing);
   }
-  if (addenda) {
-    const paras = paragraphs(addenda);
+  if (addenda.length) {
+    const paras = addenda.flatMap(paragraphs);
     items.push({ kind: "heading", level: 1, text: "부칙" });
     // 부칙은 "부칙(…)" 줄마다 한 묶음
     let cur = null;
@@ -155,7 +179,8 @@ function build(raw, rule) {
     year: Number(date.slice(0, 4)) || 0,
     source: "국세청 국세법령정보시스템 훈령",
     sourceUrl: "https://taxlaw.nts.go.kr/st/USESTG001M.do",
-    fetchedAt: raw.fetchedAt?.slice(0, 10),
+    // 받은 날은 한국 시간 기준 (원자료 fetchedAt 은 UTC)
+    fetchedAt: raw.fetchedAt ? new Date(raw.fetchedAt).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }) : undefined,
     ruleCount: items.filter((i) => i.kind === "rule" && !i.deleted && i.no !== "부칙").length,
     items,
   };

@@ -7,9 +7,9 @@
 //   · 연혁(판) 목록 ASISTA011PR03 { ntarBscId, ntarClCd: "03" } → 화면과 같이 ntarEnfrCl "N" 중 공포일이 가장 늦은 판을 현행으로 본다
 //   · 본문 ASISTA011PR02 { ntarBscId, ntarBrkdId } → 장·절·조 단위 행(ntarTextNm, ntarTextCntn)
 //
-// 실행 (국세청 사이트에 닿는 PC 에서): node scripts/fetch-nts-office-rules.mjs
+// 실행 (국세청 사이트에 닿는 PC 에서): npm run nts:office  (Windows PowerShell 은 npm.cmd)
 // 결과: data/nts/office/list.json (훈령 전체 목록), data/nts/office/<ntarBscId>.json (규정별 본문)
-// 변환: node scripts/build-nts-office-rules.mjs
+// 변환: npm run nts:office:build
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";

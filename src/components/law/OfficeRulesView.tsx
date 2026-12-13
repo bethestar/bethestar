@@ -10,7 +10,7 @@ function dateLabel(d: string | null) {
 }
 
 /**
- * 사무처리규정 탭: 한 법에 규정이 여럿이면 위에 규정 고르는 줄, 아래에 고른 규정 본문.
+ * 사무처리규정 탭: 한 법에 규정이 여럿이면 위에 규정 고르는 줄(폰은 옆으로 밀어 보는 한 줄), 아래에 고른 규정 본문.
  * hrefOf(slug) 는 그 규정을 여는 주소 (세법 화면과 기타법 화면의 주소 모양이 달라 밖에서 받는다).
  */
 export default function OfficeRulesView({
@@ -25,7 +25,7 @@ export default function OfficeRulesView({
   return (
     <>
       {refs.length > 1 && (
-        <nav aria-label="사무처리규정 고르기" className="mb-6 flex flex-wrap gap-2">
+        <nav aria-label="사무처리규정 고르기" className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
           {refs.map((r) => {
             const active = r.slug === doc.id;
             return (
@@ -33,7 +33,7 @@ export default function OfficeRulesView({
                 key={r.slug}
                 href={hrefOf(r.slug)}
                 aria-current={active ? "page" : undefined}
-                className={`rounded-lg border px-3 py-2 text-sm transition-colors ${
+                className={`shrink-0 whitespace-nowrap rounded-lg border px-3 py-2 text-sm transition-colors ${
                   active ? "border-brand-500 bg-brand-50 font-semibold text-brand-800" : "border-gray-200 text-gray-600 hover:border-brand-300 hover:text-brand-700"
                 }`}
               >
