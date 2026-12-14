@@ -457,9 +457,9 @@ export function guessFloorUse(purpose: string, etc: string, area: number | null)
   if (/인터넷컴퓨터게임|PC방|피시방/i.test(t)) return { useNo: a >= 500 ? 40 : 41, accessory: false };
   if (/목욕장|목욕탕|사우나|찜질/.test(t)) return { useNo: a >= 3000 ? 37 : a >= 1000 ? 38 : 39, accessory: false };
   const base = guessUse(purpose) ?? (t ? guessUse(t) : null);
-  // 대장에 업종 없이 "위락시설"만 적힌 경우: 지수가 140·130·120·115·105·90으로 갈리지만 대장만으로 못 고른다.
-  // 사용자 결정(12/14)으로 풍속영업시설 40번(105)을 기본값으로 두고 화면에 확인 안내를 띄운다(assumed).
-  if (base === null && /위락/.test(`${purpose}${t}`)) return { useNo: 40, accessory: false, assumed: true };
+  // 대장에 업종 없이 "위락시설"만 적힌 경우: 지수가 140·130·120·115·105·90으로 갈리고 대장만으로 못 고른다.
+  // 사용자 결정(12/14)으로 유흥주점·카지노영업소 15번(130)을 기본값으로 두고, 화면에 노란 칸·확인 안내를 띄운다(assumed).
+  if (base === null && /위락/.test(`${purpose}${t}`)) return { useNo: 15, accessory: false, assumed: true };
   return { useNo: base, accessory: false };
 }
 

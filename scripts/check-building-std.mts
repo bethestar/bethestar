@@ -113,7 +113,7 @@ console.log("ok 위치지수 구간·잔가율표 표본·리모델링 할증");
 assert.deepEqual(guessFloorUse("제2종근린생활시설", "노래연습장", 61.06), { useNo: 40, accessory: false });
 assert.deepEqual(guessFloorUse("제2종근린생활시설", "단란주점", 120), { useNo: 40, accessory: false });
 assert.deepEqual(guessFloorUse("위락시설", "단란주점", 200), { useNo: 17, accessory: false });
-assert.deepEqual(guessFloorUse("기타위락시설", "위락시설", 61.06), { useNo: 40, accessory: false, assumed: true });
+assert.deepEqual(guessFloorUse("기타위락시설", "위락시설", 61.06), { useNo: 15, accessory: false, assumed: true });
 assert.deepEqual(guessFloorUse("기타제2종근린생활시설", "물탱크(연면적제외)", 7.2), { useNo: null, accessory: true });
 assert.deepEqual(guessFloorUse("제1종근린생활시설", "목욕장", 1500), { useNo: 38, accessory: false });
 assert.deepEqual(guessFloorUse("제1종근린생활시설", "소매점", 60), { useNo: 41, accessory: false });

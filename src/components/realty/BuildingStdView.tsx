@@ -365,7 +365,7 @@ function Calculator({ tax, building, floors, lots }: { tax: Tax; building: Build
                 {p.source}
                 {(p.guessed?.structure || p.guessed?.use) && " → 자동 선택, 다르면 바꾸세요"}
                 {p.assumed && p.guessed?.use && (
-                  <span className="block text-amber-700">대장에 업종이 없어 풍속영업시설(105)로 골랐어요. 유흥주점(130)·단란주점(115)·무도장(140) 등이면 바꾸세요.</span>
+                  <span className="block text-amber-700">대장에 업종이 없어 유흥주점(130)으로 골랐어요. 무도장(140)·단란주점(115)·풍속영업시설(105) 등이면 바꾸세요.</span>
                 )}
               </p>
             )}
