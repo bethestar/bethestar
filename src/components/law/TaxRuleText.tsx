@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { RuleBoxLine, RuleBracket, RuleGrid, RuleLine, RuleRect, RuleKind, RuleParagraph, TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
 import MobileToc from "./MobileToc";
 import PcToc from "./PcToc";
+import { PrintPickBox, PrintPickProvider } from "./PrintPick";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900",
@@ -60,7 +61,9 @@ export default function TaxRuleText({
         </nav>
       </aside>
 
-      <article className="min-w-0">
+      {/* 항목 제목 앞 체크박스로 골라 그 항목만 인쇄·PDF·한글 저장 (법령 본문과 같은 방식) */}
+      <PrintPickProvider docName={doc.title} labels={Object.fromEntries(live.map((r) => [r.anchor, r.no]))} unit="항목">
+        <article className="min-w-0">
         <div className="mb-8 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
           {titleSlot ?? <span className="font-semibold text-gray-900">{doc.title}</span>}
           <span className="ml-3">
@@ -81,7 +84,8 @@ export default function TaxRuleText({
             <Rule key={item.anchor} item={item} lawPath={lawPath} decreePath={decreePath} />
           ),
         )}
-      </article>
+        </article>
+      </PrintPickProvider>
     </div>
   );
 }
@@ -95,6 +99,7 @@ function Rule({ item, lawPath, decreePath }: { item: TaxRule; lawPath: string; d
     <section id={item.anchor} className="scroll-mt-[calc(var(--law-sticky-bottom,8rem)+3.5rem)] lg:scroll-mt-[calc(var(--law-sticky-bottom,8rem)+1rem)] border-b border-gray-100 py-5">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 className="font-semibold text-gray-900">
+          {item.no !== "부칙" && <PrintPickBox anchor={item.anchor} label={item.no} />}
           <a href={`#${item.anchor}`} className="hover:text-brand-700">
             <span className="mr-2 text-brand-700">{item.no}</span>
             {item.title}
