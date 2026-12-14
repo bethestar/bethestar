@@ -15,6 +15,7 @@
     "nts:office": "node scripts/fetch-nts-office-rules.mjs",
     "nts:office:build": "node scripts/build-nts-office-rules.mjs --report",
     "tables:check": "node --experimental-strip-types --no-warnings scripts/check-tax-tables.mts",
+    "bstd:check": "node --experimental-strip-types --no-warnings scripts/check-building-std.mts",
     "links:check": "node --env-file=.env.local --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-law-links.mts"
   },
   "dependencies": {

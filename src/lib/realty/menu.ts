@@ -10,4 +10,5 @@ export const BUILDING_KINDS = [
   { kind: "apt", label: "공동주택가격" },
   { kind: "house", label: "개별주택가격" },
   { kind: "commercial", label: "상업용건물" },
+  { kind: "std", label: "건물 기준시가" },
 ] as const;

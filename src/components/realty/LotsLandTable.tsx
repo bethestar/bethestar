@@ -7,7 +7,7 @@ import { landTotal } from "@/lib/realty/detail";
 
 export type LotRow = { pnu: string; label: string; main?: boolean };
 
-type LandInfo = {
+export type LandInfo = {
   year: number | null;
   area: number | null;
   category: string;
@@ -37,7 +37,8 @@ function pickYear(years: { year: number; pricePerM2: number | null; noticeDate: 
   return years.find((y) => (y.noticeDate ? y.noticeDate <= asOf : y.year < Number(asOf.slice(0, 4)))) ?? null;
 }
 
-async function loadOne(pnu: string, asOf?: string): Promise<LandInfo> {
+/** 필지 하나의 기준일 기준 개별공시지가·토지대장 면적 (건물 기준시가 계산기도 쓴다) */
+export async function loadOne(pnu: string, asOf?: string): Promise<LandInfo> {
   const [prices, ledger] = await Promise.all([getLandPrices(pnu), getLandLedger(pnu)]);
   const y = pickYear(prices.data.years, asOf);
   const area = ledger.data?.area ?? null;
