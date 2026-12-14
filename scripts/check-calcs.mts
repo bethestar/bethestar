@@ -108,6 +108,11 @@ for (const [pay, health, ltc, emp] of [
   [200_000, 10_080, 1_320, 1_800],
   [2_777_777, 99_860, 13_120, 24_990],
   [6_123_123, 220_120, 28_920, 55_100],
+  // 장기요양을 "건강 근로자분 × 13.14%"로 하느냐 "보수월액 × 0.4724%"로 하느냐가 갈리는 금액 — 모의계산은 앞쪽(9,440)
+  [2_000_424, 71_910, 9_440, 18_000],
+  [3_100_777, 111_470, 14_640, 27_900],
+  [4_444_123, 159_760, 20_990, 39_990],
+  [2_876_543, 103_410, 13_580, 25_880],
 ]) {
   const s = calcSettle({ hire: "2026-01-01", retire: "2026-01-31", total: pay, workMonths: 1, paidHealth: 0, paidLtc: 0, paidEmp: 0 });
   assert.ok(s.ok);
@@ -122,4 +127,4 @@ for (const [pay, health, ltc, emp] of [
 assert.equal(calcSettle({ hire: "", retire: "2027-01-31", total: 1, workMonths: 1, paidHealth: 0, paidLtc: 0, paidEmp: 0 }).ok, false);
 assert.equal(calcSettle({ hire: "2026-05-01", retire: "2026-04-30", total: 1, workMonths: 1, paidHealth: 0, paidLtc: 0, paidEmp: 0 }).ok, false);
 
-console.log("계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 7개 금액 포함)");
+console.log("계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함)");
