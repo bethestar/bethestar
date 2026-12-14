@@ -435,3 +435,47 @@ export function guessUse(name: string): number | null {
   if (/장례/.test(t)) return 44;
   return null;
 }
+
+/** 층별개요의 부속시설(주용도 지수를 따르고 상속·증여 때 조정률 24번) — 해설 16쪽 (4), 39쪽 Ⅳ */
+const ACCESSORY = /주차장|기계실|보일러실|대피소|옥탑|물탱크|전기실|발전기실|공조실|계단실/;
+
+/**
+ * 층별개요 한 줄의 용도 → 용도 번호. 기타용도(예: 노래연습장)를 먼저 보고, 없으면 주용도 기본값(guessUse).
+ * 면적 기준이 있는 용도(단란주점 150㎡, 인터넷컴퓨터게임시설 500㎡, 목욕장 1,000·3,000㎡)는 그 층 면적으로 고른다
+ * (고시는 "바닥면적의 합계" 기준이라 여러 층에 걸친 시설은 사용자가 바꿔야 한다).
+ * accessory: 주차장·기계실 등 부속시설이면 true (용도는 건물 주용도를 쓴다).
+ */
+export function guessFloorUse(purpose: string, etc: string, area: number | null): { useNo: number | null; accessory: boolean; assumed?: boolean } {
+  const t = etc.replace(/\s/g, "");
+  const a = area ?? 0;
+  if (t && ACCESSORY.test(t)) return { useNo: null, accessory: true };
+  if (/유흥주점|카지노/.test(t)) return { useNo: 15, accessory: false };
+  if (/무도학원/.test(t)) return { useNo: 18, accessory: false };
+  if (/무도장/.test(t)) return { useNo: 14, accessory: false };
+  if (/단란주점/.test(t)) return { useNo: a < 150 ? 40 : 17, accessory: false };
+  if (/노래연습장|안마시술소|비디오물감상실|게임제공업|사행/.test(t)) return { useNo: 40, accessory: false };
+  if (/인터넷컴퓨터게임|PC방|피시방/i.test(t)) return { useNo: a >= 500 ? 40 : 41, accessory: false };
+  if (/목욕장|목욕탕|사우나|찜질/.test(t)) return { useNo: a >= 3000 ? 37 : a >= 1000 ? 38 : 39, accessory: false };
+  const base = guessUse(purpose) ?? (t ? guessUse(t) : null);
+  // 대장에 업종 없이 "위락시설"만 적힌 경우: 지수가 140·130·120·115·105·90으로 갈리지만 대장만으로 못 고른다.
+  // 사용자 결정(12/14)으로 풍속영업시설 40번(105)을 기본값으로 두고 화면에 확인 안내를 띄운다(assumed).
+  if (base === null && /위락/.test(`${purpose}${t}`)) return { useNo: 40, accessory: false, assumed: true };
+  return { useNo: base, accessory: false };
+}
+
+/** 상가 1·2층 조정률(20·21번)을 쓰는 용도 번호 — 해설 44쪽 (5). 격리병원·제조업소·종교집회장은 번호로 가릴 수 없어 사용자가 고친다. */
+const SHOP_USES = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 37, 38, 39, 40, 41]);
+
+/** 층 위치로 정하는 Ⅳ 조정률 번호(상속·증여). 부속시설 24번, 5층 이하 건물 지하 1층 22번·지하 2층 이하 23번, 상가 1층 20번·2층 21번. */
+export function autoPosition(o: { underground: boolean; floorNo: number | null; floorsUp: number; useNo: number | null; accessory: boolean }): number {
+  if (o.accessory) return 24;
+  if (o.underground) {
+    if (o.floorsUp > 5) return 0;
+    return (o.floorNo ?? 1) >= 2 ? 23 : 22;
+  }
+  if (o.useNo !== null && SHOP_USES.has(o.useNo)) {
+    if (o.floorNo === 1) return 20;
+    if (o.floorNo === 2) return 21;
+  }
+  return 0;
+}

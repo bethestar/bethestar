@@ -1,5 +1,5 @@
 import "server-only";
-import type { AttachedLot, BuildingInfo, BuildingRecap, Fetched } from "./types";
+import type { AttachedLot, BuildingInfo, BuildingRecap, Fetched, FloorInfo } from "./types";
 import * as demo from "./demo";
 import { lotLabel, makePnu, parsePnu } from "./pnu";
 
@@ -101,6 +101,8 @@ export async function getBuildings(pnu: string): Promise<Fetched<BuildingInfo[]>
       floorsUp: n(r.grndFlrCnt),
       floorsDown: n(r.ugrndFlrCnt),
       approvalDate: ymd(r.useAprDay),
+      pk: s(r.mgmBldrgstPk),
+      roof: s(r.roofCdNm) || s(r.etcRoof),
     }));
     // 주건축물 먼저, 그 안에서는 동 이름 순(숫자는 숫자 크기대로: 2동 < 10동)
     out.sort(
@@ -164,6 +166,34 @@ export async function getAttachedLots(pnu: string, ldName: string): Promise<Fetc
       out.push({ pnu: lotPnu, jibun: `${dongName ? `${dongName} ` : ""}${lotLabel(lotPnu)}`.trim() });
     }
     return { data: out, source: "live" };
+  } catch (e) {
+    return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
+  }
+}
+
+/**
+ * 층별개요(getBrFlrOulnInfo). 응답 항목 이름(mgmBldrgstPk·dongNm·mainAtchGbCdNm·flrGbCdNm·flrNo·flrNoNm·strctCdNm·etcStrct·
+ * mainPurpsCdNm·etcPurps·area)은 공개 라이브러리 PublicDataReader 의 건축HUB 층별개요 열 목록 기준이며, 실제 호출로 확인해야 한다.
+ */
+export async function getFloors(pnu: string): Promise<Fetched<FloorInfo[]>> {
+  if (!buildingHubConfigured) return { data: demo.floors(pnu), source: "demo" };
+  try {
+    const rows = await call("getBrFlrOulnInfo", pnu);
+    return {
+      data: rows.map((r) => ({
+        pk: s(r.mgmBldrgstPk),
+        dong: s(r.dongNm),
+        mainOrSub: s(r.mainAtchGbCdNm),
+        floorKind: s(r.flrGbCdNm),
+        floorNo: n(r.flrNo),
+        floorName: s(r.flrNoNm),
+        structure: s(r.strctCdNm) || s(r.etcStrct),
+        purpose: s(r.mainPurpsCdNm),
+        etcPurpose: s(r.etcPurps),
+        area: n(r.area),
+      })),
+      source: "live",
+    };
   } catch (e) {
     return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
   }

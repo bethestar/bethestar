@@ -139,6 +139,28 @@ export interface BuildingInfo {
   floorsDown: number | null;
   /** 사용승인일 YYYY-MM-DD */
   approvalDate: string;
+  /** 건축물대장 관리번호(층별개요와 잇는 열쇠). 예시 자료에는 없다. */
+  pk?: string;
+  /** 지붕(표제부 roofCdNm, 없으면 기타지붕) */
+  roof?: string;
+}
+
+/** 건축물대장 층별개요 한 줄 (getBrFlrOulnInfo) */
+export interface FloorInfo {
+  pk: string;
+  dong: string;
+  mainOrSub: string;
+  /** 지상·지하 */
+  floorKind: string;
+  /** 층 번호(지하는 지하 몇 층의 수) */
+  floorNo: number | null;
+  /** 층 이름(예: 지1층, 1층) */
+  floorName: string;
+  structure: string;
+  purpose: string;
+  /** 기타용도(예: 노래연습장) */
+  etcPurpose: string;
+  area: number | null;
 }
 
 /** 자료를 어디서 받았는지: live = 공공 API, demo = 키가 없어 예시 자료, error = 호출 실패 */
