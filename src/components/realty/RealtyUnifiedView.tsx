@@ -322,7 +322,7 @@ function MiniTable({ head, rows }: { head: string[]; rows: string[][] }) {
 /** 최근 연도와 기준일 당시 연도 */
 function PriceRows({ d, asOf, cols, head }: { d: Detail; asOf?: string; cols: string[]; head: string[] }) {
   if (d.source === "error") return <Empty>자료를 불러오지 못했습니다. {d.message}</Empty>;
-  if (!d.years.length) return <Empty />;
+  if (!d.years.length) return <Empty>해당사항 없음</Empty>;
   const pick = pickYears(d, asOf);
   const fmtOf = (k: string) => d.columns.find((c) => c.key === k)?.fmt;
   const cell = (r: Record<string, Cell> | undefined, k: string) => (r ? formatCell(r[k], fmtOf(k)) : "-");
@@ -344,7 +344,7 @@ function PriceRows({ d, asOf, cols, head }: { d: Detail; asOf?: string; cols: st
 /** 동·호를 골라야 하는 종류(공동주택·상업용) */
 function UnitSection({ d, prefix, label: unitLabel, ...rest }: { d: Detail; prefix: "" | "c"; label: string; asOf?: string; cols: string[]; head: string[] }) {
   if (d.source === "error") return <Empty>자료를 불러오지 못했습니다. {d.message}</Empty>;
-  if (!d.units.length) return <Empty />;
+  if (!d.units.length) return <Empty>해당사항 없음</Empty>;
   return (
     <>
       <div className="mb-3">
