@@ -39,6 +39,7 @@ const SOURCE = "국세청 건물 기준시가 계산방법 고시(제2025-39호,
 const won = (v: number) => v.toLocaleString("ko-KR");
 const num = (v: number | null | undefined) => (v === null || v === undefined ? "-" : v.toLocaleString("ko-KR", { maximumFractionDigits: 2 }));
 const field = "w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900";
+const fieldWarn = "w-full rounded-lg border border-amber-400 bg-amber-50 px-2.5 py-1.5 text-sm text-gray-900";
 
 type LotLand = { pnu: string; label: string; area: number | null; pricePerM2: number | null; year: number | null };
 type Loaded = { address: string; buildings: BuildingInfo[]; buildingsMessage: string; floors: FloorInfo[]; floorsMessage: string; lots: LotLand[]; source: DataSource; message: string };
@@ -201,6 +202,7 @@ function floorsOf(b: BuildingInfo, floors: FloorInfo[], count: number): FloorInf
 }
 
 const isUnder = (f: FloorInfo) => /지하/.test(f.floorKind) || /^지/.test(f.floorName);
+const excluded = (f: FloorInfo) => /연면적\s*제외/.test(`${f.purpose} ${f.etcPurpose}`);
 const floorLabel = (f: FloorInfo) => f.floorName || `${isUnder(f) ? "지하" : ""}${f.floorNo ?? ""}층`;
 
 /**
@@ -212,7 +214,8 @@ function initialParts(b: BuildingInfo | null, floors: FloorInfo[]): EditPart[] {
   const builtYear = Number.isFinite(year) ? year : 0;
   const mainSt = b ? guessStructure(b.structure) : null;
   const mainUse = b ? guessUse(b.purpose) : null;
-  const usable = floors.filter((f) => (f.area ?? 0) > 0);
+  // 물탱크 등 대장에 "연면적 제외"로 적힌 층은 연면적에 들어가지 않으므로 계산에서 뺀다(건물 면적 = 연면적)
+  const usable = floors.filter((f) => (f.area ?? 0) > 0 && !excluded(f));
   if (!usable.length) {
     return [{ structureNo: mainSt ?? 0, useNo: mainUse ?? 0, area: b?.totalArea ?? 0, builtYear, guessed: { structure: mainSt !== null, use: mainUse !== null }, source: b ? `대장: ${b.purpose || "-"}` : undefined }];
   }
@@ -244,7 +247,7 @@ type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean }; sour
 function Calculator({ tax, building, floors, lots }: { tax: Tax; building: BuildingInfo | null; floors: FloorInfo[]; lots: LotLand[] }) {
   const gift = tax === "gift";
   const [parts, setParts] = useState<EditPart[]>(() => initialParts(building, floors));
-  const floorSum = floors.reduce((a, f) => a + (f.area ?? 0), 0);
+  const floorSum = floors.filter((f) => !excluded(f)).reduce((a, f) => a + (f.area ?? 0), 0);
   const autoLand = useMemo(
     () => weightedLandPrice(lots.filter((l) => l.area !== null && l.pricePerM2 !== null).map((l) => ({ area: l.area!, pricePerM2: l.pricePerM2! }))),
     [lots],
@@ -260,6 +263,11 @@ function Calculator({ tax, building, floors, lots }: { tax: Tax; building: Build
   const landPrice = Number(landText.replace(/,/g, ""));
   const floorsUp = Number(floorsText) || 0;
   const totalArea = Number(totalText) || parts.reduce((s, p) => s + (p.area || 0), 0);
+  const missing = parts.flatMap((p, i) => {
+    const need = [!p.structureNo && "구조", !p.useNo && "용도", !(p.area > 0) && "면적", !(p.builtYear > 1800) && "신축연도"].filter(Boolean);
+    return need.length ? [`${p.label || `부분 ${i + 1}`} ${need.join("·")}`] : [];
+  });
+  if (landText === "" || !Number.isFinite(landPrice)) missing.push("부속토지 공시지가");
   const ready = parts.every((p) => p.structureNo && p.useNo && p.area > 0 && p.builtYear > 1800) && landText !== "" && Number.isFinite(landPrice);
   const result = ready ? calcBuildingStd({ tax, landPricePerM2: landPrice, floorsUp, totalArea, roofNo, smartNo, noWallNo, damageNo }, parts) : null;
   const needRoof = parts.some((p) => (structureOf(p.structureNo)?.index ?? 100) < 100);
@@ -306,7 +314,7 @@ function Calculator({ tax, building, floors, lots }: { tax: Tax; building: Build
               </label>
               <label className="col-span-2 min-w-0 sm:col-span-1">
                 <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">용도</span>
-                <select aria-label="용도" value={p.useNo} onChange={(e) => set(i, { useNo: Number(e.target.value) })} className={field}>
+                <select aria-label="용도" value={p.useNo} onChange={(e) => set(i, { useNo: Number(e.target.value) })} className={p.useNo ? field : fieldWarn}>
                   <option value={0}>용도 고르기</option>
                   {[...new Set(USES.map((u) => u.group))].map((g) => (
                     <optgroup key={g} label={g}>
@@ -515,7 +523,9 @@ function Calculator({ tax, building, floors, lots }: { tax: Tax; building: Build
             </p>
           </>
         ) : (
-          <p className="text-sm text-gray-600">구조·용도·면적·신축연도와 공시지가를 모두 채우면 기준시가가 나옵니다.</p>
+          <p className="text-sm text-gray-600">
+            {missing.length ? <><span className="font-semibold text-amber-700">{missing.join(", ")}</span>을(를) 채우면 기준시가가 나옵니다.</> : "구조·용도·면적·신축연도와 공시지가를 모두 채우면 기준시가가 나옵니다."}
+          </p>
         )}
       </div>
 

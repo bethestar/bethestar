@@ -71,5 +71,6 @@ export function buildings(pnu: string): BuildingInfo[] {
 export function floors(pnu: string): FloorInfo[] {
   if (pnu !== MIXED) return [];
   const f = (kind: string, no: number, etc: string, area: number): FloorInfo => ({ pk: "DEMO-1", dong: "", mainOrSub: "주건축물", floorKind: kind, floorNo: no, floorName: kind === "지하" ? `지${no}층` : `${no}층`, structure: "철근콘크리트구조", purpose: "제2종근린생활시설", etcPurpose: etc, area });
-  return [f("지하", 1, "노래연습장", 61.06), f("지상", 1, "소매점", 61.06), f("지상", 2, "일반음식점", 61.06), f("지상", 3, "사무소", 58.18), f("지상", 4, "사무소", 58.18)];
+  // 실제 대장처럼 위락시설(용도 하나로 안 정해짐)·연면적 제외 옥탑을 넣어 둔다
+  return [{ ...f("지하", 1, "위락시설", 61.06), purpose: "기타위락시설" }, f("지상", 1, "소매점", 61.06), { ...f("옥탑", 1, "물탱크(연면적제외)", 7.2), floorName: "옥탑층" }, f("지상", 2, "일반음식점", 61.06), f("지상", 3, "사무소", 58.18), f("지상", 4, "사무소", 58.18)];
 }
