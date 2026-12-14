@@ -21,6 +21,10 @@ const CONCURRENCY = 4;
 /** 필지가 아주 많은 건물은 앞에서 이만큼만 불러온다 */
 const MAX_LOTS = 100;
 
+/** 폰(640px 미만)에서는 지번·면적·총액만 보인다. 기준연도·지목·단가는 지번을 눌러 토지정보에서 본다 */
+const HIDE = "hidden sm:table-cell";
+const WIDE_ONLY = new Set([1, 3, 4]);
+
 const num = (v: number | null) => (v === null ? "-" : v.toLocaleString("ko-KR", { maximumFractionDigits: 2 }));
 
 /**
@@ -103,11 +107,11 @@ export default function LotsLandTable({
   return (
     <>
       <div className="mt-2 overflow-x-auto rounded-xl border border-gray-200 bg-white print:rounded-none" data-load-ms={done ? state.ms : undefined}>
-        <table className="w-full min-w-[640px] text-sm">
+        <table className="w-full text-[13px] sm:min-w-[640px] sm:text-sm">
           <thead>
             <tr className="border-b border-gray-200 bg-gray-50 text-gray-700">
-              {head.map((h) => (
-                <th key={h} scope="col" className="whitespace-nowrap px-3 py-2.5 text-center font-semibold">
+              {head.map((h, i) => (
+                <th key={h} scope="col" className={`whitespace-nowrap px-2 sm:px-3 py-2.5 text-center font-semibold ${WIDE_ONLY.has(i) ? HIDE : ""}`}>
                   {h}
                 </th>
               ))}
@@ -119,7 +123,7 @@ export default function LotsLandTable({
               const cell = (v: string) => (r || !l.pnu ? v : "…");
               return (
                 <tr key={l.pnu} className="border-b border-gray-100 last:border-0">
-                  <td className="whitespace-nowrap px-3 py-2 text-center text-gray-900">
+                  <td className="whitespace-nowrap px-2 sm:px-3 py-2 text-center text-gray-900">
                     {l.pnu ? (
                       <Link href={`/realty/land?pnu=${l.pnu}`} className="underline decoration-gray-300 underline-offset-2 hover:text-brand-700">
                         {l.label}
@@ -133,28 +137,29 @@ export default function LotsLandTable({
                       </span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{cell(r?.year ? String(r.year) : r?.failed ? "조회 실패" : "-")}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{cell(num(r?.area ?? null))}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-center text-gray-900">{cell(r?.category || "-")}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{cell(num(r?.pricePerM2 ?? null))}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{cell(num(r?.total ?? null))}</td>
+                  <td className={`whitespace-nowrap px-2 sm:px-3 py-2 text-center tabular-nums text-gray-900 ${HIDE}`}>{cell(r?.year ? String(r.year) : r?.failed ? "조회 실패" : "-")}</td>
+                  <td className="whitespace-nowrap px-2 sm:px-3 py-2 text-center tabular-nums text-gray-900">{cell(num(r?.area ?? null))}</td>
+                  <td className={`whitespace-nowrap px-2 sm:px-3 py-2 text-center text-gray-900 ${HIDE}`}>{cell(r?.category || "-")}</td>
+                  <td className={`whitespace-nowrap px-2 sm:px-3 py-2 text-center tabular-nums text-gray-900 ${HIDE}`}>{cell(num(r?.pricePerM2 ?? null))}</td>
+                  <td className="whitespace-nowrap px-2 sm:px-3 py-2 text-center tabular-nums text-gray-900">{cell(num(r?.total ?? null))}</td>
                 </tr>
               );
             })}
           </tbody>
           <tfoot>
             <tr className="border-t border-gray-200 bg-gray-50 font-semibold text-gray-900">
-              <td className="whitespace-nowrap px-3 py-2.5 text-center">합계 {lots.length}필지</td>
-              <td className="px-3 py-2.5" />
-              <td className="whitespace-nowrap px-3 py-2.5 text-center tabular-nums">{done ? num(sumArea) : "…"}</td>
-              <td className="px-3 py-2.5" />
-              <td className="px-3 py-2.5" />
-              <td className="whitespace-nowrap px-3 py-2.5 text-center tabular-nums">{done ? num(sumTotal) : "…"}</td>
+              <td className="whitespace-nowrap px-2 sm:px-3 py-2.5 text-center">합계 {lots.length}필지</td>
+              <td className={`px-2 sm:px-3 py-2.5 ${HIDE}`} />
+              <td className="whitespace-nowrap px-2 sm:px-3 py-2.5 text-center tabular-nums">{done ? num(sumArea) : "…"}</td>
+              <td className={`px-2 sm:px-3 py-2.5 ${HIDE}`} />
+              <td className={`px-2 sm:px-3 py-2.5 ${HIDE}`} />
+              <td className="whitespace-nowrap px-2 sm:px-3 py-2.5 text-center tabular-nums">{done ? num(sumTotal) : "…"}</td>
             </tr>
           </tfoot>
         </table>
       </div>
       <div className="mt-2 space-y-0.5 text-[13px] text-gray-500">
+        <p className="sm:hidden">가격 기준연도·지목·개별공시지가는 지번을 누르면 보입니다.</p>
         <p>면적·지목은 현재 토지대장 기준, 공시지가 총액 = 개별공시지가 × 현재 면적(원 미만 반올림). 합계는 면적과 총액만 더합니다.</p>
         {years.size > 1 && <p>필지마다 가격 기준연도가 다릅니다(해당 연도 공시가 없는 필지가 있음).</p>}
         {missing && <p>값을 받지 못한 필지가 있어 합계에서 빠졌습니다.</p>}
