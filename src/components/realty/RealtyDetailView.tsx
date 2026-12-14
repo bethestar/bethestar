@@ -9,6 +9,7 @@ import BuildingSection from "@/components/realty/BuildingSection";
 import UnitPicker from "@/components/realty/UnitPicker";
 import { useDetail } from "@/components/realty/useDetail";
 import { isPnu } from "@/lib/realty/pnu";
+import { BUILDING_KINDS } from "@/lib/realty/menu";
 import { KIND_LABEL, KIND_SOURCE, formatCell, readDetailParams, type Detail, type Kind } from "@/lib/realty/detail";
 
 
@@ -20,10 +21,12 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
   const sp: Record<string, string> = Object.fromEntries(params);
   const { pnu, from, to, unit } = readDetailParams(sp, kind);
   const d = useDetail(kind, isPnu(pnu) ? pnu : "", { from, to, unit });
+  /** 공동주택·개별주택·상업용은 위쪽 탭에서 "건물정보" 하나로 묶인다 */
+  const tab = kind === "land" ? "land" : "building";
 
   if (!isPnu(pnu)) {
     return (
-      <RealtyShell current={kind}>
+      <RealtyShell current={tab}>
         <Guide />
       </RealtyShell>
     );
@@ -31,7 +34,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
 
   if (!d) {
     return (
-      <RealtyShell current={kind} pnu={pnu}>
+      <RealtyShell current={tab} pnu={pnu}>
         <Loading />
       </RealtyShell>
     );
@@ -44,7 +47,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
   const selCls = "rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900";
 
   return (
-    <RealtyShell current={kind} pnu={pnu} address={d.address}>
+    <RealtyShell current={tab} pnu={pnu} address={d.address}>
       <SourceNote source={d.source} message={d.message} />
       <section className="mt-5">
         <PrintNote source={KIND_SOURCE[kind]} />
@@ -61,6 +64,8 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
             )}
           </div>
         </div>
+
+        {kind !== "land" && <BuildingKindChips kind={kind} pnu={pnu} />}
 
         {d.units.length > 0 && (
           <div className="mt-4">
@@ -131,7 +136,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
             </table>
           ) : (
             <div className="px-4">
-              <Empty>{d.needUnit ? "동과 호를 고르면 연도별 가격이 나옵니다." : d.years.length ? "고른 연도 범위에 고시된 가격이 없습니다." : "등록된 가격이 없습니다."}</Empty>
+              <Empty>{d.needUnit ? "동과 호를 고르면 연도별 가격이 나옵니다." : d.years.length ? "고른 연도 범위에 고시된 가격이 없습니다." : kind === "land" ? "등록된 가격이 없습니다." : "해당사항 없음"}</Empty>
             </div>
           )}
         </div>
@@ -149,6 +154,24 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
         <p className="mt-6 text-xs text-gray-400">출처: {KIND_SOURCE[kind]}</p>
       </section>
     </RealtyShell>
+  );
+}
+
+/** 건물정보 탭 안에서 가격 종류 고르기. 고른 필지는 따라간다. */
+export function BuildingKindChips({ kind, pnu }: { kind: Kind | "std"; pnu: string }) {
+  return (
+    <nav aria-label="건물 가격 종류" className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-b border-gray-200 text-[15px] print:hidden">
+      {BUILDING_KINDS.map((b) => (
+        <Link
+          key={b.kind}
+          href={`/realty/${b.kind}?pnu=${pnu}`}
+          aria-current={b.kind === kind ? "page" : undefined}
+          className={`-mb-px border-b-2 pb-2 ${b.kind === kind ? "border-brand-600 font-semibold text-gray-900" : "border-transparent text-gray-500 hover:text-gray-800"}`}
+        >
+          {b.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 

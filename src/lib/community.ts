@@ -3,6 +3,7 @@
  * Supabase 연결 값이 없으면 모든 목록이 빈 배열이다.
  */
 import { createClient } from "@/lib/supabase/server";
+import { HIDDEN_BOARD_IDS, HIDDEN_BOARDS_FILTER } from "@/lib/menuData";
 
 import { QNA_TAGS, type AnswerState, type Comment, type Post, type PostDetail } from "@/lib/communityShared";
 export * from "@/lib/communityShared";
@@ -68,6 +69,7 @@ export async function getLatestPosts(boardId?: string, limit = 20, filter = ""):
   if (!supabase) return [];
   let q = supabase.from("posts").select(POST_COLUMNS);
   if (boardId) q = q.eq("board_id", boardId);
+  else if (HIDDEN_BOARD_IDS.length) q = q.not("board_id", "in", HIDDEN_BOARDS_FILTER);
   if (filter === "popular") q = q.gt("like_count", 0).order("like_count", { ascending: false });
   else if (filter === "waiting") q = q.eq("answer_state", "waiting");
   else if ((QNA_TAGS as readonly string[]).includes(filter)) q = q.eq("tag", filter);
@@ -109,6 +111,7 @@ export async function getPopularPosts(limit = 5): Promise<Post[]> {
     .select(POST_COLUMNS)
     .gte("created_at", since)
     .gt("like_count", 0)
+    .not("board_id", "in", HIDDEN_BOARDS_FILTER)
     .order("like_count", { ascending: false })
     .order("comment_count", { ascending: false })
     .limit(limit);

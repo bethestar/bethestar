@@ -1,8 +1,14 @@
 /** 부동산 정보 메뉴 (상단 메뉴·화면 위 탭이 함께 쓴다) */
 export const REALTY_MENU = [
-  { id: "all", label: "통합검색", href: "/realty", desc: "주소 하나로 토지·주택·상업용 가격을 한 번에" },
+  { id: "all", label: "통합검색", href: "/realty", desc: "주소 하나로 토지·건물 가격을 한 번에" },
   { id: "land", label: "토지정보", href: "/realty/land", desc: "면적·지목·연도별 개별공시지가" },
-  { id: "apt", label: "공동주택가격", href: "/realty/apt", desc: "아파트·연립·다세대 연도별 공시가격" },
-  { id: "house", label: "개별주택가격", href: "/realty/house", desc: "단독·다가구 연도별 공시가격" },
-  { id: "commercial", label: "상업용건물", href: "/realty/commercial", desc: "오피스텔·상업용건물 기준시가" },
+  { id: "building", label: "건물정보", href: "/realty/building", desc: "건축물대장과 공동주택·개별주택·상업용건물 가격" },
+] as const;
+
+/** 건물정보 탭 안의 가격 종류(상세 화면 /realty/{kind}) */
+export const BUILDING_KINDS = [
+  { kind: "apt", label: "공동주택가격" },
+  { kind: "house", label: "개별주택가격" },
+  { kind: "commercial", label: "상업용건물" },
+  { kind: "std", label: "건물 기준시가" },
 ] as const;

@@ -25,18 +25,22 @@ import { shiftDeadline } from "@/data/tax-tables/holidays";
  * - 법인세 중간예납: 중간예납기간(사업연도 개시일부터 6개월)이 지난 날부터 2개월 (법인세법 제63조 제2항·제3항) — 12월 결산 8.31
  * - 종합소득세 확정신고: 5.1~5.31 (소득세법 제70조 제1항), 성실신고확인대상은 6.30 (같은 법 제70조의2 제2항)
  * - 종합소득세 중간예납: 11.30까지 징수(고지 11.1~11.15) (소득세법 제65조 제1항)
- * - 종합부동산세: 12.1~12.15 (종합부동산세법 제16조 제1항·제3항)
+ * - 종합부동산세: 12.1~12.15 고지 납부 또는 신고 납부 (종합부동산세법 제16조 제1항·제3항)
+ * - 종합부동산세 합산배제 주택 보유현황 신고·1세대 1주택 특례 신청·공동명의 1주택 특례 신청: 9.16~9.30 (같은 법 제8조 제3항·제5항, 제10조의2 제2항)
+ * - 재산세: 건축물·선박·항공기 7.16~7.31, 토지 9.16~9.30, 주택은 세액의 절반씩 7.16~7.31과 9.16~9.30
+ *   (20만원 이하는 조례로 7월에 한꺼번에 가능) (지방세법 제115조 제1항)
  *
  * 기한 이월: 국세는 국세기본법 제5조 제1항, 지방세는 지방세기본법 제24조 제1항(토·일요일, 공휴일·대체공휴일, 노동절이면 다음 날).
  * 4대보험은 해당 법에 따로 정한 조문을 찾지 못해 민법 제161조(말일이 토요일 또는 공휴일이면 그 익일)를 따라 같은 방식으로 미룬다.
  */
 
-export type Who = "employer" | "corp" | "individual" | "some";
+export type Who = "employer" | "corp" | "individual" | "realty" | "some";
 
 export const WHO_LABEL: Record<Who, string> = {
   employer: "직원·원천징수",
   corp: "법인",
   individual: "개인사업자",
+  realty: "부동산 보유",
   some: "해당자만",
 };
 
@@ -157,8 +161,15 @@ function rawItems(y: number, m: number): Raw[] {
   if (m === 7) {
     list.push({ key: "vat-1-final", day: 25, label: `부가가치세 ${y}년 1기 확정신고·납부`, who: ["corp", "individual"], basis: "부가가치세법 제49조 제1항" });
   }
+  if (m === 7) {
+    list.push({ key: "property-tax-1", day: 31, label: "재산세 납부 (건축물·주택 1기분)", note: "주택은 세액의 절반. 20만원 이하면 조례에 따라 이때 한꺼번에", who: ["realty"], basis: "지방세법 제115조 제1항 제2호·제3호" });
+  }
   if (m === 8) {
     list.push({ key: "corp-interim", day: 31, label: "법인세 중간예납 (12월 결산법인)", who: ["corp"], basis: "법인세법 제63조 제2항·제3항" });
+  }
+  if (m === 9) {
+    list.push({ key: "property-tax-2", day: 30, label: "재산세 납부 (토지·주택 2기분)", note: "주택은 나머지 절반", who: ["realty"], basis: "지방세법 제115조 제1항 제1호·제3호" });
+    list.push({ key: "realty-exclusion", day: 30, label: "종합부동산세 합산배제·1세대 1주택 특례·부부 공동명의 1주택 신고·신청", note: "임대주택·사원용 주택 등 보유현황 신고, 일시적 2주택·상속주택·지방 저가주택 특례, 공동명의 특례 (9.16~9.30)", who: ["realty", "some"], basis: "종합부동산세법 제8조 제3항·제5항, 제10조의2 제2항" });
   }
   if (m === 10) {
     list.push({ key: "vat-2-pre", day: 25, label: `부가가치세 ${y}년 2기 예정신고·납부`, note: "개인사업자 등은 고지된 세액 납부", who: ["corp", "individual"], basis: "부가가치세법 제48조 제1항·제3항" });
@@ -167,7 +178,7 @@ function rawItems(y: number, m: number): Raw[] {
     list.push({ key: "income-interim", day: 30, label: "종합소득세 중간예납 납부", note: "고지서는 11.1~11.15 발송", who: ["individual"], basis: "소득세법 제65조 제1항" });
   }
   if (m === 12) {
-    list.push({ key: "comprehensive-realty", day: 15, label: "종합부동산세 납부", who: ["some"], basis: "종합부동산세법 제16조 제1항·제3항" });
+    list.push({ key: "comprehensive-realty", day: 15, label: "종합부동산세 납부 (고지분) 또는 신고·납부 (신고납부 선택자)", note: "신고하면 고지 결정은 없었던 것으로 봄", who: ["realty"], basis: "종합부동산세법 제16조 제1항·제3항" });
   }
   return list;
 }

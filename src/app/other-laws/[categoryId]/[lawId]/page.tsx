@@ -8,7 +8,7 @@ import { getLawDocument, lawApiConfigured, type LawDocument } from "@/lib/lawGoK
 import LawText from "@/components/law/LawText";
 import LawPageHeader from "@/components/law/LawPageHeader";
 import AppendixList from "@/components/law/AppendixList";
-import { getDelegationMap } from "@/lib/lawDelegationData";
+import { getAdmRuleMap, getPageLinks } from "@/lib/lawDelegationData";
 import type { DelegationMap } from "@/lib/lawDelegation";
 import TaxRuleText from "@/components/law/TaxRuleText";
 import {
@@ -20,6 +20,8 @@ import {
   type ArticleRelated,
 } from "@/lib/taxRules";
 import LawBodyFallbackNotice from "@/components/law/LawBodyFallbackNotice";
+import OfficeRulesView from "@/components/law/OfficeRulesView";
+import { getOfficeRule, getOfficeRuleRefs, hasOfficeRules } from "@/lib/officeRules";
 
 type Params = Promise<{ categoryId: string; lawId: string }>;
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -27,6 +29,8 @@ type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 const APPENDIX_TAB = { key: "appendix", label: "별표·서식" } as const;
 const RULES_TAB = "rules";
 const EXEC_TAB = "exec";
+/** 국세청 사무처리규정 (?tab=office&r=<규정 번호>) */
+const OFFICE_TAB = "office";
 /** 지방세 칩의 법은 통칙 대신 행정안전부 「지방세관계법 운영 예규」 */
 const rulesLabel = (categoryId: string) => (categoryId === "local-tax" ? "운영예규" : "통칙");
 
@@ -69,10 +73,12 @@ export default async function OtherLawDetailPage({ params, searchParams }: { par
           ...docs,
           ...(hasTaxRules(lawId) ? [{ key: RULES_TAB, label: rulesLabel(categoryId) }] : []),
           ...(hasExecStandards(lawId) ? [{ key: EXEC_TAB, label: "집행기준" }] : []),
+          ...(hasOfficeRules(lawId) ? [{ key: OFFICE_TAB, label: "사무처리규정" }] : []),
           APPENDIX_TAB,
         ]
       : [];
   const tab = tabs.some((t) => t.key === requested) ? requested : "law";
+  const officeSlug = typeof sp.r === "string" ? sp.r : undefined;
   const otherLaws = category.laws.filter((l) => l.id !== lawId);
   const basePath = `/other-laws/${category.id}/${law.id}`;
   const current = tabs.find((t) => t.key === tab);
@@ -100,8 +106,8 @@ export default async function OtherLawDetailPage({ params, searchParams }: { par
       {docs.length === 0 ? (
         <NoSingleLawNotice label={law.label} />
       ) : (
-        <Suspense key={tab} fallback={<LoadingText />}>
-          <TabContent tab={tab} docs={docs} basePath={basePath} lawId={law.id} categoryId={category.id} />
+        <Suspense key={`${tab}-${officeSlug ?? ""}`} fallback={<LoadingText />}>
+          <TabContent tab={tab} docs={docs} basePath={basePath} lawId={law.id} categoryId={category.id} officeSlug={officeSlug} />
         </Suspense>
       )}
 
@@ -131,13 +137,20 @@ async function TabContent({
   basePath,
   lawId,
   categoryId,
+  officeSlug,
 }: {
   tab: string;
   docs: OtherLawDoc[];
   basePath: string;
   lawId: string;
   categoryId: string;
+  officeSlug?: string;
 }) {
+  if (tab === OFFICE_TAB) {
+    // 국세청 사무처리규정 (미리 만든 데이터). 이 법에 없는 번호면 첫 규정을 보여 준다.
+    const doc = (await getOfficeRule(lawId, officeSlug)) ?? (await getOfficeRule(lawId));
+    if (doc) return <OfficeRulesView refs={getOfficeRuleRefs(lawId)} doc={doc} hrefOf={(slug) => `${basePath}?tab=${OFFICE_TAB}&r=${slug}`} />;
+  }
   // 통칙·집행기준은 미리 만든 데이터라 법령 API 없이 보여 준다.
   const hasDecree = docs.some((d) => d.key === "decree");
   if (tab === RULES_TAB || tab === EXEC_TAB) {
@@ -163,9 +176,9 @@ async function TabContent({
       const doc = await getLawDocument(target.id);
       // 법률·시행령의 위임 문구 → 시행령·시행규칙 조문 (3단비교 기준, 실패해도 본문은 보인다)
       const delegations =
-        main.key === "law" && (target.key === "law" || target.key === "decree")
-          ? await getDelegationMap(doc, target.key, { law: main.id, decree: decree?.id, rule: rule?.id })
-          : undefined;
+        main.key === "law"
+          ? await getPageLinks(doc, target.key, { law: main.id, decree: decree?.id, rule: rule?.id })
+          : await getAdmRuleMap(doc);
       // 법·시행령 조문에 관련 통칙·집행기준 (데이터가 있는 법만)
       const related =
         main.key === "law" && (target.key === "law" || target.key === "decree") && (hasTaxRules(lawId) || hasExecStandards(lawId))

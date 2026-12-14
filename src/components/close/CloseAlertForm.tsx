@@ -10,7 +10,7 @@ export interface AlertSettings {
   days_before: number;
 }
 
-const WHO_OPTIONS: Who[] = ["employer", "corp", "individual"];
+const WHO_OPTIONS: Who[] = ["employer", "corp", "individual", "realty"];
 
 /** 기한 알림 메일 신청 (로그인 회원). 동의 문구는 개인정보 보호법 제15조제2항 네 가지를 알린다. */
 export default function CloseAlertForm({ current, defaultEmail }: { current: AlertSettings | null; defaultEmail: string }) {

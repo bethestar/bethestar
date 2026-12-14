@@ -1,4 +1,5 @@
 import Link from "next/link";
+import LotsLandTable from "@/components/realty/LotsLandTable";
 import type { AttachedLot, BuildingInfo, BuildingRecap } from "@/lib/realty/types";
 
 const num = (v: number | null) => (v === null ? "-" : v.toLocaleString("ko-KR", { maximumFractionDigits: 2 }));
@@ -29,6 +30,13 @@ function regionOf(address: string) {
 }
 const shortLot = (jibun: string, region: string) => (region && jibun.startsWith(`${region} `) ? jibun.slice(region.length + 1) : jibun);
 
+/** 면적 합계와 견줄 건축물대장 대지면적: 총괄표제부 값, 없으면 동별 대장에 적힌 값이 하나로 같을 때 그 값. */
+function platAreaOf(recap: BuildingRecap | null | undefined, buildings: BuildingInfo[]) {
+  if (recap?.platArea) return recap.platArea;
+  const vals = [...new Set(buildings.map((b) => b.platArea).filter((v): v is number => !!v))];
+  return vals.length === 1 ? vals[0] : null;
+}
+
 function More({ href, rest, unit }: { href?: string; rest: number; unit: string }) {
   if (rest <= 0 || !href) return null;
   return (
@@ -52,6 +60,7 @@ export default function BuildingSection({
   limit,
   moreHref,
   pnu,
+  asOf,
 }: {
   address: string;
   /** 대표 지번의 PNU. 있으면 대표 지번 줄에도 토지정보 링크를 단다 */
@@ -65,6 +74,8 @@ export default function BuildingSection({
   /** 통합검색: 앞에서 이만큼만 보이고 나머지는 moreHref(상세 화면)로 보낸다. 없으면 전부 보인다. */
   limit?: number;
   moreHref?: string;
+  /** 기준일(YYYY-MM-DD). 부수토지 표의 개별공시지가 연도를 고를 때 쓴다. 없으면 최근 연도 */
+  asOf?: string;
 }) {
   const shownBuildings = limit ? buildings.slice(0, limit) : buildings;
   const shownLots = limit ? lots.slice(0, Math.max(limit - 1, 0)) : lots; // 대표 지번까지 합쳐 limit 줄
@@ -130,33 +141,12 @@ export default function BuildingSection({
         부수토지 지번 <span className="font-normal text-gray-500">{lots.length + 1}필지</span>
         {region && <span className="ml-1.5 text-[13px] font-normal text-gray-500">· {region}</span>}
       </h3>
-      <ul className="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white text-sm print:rounded-none">
-        <li className="flex items-center justify-between gap-3 px-3 py-2">
-          <span className="min-w-0 text-gray-900">
-            {/* 좁은 화면에서 칩만 다음 줄로 떨어지지 않게 마지막 낱말(번지)과 칩을 붙여 둔다 */}
-            {head.slice(0, head.lastIndexOf(" ") + 1)}
-            <span className="whitespace-nowrap">
-              {head.slice(head.lastIndexOf(" ") + 1)}
-              <span className="ml-1.5 inline-flex h-5 items-center rounded-full border border-brand-300 bg-brand-50 px-2 align-[1px] text-[11px] font-semibold text-brand-700">
-                대표
-              </span>
-            </span>
-          </span>
-          {pnu && (
-            <Link href={`/realty/land?pnu=${pnu}`} className="shrink-0 text-xs text-brand-700 underline underline-offset-2 print:hidden">
-              토지정보
-            </Link>
-          )}
-        </li>
-        {shownLots.map((l) => (
-          <li key={l.pnu} className="flex items-center justify-between gap-3 px-3 py-2">
-            <span className="min-w-0 text-gray-900">{shortLot(l.jibun, region)}</span>
-            <Link href={`/realty/land?pnu=${l.pnu}`} className="shrink-0 text-xs text-brand-700 underline underline-offset-2 print:hidden">
-              토지정보
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <LotsLandTable
+        lots={[{ pnu: pnu ?? "", label: head, main: true }, ...lots.map((l) => ({ pnu: l.pnu, label: shortLot(l.jibun, region) }))]}
+        shown={shownLots.length + 1}
+        asOf={asOf}
+        platArea={platAreaOf(recap, buildings)}
+      />
       <More href={moreHref} rest={lots.length - shownLots.length} unit="필지" />
       <p className="mt-2 text-[13px] text-gray-500">{lotsMessage || "건축물대장의 부속지번 기준입니다. 대지권이 등록된 필지와 다를 수 있습니다."}</p>
     </>
