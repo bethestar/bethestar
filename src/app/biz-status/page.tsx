@@ -1,0 +1,43 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { connection } from "next/server";
+import BizStatusTool from "@/components/biz/BizStatusTool";
+import { getMe } from "@/lib/supabase/server";
+
+export const metadata = {
+  title: "사업자 상태 일괄조회 | 세무인",
+  description: "거래처 사업자등록번호를 붙여 넣으면 계속·휴업·폐업 상태와 과세유형을 한 번에 확인해요.",
+};
+
+export default function BizStatusPage() {
+  return (
+    <div className="mx-auto w-full max-w-2xl px-4 py-8">
+      <h1 className="text-2xl font-extrabold text-gray-900">사업자 상태 일괄조회</h1>
+      <p className="mt-1 text-sm text-gray-500">거래처 사업자등록번호를 붙여 넣으면 계속·휴업·폐업 여부와 과세유형을 한 번에 보여 드려요.</p>
+      <div className="mt-6">
+        <Suspense fallback={<div className="min-h-[200px]" />}>
+          <Gate />
+        </Suspense>
+      </div>
+      <div className="mt-8 space-y-1 text-xs leading-relaxed text-gray-400">
+        <p>자료: 국세청 사업자등록 상태조회(공공데이터포털 「국세청_사업자등록정보 진위확인 및 상태조회 서비스」). 조회 시점의 국세청 자료예요.</p>
+        <p>한 번에 {(1000).toLocaleString()}개까지 조회할 수 있어요. 넣은 번호와 결과는 세무인에 저장하지 않아요.</p>
+      </div>
+    </div>
+  );
+}
+
+async function Gate() {
+  await connection();
+  const me = await getMe();
+  if (!me)
+    return (
+      <div className="rounded-xl border border-gray-200 bg-gray-50 px-5 py-8 text-center">
+        <p className="text-gray-700">회원만 쓸 수 있어요.</p>
+        <Link href="/login?next=/biz-status" className="mt-3 inline-block rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700">
+          로그인
+        </Link>
+      </div>
+    );
+  return <BizStatusTool />;
+}
