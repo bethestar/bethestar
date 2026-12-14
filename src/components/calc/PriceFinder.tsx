@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { AddressCandidate, AptPrice } from "@/lib/realty/types";
+import type { AddressCandidate, AptPrice, HousePrice } from "@/lib/realty/types";
 import { getAptDongs, getAptPrices, getAptUnits, getHousePrices, getLandLedger, getLandPrices, searchAddress } from "@/lib/realty/vworld";
 import { landTotal } from "@/lib/realty/detail";
 import { won } from "./CalcKit";
@@ -37,6 +37,9 @@ export default function PriceFinder({
   const [units, setUnits] = useState<AptPrice[]>([]);
   const [ho, setHo] = useState("");
   const [found, setFound] = useState<Found | null>(null);
+  /** 한 필지에 개별주택이 여러 채일 때 고를 목록 */
+  const [houseRows, setHouseRows] = useState<HousePrice[]>([]);
+  const [hdong, setHdong] = useState("");
   const seq = useRef(0);
 
   // 주소 후보
@@ -72,6 +75,8 @@ export default function PriceFinder({
     setUnits([]);
     setDong("");
     setHo("");
+    setHouseRows([]);
+    setHdong("");
     setBusy(true);
     setMsg("");
     try {
@@ -101,6 +106,12 @@ export default function PriceFinder({
         return;
       }
       if (hp.data.length) {
+        const codes = [...new Set(hp.data.map((r) => r.dongCode ?? ""))];
+        if (codes.length > 1) {
+          // 한 필지에 주택이 여러 채: 어느 주택인지 고르게 한다
+          setHouseRows(hp.data);
+          return;
+        }
         const y = pickYears(hp.data, (r) => r.price);
         setFound({ ...y, kind: "house", label: `${c.jibun} · 개별주택(단독·다가구)` });
         return;
@@ -139,6 +150,21 @@ export default function PriceFinder({
     setFound({ ...y, kind: "apt", label: `${any?.complex || lot.jibun} ${dong ? `${dong}동 ` : ""}${h}호${any?.area ? ` (${any.area}㎡)` : ""}` });
   };
 
+  const houseCodes = [...new Set(houseRows.map((r) => r.dongCode ?? ""))];
+  const houseOption = (code: string, i: number) => {
+    const rs = houseRows.filter((r) => (r.dongCode ?? "") === code);
+    const cur = rs.find((r) => r.year === year) ?? rs[0];
+    const area = cur?.buildingArea ?? cur?.calcBuildingArea;
+    return `주택 ${i + 1}${cur?.price ? ` · ${cur.year}년 ${won(cur.price)}원` : ""}${area ? ` · 연면적 ${area}㎡` : ""}`;
+  };
+  const pickHouse = (code: string) => {
+    setHdong(code);
+    if (!lot || code === "") return setFound(null);
+    const rs = houseRows.filter((r) => (r.dongCode ?? "") === code);
+    const y = pickYears(rs, (r) => r.price);
+    setFound({ ...y, kind: "house", label: `${lot.jibun} · 개별주택 ${houseCodes.indexOf(code) + 1}번째` });
+  };
+
   const reset = () => {
     setLot(null);
     setQ("");
@@ -146,6 +172,8 @@ export default function PriceFinder({
     setFound(null);
     setDongs([]);
     setUnits([]);
+    setHouseRows([]);
+    setHdong("");
     setMsg("");
   };
 
@@ -198,6 +226,19 @@ export default function PriceFinder({
             {inDong.map((x) => (
               <option key={`${x.dong}|${x.ho}`} value={x.ho}>
                 {x.ho}호{x.area !== null ? ` (${x.area}㎡)` : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {lot && houseCodes.length > 1 && (
+        <div className="mt-2">
+          <p className="mb-1 text-xs text-gray-500">이 필지에 개별주택이 {houseCodes.length}채 있습니다. 어느 주택인가요?</p>
+          <select aria-label="주택 선택" className={sel} value={hdong} onChange={(e) => pickHouse(e.target.value)}>
+            <option value="">주택 선택</option>
+            {houseCodes.map((c, i) => (
+              <option key={c} value={c}>
+                {houseOption(c, i)}
               </option>
             ))}
           </select>

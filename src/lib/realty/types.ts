@@ -57,6 +57,8 @@ export interface AptPrice {
 
 export interface HousePrice {
   year: number;
+  /** 한 필지에 주택이 여러 채일 때 나누는 동 코드(10001…). 없으면 빈 문자열 */
+  dongCode?: string;
   /** 개별주택가격(원) */
   price: number | null;
   /** 토지대장 면적(㎡) */
