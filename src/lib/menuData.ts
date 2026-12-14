@@ -294,6 +294,7 @@ export const mainMenuItems: MenuItem[] = [
   { id: "tax", label: "세법", href: "/tax" },
   { id: "other-laws", label: "기타법", href: "/other-laws" },
   { id: "calculator", label: "계산기", href: "/calculator" },
+  { id: "tools", label: "실무 도구", href: "/tools" },
   { id: "realty", label: "부동산 정보", href: "/realty" },
   { id: "forms", label: "양식", href: "/forms" },
   { id: "community", label: "커뮤니티", href: "/community" },
