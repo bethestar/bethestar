@@ -13,12 +13,13 @@ import { later, readStored, writeStored } from "./lawStore";
 //   ID+efYd 로는 빈 객체({})가 온다. MST 로만 된다.
 // - 법령 전문(target=law)은 소득세법 1.3MB라 연혁에는 쓰지 않는다.
 
-export interface HistoryEntry {
-  /** 법령일련번호 (판 하나) */
+/** 법제처 조문 개정 이력 한 줄 (개정 하나). */
+export interface Amendment {
+  /** 법령일련번호 (공포본 하나) */
   mst: string;
-  /** 그 판의 시행일 YYYYMMDD (본문 조회에 씀) */
+  /** 그 공포본의 시행일 YYYYMMDD */
   efYd: string;
-  /** 조문 시행일 YYYYMMDD (판 시행일과 다를 수 있음: 분리 시행) */
+  /** 이 조문의 시행일 YYYYMMDD (공포본 시행일과 다를 수 있음: 분리 시행) */
   joEfYd: string;
   promulgatedAt: string; // YYYYMMDD
   promulgationNo: string; // "33"
@@ -28,11 +29,24 @@ export interface HistoryEntry {
   reason: string;
 }
 
+/**
+ * 화면의 "판" 하나 = 조문이 바뀐 시행일 하나.
+ * 법제처 조문 본문 조회(eflaw)는 어느 공포본으로 부르든 그 날짜에 시행 중인 조문을 돌려준다(2026-12-14 실호출:
+ * 소득세법 제89조 2009.1.30. 공포·2022.1.1. 시행 판의 본문이 2021.12.8. 개정까지 반영한 2022.1.1. 본문과 같음).
+ * 그래서 공포본마다 따로 보이면 같은 날 시행된 개정끼리 "바뀐 곳 없음"으로 보인다. 같은 시행일의 개정은 한 판으로 묶는다.
+ */
+export interface HistoryEntry extends Amendment {
+  /** 이 시행일에 함께 시행된 개정들 (공포 순). 대표(위 필드)는 가장 늦게 공포된 것. */
+  amends: Amendment[];
+  /** 전부개정(폐지제정) 포함 여부: 조문 체계를 새로 짜서 직전 판과 비교하지 않는다. */
+  whole: boolean;
+}
+
 export interface ArticleHistory {
   lawId: string;
   lawName: string;
   jo: string;
-  entries: HistoryEntry[]; // 공포 순: 오래된 판 → 최근 판
+  entries: HistoryEntry[]; // 조문 시행일 순: 오래된 판 → 최근 판
 }
 
 type Raw = Record<string, unknown>;
@@ -52,9 +66,9 @@ export function joCode(anchor: string): string | null {
 }
 
 /** lsJoHstInf 응답 한 쪽에서 그 조문이 바뀐 판만 뽑는다. */
-export function parseHistoryPage(json: unknown, jo: string): { total: number; name: string; entries: HistoryEntry[] } {
+export function parseHistoryPage(json: unknown, jo: string): { total: number; name: string; entries: Amendment[] } {
   const root = ((json as Raw)?.["LawSearch"] ?? {}) as Raw;
-  const out: HistoryEntry[] = [];
+  const out: Amendment[] = [];
   let name = "";
   for (const law of asArray(root["law"] as Raw | Raw[])) {
     const info = (law["법령정보"] ?? {}) as Raw;
@@ -77,21 +91,24 @@ export function parseHistoryPage(json: unknown, jo: string): { total: number; na
   return { total: parseInt(str(root["totalCnt"]), 10) || 0, name, entries: out };
 }
 
-/** 같은 판(법령일련번호+시행일)이 두 번 오면(조문 시행일만 다름) 하나로 합치고 시행일 순으로 줄 세운다. */
-export function tidyEntries(entries: HistoryEntry[]): HistoryEntry[] {
-  const seen = new Map<string, HistoryEntry>();
-  for (const e of entries) {
-    if (!e.mst || !/^\d{8}$/.test(e.efYd)) continue;
-    const key = `${e.mst}:${e.efYd}`;
-    const prev = seen.get(key);
-    // 조문 시행일이 판 시행일과 같은 쪽을 남긴다(본문 조회 기준이 판 시행일이므로).
-    if (!prev || (prev.joEfYd !== prev.efYd && e.joEfYd === e.efYd)) seen.set(key, e);
+/** 개정 이력을 조문 시행일별 판으로 묶는다. */
+export function tidyEntries(rows: Amendment[]): HistoryEntry[] {
+  const byDate = new Map<string, Amendment[]>();
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (!r.mst || !/^\d{8}$/.test(r.joEfYd)) continue;
+    const k = `${r.mst}:${r.joEfYd}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    byDate.set(r.joEfYd, [...(byDate.get(r.joEfYd) ?? []), r]);
   }
-  // 공포 순서로 세운다. 시행일 순으로 세우면 오래전에 공포돼 늦게 시행되는 타법개정(소득세법 제89조: 2009.1.30. 공포·2022.1.1. 시행)이
-  // 최근 판 사이에 끼어 "직전 판과 비교"가 엉뚱한 판과 맞붙는다.
-  return [...seen.values()].sort(
-    (a, b) => a.promulgatedAt.localeCompare(b.promulgatedAt) || a.efYd.localeCompare(b.efYd) || Number(a.mst) - Number(b.mst),
-  );
+  const isWhole = (a: Amendment) => /전부개정|폐지제정/.test(a.amendType) || a.reason === "전부개정";
+  return [...byDate.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([, list]) => {
+      const amends = [...list].sort((a, b) => a.promulgatedAt.localeCompare(b.promulgatedAt) || Number(a.mst) - Number(b.mst));
+      return { ...amends[amends.length - 1], amends, whole: amends.some(isWhole) };
+    });
 }
 
 const PER_PAGE = 100;
@@ -115,7 +132,7 @@ async function fetchHistory(lawId: string, jo: string): Promise<ArticleHistory> 
 
 /** 조문 개정 이력 (저장소 → 법제처. 저장된 지 하루 지나면 뒤에서 새로 받는다). */
 export async function getArticleHistory(lawId: string, jo: string): Promise<ArticleHistory> {
-  const key = `hist/${lawId}/${jo}`;
+  const key = `hist2/${lawId}/${jo}`; // hist2: 시행일별로 묶은 형식
   const stored = await readStored<ArticleHistory>(key);
   if (stored) {
     if (Date.now() - stored.savedAt > DAY) later(async () => writeStored(key, await fetchHistory(lawId, jo)));

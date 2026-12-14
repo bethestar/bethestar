@@ -47,11 +47,13 @@ function linesOf(a: LawArticle, stripNotes: boolean): Line[] {
 
 /** 목록 한 줄. 폰 폭에서도 끝의 "현행"까지 보이게 날짜를 붙여 쓴다(2021.12.8.). */
 const tight = (ymd: string) => dot(ymd).replace(/\s/g, "");
+function kindOf(a: { reason: string; amendType: string }) {
+  return a.reason === "신설" || a.reason === "삭제" || a.reason === "전부개정" ? a.reason : a.amendType;
+}
 function entryLabel(e: HistoryEntry, now: string, isCurrent: boolean) {
-  const kind = e.reason === "신설" || e.reason === "삭제" || e.reason === "전부개정" ? e.reason : e.amendType;
-  const ef = e.joEfYd || e.efYd;
-  const tag = isCurrent ? "현행 · " : ef > now ? "시행 예정 · " : "";
-  return `${tag}${tight(e.promulgatedAt)} ${kind} (시행 ${tight(ef)})`;
+  const tag = isCurrent ? "현행 · " : e.joEfYd > now ? "시행 예정 · " : "";
+  // 폰 폭에 맞게 짧게: 어떤 개정들인지는 목록 아래 줄에 따로 보인다.
+  return `${tag}${tight(e.joEfYd)} 시행 · ${e.amends.length > 1 ? `개정 ${e.amends.length}건` : kindOf(e)}`;
 }
 
 export default function HistoryPanel({
@@ -93,9 +95,9 @@ export default function HistoryPanel({
   const entry = sel !== null ? entries[sel] : undefined;
   const prev = sel !== null && sel > 0 ? entries[sel - 1] : undefined;
   // 전부개정 판은 조문 체계를 새로 짜서 직전 판과 같은 번호라도 다른 조문일 수 있다 → 비교하지 않는다.
-  const comparable = Boolean(prev && entry && !/전부개정|폐지제정/.test(entry.amendType));
+  const comparable = Boolean(prev && entry && !entry.whole);
   // 고른 판보다 뒤에 전부개정이 있으면, 그 판의 같은 번호 조문은 지금 조문과 다른 조문일 수 있다.
-  const laterWhole = entry ? entries.find((e) => e.efYd > entry.efYd && /전부개정|폐지제정/.test(e.amendType)) : undefined;
+  const laterWhole = entry ? entries.find((e) => e.joEfYd > entry.joEfYd && e.whole) : undefined;
 
   return (
     <div>
@@ -128,7 +130,7 @@ export default function HistoryPanel({
                 .map((e, i) => ({ e, i }))
                 .reverse()
                 .map(({ e, i }) => (
-                  <option key={`${e.mst}-${e.efYd}`} value={i}>
+                  <option key={e.joEfYd} value={i}>
                     {entryLabel(e, now, i === current)}
                   </option>
                 ))}
@@ -138,11 +140,21 @@ export default function HistoryPanel({
             </NavButton>
           </div>
 
+          <p className="mt-1.5 text-xs text-gray-500">
+            {entry.amends.map((a, k) => (
+              <span key={a.mst + a.joEfYd}>
+                {k > 0 && " · "}
+                {dot(a.promulgatedAt)} {kindOf(a)}
+                {a.promulgationNo && <span className="text-gray-400">(제{a.promulgationNo}호)</span>}
+              </span>
+            ))}
+          </p>
+
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
             {comparable && prev ? (
               <label className="inline-flex cursor-pointer items-center gap-1.5">
                 <input type="checkbox" checked={showDiff} onChange={(e) => setShowDiff(e.target.checked)} className="accent-brand-600" />
-                직전 판({dot(prev.promulgatedAt)} {prev.amendType})과 바뀐 곳 표시
+                직전 판({dot(prev.joEfYd)} 시행)과 바뀐 곳 표시
               </label>
             ) : (
               <span>{prev ? "전부개정 판이라 직전 판과 비교하지 않습니다." : "처음 판입니다."}</span>
@@ -157,12 +169,12 @@ export default function HistoryPanel({
 
           {laterWhole && (
             <p className="mt-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
-              {dot(laterWhole.efYd)} 시행 전부개정 전의 판입니다. 번호가 같아도 지금 {label}와 다른 조문일 수 있습니다.
+              {dot(laterWhole.joEfYd)} 시행 전부개정 전의 판입니다. 번호가 같아도 지금 {label}와 다른 조문일 수 있습니다.
             </p>
           )}
 
           <VersionBody
-            key={`${entry.mst}-${entry.efYd}`}
+            key={entry.joEfYd}
             base={base}
             entry={entry}
             prev={comparable && showDiff ? prev : undefined}
@@ -178,7 +190,7 @@ export default function HistoryPanel({
 }
 
 function findCurrent(entries: HistoryEntry[], now: string): number {
-  for (let i = entries.length - 1; i >= 0; i--) if ((entries[i].joEfYd || entries[i].efYd) <= now) return i;
+  for (let i = entries.length - 1; i >= 0; i--) if (entries[i].joEfYd <= now) return i;
   return -1;
 }
 
