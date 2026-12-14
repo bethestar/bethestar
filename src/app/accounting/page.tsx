@@ -3,6 +3,8 @@ export const metadata = {
   description: "회계 관련 법령 및 기준 - 준비 중",
 };
 
+import Link from "next/link";
+
 export default function AccountingPage() {
   return (
     <div className="max-w-7xl mx-auto px-6 py-12">
@@ -12,6 +14,14 @@ export default function AccountingPage() {
           회계 관련 법령 및 기준을 제공할 예정입니다.
         </p>
       </div>
+
+      <Link
+        href="/accounting/accounts"
+        className="mb-8 block rounded-xl border border-gray-200 bg-white p-5 transition-colors hover:border-brand-300 hover:bg-brand-50"
+      >
+        <div className="text-lg font-bold text-gray-900">계정과목·코드 사전</div>
+        <div className="mt-1 text-sm text-gray-500">표준재무상태표·표준손익계산서 계정과목과 코드를 이름이나 번호로 찾아요.</div>
+      </Link>
 
       <div className="rounded-xl border border-gray-200 bg-gray-50 p-16 text-center">
         <div className="w-20 h-20 mx-auto mb-6 bg-gray-200 rounded-full flex items-center justify-center">
