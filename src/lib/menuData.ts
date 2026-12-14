@@ -263,8 +263,21 @@ export const communityCategories: CommunityCategory[] = [
   { id: "free", label: "자유", description: "실무자끼리 자유롭게 나누는 이야기" },
   { id: "office", label: "사무소 운영", description: "수임·기장료·직원·프로그램 등 사무소 운영 이야기" },
   { id: "bookkeeping", label: "경리 실무", description: "급여·4대보험·증빙·결산 등 경리 업무" },
+];
+
+/**
+ * 오픈 전까지 숨기는 게시판(2026-12-14 사용자 결정).
+ * 구인·구직: 비회원도 보고 검색할 수 있는 구인·구직 정보 제공은 「직업안정법」 제2조의2제8호·제23조제1항의
+ * 직업정보제공사업 신고 대상일 수 있다(고용노동부 해석 노동시장기구과-157, 2004.2.18). 신고 또는 회원 전용 여부를 정한 뒤 다시 연다.
+ * 다시 열려면 위 communityCategories 로 옮기고 HIDDEN_BOARD_IDS 에서 뺀다.
+ */
+export const hiddenCommunityCategories: CommunityCategory[] = [
   { id: "jobs", label: "구인·구직", description: "세무사무소·경리 채용과 구직" },
 ];
+
+/** 목록·인기글·검색에서 빼는 게시판 id. Supabase or()/not() 필터용 "(a,b)" 문자열도 함께 둔다. */
+export const HIDDEN_BOARD_IDS = hiddenCommunityCategories.map((c) => c.id);
+export const HIDDEN_BOARDS_FILTER = `(${HIDDEN_BOARD_IDS.join(",")})`;
 
 export interface MenuItem {
   id: string;
