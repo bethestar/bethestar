@@ -57,7 +57,7 @@ export async function signUpWithEmail(_prev: AuthState, form: FormData): Promise
     email,
     password,
     options: {
-      data: { nickname, role },
+      data: { nickname, role, terms_agreed_at: new Date().toISOString() },
       emailRedirectTo: `${await origin()}/auth/callback?next=/community`,
     },
   });
@@ -73,9 +73,11 @@ export async function signInWithKakao(form: FormData) {
   const supabase = await createClient();
   if (!supabase) redirect("/login");
   const next = safeNext(form.get("next"));
+  // 가입 화면에서 약관 동의 체크를 하고 누른 경우: 콜백에서 동의 일시를 남긴다
+  const agreed = form.get("agreed") === "1" ? "&agreed=1" : "";
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "kakao",
-    options: { redirectTo: `${await origin()}/auth/callback?next=${encodeURIComponent(next)}` },
+    options: { redirectTo: `${await origin()}/auth/callback?next=${encodeURIComponent(next)}${agreed}` },
   });
   if (error || !data.url) redirect("/login?error=kakao");
   redirect(await kakaoUrlWithoutEmail(data.url));
@@ -143,4 +145,18 @@ export async function deleteAccount(_prev: AuthState, form: FormData): Promise<A
   if (error) return { error: "탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요." };
   await supabase.auth.signOut();
   redirect("/?notice=bye");
+}
+
+/**
+ * 이용약관·개인정보 처리방침 동의(/agree 화면). 동의 일시는 로그인 계정 정보(user_metadata.terms_agreed_at)에 남긴다.
+ * 약관 시행(2026-12-14) 전에 가입한 회원과, 로그인 화면에서 카카오로 처음 들어와 동의 절차 없이 계정이 생긴 회원이 대상.
+ */
+export async function agreeTerms(form: FormData) {
+  const supabase = await createClient();
+  if (!supabase) redirect("/login");
+  const next = safeNext(form.get("next"));
+  if (form.get("agree") !== "on") redirect(`/agree?next=${encodeURIComponent(next)}&error=1`);
+  const { error } = await supabase.auth.updateUser({ data: { terms_agreed_at: new Date().toISOString() } });
+  if (error) redirect(`/agree?next=${encodeURIComponent(next)}&error=2`);
+  redirect(next);
 }
