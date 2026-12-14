@@ -166,7 +166,7 @@ export default function LotsLandTable({
         {lots.length > MAX_LOTS && <p>필지가 많아 앞의 {MAX_LOTS}필지만 합계에 넣었습니다.</p>}
         {done && platArea && Math.abs(diff) >= 0.01 && (
           <p>
-            면적 합계({num(sumArea)}㎡)가 건축물대장 대지면적({num(platArea)}㎡)과 {num(Math.abs(diff))}㎡ 다릅니다. 대장의 대지면적은 건축 당시 신고 면적이고, 부속지번 중 일부만 대지로 쓰는 경우가 있어 다를 수 있습니다.
+            면적 합계({num(sumArea)}㎡)가 건축물대장 대지면적({num(platArea)}㎡)과 {num(Math.abs(diff))}㎡ 다릅니다. 건축물대장·토지대장 원본으로 확인하세요.
           </p>
         )}
       </div>
