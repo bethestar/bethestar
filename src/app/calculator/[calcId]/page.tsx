@@ -1,18 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { use } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { use, useEffect } from "react";
 import { calculatorCategories } from "@/lib/menuData";
 import CarExpenseCalc from "@/components/calc/CarExpenseCalc";
 import AcquisitionTaxCalc from "@/components/calc/AcquisitionTaxCalc";
 import RetireSettleCalc from "@/components/calc/RetireSettleCalc";
+import BookkeepingDutyCalc from "@/components/calc/BookkeepingDutyCalc";
+import SimpleVatCalc from "@/components/calc/SimpleVatCalc";
 
 /** 실제로 계산되는 계산기. 모두 같은 틀(src/components/calc/CalcKit.tsx)을 쓴다. */
 const READY: Record<string, () => React.ReactElement> = {
   "car-expense": CarExpenseCalc,
   "retire-settle": RetireSettleCalc,
   "acquisition-tax-calc": AcquisitionTaxCalc,
+  "bookkeeping-duty": BookkeepingDutyCalc,
+  "simple-vat": SimpleVatCalc,
 };
 
 export default function CalculatorDetailPage({
@@ -21,7 +25,14 @@ export default function CalculatorDetailPage({
   params: Promise<{ calcId: string }>;
 }) {
   const { calcId } = use(params);
+  const router = useRouter();
+  // 거래처 휴·폐업 조회는 계산기 틀이 아니라 별도 화면(/biz-status, 회원 전용)에 있다
+  const moved = calcId === "biz-status";
+  useEffect(() => {
+    if (moved) router.replace("/biz-status");
+  }, [moved, router]);
   const searchParams = useSearchParams();
+  if (moved) return null;
   const mode = searchParams.get("mode") || "professional";
   const calc = calculatorCategories.find((c) => c.id === calcId);
   const Ready = READY[calcId];

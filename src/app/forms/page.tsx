@@ -16,6 +16,22 @@ export default function FormsPage() {
         </p>
       </div>
 
+      <Link
+        href="/forms/labor-contract"
+        className="mb-8 flex items-center gap-4 rounded-2xl border border-brand-200 bg-brand-50/60 p-5 transition hover:border-brand-400 hover:shadow-md"
+      >
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600">
+          <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h4M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15.5 14.5l2 2 3-3.5" />
+          </svg>
+        </div>
+        <div className="min-w-0">
+          <div className="font-semibold text-gray-900">근로계약서 작성기</div>
+          <div className="mt-0.5 text-sm text-gray-500">칸만 채우면 법정 명시사항이 다 들어간 계약서 · 최저임금·휴게 점검 · 인쇄·한글 저장</div>
+        </div>
+        <span className="ml-auto shrink-0 text-sm font-medium text-brand-700">작성하기 →</span>
+      </Link>
+
       <div className="mb-8 flex gap-3">
         {["PDF", "HWP"].map((format) => (
           <span
