@@ -17,6 +17,7 @@ import {
 } from "@/lib/menuData";
 import { REALTY_MENU } from "@/lib/realty/menu";
 import { resetHome } from "@/lib/homeReset";
+import { WORK_TOOLS } from "@/lib/workTools";
 
 // 펼침 메뉴 최대 높이: 화면 높이 - 상단 메뉴 아래 끝(--nav-bottom). 넘치면 메뉴 안에서 스크롤.
 const MENU_MAX_HEIGHT = "calc(100vh - var(--nav-bottom, 121px) - 8px)";
@@ -249,6 +250,26 @@ function AccountingMegaMenu() {
         <div className="mt-4 px-3 py-2 bg-gray-50 rounded-lg">
           <p className="text-xs text-gray-400">Coming Soon</p>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function ToolsMegaMenu() {
+  return (
+    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
+      <div className="p-6">
+        <h3 className="text-sm font-bold text-gray-900 mb-4">실무 도구</h3>
+        <ul className="space-y-2">
+          {WORK_TOOLS.map((l) => (
+            <li key={l.href}>
+              <Link href={l.href} className="block p-2.5 rounded-lg hover:bg-gray-50 transition-colors group">
+                <span className="block text-sm font-medium text-gray-700 group-hover:text-brand-700">{l.label}</span>
+                <span className="block text-xs text-gray-400">{l.desc}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   );
@@ -526,6 +547,21 @@ function MobileMenu({
                 </div>
               )}
 
+              {expandedMenu === "tools" && item.id === "tools" && (
+                <div className="pl-4 pb-2">
+                  {WORK_TOOLS.map((t) => (
+                    <Link
+                      key={t.href}
+                      href={t.href}
+                      onClick={onClose}
+                      className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
+                    >
+                      {t.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+
               {expandedMenu === "support" && item.id === "support" && (
                 <div className="pl-4 pb-2">
                   <Link
@@ -615,6 +651,8 @@ export default function Navbar() {
         return <OtherLawsMegaMenu />;
       case "calculator":
         return <CalculatorMegaMenu />;
+      case "tools":
+        return <ToolsMegaMenu />;
       case "realty":
         return <RealtyMegaMenu />;
       case "forms":
