@@ -22,6 +22,13 @@ export default function AccountingPage() {
         <div className="text-lg font-bold text-gray-900">계정과목·코드 사전</div>
         <div className="mt-1 text-sm text-gray-500">표준재무상태표·표준손익계산서 계정과목과 코드를 이름이나 번호로 찾아요.</div>
       </Link>
+      <Link
+        href="/biz-status"
+        className="mb-8 block rounded-xl border border-gray-200 bg-white p-5 transition-colors hover:border-brand-300 hover:bg-brand-50"
+      >
+        <div className="text-lg font-bold text-gray-900">사업자 상태 일괄조회</div>
+        <div className="mt-1 text-sm text-gray-500">거래처 사업자등록번호로 계속·휴업·폐업과 과세유형을 한 번에 확인해요. (회원)</div>
+      </Link>
 
       <div className="rounded-xl border border-gray-200 bg-gray-50 p-16 text-center">
         <div className="w-20 h-20 mx-auto mb-6 bg-gray-200 rounded-full flex items-center justify-center">
