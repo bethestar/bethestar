@@ -7,8 +7,8 @@ import Link from "next/link";
 
 export default function AccountingPage() {
   return (
-    <div className="max-w-7xl mx-auto px-6 py-12">
-      <div className="mb-10">
+    <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
+      <div className="mb-6 sm:mb-8">
         <h1 className="text-3xl font-bold text-gray-900 mb-2">회계</h1>
         <p className="text-gray-500 text-lg">
           회계 관련 법령 및 기준을 제공할 예정입니다.

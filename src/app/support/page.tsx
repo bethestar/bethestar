@@ -51,7 +51,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Sear
   const resultKey = JSON.stringify(query);
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-12">
+    <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-gray-900 mb-2">정부지원사업</h1>
         <p className="text-gray-500 text-lg">

@@ -8,8 +8,8 @@ export default function CalculatorPage() {
   const [mode, setMode] = useState<"professional" | "simple">("professional");
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-12">
-      <div className="mb-10">
+    <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
+      <div className="mb-6 sm:mb-8">
         <h1 className="text-3xl font-bold text-gray-900 mb-2">세액 계산기</h1>
         <p className="text-gray-500 text-lg">
           전문가용 정밀 계산기와 일반인을 위한 간편 계산기를 선택하세요.
