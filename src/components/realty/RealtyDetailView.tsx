@@ -158,7 +158,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
 }
 
 /** 건물정보 탭 안에서 가격 종류 고르기. 고른 필지는 따라간다. */
-function BuildingKindChips({ kind, pnu }: { kind: Kind; pnu: string }) {
+export function BuildingKindChips({ kind, pnu }: { kind: Kind | "std"; pnu: string }) {
   return (
     <nav aria-label="건물 가격 종류" className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-b border-gray-200 text-[15px] print:hidden">
       {BUILDING_KINDS.map((b) => (
