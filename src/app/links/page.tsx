@@ -10,7 +10,11 @@ export default function LinksPage() {
     <div className="mx-auto w-full max-w-5xl px-4 py-8">
       <h1 className="text-2xl font-extrabold text-gray-900">유용한 사이트</h1>
       <p className="mt-1 text-sm text-gray-500">세무 실무에 자주 여는 공공 사이트를 범주별로 모았어요. 누르면 새 창으로 열려요.</p>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* 폰·태블릿(lg 미만)에서는 제공하지 않는다 (workTools.ts pcOnly) */}
+      <p className="mt-6 rounded-xl border border-gray-200 bg-gray-50 px-5 py-8 text-center text-sm text-gray-600 lg:hidden">
+        유용한 사이트 모음은 PC에서 볼 수 있어요.
+      </p>
+      <div className="mt-6 hidden gap-4 lg:grid lg:grid-cols-3">
         {USEFUL_SITE_GROUPS.map((g, i) => {
           const shown = g.sites.slice(0, PREVIEW_COUNT);
           const rest = g.sites.slice(PREVIEW_COUNT);

@@ -549,7 +549,7 @@ function MobileMenu({
 
               {expandedMenu === "tools" && item.id === "tools" && (
                 <div className="pl-4 pb-2">
-                  {WORK_TOOLS.map((t) => (
+                  {WORK_TOOLS.filter((t) => !t.pcOnly).map((t) => (
                     <Link
                       key={t.href}
                       href={t.href}
