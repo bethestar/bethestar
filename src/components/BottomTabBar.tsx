@@ -35,7 +35,7 @@ const TABS: Tab[] = [
     label: "실무 도구",
     href: "/tools",
     match: (p) =>
-      p.startsWith("/tools") || p.startsWith("/close") || p.startsWith("/biz-status") || p.startsWith("/accounting/accounts") || p.startsWith("/links"),
+      p.startsWith("/tools") || p.startsWith("/close") || p.startsWith("/biz-status") || p.startsWith("/accounting/accounts"),
     icon: "M3 9h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM8 9V6a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3M3 13h18M11 13v2h2v-2",
   },
   {

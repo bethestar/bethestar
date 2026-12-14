@@ -387,7 +387,7 @@ function MobileMenu({
         </div>
 
         <nav className="p-2">
-          {mainMenuItems.map((item) => (
+          {mainMenuItems.filter((item) => !item.pcOnly).map((item) => (
             <div key={item.id} className="border-b border-gray-50">
               <button
                 onClick={() =>
@@ -549,7 +549,7 @@ function MobileMenu({
 
               {expandedMenu === "tools" && item.id === "tools" && (
                 <div className="pl-4 pb-2">
-                  {WORK_TOOLS.filter((t) => !t.pcOnly).map((t) => (
+                  {WORK_TOOLS.map((t) => (
                     <Link
                       key={t.href}
                       href={t.href}

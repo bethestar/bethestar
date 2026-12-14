@@ -13,7 +13,7 @@ export default function ToolsPage() {
       <p className="mt-1 text-sm text-gray-500">경리·기장 업무에 바로 쓰는 도구를 모았어요. 세액 계산은 계산기 메뉴에 있어요.</p>
       <ul className="mt-6 space-y-3">
         {WORK_TOOLS.map((t) => (
-          <li key={t.href} className={t.pcOnly ? "hidden lg:block" : undefined}>
+          <li key={t.href}>
             <Link href={t.href} className="block rounded-xl border border-gray-200 bg-white p-5 transition-colors hover:border-brand-300 hover:bg-brand-50">
               <span className="block text-lg font-bold text-gray-900">{t.label}</span>
               <span className="mt-1 block text-sm text-gray-500">{t.desc}</span>

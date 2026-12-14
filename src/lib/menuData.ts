@@ -292,6 +292,8 @@ export interface MenuItem {
   id: string;
   label: string;
   href: string;
+  /** PC(lg 이상) 상단 메뉴에만 둔다. 폰 메뉴 서랍·바닥글에서는 뺀다 */
+  pcOnly?: boolean;
 }
 
 export const mainMenuItems: MenuItem[] = [
@@ -303,6 +305,8 @@ export const mainMenuItems: MenuItem[] = [
   { id: "forms", label: "양식", href: "/forms" },
   { id: "community", label: "커뮤니티", href: "/community" },
   { id: "support", label: "지원사업", href: "/support" },
+  // 유용한 사이트 모음(/links)은 PC에서만 제공한다
+  { id: "links", label: "사이트 모음", href: "/links", pcOnly: true },
   // 회계는 아직 준비 중이라 맨 뒤
   { id: "accounting", label: "회계", href: "/accounting" },
 ];
