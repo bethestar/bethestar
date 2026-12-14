@@ -31,8 +31,9 @@ function cluster(values) {
 
 /** 쪽의 선을 이어진 묶음(표)으로 나눈다. 칸이 2개 이상인 것만 표로 본다. */
 export function findTables(page) {
-  const H = (page.rules ?? []).filter((r) => r[1] === r[3]).map(([x0, y, x1]) => ({ x0, x1, y }));
-  const V = (page.rules ?? []).filter((r) => r[0] === r[2]).map(([x, y0, , y1]) => ({ x, y0, y1 }));
+  const solid = (page.rules ?? []).filter((r) => r[4] !== 1); // 점선(그림의 화살표 줄)은 표 테두리로 보지 않는다
+  const H = solid.filter((r) => r[1] === r[3]).map(([x0, y, x1]) => ({ x0, x1, y }));
+  const V = solid.filter((r) => r[0] === r[2]).map(([x, y0, , y1]) => ({ x, y0, y1 }));
   if (!H.length || !V.length) return [];
   const all = [...H.map((h) => ({ h })), ...V.map((v) => ({ v }))];
   const parent = all.map((_, i) => i);
@@ -169,6 +170,77 @@ function cellParagraphs(rows, right, mainFs) {
   return paras;
 }
 
+
+const BRACKET = { "⎡": ["[", 0], "⎢": ["[", 1], "⎣": ["[", 2], "⎤": ["]", 0], "⎥": ["]", 1], "⎦": ["]", 2], "⎛": ["(", 0], "⎜": ["(", 1], "⎝": ["(", 2], "⎞": [")", 0], "⎟": [")", 1], "⎠": [")", 2] };
+
+/**
+ * 큰 괄호 조각(⎡⎢⎣ ⎛⎜⎝ …): 원문은 글자 조각을 위아래로 쌓아 괄호 하나를 만든다. 화면 글꼴로 쌓으면 틈이 벌어지므로
+ * 조각을 글자에서 빼고 괄호 하나로 묶어 돌려준다 → [모양 "[" "]" "(" ")", x0 %, x1 %, 위 y pt, 아래 y pt].
+ * rowSegs: 줄마다 글자 조각 배열 (빼낸 조각은 지운다), ys: 줄 세로 위치(pt), pct: x(pt) → %.
+ */
+export function pullBrackets(rowSegs, ys, pct) {
+  const pieces = [];
+  rowSegs.forEach((segs, i) => {
+    for (let k = segs.length - 1; k >= 0; k--) {
+      const t = segs[k].s.trim();
+      if (t.length === 1 && BRACKET[t]) {
+        pieces.push({ kind: BRACKET[t][0], part: BRACKET[t][1], x: segs[k].x, w: segs[k].w || segs[k].fs, fs: segs[k].fs, y: ys[i] });
+        segs.splice(k, 1);
+      }
+    }
+  });
+  // 가운데 조각(⎢ ⎥ ⎜ ⎟)은 세로 막대라 원문이 오른쪽 괄호에 ⎢ 를 쓰기도 한다 → 같은 x 에 쌓인 조각은 모양과 관계없이 한 괄호로 묶고,
+  // 모양은 위·아래 조각(⎡⎣ ⎤⎦ ⎛⎝ ⎞⎠)을 따른다.
+  pieces.sort((a, b) => a.x - b.x || a.y - b.y);
+  const groups = [];
+  for (const p of pieces) {
+    const g = groups.find((g) => !g.closed && Math.abs(g.x - p.x) < 1.5 && p.y - g.y1 < p.fs * 1.8);
+    if (g && p.part !== 0) {
+      g.y1 = p.y;
+      if (p.part === 2) {
+        g.closed = true;
+        g.kind = p.kind;
+        g.fixed = true;
+      }
+    } else groups.push({ kind: p.kind, fixed: p.part !== 1, x: p.x, w: p.w, fs: p.fs, y0: p.y, y1: p.y, closed: p.part === 2 });
+  }
+  const r1 = (v) => Math.round(v * 10) / 10;
+  return groups.map((g) => [g.kind, pct(g.x), pct(g.x + g.w), r1(g.y0 - g.fs * 0.78), r1(g.y1 + g.fs * 0.22)]);
+}
+
+/**
+ * 분수가 든 칸 → { box, ys, rules, fs, w } (상자와 같은 모양, x 는 칸 폭 %, y 는 첫 줄 기준 pt, w 는 칸 폭 pt).
+ * 글자 조각은 4pt 이내로 붙은 것만 잇는다 (분수 앞뒤 기호가 분자·분모에 붙지 않게).
+ */
+function drawnCell(rows, bars, x0, x1) {
+  rows = rows.filter((r) => r.segs?.length).sort((a, b) => a.y - b.y);
+  if (!rows.length) return null;
+  const pad = 4;
+  const w = x1 - x0 - pad * 2;
+  const px = (x) => Math.max(0, Math.min(100, Math.round(((x - x0 - pad) / w) * 1000) / 10));
+  const base = rows[0].y;
+  const ys = rows.map((r) => Math.round((r.y - base) * 10) / 10);
+  const segsList = rows.map((r) => [...r.segs]);
+  const br = pullBrackets(segsList, ys, px);
+  const box = segsList.map((segs) => {
+    const chunks = [];
+    let cur = null;
+    for (const sg of [...segs].sort((a, b) => a.x - b.x)) {
+      if (cur && sg.x - cur.end <= 4) {
+        if (sg.x - cur.end > 1.5) cur.s += " ";
+        cur.s += sg.s;
+        cur.end = sg.x + sg.w;
+      } else chunks.push((cur = { x: sg.x, s: sg.s, end: sg.x + sg.w }));
+    }
+    return chunks.map((c) => ({ x: px(c.x), s: c.s.replace(/\s+/g, " ").trim() })).filter((c) => c.s);
+  });
+  const rules = bars.map((h) => [px(h.x0), Math.round((h.y - base) * 10) / 10, px(h.x1), Math.round((h.y - base) * 10) / 10]);
+  const count = new Map();
+  for (const r of rows) for (const sg of r.segs) count.set(Math.round(sg.fs * 2) / 2, (count.get(Math.round(sg.fs * 2) / 2) ?? 0) + sg.s.trim().length);
+  const fs = [...count].sort((a, b) => b[1] - a[1])[0][0];
+  return br.length ? { box, ys, rules, br, fs, w: Math.round(w) } : { box, ys, rules, fs, w: Math.round(w) };
+}
+
 /**
  * 표 하나를 만든다. lines: 표 안에 든 글자 줄 [{ y, segs }], fills: 쪽의 색 채운 네모.
  * 돌려줌: { cols, rows, stray } — stray 는 칸 밖으로 나간 글자 조각 수(점검용)
@@ -219,7 +291,12 @@ export function buildTable(t, lines, fills) {
     const x1 = t.xs[cell.c1 + 1];
     const y0 = t.ys[cell.r0];
     const y1 = t.ys[cell.r1 + 1];
-    const out = { p: cellParagraphs(content.get(cell), x1, mainFs) };
+    // 칸 안의 분수 가로선(칸 테두리에 닿지 않는 짧은 가로선)이 있으면 글자를 원문 위치대로 놓고 선을 그린다
+    const bars = t.H.filter((h) => h.y > y0 + TOL && h.y < y1 - TOL && h.x0 > x0 + 2 && h.x1 < x1 - 2);
+    // 여러 줄에 걸친 큰 괄호(⎡⎢⎣ 조각)가 든 칸도 같은 방식으로 그린다
+    const hasBracket = content.get(cell).some((r) => r.segs?.some((sg) => /^[⎡⎢⎣⎤⎥⎦⎛⎜⎝⎞⎟⎠]$/.test(sg.s.trim())));
+    const drawn = (bars.length || hasBracket) && !content.get(cell).some((r) => r.grid) ? drawnCell(content.get(cell), bars, x0, x1) : null;
+    const out = { p: drawn ? [drawn] : cellParagraphs(content.get(cell), x1, mainFs) };
     if (cell.c1 > cell.c0) out.cs = cell.c1 - cell.c0 + 1;
     if (cell.r1 > cell.r0) out.rs = cell.r1 - cell.r0 + 1;
     const area = (x1 - x0) * (y1 - y0);

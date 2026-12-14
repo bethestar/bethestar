@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { RuleBoxLine, RuleGrid, RuleKind, RuleParagraph, TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
+import type { RuleBoxLine, RuleBracket, RuleGrid, RuleLine, RuleRect, RuleKind, RuleParagraph, TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
 import MobileToc from "./MobileToc";
+import PcToc from "./PcToc";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900",
@@ -48,7 +49,14 @@ export default function TaxRuleText({
           <p className="text-xs font-semibold text-gray-400 mb-2">
             목차 · {live.length}개 {unit}
           </p>
-          <Toc items={items} />
+          {/* 법령 본문과 같은 목차: 본문을 스크롤하면 지금 읽는 항목을 주황 음영으로 따라 표시 */}
+          <PcToc
+            items={items.map((i, k) =>
+              i.kind === "heading"
+                ? { kind: "heading" as const, key: `h${k}`, level: i.level, text: i.text }
+                : { kind: "article" as const, key: i.anchor, anchor: i.anchor, label: i.no, title: i.title },
+            )}
+          />
         </nav>
       </aside>
 
@@ -75,27 +83,6 @@ export default function TaxRuleText({
         )}
       </article>
     </div>
-  );
-}
-
-function Toc({ items }: { items: (TaxRuleHeading | TaxRule)[] }) {
-  return (
-    <ul className="space-y-0.5 text-sm">
-      {items.map((item, i) =>
-        item.kind === "heading" ? (
-          <li key={`h${i}`} className={`pt-3 pb-1 font-semibold text-gray-800 ${item.level >= 2 ? "pl-2 text-xs text-gray-600" : ""}`}>
-            {item.text}
-          </li>
-        ) : (
-          <li key={item.anchor}>
-            <a href={`#${item.anchor}`} className="block truncate rounded px-2 py-1 text-gray-600 hover:bg-brand-50 hover:text-brand-700">
-              <span className="text-gray-400 mr-1">{item.no}</span>
-              {item.title}
-            </a>
-          </li>
-        ),
-      )}
-    </ul>
   );
 }
 
@@ -149,6 +136,7 @@ function Paragraph({ p }: { p: RuleParagraph }) {
   if ("sub" in p) return <p className="pt-2 font-semibold text-gray-900">{p.sub}</p>;
   if ("table" in p) return <TableBlock rows={p.table} />;
   if ("grid" in p) return <GridBlock grid={p.grid} />;
+  if ((p.rules?.length || p.fills?.length || p.br?.length) && p.ys) return <DrawnBox lines={p.box} ys={p.ys} rules={p.rules ?? []} fills={p.fills} br={p.br} fs={p.fs} plain={p.plain === 1} />;
   return <BoxBlock lines={p.box} ys={p.ys} />;
 }
 
@@ -206,7 +194,12 @@ function GridBlock({ grid, nested }: { grid: RuleGrid; nested?: boolean }) {
                     className={`border border-gray-300 px-2.5 py-1.5 align-top ${cell.h ? "bg-gray-100 text-center font-semibold text-gray-800" : "text-left font-normal"}`}
                   >
                     {cell.p.map((raw, k) => {
-                      if (typeof raw !== "string") return <GridBlock key={k} grid={raw.grid} nested />;
+                      if (typeof raw !== "string")
+                        return "grid" in raw ? (
+                          <GridBlock key={k} grid={raw.grid} nested />
+                        ) : (
+                          <DrawnBox key={k} lines={raw.box} ys={raw.ys} rules={raw.rules} fills={raw.fills} br={raw.br} fs={raw.fs} w={raw.w} bare />
+                        );
                       const ind = raw.match(/^\{>(\d)\}/);
                       const para = ind ? raw.slice(ind[0].length) : raw;
                       return (
@@ -290,6 +283,104 @@ function BoxBlock({ lines, ys }: { lines: RuleBoxLine[]; ys?: number[] }) {
   );
 }
 
+/**
+ * 선이 든 상자(시간 흐름 그림·흐름도·산식 테두리): 글자와 선을 모두 원문 위치(pt → px)에 그린다.
+ * 글자 줄 y 는 원문 글자 밑줄(baseline) 위치라, 24px 줄 상자 안 글자 밑줄(약 17px)에 맞춰 선을 내린다.
+ */
+function DrawnBox({
+  lines,
+  ys,
+  rules,
+  fills = [],
+  br = [],
+  fs = 10,
+  w = BOX_BODY_PT,
+  bare,
+  plain,
+}: {
+  lines: RuleBoxLine[];
+  ys: number[];
+  rules: RuleLine[];
+  fills?: RuleRect[];
+  br?: RuleBracket[];
+  fs?: number;
+  /** 원문 폭(pt) */
+  w?: number;
+  /** 표 칸 안: 테두리·바탕 없이 */
+  bare?: boolean;
+  /** 본문 글자로 쓴 산식: 본문 글자 크기(15px)로, 테두리·바탕 없이 왼쪽부터 */
+  plain?: boolean;
+}) {
+  // 원문 1pt → 화면 px: 원문 글자(fs pt)가 화면 13px 이 되게. 글자·선·줄 간격을 모두 같은 비율로 줄여야 선이 글자와 맞는다.
+  const fontPx = plain ? 15 : 13;
+  const k = fontPx / fs;
+  // 글자 줄 높이 안에서 밑줄(baseline)이 줄 위치 + BOX_BASELINE_PX 에 오게 내리는 값
+  const textTop = plain ? BOX_BASELINE_PX - 15.3 : BOX_BASELINE_PX - 12.5;
+  const top = Math.min(0, ...rules.map((r) => r[1]), ...fills.map((r) => r[1]), ...br.map((b) => b[3])) - 4;
+  const bottom = Math.max(ys[ys.length - 1] ?? 0, ...rules.map((r) => r[3]), ...fills.map((r) => r[3]), ...br.map((b) => b[4]));
+  const py = (y: number) => (y - top) * k;
+  return (
+    <div className={bare ? "" : plain ? "my-1 overflow-x-auto" : "my-2 overflow-x-auto rounded-lg border border-gray-200 bg-gray-50"}>
+      <div
+        className={`${bare || plain ? "" : "mx-auto px-3 py-2"} ${plain ? "text-[15px] leading-5" : "text-[13px] leading-4"} text-gray-700`}
+        style={{ width: `${Math.round(w * k) + (bare || plain ? 0 : 24)}px` }}
+      >
+        <div className="relative" style={{ height: `${py(bottom) + 22}px` }}>
+          <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+            {rules.map(([x0, y0, x1, y1, dotted], i) => (
+              <line
+                key={i}
+                x1={`${x0}%`}
+                y1={py(y0) + BOX_BASELINE_PX}
+                x2={`${x1}%`}
+                y2={py(y1) + BOX_BASELINE_PX}
+                stroke="#6b7280"
+                strokeWidth="1"
+                strokeDasharray={dotted ? "2 3" : undefined}
+              />
+            ))}
+            {br.map(([kind, x0, x1, y0, y1], i) => {
+              // 큰 괄호: 원문 조각 글자 대신 한 줄로 그린다. x 는 % 라 px 로 바꿔 path 를 만든다.
+              const W = w * k;
+              const a = (x0 / 100) * W;
+              const b = (x1 / 100) * W;
+              const t = py(y0) + BOX_BASELINE_PX;
+              const u = py(y1) + BOX_BASELINE_PX;
+              const m = (a + b) / 2;
+              const d =
+                kind === "["
+                  ? `M${m + (b - m) * 0.6} ${t} H${m} V${u} H${m + (b - m) * 0.6}`
+                  : kind === "]"
+                    ? `M${m - (m - a) * 0.6} ${t} H${m} V${u} H${m - (m - a) * 0.6}`
+                    : kind === "("
+                      ? `M${b - 1} ${t} Q${a - 1} ${(t + u) / 2} ${b - 1} ${u}`
+                      : `M${a + 1} ${t} Q${b + 1} ${(t + u) / 2} ${a + 1} ${u}`;
+              return <path key={`b${i}`} d={d} fill="none" stroke="#374151" strokeWidth="1" />;
+            })}
+            {/* 칸(색 채운 네모)은 선 위에 덮는다: 원문 화살표 줄은 칸 가장자리에서 끝난다 */}
+            {fills.map(([x0, y0, x1, y1], i) => (
+              <rect key={`f${i}`} x={`${x0}%`} y={py(y0) + BOX_BASELINE_PX} width={`${x1 - x0}%`} height={(y1 - y0) * k} rx="4" fill="#e5e7eb" />
+            ))}
+          </svg>
+          {lines.map((line, j) =>
+            line.map((c, i) => (
+              <span key={`${j}-${i}`} className="absolute whitespace-nowrap" style={{ left: `${c.x}%`, top: `${py(ys[j]) + textTop}px` }}>
+                {withSup(c.s)}
+              </span>
+            )),
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 집행기준 PDF 본문 폭(pt): 상자 x(%)의 기준 (scripts/lib/execPdf.mjs LEFT~RIGHT) */
+const BOX_BODY_PT = 484;
+
+/** 24px 줄 상자 안에서 13px 글자의 밑줄(baseline) 위치(px) */
+const BOX_BASELINE_PX = 17;
+
 /** 상자 줄 사이가 이보다 좁으면(pt) 겹쳐 놓인 줄로 본다. 보통 줄 간격은 13~16pt */
 const BOX_STACK_GAP = 11;
 /** 겹쳐 그릴 때 원문 1pt 를 몇 px 로: 원문 두 줄 간격(약 14.7pt)이 화면 한 줄(24px)이 되게 */
@@ -318,6 +409,8 @@ function renderParagraph(text: string) {
       <span key={i} className="text-xs text-gray-400">
         {part}
       </span>
+    ) : part.includes("{^") ? (
+      <span key={i}>{withSup(part)}</span>
     ) : (
       part
     ),
