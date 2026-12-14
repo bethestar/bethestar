@@ -19,6 +19,8 @@ export interface Post {
 
 export interface PostDetail extends Post {
   body: string;
+  /** 로그아웃이라 본문을 받지 못함(글 내용은 회원만) */
+  bodyHidden?: boolean;
   authorId: string;
   createdAtIso: string;
   edited?: boolean;
@@ -42,6 +44,18 @@ export interface Comment {
 /** 세무 Q&A 말머리 */
 export const QNA_TAGS = ["양도", "상증", "법인", "소득", "부가"] as const;
 export const ROLES = ["세무사", "사무소 직원", "경리", "기타"] as const;
+
+/**
+ * 세무사 전용 게시판. 하시는 일이 '세무사'인 회원만 목록·본문·댓글을 읽고 쓴다
+ * (DB 규칙: supabase/migrations/0010_members_only.sql). 베타 동안은 별도 인증 없이 본인이 고른 구분으로 판단한다.
+ */
+export const SEMUSA_BOARD = "semusa";
+export const SEMUSA_ROLE = "세무사";
+
+/** 이 게시판 글을 볼 수 있는가. role 은 로그인한 회원의 하시는 일(로그아웃이면 undefined) */
+export function canSeeBoard(boardId: string, role?: string): boolean {
+  return boardId !== SEMUSA_BOARD || role === SEMUSA_ROLE;
+}
 
 export const ANSWER_LABEL: Record<AnswerState, string> = {
   waiting: "답변 대기",

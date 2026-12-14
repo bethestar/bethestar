@@ -496,6 +496,7 @@ async function PostResults({ q, page, perPage, paged = false }: { q: string; pag
   return (
     <>
       {data.total > 0 && <p className="pt-2 text-sm text-gray-500">{data.total.toLocaleString("ko-KR")}건 · 최신순</p>}
+      {data.titleOnly && <p className="pt-1 text-xs text-gray-400">로그인하지 않아 글 제목에서만 찾았어요. 로그인하면 본문까지 찾습니다.</p>}
       <PostList posts={data.items} emptyText="이 검색어가 들어간 글이 없어요." compact={!paged} />
       {paged && <Pager q={q} type="post" page={page} total={data.total} perPage={perPage} />}
     </>

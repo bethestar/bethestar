@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { communityCategories } from "@/lib/menuData";
-import { QNA_TAGS } from "@/lib/community";
+import { QNA_TAGS, SEMUSA_BOARD } from "@/lib/community";
 
 export interface FormState {
   error?: string;
@@ -44,7 +44,11 @@ export async function createPost(_prev: FormState, form: FormData): Promise<Form
     .insert({ board_id: boardId, tag, title, body, author_id: user.id })
     .select("id")
     .single();
-  if (error || !data) return { error: "글을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
+  if (error || !data) {
+    // 세무사 전용 게시판은 DB 규칙(0010)이 세무사가 아닌 회원의 글을 거절한다(42501)
+    if (boardId === SEMUSA_BOARD && error?.code === "42501") return { error: "세무사 회원만 글을 쓸 수 있어요." };
+    return { error: "글을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
+  }
 
   revalidatePath("/community", "layout");
   revalidatePath("/");

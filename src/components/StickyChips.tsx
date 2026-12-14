@@ -9,6 +9,8 @@ export interface Chip {
   active?: boolean;
   /** 맨 앞 "인기" 같은 칩에 붙는 작은 불꽃 아이콘 */
   flame?: boolean;
+  /** 세무사 전용처럼 일부 회원만 보는 칩에 붙는 작은 자물쇠 아이콘 */
+  lock?: boolean;
   /** 이 칩 앞에 옅은 세로 구분선 (법령 분야: 세법 | 일반 법) */
   dividerBefore?: boolean;
 }
@@ -62,6 +64,11 @@ export default function StickyChips({ label, chips, action }: { label: string; c
               {c.flame && (
                 <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-brand-600" fill="currentColor" aria-hidden="true">
                   <path d="M12 2c.5 3.2-1.1 5-2.6 6.7C7.9 10.4 6.5 12 6.5 14.6A5.5 5.5 0 0 0 12 20a5.5 5.5 0 0 0 5.5-5.4c0-2.3-1.1-4-2.3-5.2.1 1.6-.4 2.8-1.5 3.4.4-3.6-.6-7.6-1.7-10.8z" />
+                </svg>
+              )}
+              {c.lock && (
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 text-gray-500" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 1 1 6 0v3H9z" />
                 </svg>
               )}
               {c.label}
