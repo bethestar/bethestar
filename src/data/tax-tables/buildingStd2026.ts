@@ -445,7 +445,7 @@ const ACCESSORY = /주차장|기계실|보일러실|대피소|옥탑|물탱크|�
  * (고시는 "바닥면적의 합계" 기준이라 여러 층에 걸친 시설은 사용자가 바꿔야 한다).
  * accessory: 주차장·기계실 등 부속시설이면 true (용도는 건물 주용도를 쓴다).
  */
-export function guessFloorUse(purpose: string, etc: string, area: number | null): { useNo: number | null; accessory: boolean } {
+export function guessFloorUse(purpose: string, etc: string, area: number | null): { useNo: number | null; accessory: boolean; assumed?: boolean } {
   const t = etc.replace(/\s/g, "");
   const a = area ?? 0;
   if (t && ACCESSORY.test(t)) return { useNo: null, accessory: true };
@@ -456,7 +456,11 @@ export function guessFloorUse(purpose: string, etc: string, area: number | null)
   if (/노래연습장|안마시술소|비디오물감상실|게임제공업|사행/.test(t)) return { useNo: 40, accessory: false };
   if (/인터넷컴퓨터게임|PC방|피시방/i.test(t)) return { useNo: a >= 500 ? 40 : 41, accessory: false };
   if (/목욕장|목욕탕|사우나|찜질/.test(t)) return { useNo: a >= 3000 ? 37 : a >= 1000 ? 38 : 39, accessory: false };
-  return { useNo: guessUse(purpose) ?? (t ? guessUse(t) : null), accessory: false };
+  const base = guessUse(purpose) ?? (t ? guessUse(t) : null);
+  // 대장에 업종 없이 "위락시설"만 적힌 경우: 지수가 140·130·120·115·105·90으로 갈리지만 대장만으로 못 고른다.
+  // 사용자 결정(12/14)으로 풍속영업시설 40번(105)을 기본값으로 두고 화면에 확인 안내를 띄운다(assumed).
+  if (base === null && /위락/.test(`${purpose}${t}`)) return { useNo: 40, accessory: false, assumed: true };
+  return { useNo: base, accessory: false };
 }
 
 /** 상가 1·2층 조정률(20·21번)을 쓰는 용도 번호 — 해설 44쪽 (5). 격리병원·제조업소·종교집회장은 번호로 가릴 수 없어 사용자가 고친다. */

@@ -237,12 +237,13 @@ function initialParts(b: BuildingInfo | null, floors: FloorInfo[]): EditPart[] {
       builtYear,
       positionNo: autoPosition({ underground: isUnder(f), floorNo: f.floorNo, floorsUp, useNo, accessory: g.accessory }),
       guessed: { structure: st !== null, use: useNo !== null },
+      assumed: g.assumed,
       source: `대장: ${[f.purpose, f.etcPurpose].filter(Boolean).join(" · ") || "-"}${f.structure && f.structure !== b?.structure ? ` · ${f.structure}` : ""}`,
     };
   });
 }
 
-type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean }; source?: string };
+type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean }; source?: string; assumed?: boolean };
 
 function Calculator({ tax, building, floors, lots }: { tax: Tax; building: BuildingInfo | null; floors: FloorInfo[]; lots: LotLand[] }) {
   const gift = tax === "gift";
@@ -314,7 +315,7 @@ function Calculator({ tax, building, floors, lots }: { tax: Tax; building: Build
               </label>
               <label className="col-span-2 min-w-0 sm:col-span-1">
                 <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">용도</span>
-                <select aria-label="용도" value={p.useNo} onChange={(e) => set(i, { useNo: Number(e.target.value) })} className={p.useNo ? field : fieldWarn}>
+                <select aria-label="용도" value={p.useNo} onChange={(e) => set(i, { useNo: Number(e.target.value) })} className={p.useNo && !(p.assumed && p.guessed?.use) ? field : fieldWarn}>
                   <option value={0}>용도 고르기</option>
                   {[...new Set(USES.map((u) => u.group))].map((g) => (
                     <optgroup key={g} label={g}>
@@ -377,6 +378,9 @@ function Calculator({ tax, building, floors, lots }: { tax: Tax; building: Build
               <p className="mt-1.5 text-[12px] text-gray-400 sm:ml-[6rem]">
                 {p.source}
                 {(p.guessed?.structure || p.guessed?.use) && " → 자동 선택, 다르면 바꾸세요"}
+                {p.assumed && p.guessed?.use && (
+                  <span className="block text-amber-700">대장에 업종이 없어 풍속영업시설(105)로 골랐어요. 유흥주점(130)·단란주점(115)·무도장(140) 등이면 바꾸세요.</span>
+                )}
               </p>
             )}
           </fieldset>
