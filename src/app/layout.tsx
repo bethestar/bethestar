@@ -9,6 +9,7 @@ import Footer from "@/components/Footer";
 import BottomTabBar from "@/components/BottomTabBar";
 import ScrollTopButton from "@/components/ScrollTopButton";
 import UrlNoticeToast from "@/components/notice/UrlNoticeToast";
+import IdleLogout from "@/components/auth/IdleLogout";
 import { siteIndexable } from "@/lib/siteIndexing";
 
 const geistMono = Geist_Mono({
@@ -56,6 +57,8 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <UrlNoticeToast />
         </Suspense>
+        {/* 로그인 유지를 고르지 않은 회원: 2시간 동안 활동이 없으면 로그아웃 */}
+        <IdleLogout />
       </body>
     </html>
   );
