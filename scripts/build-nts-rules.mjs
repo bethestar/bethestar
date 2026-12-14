@@ -16,7 +16,7 @@ import { readFileSync, readdirSync, writeFileSync, mkdirSync, existsSync } from 
 import { gunzipSync } from "node:zlib";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { splitExecItems } from "./lib/execPdf.mjs";
+import { splitExecItems, tableStats } from "./lib/execPdf.mjs";
 import { parseLocalRules } from "./lib/localRules.mjs";
 import { markStaleLinks } from "./lib/staleLinks.mjs";
 
@@ -317,6 +317,8 @@ function buildExe(report) {
         items.push(rule);
         total++;
       }
+      const strayHere = tableStats.stray.splice(0);
+      for (const st of strayHere) problems.push(`${st.no}: 표 칸 밖으로 나간 글자 조각 ${st.n}개`);
       report.push(`[집행기준] ${book.name} ${book.rgtYr} → ${site}: ${toc.filter((t) => !t.heading).length}개, 문제 ${problems.length}`);
       for (const p of problems) report.push(`    ${p}`);
     }

@@ -31,8 +31,26 @@ export interface TaxRule {
 /** 표·사례 상자 한 줄: 글자 묶음과 본문 폭 대비 x 위치(%) — 집행기준 PDF 의 칸 배치를 그대로 옮긴 것 */
 export type RuleBoxLine = { x: number; s: string }[];
 
-/** 문단: 글, 소제목("사례" 등), 표·사례 상자 */
-export type RuleParagraph = string | { sub: string } | { box: RuleBoxLine[] };
+/**
+ * 표 칸: p 는 칸 안 문단. 문단 글의 "{^1)^}" 은 위첨자(주석 번호), "\n" 은 원문 줄바꿈, 맨 앞 "{>1}" 은 들여쓰기 단계.
+ * cs·rs 는 합친 칸 수(colSpan·rowSpan), h 는 머리 칸. 합친 칸은 왼쪽 위 줄에만 있다.
+ */
+export interface RuleTableCell {
+  /** 문단 글, 또는 칸 안에 든 작은 표 */
+  p: (string | { table: RuleTable })[];
+  cs?: number;
+  rs?: number;
+  h?: 1;
+}
+
+/** 집행기준 PDF 의 표 — 테두리 선으로 칸을 나눈 것 (scripts/lib/execTable.mjs). cols 는 칸 폭(%) */
+export interface RuleTable {
+  cols: number[];
+  rows: RuleTableCell[][];
+}
+
+/** 문단: 글, 소제목("사례" 등), 표, 칸 없는 상자(계산식·사례) */
+export type RuleParagraph = string | { sub: string } | { table: RuleTable } | { box: RuleBoxLine[] };
 
 export type RuleKind = "bsc" | "exe" | "local";
 
