@@ -8,8 +8,8 @@ export const metadata = {
 
 export default function FormsPage() {
   return (
-    <div className="max-w-7xl mx-auto px-6 py-12">
-      <div className="mb-10">
+    <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
+      <div className="mb-6 sm:mb-8">
         <h1 className="text-3xl font-bold text-gray-900 mb-2">실무 양식</h1>
         <p className="text-gray-500 text-lg">
           세법별 법·시행령·시행규칙의 별지 서식을 국가법령정보센터 원문 파일(PDF·HWP)로 받을 수 있어요.
