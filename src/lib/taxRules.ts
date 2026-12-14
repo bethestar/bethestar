@@ -29,7 +29,8 @@ export interface TaxRule {
 }
 
 /** 표·사례 상자 한 줄: 글자 묶음과 본문 폭 대비 x 위치(%) — 집행기준 PDF 의 칸 배치를 그대로 옮긴 것 */
-export type RuleBoxLine = { x: number; s: string }[];
+/** 상자 한 줄의 글자 조각: x 는 본문 폭 %, f 는 원문 글자 크기(pt, 상자 기본 크기와 다를 때만) */
+export type RuleBoxLine = { x: number; s: string; f?: number; w?: number }[];
 
 /** 문단: 글, 소제목("사례" 등), 표·사례 상자, 칸 표(사무처리규정 원문의 표) */
 /**
@@ -48,21 +49,27 @@ export interface RuleGridCell {
 export interface RuleGrid {
   cols: number[];
   rows: RuleGridCell[][];
+  /** 원문에서 본문보다 좁게 들여 쓴 표: 폭·왼쪽 들여쓰기(본문 폭 %) */
+  w?: number;
+  x?: number;
 }
 
 /**
  * 선을 그리는 상자(분수·시간 흐름 그림 등): 줄마다 세로 위치 ys(pt), 선 rules [x0 %, y0 pt, x1 %, y1 pt], 본문 글자 크기 fs(pt),
  * 폭 w(pt, 없으면 본문 폭). 표 칸 안의 분수도 같은 모양으로 넣는다.
  */
-export type RuleDrawnBox = { box: RuleBoxLine[]; ys: number[]; rules: RuleLine[]; fills?: RuleRect[]; br?: RuleBracket[]; fs?: number; w?: number };
+/** frames: 둥근 모서리 네모·타원 테두리, marks: 화살촉 같은 작은 채운 도형 꼭짓점 [x %, y pt, …] */
+export type RuleDrawnBox = { box: RuleBoxLine[]; ys: number[]; rules: RuleLine[]; fills?: RuleRect[]; frames?: RuleRect[]; marks?: number[][]; polys?: RulePoly[]; br?: RuleBracket[]; fs?: number; w?: number };
 /** 여러 줄에 걸친 큰 괄호 [모양, x0 %, x1 %, 위 y pt, 아래 y pt] */
 export type RuleBracket = ["[" | "]" | "(" | ")", number, number, number, number];
 /** 선 [x0 %, y0 pt, x1 %, y1 pt, 점선이면 1] */
 export type RuleLine = [number, number, number, number] | [number, number, number, number, number];
 /** 색 채운 네모 [x0 %, y0 pt, x1 %, y1 pt] */
-export type RuleRect = [number, number, number, number];
+export type RuleRect = [number, number, number, number] | [number, number, number, number, string];
+/** 네모가 아닌 채운 도형(둥근 칸, 꺾인 화살표 줄): 색, 꼭짓점 [x %, y pt, …] */
+export type RulePoly = { c: string; p: number[] };
 
-export type RuleParagraph = string | { sub: string } | { box: RuleBoxLine[]; ys?: number[]; rules?: RuleLine[]; fills?: RuleRect[]; br?: RuleBracket[]; fs?: number; plain?: 1 } | { table: string[][] } | { grid: RuleGrid };
+export type RuleParagraph = string | { sub: string } | { box: RuleBoxLine[]; ys?: number[]; rules?: RuleLine[]; fills?: RuleRect[]; frames?: RuleRect[]; marks?: number[][]; polys?: RulePoly[]; br?: RuleBracket[]; fs?: number; plain?: 1 } | { table: string[][] } | { grid: RuleGrid };
 
 /** bsc 통칙, exe 집행기준, local 지방세 운영예규, office 국세청 사무처리규정(훈령) */
 export type RuleKind = "bsc" | "exe" | "local" | "office";
