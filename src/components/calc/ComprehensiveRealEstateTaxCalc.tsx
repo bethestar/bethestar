@@ -14,6 +14,7 @@ import {
   type Status,
   type Who,
 } from "@/lib/calc/comprehensiveRealEstateTax";
+import PriceFinder from "./PriceFinder";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Segmented, Select, Steps, lawUrl, useSavedState, won } from "./CalcKit";
 
 type HouseState = {
@@ -502,18 +503,44 @@ function HouseRow({
   onDelete: () => void;
 }) {
   const [more, setMore] = useState(false);
+  const [find, setFind] = useState(false);
+  const [filled, setFilled] = useState("");
   const couple = status === "couple";
   const spouse = couple && h.sharePct !== null && h.sharePct < 100 ? Math.round((100 - h.sharePct) * 100) / 100 : null;
   return (
     <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-3">
-      <div className="mb-2 flex items-center justify-between">
+      <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-[13px] font-semibold text-gray-700">주택 {k + 1}</span>
+        <span className="ml-auto" />
+        <button
+          type="button"
+          onClick={() => setFind(!find)}
+          aria-expanded={find}
+          className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold ${find ? "bg-gray-900 text-white" : "bg-brand-50 text-brand-700 hover:bg-brand-100"}`}
+        >
+          {find ? "닫기" : "주소로 찾기"}
+        </button>
         {canDelete && (
           <button type="button" onClick={onDelete} className="rounded-lg px-2 py-1 text-xs text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label={`주택 ${k + 1} 삭제`}>
             삭제
           </button>
         )}
       </div>
+      {find && (
+        <div className="mb-2">
+          <PriceFinder
+            mode="house"
+            year={2026}
+            onApply={(f) => {
+              onChange({ ...(f.now !== null ? { price: f.now } : {}), prevPrice: f.prev });
+              setFilled(f.label);
+              setFind(false);
+              setMore(true);
+            }}
+          />
+        </div>
+      )}
+      {filled && !find && <p className="mb-1.5 truncate text-xs text-gray-500">📍 {filled}</p>}
       <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-2">
         <Field label="공시가격(주택 전체)">
           <MoneyInput ariaLabel={`주택 ${k + 1} 공시가격`} value={h.price} onChange={(v) => onChange({ price: v })} />
@@ -578,12 +605,59 @@ function LandCard({
   onChange: (p: { price: number | null; prop: number | null; prev: number | null; prevTotal: number | null }) => void;
 }) {
   const [more, setMore] = useState(false);
+  const [find, setFind] = useState(false);
+  const [lots, setLots] = useState<string[]>([]);
   const v = { price, prop, prev, prevTotal };
   return (
     <Card title={title} aside={<span className="text-xs text-gray-400">{hint}</span>}>
       <Field label="개별공시지가 × 면적 합계(2026.1.1.)" hint={title.startsWith("종합") ? "나대지·잡종지 등" : "상가·사무실 등 건물의 부속토지"}>
         <MoneyInput ariaLabel={`${title} 공시가격 합계`} value={price} onChange={(x) => onChange({ ...v, price: x })} />
       </Field>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setFind(!find)}
+          aria-expanded={find}
+          className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold ${find ? "bg-gray-900 text-white" : "bg-brand-50 text-brand-700 hover:bg-brand-100"}`}
+        >
+          {find ? "닫기" : "필지 주소로 더하기"}
+        </button>
+        {lots.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setLots([]);
+              onChange({ ...v, price: null, prev: null });
+            }}
+            className="min-h-8 rounded-lg px-2 text-xs text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+          >
+            더한 필지 {lots.length}개 비우기
+          </button>
+        )}
+      </div>
+      {find && (
+        <div className="mt-2">
+          <PriceFinder
+            mode="land"
+            year={2026}
+            applyLabel="합계에 더하기"
+            onApply={(f) => {
+              onChange({ ...v, price: (price ?? 0) + (f.now ?? 0), prev: f.prev === null || (lots.length > 0 && prev === null) ? null : (prev ?? 0) + f.prev });
+              setLots([...lots, f.label]);
+              setMore(true);
+            }}
+          />
+        </div>
+      )}
+      {lots.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-xs text-gray-500">
+          {lots.map((l, i) => (
+            <li key={i} className="truncate">
+              📍 {l}
+            </li>
+          ))}
+        </ul>
+      )}
       <button type="button" onClick={() => setMore(!more)} className="mt-2 min-h-9 rounded-full px-3 text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-expanded={more}>
         {more ? "접기 ⌃" : "재산세·세부담 상한 ⌄"}
       </button>
