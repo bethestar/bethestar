@@ -10,9 +10,17 @@ import UnitPicker from "@/components/realty/UnitPicker";
 import { useDetail } from "@/components/realty/useDetail";
 import { isPnu } from "@/lib/realty/pnu";
 import { BUILDING_KINDS } from "@/lib/realty/menu";
+import { useBuildingKinds } from "@/components/realty/useBuildingKinds";
 import { KIND_LABEL, KIND_SOURCE, formatCell, readDetailParams, type Detail, type Kind } from "@/lib/realty/detail";
 
 
+/** 폰(640px 미만)에서 보일 칸. 나머지 칸은 PC 화면·엑셀에서 본다 */
+const PHONE_COLS: Record<Kind, string[]> = {
+  land: ["year", "pricePerM2", "landTotal"],
+  apt: ["year", "noticeDate", "price"],
+  house: ["year", "price"],
+  commercial: ["year", "pricePerM2", "total"],
+};
 /** 폰에서 표를 옆으로 밀어도 첫 열(기준연도)은 왼쪽에 남긴다 */
 const STICKY_FIRST = "sticky left-0 z-[1] shadow-[1px_0_0_#e5e7eb] print:static print:shadow-none";
 /** /realty/{land|apt|house|commercial}?pnu=…&from=2015&to=2026&dong=101&ho=1203 */
@@ -112,11 +120,11 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
 
         <div className="mt-4 overflow-x-auto rounded-xl border border-gray-200 bg-white print:rounded-none print:border-0">
           {hasRows ? (
-            <table className="w-full min-w-[560px] text-sm">
+            <table className="w-full text-sm sm:min-w-[560px]">
               <thead>
                 <tr className="border-b border-gray-200 bg-gray-50 text-gray-700">
                   {d.columns.map((c, ci) => (
-                    <th key={c.key} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold text-center ${ci === 0 ? STICKY_FIRST + " bg-gray-50" : ""}`}>
+                    <th key={c.key} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold text-center ${ci === 0 ? STICKY_FIRST + " bg-gray-50" : ""} ${PHONE_COLS[kind].includes(c.key) ? "" : "hidden sm:table-cell"}`}>
                       {c.label}
                     </th>
                   ))}
@@ -126,7 +134,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
                 {d.rows.map((r, i) => (
                   <tr key={i} className="border-b border-gray-100 last:border-0">
                     {d.columns.map((c, ci) => (
-                      <td key={c.key} className={`whitespace-nowrap px-3 py-2 text-gray-900 text-center tabular-nums ${ci === 0 ? STICKY_FIRST + " bg-white" : ""}`}>
+                      <td key={c.key} className={`whitespace-nowrap px-3 py-2 text-gray-900 text-center tabular-nums ${ci === 0 ? STICKY_FIRST + " bg-white" : ""} ${PHONE_COLS[kind].includes(c.key) ? "" : "hidden sm:table-cell"}`}>
                         {formatCell(r[c.key], c.fmt)}
                       </td>
                     ))}
@@ -140,6 +148,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
             </div>
           )}
         </div>
+        {hasRows && <p className="mt-2 text-[13px] text-gray-500 sm:hidden print:hidden">폰에서는 주요 칸만 보입니다. 나머지 칸은 PC 화면이나 엑셀에서 볼 수 있습니다.</p>}
         {d.notes.map((n) => (
           <p key={n} className="mt-2 text-[13px] text-gray-500">
             {n}
@@ -148,7 +157,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
 
         {kind !== "land" && (hasRows || d.lots.length > 0 || d.buildings.length > 0) && (
           <div className="mt-6">
-            <BuildingSection pnu={pnu} address={d.address} buildings={d.buildings} buildingsMessage={d.buildingsMessage} recap={d.recap} lots={d.lots} lotsMessage={d.lotsMessage} />
+            <BuildingSection pnu={pnu} address={d.address} buildings={d.buildings} buildingsMessage={d.buildingsMessage} recap={d.recap} lots={d.lots} lotsMessage={d.lotsMessage} limit={5} />
           </div>
         )}
         <p className="mt-6 text-xs text-gray-400">출처: {KIND_SOURCE[kind]}</p>
@@ -157,20 +166,27 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
   );
 }
 
-/** 건물정보 탭 안에서 가격 종류 고르기. 고른 필지는 따라간다. */
+/** 건물정보 탭 안에서 가격 종류 고르기. 고른 필지는 따라간다. 자료가 없는 종류는 흐리게 보인다. 폰에서는 짧은 이름. */
 export function BuildingKindChips({ kind, pnu }: { kind: Kind | "std"; pnu: string }) {
+  const has = useBuildingKinds(pnu);
   return (
-    <nav aria-label="건물 가격 종류" className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-b border-gray-200 text-[15px] print:hidden">
-      {BUILDING_KINDS.map((b) => (
-        <Link
-          key={b.kind}
-          href={`/realty/${b.kind}?pnu=${pnu}`}
-          aria-current={b.kind === kind ? "page" : undefined}
-          className={`-mb-px border-b-2 pb-2 ${b.kind === kind ? "border-brand-600 font-semibold text-gray-900" : "border-transparent text-gray-500 hover:text-gray-800"}`}
-        >
-          {b.label}
-        </Link>
-      ))}
+    <nav aria-label="건물 가격 종류" className="mt-4 flex gap-x-4 overflow-x-auto whitespace-nowrap border-b border-gray-200 text-[15px] sm:gap-x-5 print:hidden">
+      {BUILDING_KINDS.map((b) => {
+        const cur = b.kind === kind;
+        const empty = !cur && b.kind !== "std" && has !== null && !has[b.kind];
+        return (
+          <Link
+            key={b.kind}
+            href={`/realty/${b.kind}?pnu=${pnu}`}
+            aria-current={cur ? "page" : undefined}
+            title={empty ? "이 필지에는 자료가 없습니다" : undefined}
+            className={`shrink-0 border-b-2 pb-2 ${cur ? "border-brand-600 font-semibold text-gray-900" : empty ? "border-transparent text-gray-300 hover:text-gray-500" : "border-transparent text-gray-500 hover:text-gray-800"}`}
+          >
+            <span className="sm:hidden">{b.short}</span>
+            <span className="hidden sm:inline">{b.label}</span>
+          </Link>
+        );
+      })}
     </nav>
   );
 }

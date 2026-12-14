@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import RealtyShell, { Empty, Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import BuildingSection from "@/components/realty/BuildingSection";
@@ -102,17 +103,38 @@ export default function RealtyUnifiedView() {
         <PickNote note={landPick.note} />
       </Card>
 
-      <Card title="공동주택가격" href={apt.units.length ? more("/realty/apt", ["dong", "ho"]) : undefined}>
-        <UnitSection d={apt} prefix="" label="동·호" asOf={asOf} cols={["area", "price"]} head={["전용면적(㎡)", "공동주택가격(원)"]} />
-      </Card>
+      {/* 자료가 있는(또는 불러오지 못한) 가격 종류만 카드로, 해당사항 없는 종류는 한 줄로 묶는다 */}
+      {(apt.units.length > 0 || apt.source === "error") && (
+        <Card title="공동주택가격" href={apt.units.length ? more("/realty/apt", ["dong", "ho"]) : undefined}>
+          <UnitSection d={apt} prefix="" label="동·호" asOf={asOf} cols={["area", "price"]} head={["전용면적(㎡)", "공동주택가격(원)"]} />
+        </Card>
+      )}
 
-      <Card title="개별주택가격" href={house.years.length ? more("/realty/house", []) : undefined}>
-        <PriceRows d={house} asOf={asOf} cols={["plotArea", "price"]} head={["산정 대지면적(㎡)", "개별주택가격(원)"]} />
-      </Card>
+      {(house.years.length > 0 || house.source === "error") && (
+        <Card title="개별주택가격" href={house.years.length ? more("/realty/house", []) : undefined}>
+          <PriceRows d={house} asOf={asOf} cols={["plotArea", "price"]} head={["산정 대지면적(㎡)", "개별주택가격(원)"]} />
+        </Card>
+      )}
 
-      <Card title="상업용건물 기준시가" href={commercial.units.length ? more("/realty/commercial", ["cdong", "cfloor", "cho"]) : undefined}>
-        <UnitSection d={commercial} prefix="c" label="동·층·호" asOf={asOf} cols={["buildingArea", "pricePerM2", "total"]} head={["건물면적(㎡)", "기준시가(원/㎡)", "총 기준시가(원)"]} />
-      </Card>
+      {(commercial.units.length > 0 || commercial.source === "error") && (
+        <Card title="상업용건물 기준시가" href={commercial.units.length ? more("/realty/commercial", ["cdong", "cfloor", "cho"]) : undefined}>
+          <UnitSection d={commercial} prefix="c" label="동·층·호" asOf={asOf} cols={["buildingArea", "pricePerM2", "total"]} head={["건물면적(㎡)", "기준시가(원/㎡)", "총 기준시가(원)"]} />
+        </Card>
+      )}
+
+      {(() => {
+        const none = [
+          !apt.units.length && apt.source !== "error" && "공동주택가격",
+          !house.years.length && house.source !== "error" && "개별주택가격",
+          !commercial.units.length && commercial.source !== "error" && "상업용건물 기준시가",
+        ].filter(Boolean);
+        return none.length ? (
+          <p className="mt-4 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600 sm:px-5">
+            <span className="font-semibold text-gray-900">{none.join(" · ")}</span>
+            <span className="ml-2 text-gray-500">해당사항 없음</span>
+          </p>
+        ) : null;
+      })()}
 
       <TransferRatesCard
         keep={keep}
@@ -184,6 +206,12 @@ const VERDICT: Record<RegionResult["verdict"], { text: string; cls: string }> = 
 };
 
 function RegionRows({ label, ldName, date }: { label: string; ldName: string; date: string }) {
+  // 인쇄·PDF 저장 때는 접힌 설명·근거도 모두 나오게 펼친다
+  useEffect(() => {
+    const open = () => document.querySelectorAll<HTMLDetailsElement>("details[data-region]").forEach((el) => (el.open = true));
+    window.addEventListener("beforeprint", open);
+    return () => window.removeEventListener("beforeprint", open);
+  }, []);
   const items = [
     { name: "조정대상지역", r: adjustmentArea(ldName, date) },
     { name: "투기지역", r: speculationArea(ldName, date) },
@@ -195,20 +223,26 @@ function RegionRows({ label, ldName, date }: { label: string; ldName: string; da
   return (
     <div className="mt-4">
       <p className="text-[13px] font-semibold text-gray-700">{label}</p>
-      <dl className="mt-1.5 grid gap-2 sm:grid-cols-2">
+      {/* 판정만 한 줄씩 보이고, 설명·근거는 눌러서 펼친다(인쇄 때는 모두 펼친 것과 같게 보인다) */}
+      <div className="mt-1.5 grid gap-x-3 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
         {items.map(({ name, r }) => (
-          <div key={name} className="rounded-lg border border-gray-200 px-3 py-2.5">
-            <dt className="flex items-center justify-between gap-2 text-sm text-gray-700">
-              {name}
+          <details key={name} data-region className="group rounded-lg border border-gray-200 px-3 py-2">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm text-gray-700 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-1">
+                {name}
+                <span aria-hidden="true" className="text-xs text-gray-400 transition-transform group-open:rotate-180 print:hidden">
+                  ▾
+                </span>
+              </span>
               <span className={`rounded px-2 py-0.5 text-[13px] font-semibold ${VERDICT[r.verdict].cls}`}>{VERDICT[r.verdict].text}</span>
-            </dt>
-            <dd className="mt-1 text-[13px] leading-snug text-gray-500">
+            </summary>
+            <p className="mt-1 text-[13px] leading-snug text-gray-500">
               {r.note}
               <span className="block text-gray-400">근거: {r.basis}</span>
-            </dd>
-          </div>
+            </p>
+          </details>
         ))}
-      </dl>
+      </div>
     </div>
   );
 }
