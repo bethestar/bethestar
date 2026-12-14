@@ -10,6 +10,7 @@ const FILTERS: { id: "all" | Who; label: string }[] = [
   { id: "employer", label: WHO_LABEL.employer },
   { id: "corp", label: WHO_LABEL.corp },
   { id: "individual", label: WHO_LABEL.individual },
+  { id: "realty", label: WHO_LABEL.realty },
 ];
 
 function readDone(): Record<string, true> {

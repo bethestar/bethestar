@@ -1,0 +1,90 @@
+{
+ "source": "https://taxlaw.nts.go.kr/st/USESTG001M.do",
+ "fetchedAt": "2026-12-13T21:46:21.206Z",
+ "ntarBscId": "100000000000032211",
+ "ntarNm": "세법해석 사전답변에 관한 사무처리규정",
+ "category": "법규·법무",
+ "dept": "법규과",
+ "current": {
+  "ntarBscId": "100000000000032211",
+  "ntarPmgNo": "1803",
+  "ntarPmgDt": "20091215",
+  "ntarBrkdId": "100002200000015481",
+  "ntarEnfrDt": "20091215",
+  "ntarEnfrCl": "N",
+  "ntarTextSn": 0,
+  "fleSn": 0
+ },
+ "history": [
+  {
+   "ntarBscId": "100000000000032211",
+   "ntarPmgNo": "1803",
+   "ntarPmgDt": "20091215",
+   "ntarBrkdId": "100002200000015481",
+   "ntarEnfrDt": "20091215",
+   "ntarEnfrCl": "N",
+   "ntarTextSn": 0,
+   "fleSn": 0
+  },
+  {
+   "ntarBscId": "100000000000032211",
+   "ntarPmgNo": "1732",
+   "ntarPmgDt": "20090501",
+   "ntarBrkdId": "100002000000008260",
+   "ntarEnfrDt": "20090501",
+   "ntarEnfrCl": "N",
+   "ntarTextSn": 0,
+   "fleSn": 0
+  },
+  {
+   "ntarBscId": "100000000000032211",
+   "ntarPmgNo": "1701",
+   "ntarPmgDt": "20081027",
+   "ntarBrkdId": "100002000000006186",
+   "ntarEnfrDt": "20081027",
+   "ntarEnfrCl": "N",
+   "ntarTextSn": 0,
+   "fleSn": 0
+  },
+  {
+   "ntarBscId": "100000000000032211",
+   "ntarPmgNo": "1698",
+   "ntarPmgDt": "20081001",
+   "ntarBrkdId": "100002000000006184",
+   "ntarEnfrDt": "20081001",
+   "ntarEnfrCl": "N",
+   "ntarTextSn": 0,
+   "fleSn": 0
+  }
+ ],
+ "rows": [
+  {
+   "ntarBscId": "100000000000032211",
+   "ntarPmgNo": "1803",
+   "ntarPmgDt": "20091215",
+   "ntarBrkdId": "100002200000015481",
+   "ntarTextSn": 1,
+   "ntarTextUqno": "0000005",
+   "ntarTextNm": " 전문",
+   "ntarTextCntn": "「세법해석 사전답변에 관한 사무처리규정」(국세청훈령 제1732호)은 이를 폐지한다.",
+   "ntarNm": "세법해석 사전답변에 관한 사무처리규정",
+   "lawClCd": "5",
+   "fleId": "ZZZZZZZ           ",
+   "fleSn": 0
+  },
+  {
+   "ntarBscId": "100000000000032211",
+   "ntarPmgNo": "1803",
+   "ntarPmgDt": "20091215",
+   "ntarBrkdId": "100002200000015481",
+   "ntarTextSn": 2,
+   "ntarTextUqno": "0000000",
+   "ntarTextNm": " &nbsp;",
+   "ntarTextCntn": "부칙(법령사무처리규정) <제1803호,2009.12.15><br>제1조(시행일) 이 규정은 2009년 12월 15일부터 시행한다.<br>제2조(다른 훈령의 폐지) ① 생략<br>&nbsp;&nbsp;②이 훈령 시행 당시 종전의 규정에 따라 시행하던 「세법해석 사전답변에 관한 사무처리규정」(국세청훈령 제1732호)은 이를 폐지한다.<br>제3조부터 제5조까지 생략",
+   "ntarNm": "세법해석 사전답변에 관한 사무처리규정",
+   "lawClCd": "0",
+   "fleId": "ZZZZZZZ           ",
+   "fleSn": 0
+  }
+ ]
+}

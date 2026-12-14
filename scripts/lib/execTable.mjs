@@ -5,7 +5,7 @@
 // 위첨자 주석 번호(금액¹⁾)는 본문보다 몇 pt 위에 따로 놓여 있어, 바로 아래 줄에 위첨자로 붙인다.
 //
 // 결과 표: { cols: [폭 %], rows: [[ { p: [문단], cs?, rs?, h? } ]] }
-//   p 는 문단 글 또는 칸 안의 작은 표 { table }. 문단 글에서 위첨자는 "{^1)^}", 들여쓰기 단계는 맨 앞 "{>1}" 로 적고, 칸 폭에서 접힌 원문 줄바꿈은 "\n" 으로 남긴다. h 는 머리 칸(회색 바탕). 합친 칸은 왼쪽 위 칸에만 적는다.
+//   p 는 문단 글 또는 칸 안의 작은 표 { grid }. 문단 글에서 위첨자는 "{^1)^}", 들여쓰기 단계는 맨 앞 "{>1}" 로 적고, 칸 폭에서 접힌 원문 줄바꿈은 "\n" 으로 남긴다. h 는 머리 칸(회색 바탕). 합친 칸은 왼쪽 위 칸에만 적는다.
 
 const TOL = 1.6; // 같은 선으로 보는 거리 (pt)
 
@@ -134,10 +134,10 @@ function cellParagraphs(rows, right, mainFs) {
   const paras = [];
   let cur = null;
   for (const row of merged) {
-    if (row.table) {
+    if (row.grid) {
       if (cur) paras.push(cur.text);
       cur = null;
-      paras.push({ table: row.table });
+      paras.push({ grid: row.grid });
       continue;
     }
     row.segs.sort((a, b) => a.x - b.x);
@@ -210,7 +210,7 @@ export function buildTable(t, lines, fills) {
     if (built) {
       stray += built.stray;
       delete built.stray;
-      content.get(cell).push({ y: k.t.y0, table: built });
+      content.get(cell).push({ y: k.t.y0, grid: built });
     } else for (const l of k.lines.values()) content.get(cell).push({ y: l.y, segs: l.segs, x0: t.xs[cell.c0] });
   }
   const rows = Array.from({ length: m.R }, () => []);

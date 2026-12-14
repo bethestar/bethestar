@@ -200,7 +200,7 @@ function fixBoxSup(rows) {
   return out;
 }
 
-/** 본문 줄 → 문단(문자열) / 표({ table }) / 상자({ box: 줄[] }) / 소제목({ sub }) */
+/** 본문 줄 → 문단(문자열) / 표({ grid }) / 상자({ box: 줄[] }) / 소제목({ sub }) */
 function toParagraphs(lines, pages) {
   const out = [];
   let para = null; // { text, x, end }
@@ -226,9 +226,9 @@ function toParagraphs(lines, pages) {
       return;
     }
     const prev = out[out.length - 1];
-    const joined = prev && prev.table ? joinTables(prev.table, built) : null;
-    if (joined) prev.table = joined;
-    else out.push({ table: built });
+    const joined = prev && prev.grid ? joinTables(prev.grid, built) : null;
+    if (joined) prev.grid = joined;
+    else out.push({ grid: built });
   };
   for (const l of lines) {
     const page = pages?.[l.page - 1];
@@ -271,10 +271,10 @@ function toParagraphs(lines, pages) {
   endPara();
   endBox();
   for (const p of out) {
-    if (!p.table) continue;
+    if (!p.grid) continue;
     tableStats.tables++;
-    if (p.table.stray) tableStats.stray.push({ no: tableStats.current, n: p.table.stray });
-    delete p.table.stray;
+    if (p.grid.stray) tableStats.stray.push({ no: tableStats.current, n: p.grid.stray });
+    delete p.grid.stray;
   }
   return out;
 }

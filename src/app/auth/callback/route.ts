@@ -15,6 +15,13 @@ export async function GET(request: NextRequest) {
   if (supabase && code) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
     if (!error) {
+      // 약관 동의 기록: 가입 화면에서 동의하고 카카오를 누른 경우 지금 남기고, 기록이 없으면 동의 화면으로 보낸다
+      const agreedAt = data.user?.user_metadata?.terms_agreed_at;
+      if (!agreedAt && url.searchParams.get("agreed") === "1") {
+        await supabase.auth.updateUser({ data: { terms_agreed_at: new Date().toISOString() } });
+      } else if (!agreedAt) {
+        return NextResponse.redirect(new URL(`/agree?next=${encodeURIComponent(next)}`, url.origin));
+      }
       const dest = new URL(next, url.origin);
       // 카카오 첫 로그인(=가입)이면 "가입 완료" 안내. 계정이 방금(2분 안) 만들어졌는지로 판단한다
       const created = data.user?.created_at ? Date.parse(data.user.created_at) : NaN;

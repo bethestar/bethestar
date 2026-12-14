@@ -49,7 +49,8 @@ function pathIndex(root: Group): Map<string, Group[]> {
  * - 누르면 아래에서 목록이 올라온다. 장·절·관을 접고 펴고, 맨 위 검색칸에 조 번호나 제목을 치면 바로 찾는다.
  * - 조문을 누르면 목록이 내려가고 그 조문으로 이동한다.
  */
-export default function MobileToc({ entries, unit = "조문" }: { entries: TocEntry[]; unit?: string }) {
+/** count: 목차 줄에 보일 개수 (부칙처럼 세지 않을 항목이 있을 때, 없으면 항목 수) */
+export default function MobileToc({ entries, unit = "조문", count }: { entries: TocEntry[]; unit?: string; count?: number }) {
   const tree = useMemo(() => buildTree(entries), [entries]);
   const paths = useMemo(() => pathIndex(tree), [tree]);
   const articles = useMemo(
@@ -190,7 +191,7 @@ export default function MobileToc({ entries, unit = "조문" }: { entries: TocEn
                 {currentArticle.title && <span className="ml-1">{currentArticle.title}</span>}
               </>
             ) : (
-              <span className="font-medium">목차 · {articles.length}개 {unit}</span>
+              <span className="font-medium">목차 · {count ?? articles.length}개 {unit}</span>
             )}
           </span>
           <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">목차</span>

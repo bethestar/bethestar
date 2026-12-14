@@ -1,13 +1,6 @@
 import Link from "next/link";
-import type {
-  RuleBoxLine,
-  RuleKind,
-  RuleParagraph,
-  RuleTable,
-  TaxRule,
-  TaxRuleDoc,
-  TaxRuleHeading,
-} from "@/lib/taxRules";
+import type { ReactNode } from "react";
+import type { RuleBoxLine, RuleGrid, RuleKind, RuleParagraph, TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
 import MobileToc from "./MobileToc";
 
 const HEADING_CLS = [
@@ -17,51 +10,41 @@ const HEADING_CLS = [
   "text-sm font-semibold text-gray-700",
 ];
 
-const UNIT: Record<RuleKind, string> = {
-  bsc: "통칙",
-  exe: "집행기준",
-  local: "운영예규",
-};
+const UNIT: Record<RuleKind, string> = { bsc: "통칙", exe: "집행기준", local: "운영예규", office: "조문" };
 
 /** 통칙·집행기준·운영예규 본문: 왼쪽 목차, 오른쪽 항목. 항목마다 #앵커와 관련 법·시행령 조문 링크가 있다. */
 export default function TaxRuleText({
   doc,
   lawPath,
   decreePath,
+  titleSlot,
 }: {
   doc: TaxRuleDoc;
   lawPath: string;
   decreePath?: string;
+  /** 안내 상자의 제목 자리에 대신 넣을 것 (사무처리규정이 여럿인 법의 규정 고르기) */
+  titleSlot?: ReactNode;
 }) {
   const unit = UNIT[doc.kind ?? "bsc"];
   // 삭제된 통칙은 번호만 남아 있어 목록에서 뺀다.
   const items = doc.items.filter((i) => i.kind === "heading" || !i.deleted);
-  const live = items.filter((i): i is TaxRule => i.kind === "rule");
-  const deletedCount = doc.items.filter(
-    (i) => i.kind === "rule" && i.deleted,
-  ).length;
+  const live = items.filter((i): i is TaxRule => i.kind === "rule" && i.no !== "부칙");
+  const deletedCount = doc.items.filter((i) => i.kind === "rule" && i.deleted).length;
 
   return (
     <div className="lg:grid lg:grid-cols-[16rem_1fr] lg:gap-10">
       {/* 폰: 상단에 붙어 따라오는 현재 위치 줄 + 목록 팝업 */}
       <MobileToc
         unit={unit}
+        count={live.length}
         entries={items.map((i) =>
           i.kind === "heading"
             ? { kind: "heading" as const, level: i.level, text: i.text }
-            : {
-                kind: "article" as const,
-                anchor: i.anchor,
-                label: i.no,
-                title: i.title,
-              },
+            : { kind: "article" as const, anchor: i.anchor, label: i.no, title: i.title },
         )}
       />
       <aside className="hidden lg:block">
-        <nav
-          aria-label={`${unit} 목차`}
-          className="hidden lg:block sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem)] overflow-y-auto pr-2"
-        >
+        <nav aria-label={`${unit} 목차`} className="hidden lg:block sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem)] overflow-y-auto pr-2">
           <p className="text-xs font-semibold text-gray-400 mb-2">
             목차 · {live.length}개 {unit}
           </p>
@@ -71,20 +54,13 @@ export default function TaxRuleText({
 
       <article className="min-w-0">
         <div className="mb-8 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
-          <span className="font-semibold text-gray-900">{doc.title}</span>
+          {titleSlot ?? <span className="font-semibold text-gray-900">{doc.title}</span>}
           <span className="ml-3">
-            현행 {live.length}개
-            {deletedCount > 0 && ` (삭제된 ${unit} ${deletedCount}개는 숨김)`}
+            현행 {live.length}개{deletedCount > 0 && ` (삭제된 ${unit} ${deletedCount}개는 숨김)`}
           </span>
           <p className="mt-1 text-xs text-gray-500">
-            {doc.source}에서 {doc.fetchedAt ? `${doc.fetchedAt}에 ` : ""}받은
-            자료예요. 그 뒤의 개정은 반영되지 않았을 수 있으니, 실무 적용 전에{" "}
-            <a
-              href={doc.sourceUrl ?? "https://taxlaw.nts.go.kr"}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-brand-700 hover:underline"
-            >
+            {doc.source}에서 {doc.fetchedAt ? `${doc.fetchedAt}에 ` : ""}받은 자료예요. 그 뒤의 개정은 반영되지 않았을 수 있으니, 실무 적용 전에{" "}
+            <a href={doc.sourceUrl ?? "https://taxlaw.nts.go.kr"} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">
               원문
             </a>
             에서 최신 내용을 확인하세요.
@@ -94,12 +70,7 @@ export default function TaxRuleText({
           item.kind === "heading" ? (
             <Heading key={`h${i}`} item={item} />
           ) : (
-            <Rule
-              key={item.anchor}
-              item={item}
-              lawPath={lawPath}
-              decreePath={decreePath}
-            />
+            <Rule key={item.anchor} item={item} lawPath={lawPath} decreePath={decreePath} />
           ),
         )}
       </article>
@@ -112,18 +83,12 @@ function Toc({ items }: { items: (TaxRuleHeading | TaxRule)[] }) {
     <ul className="space-y-0.5 text-sm">
       {items.map((item, i) =>
         item.kind === "heading" ? (
-          <li
-            key={`h${i}`}
-            className={`pt-3 pb-1 font-semibold text-gray-800 ${item.level >= 2 ? "pl-2 text-xs text-gray-600" : ""}`}
-          >
+          <li key={`h${i}`} className={`pt-3 pb-1 font-semibold text-gray-800 ${item.level >= 2 ? "pl-2 text-xs text-gray-600" : ""}`}>
             {item.text}
           </li>
         ) : (
           <li key={item.anchor}>
-            <a
-              href={`#${item.anchor}`}
-              className="block truncate rounded px-2 py-1 text-gray-600 hover:bg-brand-50 hover:text-brand-700"
-            >
+            <a href={`#${item.anchor}`} className="block truncate rounded px-2 py-1 text-gray-600 hover:bg-brand-50 hover:text-brand-700">
               <span className="text-gray-400 mr-1">{item.no}</span>
               {item.title}
             </a>
@@ -135,29 +100,12 @@ function Toc({ items }: { items: (TaxRuleHeading | TaxRule)[] }) {
 }
 
 function Heading({ item }: { item: TaxRuleHeading }) {
-  return (
-    <h2
-      className={`${HEADING_CLS[item.level] ?? HEADING_CLS[1]} mt-10 mb-4 first:mt-0`}
-    >
-      {item.text}
-    </h2>
-  );
+  return <h2 className={`${HEADING_CLS[item.level] ?? HEADING_CLS[1]} mt-10 mb-4 first:mt-0`}>{item.text}</h2>;
 }
 
-function Rule({
-  item,
-  lawPath,
-  decreePath,
-}: {
-  item: TaxRule;
-  lawPath: string;
-  decreePath?: string;
-}) {
+function Rule({ item, lawPath, decreePath }: { item: TaxRule; lawPath: string; decreePath?: string }) {
   return (
-    <section
-      id={item.anchor}
-      className="scroll-mt-[calc(var(--law-sticky-bottom,8rem)+3.5rem)] lg:scroll-mt-[calc(var(--law-sticky-bottom,8rem)+1rem)] border-b border-gray-100 py-5"
-    >
+    <section id={item.anchor} className="scroll-mt-[calc(var(--law-sticky-bottom,8rem)+3.5rem)] lg:scroll-mt-[calc(var(--law-sticky-bottom,8rem)+1rem)] border-b border-gray-100 py-5">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 className="font-semibold text-gray-900">
           <a href={`#${item.anchor}`} className="hover:text-brand-700">
@@ -166,31 +114,20 @@ function Rule({
           </a>
         </h3>
         <span className="flex shrink-0 gap-3 text-xs text-gray-500">
-          {item.lawStale ? (
-            <StaleRef
-              label={`법 ${articleLabel(item.lawArticle)}`}
-              why={item.lawStale}
-            />
+          {/* 사무처리규정은 법 조문 번호가 없어 연결 링크를 두지 않는다 */}
+          {!item.lawAnchor ? null : item.lawStale ? (
+            <StaleRef label={`법 ${articleLabel(item.lawArticle)}`} why={item.lawStale} />
           ) : (
-            <Link
-              href={`${lawPath}#${item.lawAnchor}`}
-              className="hover:text-brand-700"
-            >
+            <Link href={`${lawPath}#${item.lawAnchor}`} className="hover:text-brand-700">
               관련 법 {articleLabel(item.lawArticle)} &rarr;
             </Link>
           )}
           {item.decreeAnchor &&
             decreePath &&
             (item.decreeStale ? (
-              <StaleRef
-                label={`시행령 ${articleLabel(item.decreeArticle ?? "")}`}
-                why={item.decreeStale}
-              />
+              <StaleRef label={`시행령 ${articleLabel(item.decreeArticle ?? "")}`} why={item.decreeStale} />
             ) : (
-              <Link
-                href={`${decreePath}#${item.decreeAnchor}`}
-                className="hover:text-brand-700"
-              >
+              <Link href={`${decreePath}#${item.decreeAnchor}`} className="hover:text-brand-700">
                 시행령 {articleLabel(item.decreeArticle ?? "")} &rarr;
               </Link>
             ))}
@@ -207,31 +144,43 @@ function Rule({
 
 function Paragraph({ p }: { p: RuleParagraph }) {
   if (typeof p === "string") {
-    return (
-      <p
-        className={
-          /^\d+(?:의\d+)?\.\s|^[가-힣]\.\s|^\(\d+\)/.test(p) ? "pl-5" : ""
-        }
-      >
-        {renderParagraph(p)}
-      </p>
-    );
+    return <p className={/^\d+(?:의\d+)?\.\s|^[가-힣]\.\s|^\(\d+\)/.test(p) ? "pl-5" : ""}>{renderParagraph(p)}</p>;
   }
-  if ("sub" in p)
-    return <p className="pt-2 font-semibold text-gray-900">{p.sub}</p>;
-  if ("table" in p) return <TableBlock table={p.table} />;
+  if ("sub" in p) return <p className="pt-2 font-semibold text-gray-900">{p.sub}</p>;
+  if ("table" in p) return <TableBlock rows={p.table} />;
+  if ("grid" in p) return <GridBlock grid={p.grid} />;
   return <BoxBlock lines={p.box} />;
 }
 
+/** 사무처리규정 원문의 표. 첫 줄은 머리글로 굵게, 폰에서는 옆으로 밀어 본다. */
+function TableBlock({ rows }: { rows: string[][] }) {
+  return (
+    <div className="my-2 overflow-x-auto rounded-lg border border-gray-200">
+      <table className="min-w-full border-collapse text-[13px] leading-6 text-gray-700">
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i} className={i === 0 ? "bg-gray-50 font-semibold text-gray-900" : "border-t border-gray-200"}>
+              {row.map((cell, j) => (
+                <td key={j} className="whitespace-pre-line border-l border-gray-200 px-3 py-1.5 align-top first:border-l-0">
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** 칸 안 문단 첫머리 표시(① 1) 가. • 등): 이어지는 줄을 그만큼 들여 쓴다 */
-const CELL_MARK_RE =
-  /^([①-⑳㉠-㉻㈀-㈎]|\d{1,2}\)|\d{1,2}\.(?!\d)|[가-하]\.|\(\d{1,2}\)|\([가-하]\)|[•▪∙·◦○●□■◎▶►※＊*]|-\s)/;
+const CELL_MARK_RE = /^([①-⑳㉠-㉻㈀-㈎]|\d{1,2}\)|\d{1,2}\.(?!\d)|[가-하]\.|\(\d{1,2}\)|\([가-하]\)|[•▪∙·◦○●□■◎▶►※＊*]|-\s)/;
 
 /**
  * 집행기준 표. PDF 의 테두리 선으로 나눈 칸을 그대로 옮기고, 칸 폭은 원문 비율(%)을 쓴다.
  * 칸 안 줄바꿈은 원문과 같게 두므로 표 폭을 원문 표(약 470pt)만큼 두고, 폰에서는 옆으로 밀어 보게 한다.
  */
-function TableBlock({ table, nested }: { table: RuleTable; nested?: boolean }) {
+function GridBlock({ grid, nested }: { grid: RuleGrid; nested?: boolean }) {
   return (
     <div className={nested ? "my-1.5" : "my-3 overflow-x-auto border-y-2 border-gray-300"}>
       {/* border-hidden: 바깥 왼쪽·오른쪽 테두리는 원문처럼 긋지 않는다 (칸 테두리 우선 규칙으로 가장자리만 숨김) */}
@@ -240,12 +189,12 @@ function TableBlock({ table, nested }: { table: RuleTable; nested?: boolean }) {
         style={nested ? undefined : { minWidth: "40rem" }}
       >
         <colgroup>
-          {table.cols.map((w, i) => (
+          {grid.cols.map((w, i) => (
             <col key={i} style={{ width: `${w}%` }} />
           ))}
         </colgroup>
         <tbody>
-          {table.rows.map((row, r) => (
+          {grid.rows.map((row, r) => (
             <tr key={r}>
               {row.map((cell, c) => {
                 const Tag = cell.h ? "th" : "td";
@@ -257,21 +206,14 @@ function TableBlock({ table, nested }: { table: RuleTable; nested?: boolean }) {
                     className={`border border-gray-300 px-2.5 py-1.5 align-top ${cell.h ? "bg-gray-100 text-center font-semibold text-gray-800" : "text-left font-normal"}`}
                   >
                     {cell.p.map((raw, k) => {
-                      if (typeof raw !== "string")
-                        return <TableBlock key={k} table={raw.table} nested />;
+                      if (typeof raw !== "string") return <GridBlock key={k} grid={raw.grid} nested />;
                       const ind = raw.match(/^\{>(\d)\}/);
                       const para = ind ? raw.slice(ind[0].length) : raw;
                       return (
                         <p
                           key={k}
-                          className={
-                            CELL_MARK_RE.test(para) && !cell.h
-                              ? "pl-[1.3em] -indent-[1.3em]"
-                              : ""
-                          }
-                          style={
-                            ind ? { marginLeft: `${ind[1]}em` } : undefined
-                          }
+                          className={CELL_MARK_RE.test(para) && !cell.h ? "pl-[1.3em] -indent-[1.3em]" : ""}
+                          style={ind ? { marginLeft: `${ind[1]}em` } : undefined}
                         >
                           {para.split("\n").map((line, j) => (
                             <span key={j}>
@@ -324,11 +266,7 @@ function BoxBlock({ lines }: { lines: RuleBoxLine[] }) {
           ) : (
             <div key={i} className="relative h-6">
               {line.map((c, j) => (
-                <span
-                  key={j}
-                  className="absolute whitespace-nowrap"
-                  style={{ left: `${c.x}%` }}
-                >
+                <span key={j} className="absolute whitespace-nowrap" style={{ left: `${c.x}%` }}>
                   {withSup(c.s)}
                 </span>
               ))}
@@ -361,21 +299,14 @@ function articleLabel(article: string) {
 }
 
 /** 국세청·행정안전부 자료에 이 법의 통칙·집행기준이 없을 때 */
-export function NoRulesNotice({
-  what,
-  lawName,
-}: {
-  what: string;
-  lawName: string;
-}) {
+export function NoRulesNotice({ what, lawName }: { what: string; lawName: string }) {
   return (
     <div className="rounded-xl border border-gray-200 bg-gray-50 p-8">
       <h2 className="mb-2 text-lg font-semibold text-gray-900">
         {lawName}은 {what}이 없어요
       </h2>
       <p className="mb-5 text-sm text-gray-600">
-        국세청 국세법령정보시스템의 {what} 목록에 {lawName}이 없어요 (2026년
-        12월 확인). 관련 해석은 국세법령정보시스템의 세법해석례에서 찾아 주세요.
+        국세청 국세법령정보시스템의 {what} 목록에 {lawName}이 없어요 (2026년 12월 확인). 관련 해석은 국세법령정보시스템의 세법해석례에서 찾아 주세요.
       </p>
       <a
         href="https://taxlaw.nts.go.kr"
