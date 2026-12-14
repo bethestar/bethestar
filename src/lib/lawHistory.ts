@@ -1,0 +1,145 @@
+import "server-only";
+import { lawSearch, lawService, parseLawDocument, type LawArticle } from "./lawGoKr";
+import { later, readStored, writeStored } from "./lawStore";
+
+// 조문 연혁: 조문 하나의 개정 이력 목록과, 그 조문의 과거 판 본문.
+//
+// 국가법령정보센터 Open API (2026-12-14 사용자 노트북에서 실호출로 확인):
+// - 조문 개정 이력: lawSearch.do?target=lsJoHstInf&ID=<법령ID>&JO=<6자리>&fromRegDt=19480101&toRegDt=20991231&display=100&page=N
+//   → { LawSearch: { totalCnt, law: [{ 법령정보: {법령일련번호, 시행일자, 공포일자, 공포번호, 제개정구분명, …}, 조문정보: "" | { jo: {…} } }] } }
+//   법령의 모든 판이 한 줄씩 오고(소득세법 172판), 그 조문이 바뀐 판만 조문정보가 채워져 있다(제89조 30판).
+//   100줄에 약 65KB·2초라 화면에서 바로 부르지 않고 서버가 바뀐 판만 추려(수 KB) 저장해 둔다.
+// - 과거 판 조문: lawService.do?target=eflaw&MST=<법령일련번호>&efYd=<시행일자>&JO=<6자리> → 조문 하나(4~9KB, 0.3~1.5초).
+//   ID+efYd 로는 빈 객체({})가 온다. MST 로만 된다.
+// - 법령 전문(target=law)은 소득세법 1.3MB라 연혁에는 쓰지 않는다.
+
+export interface HistoryEntry {
+  /** 법령일련번호 (판 하나) */
+  mst: string;
+  /** 그 판의 시행일 YYYYMMDD (본문 조회에 씀) */
+  efYd: string;
+  /** 조문 시행일 YYYYMMDD (판 시행일과 다를 수 있음: 분리 시행) */
+  joEfYd: string;
+  promulgatedAt: string; // YYYYMMDD
+  promulgationNo: string; // "33"
+  /** 제개정구분명: 제정·일부개정·전부개정·타법개정 … */
+  amendType: string;
+  /** 변경사유: 조문변경·전부개정·신설·삭제 … */
+  reason: string;
+}
+
+export interface ArticleHistory {
+  lawId: string;
+  lawName: string;
+  jo: string;
+  entries: HistoryEntry[]; // 공포 순: 오래된 판 → 최근 판
+}
+
+type Raw = Record<string, unknown>;
+const DAY = 24 * 60 * 60 * 1000;
+
+function asArray<T>(v: T | T[] | null | undefined): T[] {
+  if (v === null || v === undefined || (v as unknown) === "") return [];
+  return Array.isArray(v) ? v : [v];
+}
+const str = (v: unknown) => String(v ?? "").trim();
+
+/** 앵커(a89, a89-2) → 조문 번호 6자리(008900, 008902) */
+export function joCode(anchor: string): string | null {
+  const m = anchor.match(/^a(\d{1,4})(?:-(\d{1,2}))?$/);
+  if (!m) return null;
+  return m[1].padStart(4, "0") + (m[2] ?? "0").padStart(2, "0");
+}
+
+/** lsJoHstInf 응답 한 쪽에서 그 조문이 바뀐 판만 뽑는다. */
+export function parseHistoryPage(json: unknown, jo: string): { total: number; name: string; entries: HistoryEntry[] } {
+  const root = ((json as Raw)?.["LawSearch"] ?? {}) as Raw;
+  const out: HistoryEntry[] = [];
+  let name = "";
+  for (const law of asArray(root["law"] as Raw | Raw[])) {
+    const info = (law["법령정보"] ?? {}) as Raw;
+    name ||= str(info["법령명한글"]);
+    const joInfo = law["조문정보"];
+    if (!joInfo || typeof joInfo !== "object") continue;
+    for (const j of asArray((joInfo as Raw)["jo"] as Raw | Raw[])) {
+      if (str(j["조문번호"]) && str(j["조문번호"]) !== jo) continue;
+      out.push({
+        mst: str(info["법령일련번호"]),
+        efYd: str(info["시행일자"]),
+        joEfYd: str(j["조문시행일"]) || str(info["시행일자"]),
+        promulgatedAt: str(info["공포일자"]),
+        promulgationNo: str(info["공포번호"]).replace(/^0+/, ""),
+        amendType: str(info["제개정구분명"]),
+        reason: str(j["변경사유"]),
+      });
+    }
+  }
+  return { total: parseInt(str(root["totalCnt"]), 10) || 0, name, entries: out };
+}
+
+/** 같은 판(법령일련번호+시행일)이 두 번 오면(조문 시행일만 다름) 하나로 합치고 시행일 순으로 줄 세운다. */
+export function tidyEntries(entries: HistoryEntry[]): HistoryEntry[] {
+  const seen = new Map<string, HistoryEntry>();
+  for (const e of entries) {
+    if (!e.mst || !/^\d{8}$/.test(e.efYd)) continue;
+    const key = `${e.mst}:${e.efYd}`;
+    const prev = seen.get(key);
+    // 조문 시행일이 판 시행일과 같은 쪽을 남긴다(본문 조회 기준이 판 시행일이므로).
+    if (!prev || (prev.joEfYd !== prev.efYd && e.joEfYd === e.efYd)) seen.set(key, e);
+  }
+  // 공포 순서로 세운다. 시행일 순으로 세우면 오래전에 공포돼 늦게 시행되는 타법개정(소득세법 제89조: 2009.1.30. 공포·2022.1.1. 시행)이
+  // 최근 판 사이에 끼어 "직전 판과 비교"가 엉뚱한 판과 맞붙는다.
+  return [...seen.values()].sort(
+    (a, b) => a.promulgatedAt.localeCompare(b.promulgatedAt) || a.efYd.localeCompare(b.efYd) || Number(a.mst) - Number(b.mst),
+  );
+}
+
+const PER_PAGE = 100;
+const MAX_PAGES = 10;
+
+async function fetchHistory(lawId: string, jo: string): Promise<ArticleHistory> {
+  const page = (n: number) =>
+    lawSearch({ target: "lsJoHstInf", ID: lawId, JO: jo, fromRegDt: "19480101", toRegDt: "20991231", display: PER_PAGE, page: n });
+  const first = parseHistoryPage(await page(1), jo);
+  const pages = Math.min(MAX_PAGES, Math.ceil(first.total / PER_PAGE));
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => page(i + 2).then((j) => parseHistoryPage(j, jo))));
+  return {
+    lawId,
+    lawName: first.name || rest.find((r) => r.name)?.name || "",
+    jo,
+    entries: tidyEntries([first, ...rest].flatMap((r) => r.entries)),
+  };
+}
+
+/** 조문 개정 이력 (저장소 → 법제처. 저장된 지 하루 지나면 뒤에서 새로 받는다). */
+export async function getArticleHistory(lawId: string, jo: string): Promise<ArticleHistory> {
+  const key = `hist/${lawId}/${jo}`;
+  const stored = await readStored<ArticleHistory>(key);
+  if (stored) {
+    if (Date.now() - stored.savedAt > DAY) later(async () => writeStored(key, await fetchHistory(lawId, jo)));
+    return stored.value;
+  }
+  const value = await fetchHistory(lawId, jo);
+  later(() => writeStored(key, value));
+  return value;
+}
+
+async function fetchArticleAt(mst: string, efYd: string, jo: string): Promise<LawArticle | null> {
+  const json = await lawService({ target: "eflaw", MST: mst, efYd, JO: jo });
+  if (!json || typeof json !== "object" || !(json as Raw)["법령"]) return null;
+  const doc = parseLawDocument(json, "");
+  const no = parseInt(jo.slice(0, 4), 10);
+  const br = parseInt(jo.slice(4), 10);
+  const anchor = `a${no}${br ? `-${br}` : ""}`;
+  return doc.items.find((i): i is LawArticle => i.kind === "article" && i.anchor === anchor) ?? null;
+}
+
+/** 과거 판의 조문 하나. 지난 판은 바뀌지 않으므로 한 번 받으면 저장해 두고 다시 받지 않는다. */
+export async function getArticleAt(mst: string, efYd: string, jo: string): Promise<LawArticle | null> {
+  const key = `hist-art/${mst}/${efYd}/${jo}`;
+  const stored = await readStored<LawArticle | null>(key);
+  if (stored) return stored.value;
+  const value = await fetchArticleAt(mst, efYd, jo);
+  if (value) later(() => writeStored(key, value));
+  return value;
+}

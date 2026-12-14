@@ -146,6 +146,11 @@ async function drfOnce(path: "lawService.do" | "lawSearch.do", params: Record<st
   throw new LawApiError(`국가법령정보센터에 연결하지 못했습니다${lastErr instanceof Error && lastErr.name === "AbortError" ? " (시간 초과)" : ""}.`);
 }
 
+/** 법령 본문 조회(lawService.do)를 그대로 부른다. 조문 연혁(src/lib/lawHistory.ts)용. */
+export function lawService(params: Record<string, string | number>): Promise<unknown> {
+  return drf("lawService.do", params);
+}
+
 /** 법령 목록 검색(lawSearch.do)을 그대로 부른다. 홈 화면 "세법 개정·시행" 목록용. */
 export function lawSearch(params: Record<string, string | number>): Promise<unknown> {
   return drf("lawSearch.do", params);
