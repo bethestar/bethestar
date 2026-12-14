@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
 import LotsLandTable from "@/components/realty/LotsLandTable";
 import type { AttachedLot, BuildingInfo, BuildingRecap } from "@/lib/realty/types";
 
@@ -37,14 +40,22 @@ function platAreaOf(recap: BuildingRecap | null | undefined, buildings: Building
   return vals.length === 1 ? vals[0] : null;
 }
 
-function More({ href, rest, unit }: { href?: string; rest: number; unit: string }) {
-  if (rest <= 0 || !href) return null;
+/** 나머지 보기: moreHref 가 있으면 상세 화면으로 가는 링크, 없으면 그 자리에서 펼치는 단추 */
+function More({ href, rest, unit, onOpen }: { href?: string; rest: number; unit: string; onOpen?: () => void }) {
+  if (rest <= 0 || (!href && !onOpen)) return null;
   return (
     <p className="mt-2 text-sm print:hidden">
-      <Link href={href} className="text-brand-700 underline underline-offset-2">
-        나머지 {rest}
-        {unit} 더보기 ›
-      </Link>
+      {href ? (
+        <Link href={href} className="text-brand-700 underline underline-offset-2">
+          나머지 {rest}
+          {unit} 더보기 ›
+        </Link>
+      ) : (
+        <button type="button" onClick={onOpen} className="text-brand-700 underline underline-offset-2">
+          나머지 {rest}
+          {unit} 펼치기 ▾
+        </button>
+      )}
     </p>
   );
 }
@@ -71,14 +82,16 @@ export default function BuildingSection({
   recap?: BuildingRecap | null;
   lots: AttachedLot[];
   lotsMessage: string;
-  /** 통합검색: 앞에서 이만큼만 보이고 나머지는 moreHref(상세 화면)로 보낸다. 없으면 전부 보인다. */
+  /** 앞에서 이만큼만 보인다. 나머지는 moreHref(상세 화면)로 보내거나, moreHref 가 없으면 그 자리에서 펼친다. 없으면 전부 보인다. */
   limit?: number;
   moreHref?: string;
   /** 기준일(YYYY-MM-DD). 부수토지 표의 개별공시지가 연도를 고를 때 쓴다. 없으면 최근 연도 */
   asOf?: string;
 }) {
-  const shownBuildings = limit ? buildings.slice(0, limit) : buildings;
-  const shownLots = limit ? lots.slice(0, Math.max(limit - 1, 0)) : lots; // 대표 지번까지 합쳐 limit 줄
+  const [openBuildings, setOpenBuildings] = useState(false);
+  const [openLots, setOpenLots] = useState(false);
+  const shownBuildings = limit && !openBuildings ? buildings.slice(0, limit) : buildings;
+  const shownLots = limit && !openLots ? lots.slice(0, Math.max(limit - 1, 0)) : lots; // 대표 지번까지 합쳐 limit 줄
   const region = regionOf(address);
   const head = shortLot(address, region);
   return (
@@ -103,29 +116,30 @@ export default function BuildingSection({
       )}
       {buildings.length ? (
         <div className="mt-2 overflow-x-auto rounded-xl border border-gray-200 bg-white print:rounded-none">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full text-sm sm:min-w-[640px]">
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50 text-gray-700">
                 {["건물·동", "주용도", "연면적(㎡)", "건축면적(㎡)", "대지면적(㎡)", "층수", "사용승인일"].map((h, i) => (
-                  <th key={h} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold text-center`}>
+                  <th key={h} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold text-center ${i >= 3 ? "hidden sm:table-cell" : ""}`}>
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {shownBuildings.map((b, i) => (
-                <tr key={i} className="border-b border-gray-100 last:border-0">
+              {/* 펼치기 단추로 접힌 줄은 화면에서만 숨기고 인쇄에는 넣는다 */}
+              {(moreHref ? shownBuildings : buildings).map((b, i) => (
+                <tr key={i} className={`border-b border-gray-100 last:border-0 ${i >= shownBuildings.length ? "hidden print:table-row" : ""}`}>
                   <td className="whitespace-nowrap px-3 py-2 text-center text-gray-900">
                     {title(b)}
                     {b.mainOrSub && !b.mainOrSub.startsWith("주") && <span className="ml-1.5 text-xs text-gray-500">{b.mainOrSub}</span>}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-center text-gray-900">{b.purpose || "-"}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{num(b.totalArea)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{num(b.archArea)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{plat(b.platArea)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-center text-gray-900">{floors(b)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{day(b.approvalDate)}</td>
+                  <td className="hidden whitespace-nowrap px-3 py-2 text-center sm:table-cell tabular-nums text-gray-900">{num(b.archArea)}</td>
+                  <td className="hidden whitespace-nowrap px-3 py-2 text-center sm:table-cell tabular-nums text-gray-900">{plat(b.platArea)}</td>
+                  <td className="hidden whitespace-nowrap px-3 py-2 text-center sm:table-cell text-gray-900">{floors(b)}</td>
+                  <td className="hidden whitespace-nowrap px-3 py-2 text-center sm:table-cell tabular-nums text-gray-900">{day(b.approvalDate)}</td>
                 </tr>
               ))}
             </tbody>
@@ -134,7 +148,8 @@ export default function BuildingSection({
       ) : (
         <p className="mt-2 rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm text-gray-600">{buildingsMessage || "건축물대장에 등록된 건물이 없습니다."}</p>
       )}
-      <More href={moreHref} rest={buildings.length - shownBuildings.length} unit="동" />
+      <More href={moreHref} rest={buildings.length - shownBuildings.length} unit="동" onOpen={() => setOpenBuildings(true)} />
+      {buildings.length > 0 && <p className="mt-2 text-[13px] text-gray-500 sm:hidden print:hidden">폰에서는 건물·동·주용도·연면적만 보입니다. 나머지 칸은 PC 화면에서 볼 수 있습니다.</p>}
       <p className="mt-2 text-[13px] text-gray-500">{(buildings.length && buildingsMessage) || (recap ? "건축물대장 기준입니다. 단지 대지면적 등 위 칸은 총괄표제부, 아래 표는 동별 표제부입니다. 동별 대장에는 대지면적이 없어 - 로 보입니다." : "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다.")}</p>
 
       <h3 className="mt-6 text-[15px] font-bold text-gray-900">
@@ -147,7 +162,7 @@ export default function BuildingSection({
         asOf={asOf}
         platArea={platAreaOf(recap, buildings)}
       />
-      <More href={moreHref} rest={lots.length - shownLots.length} unit="필지" />
+      <More href={moreHref} rest={lots.length - shownLots.length} unit="필지" onOpen={() => setOpenLots(true)} />
       <p className="mt-2 text-[13px] text-gray-500">{lotsMessage || "건축물대장의 부속지번 기준입니다. 대지권이 등록된 필지와 다를 수 있습니다."}</p>
     </>
   );

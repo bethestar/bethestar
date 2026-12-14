@@ -4,12 +4,12 @@ import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import RealtyShell, { Guide, Loading } from "@/components/realty/RealtyShell";
 import { isPnu } from "@/lib/realty/pnu";
-import { loadDetail } from "@/lib/realty/detail";
+import { loadBuildingKinds } from "@/components/realty/useBuildingKinds";
 
 /**
  * 건물정보 탭 입구. 필지를 고르면 자료가 있는 가격 종류로 간다:
- * 공동주택 세대가 있으면 공동주택가격, 상업용 호가 있고 개별주택가격이 없으면 상업용, 그 밖에는 개별주택가격.
- * (통합검색의 건물 정보 "더보기"와 같은 규칙)
+ * 공동주택 세대가 있으면 공동주택가격, 상업용 호가 있고 개별주택가격이 없으면 상업용, 개별주택가격이 있으면 개별주택가격,
+ * 셋 다 없으면(근린생활시설 등) 건물 기준시가.
  */
 export default function BuildingEntry() {
   const params = useSearchParams();
@@ -20,9 +20,9 @@ export default function BuildingEntry() {
   useEffect(() => {
     if (!ok) return;
     let on = true;
-    Promise.all([loadDetail("apt", pnu), loadDetail("house", pnu), loadDetail("commercial", pnu)]).then(([apt, house, commercial]) => {
+    loadBuildingKinds(pnu).then((has) => {
       if (!on) return;
-      const kind = apt.units.length ? "apt" : commercial.units.length && !house.years.length ? "commercial" : "house";
+      const kind = has.apt ? "apt" : has.commercial && !has.house ? "commercial" : has.house ? "house" : "std";
       router.replace(`/realty/${kind}?pnu=${pnu}`);
     });
     return () => {

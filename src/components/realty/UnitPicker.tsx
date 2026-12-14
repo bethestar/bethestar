@@ -51,11 +51,13 @@ export default function UnitPicker({
     router.push(`${pathname}?${p}`, { scroll: false });
   };
 
-  const cls = "rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900";
+  // 폰: 이름표와 동·호 칸을 한 줄에 나눠 담는다(호 목록 글자가 길어도 줄이 넘어가지 않게 칸 폭을 고정). PC: 내용 폭대로.
+  const cls = "w-full min-w-0 rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm text-gray-900 sm:w-auto sm:px-3";
+  const showDong = dongs.length > 1 || dongs[0] !== "";
   return (
-    <div className="flex flex-wrap items-center gap-2 print:hidden">
+    <div className={`grid items-center gap-2 sm:flex sm:flex-wrap print:hidden ${showDong ? "grid-cols-[auto_minmax(0,2fr)_minmax(0,3fr)]" : "grid-cols-[auto_minmax(0,1fr)]"}`}>
       <span className="text-sm text-gray-600">{label}</span>
-      {(dongs.length > 1 || dongs[0] !== "") && (
+      {showDong && (
         <select aria-label="동" value={curDong} onChange={(e) => go({ dong: e.target.value })} className={cls}>
           {dongs.map((d) => (
             <option key={d} value={d}>

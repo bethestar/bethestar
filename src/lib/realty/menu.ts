@@ -7,8 +7,8 @@ export const REALTY_MENU = [
 
 /** 건물정보 탭 안의 가격 종류(상세 화면 /realty/{kind}) */
 export const BUILDING_KINDS = [
-  { kind: "apt", label: "공동주택가격" },
-  { kind: "house", label: "개별주택가격" },
-  { kind: "commercial", label: "상업용건물" },
-  { kind: "std", label: "건물 기준시가" },
+  { kind: "apt", label: "공동주택가격", short: "공동주택" },
+  { kind: "house", label: "개별주택가격", short: "개별주택" },
+  { kind: "commercial", label: "상업용건물", short: "상업용" },
+  { kind: "std", label: "건물 기준시가", short: "건물 기준시가" },
 ] as const;
