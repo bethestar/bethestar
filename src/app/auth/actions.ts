@@ -1,9 +1,17 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { ROLES } from "@/lib/community";
+import { KEEP_COOKIE, SEEN_COOKIE } from "@/lib/supabase/session";
+
+/** 로그아웃·탈퇴 때 로그인 유지 선택과 마지막 활동 기록도 지운다(다음 로그인은 다시 기본값=유지 안 함) */
+async function clearSessionPrefs() {
+  const store = await cookies();
+  store.delete(KEEP_COOKIE);
+  store.delete(SEEN_COOKIE);
+}
 
 export interface AuthState {
   error?: string;
@@ -109,6 +117,7 @@ async function kakaoUrlWithoutEmail(supabaseAuthorizeUrl: string): Promise<strin
 export async function signOut() {
   const supabase = await createClient();
   if (supabase) await supabase.auth.signOut();
+  await clearSessionPrefs();
   redirect("/");
 }
 
@@ -144,6 +153,7 @@ export async function deleteAccount(_prev: AuthState, form: FormData): Promise<A
   const { error } = await supabase.rpc("delete_my_account");
   if (error) return { error: "탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요." };
   await supabase.auth.signOut();
+  await clearSessionPrefs();
   redirect("/?notice=bye");
 }
 

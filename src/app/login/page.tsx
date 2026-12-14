@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { KEEP_COOKIE } from "@/lib/supabase/session";
 import { supabaseReady } from "@/lib/supabase/config";
 import { getMe } from "@/lib/supabase/server";
 import KakaoButton from "@/components/auth/KakaoButton";
 import NotReady from "@/components/auth/NotReady";
+import KeepSignedIn from "@/components/auth/KeepSignedIn";
 import LoginForm from "./LoginForm";
 
 export const metadata = { title: "로그인 | 세무인" };
@@ -16,6 +19,7 @@ export default async function LoginPage({
   const { next: nextRaw = "/community", error, notice } = await searchParams;
   const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/community";
   if (await getMe()) redirect(next);
+  const keepInitial = (await cookies()).has(KEEP_COOKIE);
 
   return (
     <div className="mx-auto w-full max-w-sm px-4 py-12">
@@ -39,6 +43,8 @@ export default async function LoginPage({
                   : "로그인하지 못했어요. 다시 시도해 주세요."}
               </p>
             )}
+            {/* 카카오·이메일 로그인 모두에 적용된다. 끄면 브라우저를 닫거나 2시간 동안 쓰지 않으면 로그아웃 */}
+            <KeepSignedIn initial={keepInitial} />
             <KakaoButton next={next} label="카카오로 로그인" />
             <p className="-mt-3 text-xs text-gray-400">
               카카오로 처음 로그인하면{" "}
