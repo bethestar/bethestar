@@ -4,6 +4,7 @@ import type { NextConfig } from "next";
 const siteIndexable = process.env.SITE_INDEXING === "on";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   // 오픈 전: 모든 응답(페이지·API·이미지·robots.txt 포함)에 X-Robots-Tag 를 붙여 색인을 막는다.
   async headers() {
     if (siteIndexable) return [];
