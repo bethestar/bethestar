@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { taxLaws } from "@/lib/menuData";
 import { getLawDocument, lawApiConfigured, TAX_LAW_IDS, type LawAppendix } from "@/lib/lawGoKr";
-import AppendixList from "@/components/law/AppendixList";
+import FormsBrowser, { type FormItem } from "@/components/forms/FormsBrowser";
+import { NTS_FREQUENT_FORMS, NTS_FREQUENT_SOURCE } from "@/data/ntsFrequentForms";
 
 // 세법 서식 탭(/tax/[세목]/forms)과 같은 자료: 국가법령정보센터의 법·시행령·시행규칙 별지 서식.
 // 파일은 저장하지 않고 법제처 원문 파일(PDF·HWP) 주소로 연결한다.
@@ -43,7 +44,7 @@ export default async function FormsDetailPage({ params }: { params: Promise<{ la
       <div className="mb-10">
         <h1 className="text-3xl font-bold text-gray-900 mb-2">{law.label} 양식</h1>
         <p className="text-gray-500">
-          {law.label}과 시행령·시행규칙의 별지 서식이에요. PDF·HWP 버튼을 누르면 국가법령정보센터 원문 파일을 받아요.
+          {law.label}·시행령·시행규칙 별지 서식을 국가법령정보센터 원문 파일(PDF·HWP)로 받아요.
         </p>
       </div>
 
@@ -77,16 +78,31 @@ async function FormsList({ lawName, docIds }: { lawName: string; docIds: string[
     await connection();
     return <Notice text="서식 목록을 불러올 수 없어요. 잠시 뒤 다시 열어 주세요." />;
   }
-  let groups: { source: string; items: LawAppendix[] }[];
+  let groups: { source: string; items: FormItem[] }[];
   try {
     const docs = await Promise.all(docIds.map((id) => getLawDocument(id)));
-    groups = docs.map((d) => ({ source: d.name, items: d.appendices.filter((a) => a.type === "서식") }));
+    groups = docs.map((d) => ({
+      source: d.name,
+      // 삭제된 서식("삭제 <2010.4.30>")·옮긴 서식("[별지 제74호서식] 으로 이동")은 빼고 보여 준다.
+      items: d.appendices.filter((a: LawAppendix) => a.type === "서식" && !/^삭제/.test(a.title) && !/으로 이동/.test(a.title)),
+    }));
   } catch {
     // 오류 화면이 미리 만든 페이지로 굳지 않게 요청 때 렌더링으로 넘긴다.
     await connection();
     return <Notice text="국가법령정보센터에서 서식 목록을 받지 못했어요. 잠시 뒤 다시 열어 주세요." />;
   }
-  return <AppendixList groups={groups} emptyText={`${lawName}과 하위 법령에 서식이 없어요.`} />;
+  if (groups.every((g) => g.items.length === 0)) return <Notice text={`${lawName}과 하위 법령에 서식이 없어요.`} />;
+
+  // 국세청 자주찾는서식 가운데 이 세목 법령에 있는 서식 (국세청 목록 순서)
+  const byKey = new Map(groups.flatMap((g) => g.items.map((f) => [`${f.source}|${f.label}`, f] as const)));
+  const seen = new Set<string>();
+  const frequent = NTS_FREQUENT_FORMS.map((f) => byKey.get(`${f.law}|${f.label}`)).filter((f): f is FormItem => {
+    if (!f || seen.has(f.key)) return false;
+    seen.add(f.key);
+    return true;
+  });
+
+  return <FormsBrowser groups={groups} frequent={frequent} frequentSource={NTS_FREQUENT_SOURCE} />;
 }
 
 function Notice({ text }: { text: string }) {
