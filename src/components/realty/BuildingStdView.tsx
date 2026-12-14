@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
 import RealtyShell, { Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import DateField from "@/components/realty/DateField";
+import SearchSelect from "@/components/realty/SearchSelect";
 import { BuildingKindChips } from "@/components/realty/RealtyDetailView";
 import { loadOne } from "@/components/realty/LotsLandTable";
 import { isPnu, lotLabel } from "@/lib/realty/pnu";
@@ -40,6 +41,9 @@ const won = (v: number) => v.toLocaleString("ko-KR");
 const num = (v: number | null | undefined) => (v === null || v === undefined ? "-" : v.toLocaleString("ko-KR", { maximumFractionDigits: 2 }));
 const field = "w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900";
 const fieldWarn = "w-full rounded-lg border border-amber-400 bg-amber-50 px-2.5 py-1.5 text-sm text-gray-900";
+
+const STRUCTURE_OPTIONS = STRUCTURES.map((st) => ({ value: st.no, label: `${st.label} (${st.index})` }));
+const USE_OPTIONS = USES.map((u) => ({ value: u.no, label: `${u.label} (${u.index})`, group: u.group }));
 
 type LotLand = { pnu: string; label: string; area: number | null; pricePerM2: number | null; year: number | null };
 type Loaded = { address: string; buildings: BuildingInfo[]; buildingsMessage: string; floors: FloorInfo[]; floorsMessage: string; lots: LotLand[]; source: DataSource; message: string };
@@ -302,32 +306,14 @@ function Calculator({ tax, building, floors, lots }: { tax: Tax; building: Build
                 aria-label="층·부분 이름"
                 className="col-span-2 min-w-0 border-0 bg-transparent p-0 text-sm font-semibold text-gray-900 placeholder:text-gray-900 focus:outline-none sm:col-span-1"
               />
-              <label className="col-span-2 min-w-0 sm:col-span-1">
+              <div className="col-span-2 min-w-0 sm:col-span-1">
                 <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">구조</span>
-                <select aria-label="구조" value={p.structureNo} onChange={(e) => set(i, { structureNo: Number(e.target.value) })} className={field}>
-                  <option value={0}>구조 고르기</option>
-                  {STRUCTURES.map((st) => (
-                    <option key={st.no} value={st.no}>
-                      {st.label} ({st.index})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="col-span-2 min-w-0 sm:col-span-1">
+                <SearchSelect ariaLabel="구조" value={p.structureNo} options={STRUCTURE_OPTIONS} onChange={(v) => set(i, { structureNo: v })} placeholder="구조 고르기" className={p.structureNo ? field : fieldWarn} />
+              </div>
+              <div className="col-span-2 min-w-0 sm:col-span-1">
                 <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">용도</span>
-                <select aria-label="용도" value={p.useNo} onChange={(e) => set(i, { useNo: Number(e.target.value) })} className={p.useNo && !(p.assumed && p.guessed?.use) ? field : fieldWarn}>
-                  <option value={0}>용도 고르기</option>
-                  {[...new Set(USES.map((u) => u.group))].map((g) => (
-                    <optgroup key={g} label={g}>
-                      {USES.filter((u) => u.group === g).map((u) => (
-                        <option key={u.no} value={u.no}>
-                          {u.label} ({u.index})
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
+                <SearchSelect ariaLabel="용도" value={p.useNo} options={USE_OPTIONS} onChange={(v) => set(i, { useNo: v })} placeholder="용도 고르기 · 글자로 찾기" className={p.useNo && !(p.assumed && p.guessed?.use) ? field : fieldWarn} />
+              </div>
               <label className="min-w-0">
                 <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">면적(㎡)</span>
                 <input aria-label="면적(㎡)" inputMode="decimal" value={p.area || ""} onChange={(e) => set(i, { area: Number(e.target.value.replace(/[^\d.]/g, "")) || 0 })} className={`${field} tabular-nums`} />
