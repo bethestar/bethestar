@@ -1,8 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { RuleBoxLine, RuleBracket, RuleGrid, RuleLine, RuleRect, RuleKind, RuleParagraph, TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
+import type { RuleBoxLine, RuleBracket, RuleGrid, RuleLine, RulePoly, RuleRect, RuleKind, RuleParagraph, TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
 import MobileToc from "./MobileToc";
 import PcToc from "./PcToc";
+import FitSpans from "./FitSpans";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900",
@@ -136,7 +137,8 @@ function Paragraph({ p }: { p: RuleParagraph }) {
   if ("sub" in p) return <p className="pt-2 font-semibold text-gray-900">{p.sub}</p>;
   if ("table" in p) return <TableBlock rows={p.table} />;
   if ("grid" in p) return <GridBlock grid={p.grid} />;
-  if ((p.rules?.length || p.fills?.length || p.br?.length) && p.ys) return <DrawnBox lines={p.box} ys={p.ys} rules={p.rules ?? []} fills={p.fills} br={p.br} fs={p.fs} plain={p.plain === 1} />;
+  if ((p.rules?.length || p.fills?.length || p.frames?.length || p.br?.length) && p.ys)
+    return <DrawnBox lines={p.box} ys={p.ys} rules={p.rules ?? []} fills={p.fills} frames={p.frames} marks={p.marks} polys={p.polys} br={p.br} fs={p.fs} plain={p.plain === 1} />;
   return <BoxBlock lines={p.box} ys={p.ys} />;
 }
 
@@ -170,11 +172,14 @@ const CELL_MARK_RE = /^([①-⑳㉠-㉻㈀-㈎]|\d{1,2}\)|\d{1,2}\.(?!\d)|[가-�
  */
 function GridBlock({ grid, nested }: { grid: RuleGrid; nested?: boolean }) {
   return (
-    <div className={nested ? "my-1.5" : "my-3 overflow-x-auto border-y-2 border-gray-300"}>
+    <div
+      className={nested ? "my-1.5" : "my-3 overflow-x-auto border-y-2 border-gray-300"}
+      style={!nested && grid.w ? { width: `${grid.w}%`, minWidth: "min(100%, 22rem)", marginLeft: `max(0px, min(${grid.x ?? 0}%, calc(100% - 22rem)))` } : undefined}
+    >
       {/* border-hidden: 바깥 왼쪽·오른쪽 테두리는 원문처럼 긋지 않는다 (칸 테두리 우선 규칙으로 가장자리만 숨김) */}
       <table
         className={`w-full border-collapse text-[13px] leading-6 text-gray-700 ${nested ? "border border-gray-300" : "border-hidden"}`}
-        style={nested ? undefined : { minWidth: "40rem" }}
+        style={nested ? undefined : { minWidth: grid.w ? "auto" : "40rem" }}
       >
         <colgroup>
           {grid.cols.map((w, i) => (
@@ -198,7 +203,7 @@ function GridBlock({ grid, nested }: { grid: RuleGrid; nested?: boolean }) {
                         return "grid" in raw ? (
                           <GridBlock key={k} grid={raw.grid} nested />
                         ) : (
-                          <DrawnBox key={k} lines={raw.box} ys={raw.ys} rules={raw.rules} fills={raw.fills} br={raw.br} fs={raw.fs} w={raw.w} bare />
+                          <DrawnBox key={k} lines={raw.box} ys={raw.ys} rules={raw.rules} fills={raw.fills} frames={raw.frames} marks={raw.marks} polys={raw.polys} br={raw.br} fs={raw.fs} w={raw.w} bare />
                         );
                       const ind = raw.match(/^\{>(\d)\}/);
                       const para = ind ? raw.slice(ind[0].length) : raw;
@@ -292,6 +297,9 @@ function DrawnBox({
   ys,
   rules,
   fills = [],
+  frames = [],
+  marks = [],
+  polys = [],
   br = [],
   fs = 10,
   w = BOX_BODY_PT,
@@ -302,6 +310,9 @@ function DrawnBox({
   ys: number[];
   rules: RuleLine[];
   fills?: RuleRect[];
+  frames?: RuleRect[];
+  marks?: number[][];
+  polys?: RulePoly[];
   br?: RuleBracket[];
   fs?: number;
   /** 원문 폭(pt) */
@@ -316,17 +327,23 @@ function DrawnBox({
   const k = fontPx / fs;
   // 글자 줄 높이 안에서 밑줄(baseline)이 줄 위치 + BOX_BASELINE_PX 에 오게 내리는 값
   const textTop = plain ? BOX_BASELINE_PX - 15.3 : BOX_BASELINE_PX - 12.5;
-  const top = Math.min(0, ...rules.map((r) => r[1]), ...fills.map((r) => r[1]), ...br.map((b) => b[3])) - 4;
-  const bottom = Math.max(ys[ys.length - 1] ?? 0, ...rules.map((r) => r[3]), ...fills.map((r) => r[3]), ...br.map((b) => b[4]));
+  const top = Math.min(0, ...rules.map((r) => r[1]), ...fills.map((r) => r[1]), ...frames.map((r) => r[1]), ...polys.flatMap((g) => g.p.filter((_, j) => j % 2 === 1)), ...br.map((b) => b[3])) - 4;
+  const bottom = Math.max(ys[ys.length - 1] ?? 0, ...rules.map((r) => r[3]), ...fills.map((r) => r[3]), ...frames.map((r) => r[3]), ...polys.flatMap((g) => g.p.filter((_, j) => j % 2 === 1)), ...br.map((b) => b[4]));
   const py = (y: number) => (y - top) * k;
+  const W = w * k;
+  const polyPoints = (p: number[]) => p.reduce<string[]>((acc, v, j) => (j % 2 === 0 ? [...acc, `${(v / 100) * W}`] : [...acc.slice(0, -1), `${acc[acc.length - 1]},${py(v) + BOX_BASELINE_PX}`]), []).join(" ");
   return (
     <div className={bare ? "" : plain ? "my-1 overflow-x-auto" : "my-2 overflow-x-auto rounded-lg border border-gray-200 bg-gray-50"}>
       <div
         className={`${bare || plain ? "" : "mx-auto px-3 py-2"} ${plain ? "text-[15px] leading-5" : "text-[13px] leading-4"} text-gray-700`}
         style={{ width: `${Math.round(w * k) + (bare || plain ? 0 : 24)}px` }}
       >
-        <div className="relative" style={{ height: `${py(bottom) + 22}px` }}>
+        <FitSpans className="relative" style={{ height: `${py(bottom) + 22}px` }}>
           <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+            {/* 진한 도형(꺾인 화살표 줄)은 칸보다 먼저, 옅은 도형(둥근 칸)은 칸과 함께 그린다 */}
+            {polys.filter((g) => isDark(g.c)).map((g, i) => (
+              <polygon key={`pd${i}`} points={polyPoints(g.p)} fill={g.c} />
+            ))}
             {rules.map(([x0, y0, x1, y1, dotted], i) => (
               <line
                 key={i}
@@ -337,6 +354,15 @@ function DrawnBox({
                 stroke="#6b7280"
                 strokeWidth="1"
                 strokeDasharray={dotted ? "2 3" : undefined}
+              />
+            ))}
+            {marks.map((m, i) => (
+              <polygon
+                key={`m${i}`}
+                points={m
+                  .reduce<string[]>((acc, v, j) => (j % 2 === 0 ? [...acc, `${(v / 100) * w * k}`] : [...acc.slice(0, -1), `${acc[acc.length - 1]},${py(v) + BOX_BASELINE_PX}`]), [])
+                  .join(" ")}
+                fill="#6b7280"
               />
             ))}
             {br.map(([kind, x0, x1, y0, y1], i) => {
@@ -358,21 +384,55 @@ function DrawnBox({
               return <path key={`b${i}`} d={d} fill="none" stroke="#374151" strokeWidth="1" />;
             })}
             {/* 칸(색 채운 네모)은 선 위에 덮는다: 원문 화살표 줄은 칸 가장자리에서 끝난다 */}
-            {fills.map(([x0, y0, x1, y1], i) => (
-              <rect key={`f${i}`} x={`${x0}%`} y={py(y0) + BOX_BASELINE_PX} width={`${x1 - x0}%`} height={(y1 - y0) * k} rx="4" fill="#e5e7eb" />
+            {fills.map(([x0, y0, x1, y1, c], i) => (
+              <rect key={`f${i}`} x={`${x0}%`} y={py(y0) + BOX_BASELINE_PX} width={`${x1 - x0}%`} height={(y1 - y0) * k} rx={c ? 2 : 4} fill={c ? softGray(c) : "#e5e7eb"} />
             ))}
+            {polys.filter((g) => !isDark(g.c)).map((g, i) => (
+              <polygon key={`pl${i}`} points={polyPoints(g.p)} fill={softGray(g.c)} />
+            ))}
+            {/* 둥근 테두리는 칸 위에: 회색 칸 안에 놓인 테두리(원문은 흰 바탕 상자)는 흰색으로 채운다 */}
+            {frames.map(([x0, y0, x1, y1], i) => {
+              const onFill = fills.some((f) => f[0] <= x0 + 0.5 && f[1] <= y0 + 0.5 && f[2] >= x1 - 0.5 && f[3] >= y1 - 0.5);
+              return <rect key={`r${i}`} x={`${x0}%`} y={py(y0) + BOX_BASELINE_PX} width={`${x1 - x0}%`} height={(y1 - y0) * k} rx="6" fill={onFill ? "#fff" : "none"} stroke="#6b7280" strokeWidth="1" />;
+            })}
           </svg>
           {lines.map((line, j) =>
             line.map((c, i) => (
-              <span key={`${j}-${i}`} className="absolute whitespace-nowrap" style={{ left: `${c.x}%`, top: `${py(ys[j]) + textTop}px` }}>
+              <span
+                key={`${j}-${i}`}
+                data-fw={c.w ? Math.round(((c.w / 100) * W) * 10) / 10 : undefined}
+                className="absolute whitespace-nowrap"
+                style={
+                  c.f
+                    ? // 원문에서 글자 크기가 다른 조각(그림 안 작은 표 등): 같은 비율로 줄이고, 밑줄 위치를 맞춘다
+                      { left: `${c.x}%`, top: `${py(ys[j]) + textTop + 12.5 - c.f * k * 0.96}px`, fontSize: `${c.f * k}px`, lineHeight: 1.23 }
+                    : { left: `${c.x}%`, top: `${py(ys[j]) + textTop}px` }
+                }
+              >
                 {withSup(c.s)}
               </span>
             )),
           )}
-        </div>
+        </FitSpans>
       </div>
     </div>
   );
+}
+
+/** 원문 채움 색(#rrggbb)이 진한지(선·화살표로 쓰인 도형) */
+function isDark(c: string) {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c);
+  return !!m && (parseInt(m[1], 16) + parseInt(m[2], 16) + parseInt(m[3], 16)) / 3 < 160;
+}
+
+/** 원문 회색 칸 색을 화면 바탕(회색 상자)에 맞게: 원문 밝기를 살리되 너무 진하지 않게 */
+function softGray(c: string) {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c);
+  if (!m) return "#e5e7eb";
+  const l = (parseInt(m[1], 16) + parseInt(m[2], 16) + parseInt(m[3], 16)) / 3;
+  if (l < 160) return "#6b7280";
+  // 원문 0.80~0.95 회색 → 화면 #d1d5db~#e5e7eb 사이
+  return l < 215 ? "#d1d5db" : "#e5e7eb";
 }
 
 /** 집행기준 PDF 본문 폭(pt): 상자 x(%)의 기준 (scripts/lib/execPdf.mjs LEFT~RIGHT) */

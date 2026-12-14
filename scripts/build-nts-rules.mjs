@@ -227,6 +227,11 @@ const EXE_NO_RE = /^\s*(\d+(?:의\d+)?)(?:~\d+(?:의\d+)?)?\s*-\s*(\d+(?:의\d+)
 
 /** 책 ntstBscId → 목차에서 뺄 다른 책 (그 책 목차와 같은 줄) */
 const EXCLUDE_TOC_OF = { "100000000000009873": ["100000000000000621"] };
+// 국세청 목차(API)에 빠진 항목. 책 PDF 앞 차례·본문에는 있다
+// (종합부동산세 집행기준: API 목차의 9-0-1 자리에 증권거래세 9-0-1이 들어가 있고, 책 차례 8쪽·본문 16쪽에 "9-0-1 주택분 종합부동산세 세율"이 있다).
+const ADD_TOC_OF = {
+  "100000000000009873": [{ before: "9-0-2", law: "9", decree: "0", seq: "1", title: "주택분 종합부동산세 세율", page: 16, rawNo: "9-0-1" }],
+};
 
 function buildExe(report) {
   const dir = join(RAW, "exe");
@@ -278,6 +283,13 @@ function buildExe(report) {
           continue;
         }
         if (excluded.has(name)) continue;
+        for (const add of ADD_TOC_OF[book.ntstBscId] ?? []) {
+          if (name.match(/^\s*(\S+)/)[1] === add.before) {
+            const row = { ...add };
+            delete row.before;
+            toc.push(row);
+          }
+        }
         toc.push({ law: m[1], decree: m[2], seq: m[3], title: m[4].replace(/\s+/g, " "), page: row.srtOrdr, rawNo: name.match(/^\s*(\S+)/)[1] });
       }
       const split = splitExecItems(pages, toc.filter((t) => !t.heading));
@@ -297,6 +309,18 @@ function buildExe(report) {
           const pm = no.match(/^(\d+(?:의\d+)?)-(\d+(?:의\d+)?)-/);
           t.law = pm[1];
           t.decree = pm[2];
+        }
+        // 두 줄 제목: 책 본문 머리 줄에는 첫 줄만 있고 둘째 줄이 소제목처럼 본문 첫 문단으로 들어온다 → 제목에 붙인다.
+        // 한 줄 제목은 책 본문 띄어쓰기를 따른다("한울타리내" → 책 "한울타리 내").
+        {
+          const first = body.paragraphs[0];
+          const nz = (x) => x.replace(/\s+/g, "");
+          if (typeof first === "object" && typeof first?.sub === "string" && body.pdfTitle && nz(body.pdfTitle) + nz(first.sub) === nz(t.title)) {
+            // 줄바꿈 자리가 띄어쓰기인지("경우 납입한") 말 중간인지("양도 하는") 알 수 없어 제목은 국세청 목차 그대로 둔다
+            body.paragraphs.shift();
+          } else if (body.pdfTitle && nz(body.pdfTitle) === nz(t.title) && body.pdfTitle.trim() !== t.title) {
+            t.title = body.pdfTitle.trim();
+          }
         }
         if (!body.found) problems.push(`${no} ${t.title}: ${t.page}쪽에서 제목을 못 찾음`);
         const lawArticle = normArticle(t.law);

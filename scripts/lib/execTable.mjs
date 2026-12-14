@@ -212,9 +212,24 @@ export function pullBrackets(rowSegs, ys, pct) {
  * 분수가 든 칸 → { box, ys, rules, fs, w } (상자와 같은 모양, x 는 칸 폭 %, y 는 첫 줄 기준 pt, w 는 칸 폭 pt).
  * 글자 조각은 4pt 이내로 붙은 것만 잇는다 (분수 앞뒤 기호가 분자·분모에 붙지 않게).
  */
-function drawnCell(rows, bars, x0, x1) {
+function drawnCell(rows, bars, x0, x1, shapes = {}) {
   rows = rows.filter((r) => r.segs?.length).sort((a, b) => a.y - b.y);
   if (!rows.length) return null;
+  // 위첨자(*, 1))만 있는 줄은 바로 아래 줄(6.5pt 안)에 위첨자 표시로 붙인다 — 따로 그리면 앞 글자와 떨어져 보인다
+  {
+    const SUP = /^\s*(\*{1,3}\d?|＊{1,3}\d?|\d{1,2}\)|주\d*\))\s*$/;
+    const merged = [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const next = rows[i + 1];
+      if (next && next.y - r.y > 0.5 && next.y - r.y < 6.5 && r.segs.every((sg) => SUP.test(sg.s))) {
+        rows[i + 1] = { ...next, segs: [...next.segs, ...r.segs.map((sg) => ({ ...sg, s: `{^${sg.s.trim()}^}`, w: 0 }))].sort((a, b) => a.x - b.x) };
+        continue;
+      }
+      merged.push(r);
+    }
+    rows = merged;
+  }
   const pad = 4;
   const w = x1 - x0 - pad * 2;
   const px = (x) => Math.max(0, Math.min(100, Math.round(((x - x0 - pad) / w) * 1000) / 10));
@@ -232,20 +247,33 @@ function drawnCell(rows, bars, x0, x1) {
         cur.end = sg.x + sg.w;
       } else chunks.push((cur = { x: sg.x, s: sg.s, end: sg.x + sg.w }));
     }
-    return chunks.map((c) => ({ x: px(c.x), s: c.s.replace(/\s+/g, " ").trim() })).filter((c) => c.s);
+    return chunks.map((c) => ({ x: px(c.x), s: c.s.replace(/\s+/g, " ").trim(), w: Math.round(((c.end - c.x) / w) * 1000) / 10 })).filter((c) => c.s);
   });
-  const rules = bars.map((h) => [px(h.x0), Math.round((h.y - base) * 10) / 10, px(h.x1), Math.round((h.y - base) * 10) / 10]);
+  const yy = (y) => Math.round((y - base) * 10) / 10;
+  const rules = bars.map((h) => [px(h.x0), yy(h.y), px(h.x1), yy(h.y)]);
+  for (const r of shapes.lines ?? []) rules.push(r[4] ? [px(r[0]), yy(r[1]), px(r[2]), yy(r[3]), 1] : [px(r[0]), yy(r[1]), px(r[2]), yy(r[3])]);
+  const box4 = (f) => [px(f[0]), yy(f[1]), px(f[2]), yy(f[3])];
+  const fills = (shapes.fills ?? []).map((f) => (typeof f[4] === "string" ? [...box4(f), f[4]] : box4(f)));
+  const polys = (shapes.polys ?? []).map(({ c, p }) => ({ c, p: p.map((v, i) => (i % 2 === 0 ? px(v) : yy(v))) }));
+  const frames = (shapes.frames ?? []).map(box4);
+  const marks = (shapes.marks ?? []).map((m) => m.map((v, i) => (i % 2 === 0 ? px(v) : yy(v))));
   const count = new Map();
   for (const r of rows) for (const sg of r.segs) count.set(Math.round(sg.fs * 2) / 2, (count.get(Math.round(sg.fs * 2) / 2) ?? 0) + sg.s.trim().length);
   const fs = [...count].sort((a, b) => b[1] - a[1])[0][0];
-  return br.length ? { box, ys, rules, br, fs, w: Math.round(w) } : { box, ys, rules, fs, w: Math.round(w) };
+  const out = { box, ys, rules, fs, w: Math.round(w) };
+  if (br.length) out.br = br;
+  if (fills.length) out.fills = fills;
+  if (frames.length) out.frames = frames;
+  if (marks.length) out.marks = marks;
+  if (polys.length) out.polys = polys;
+  return out;
 }
 
 /**
  * 표 하나를 만든다. lines: 표 안에 든 글자 줄 [{ y, segs }], fills: 쪽의 색 채운 네모.
  * 돌려줌: { cols, rows, stray } — stray 는 칸 밖으로 나간 글자 조각 수(점검용)
  */
-export function buildTable(t, lines, fills) {
+export function buildTable(t, lines, fills, page) {
   const m = mergeCells(t);
   if (!m) return null;
   const width = t.x1 - t.x0;
@@ -277,14 +305,21 @@ export function buildTable(t, lines, fills) {
   }
   // 칸 안의 작은 표: 그 칸 글 사이(세로 위치 순)에 표로 넣는다
   for (const k of kids) {
-    const built = buildTable(k.t, [...k.lines.values()], fills);
+    const built = buildTable(k.t, [...k.lines.values()], fills, page);
     const cell = m.at(findIdx(t.ys, (k.t.y0 + k.t.y1) / 2), findIdx(t.xs, (k.t.x0 + k.t.x1) / 2));
     if (built) {
       stray += built.stray;
       delete built.stray;
-      content.get(cell).push({ y: k.t.y0, grid: built });
+      content.get(cell).push({ y: k.t.y0, y1: k.t.y1, grid: built });
     } else for (const l of k.lines.values()) content.get(cell).push({ y: l.y, segs: l.segs, x0: t.xs[cell.c0] });
   }
+  // 칸 안 작은 표의 테두리는 칸 안 그림(선)으로 치지 않는다
+  const kidTables = [];
+  const collect = (tt) => (tt.children ?? []).forEach((c) => (kidTables.push(c), collect(c)));
+  collect(t);
+  const onTable = (kt, r) =>
+    (r[1] === r[3] && r[1] >= kt.y0 - 0.5 && r[1] <= kt.y1 + 0.5 && r[0] >= kt.x0 - 1 && r[2] <= kt.x1 + 1) ||
+    (r[0] === r[2] && r[0] >= kt.x0 - 0.5 && r[0] <= kt.x1 + 0.5 && r[1] >= kt.y0 - 1 && r[3] <= kt.y1 + 1);
   const rows = Array.from({ length: m.R }, () => []);
   for (const cell of [...m.cells].sort((a, b) => a.r0 - b.r0 || a.c0 - b.c0)) {
     const x0 = t.xs[cell.c0];
@@ -293,13 +328,60 @@ export function buildTable(t, lines, fills) {
     const y1 = t.ys[cell.r1 + 1];
     // 칸 안의 분수 가로선(칸 테두리에 닿지 않는 짧은 가로선)이 있으면 글자를 원문 위치대로 놓고 선을 그린다
     const bars = t.H.filter((h) => h.y > y0 + TOL && h.y < y1 - TOL && h.x0 > x0 + 2 && h.x1 < x1 - 2);
+    // 칸 안 그림: 표 선이 아닌 선(세로선·점선), 색 칸, 둥근 테두리, 화살촉
+    const inCell = (a0, b0, a1, b1) => a0 >= x0 + 1 && a1 <= x1 - 1 && b0 >= y0 + 1 && b1 <= y1 - 1;
+    const isTableLine = (r) => kidTables.some((kt) => onTable(kt, r)) || t.H.some((h) => r[1] === r[3] && Math.abs(h.y - r[1]) < 0.3 && Math.abs(h.x0 - r[0]) < 0.3) || t.V.some((v) => r[0] === r[2] && Math.abs(v.x - r[0]) < 0.3 && Math.abs(v.y0 - r[1]) < 0.3);
+    const lines2 = (page?.rules ?? []).filter((r) => inCell(r[0], r[1], r[2], r[3]) && !isTableLine(r) && !(r[1] === r[3] && bars.some((h) => Math.abs(h.y - r[1]) < 0.3)));
+    const area = (x1 - x0) * (y1 - y0);
+    const fills2 = (page?.fills ?? []).filter((f) => inCell(...f) && f[2] - f[0] >= 8 && f[3] - f[1] >= 8 && (f[2] - f[0]) * (f[3] - f[1]) < area * 0.5);
+    const frames2 = (page?.frames ?? []).filter((f) => inCell(...f));
+    const marks2 = (page?.marks ?? []).filter((m) => {
+      const xs = m.filter((_, i) => i % 2 === 0);
+      const ys = m.filter((_, i) => i % 2 === 1);
+      return inCell(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
+    });
+    const polys2 = (page?.polys ?? []).filter(({ b }) => inCell(...b));
+    const shapes = { lines: lines2, fills: fills2, frames: frames2, marks: marks2, polys: polys2 };
+    const hasShapes = lines2.length || fills2.length || frames2.length || polys2.length;
     // 여러 줄에 걸친 큰 괄호(⎡⎢⎣ 조각)가 든 칸도 같은 방식으로 그린다
     const hasBracket = content.get(cell).some((r) => r.segs?.some((sg) => /^[⎡⎢⎣⎤⎥⎦⎛⎜⎝⎞⎟⎠]$/.test(sg.s.trim())));
-    const drawn = (bars.length || hasBracket) && !content.get(cell).some((r) => r.grid) ? drawnCell(content.get(cell), bars, x0, x1) : null;
-    const out = { p: drawn ? [drawn] : cellParagraphs(content.get(cell), x1, mainFs) };
+    const items = content.get(cell);
+    const hasGrid = items.some((r) => r.grid);
+    const drawn = (bars.length || hasBracket || hasShapes) && !hasGrid ? drawnCell(items, bars, x0, x1, shapes) : null;
+    let paras = drawn ? [drawn] : null;
+    // 칸 안에 작은 표와 그림(산식 상자 등)이 함께 있으면: 작은 표 앞뒤 글을 나눠, 그림이 든 쪽만 원문 위치대로 그린다
+    if (!paras && hasGrid && (bars.length || hasBracket || hasShapes)) {
+      paras = [];
+      let seg = [];
+      let top = y0;
+      const flush = (bot) => {
+        if (!seg.length) return;
+        const inR = (a, b) => a >= top - 1 && b <= bot + 1;
+        const sb = bars.filter((h) => inR(h.y, h.y));
+        const sh = {
+          lines: lines2.filter((r) => inR(Math.min(r[1], r[3]), Math.max(r[1], r[3]))),
+          fills: fills2.filter((f) => inR(f[1], f[3])),
+          frames: frames2.filter((f) => inR(f[1], f[3])),
+          marks: marks2.filter((m) => inR(Math.min(...m.filter((_, i) => i % 2)), Math.max(...m.filter((_, i) => i % 2)))),
+          polys: polys2.filter(({ b }) => inR(b[1], b[3])),
+        };
+        const br = seg.some((r) => r.segs?.some((sg) => /^[⎡⎢⎣⎤⎥⎦⎛⎜⎝⎞⎟⎠]$/.test(sg.s.trim())));
+        if (sb.length || br || sh.lines.length || sh.fills.length || sh.frames.length || sh.polys.length) paras.push(drawnCell(seg, sb, x0, x1, sh));
+        else paras.push(...cellParagraphs(seg, x1, mainFs));
+        seg = [];
+      };
+      for (const r of [...items].sort((a, b) => a.y - b.y)) {
+        if (r.grid) {
+          flush(r.y);
+          paras.push({ grid: r.grid });
+          top = r.y1 ?? r.y;
+        } else seg.push(r);
+      }
+      flush(y1);
+    }
+    const out = { p: paras ?? cellParagraphs(items, x1, mainFs) };
     if (cell.c1 > cell.c0) out.cs = cell.c1 - cell.c0 + 1;
     if (cell.r1 > cell.r0) out.rs = cell.r1 - cell.r0 + 1;
-    const area = (x1 - x0) * (y1 - y0);
     const shaded = (fills ?? []).some((f) => {
       const ox = Math.min(x1, f[2]) - Math.max(x0, f[0]);
       const oy = Math.min(y1, f[3]) - Math.max(y0, f[1]);
@@ -325,5 +407,5 @@ export function joinTables(a, b) {
   const key = (row) => JSON.stringify(row.map((c) => c.p));
   let rows = b.rows;
   if (rows.length && rows[0].every((c) => c.h) && a.rows.length && key(rows[0]) === key(a.rows[0])) rows = rows.slice(1);
-  return { cols: a.cols, rows: [...a.rows, ...rows], stray: a.stray + b.stray };
+  return { ...(a.w ? { w: a.w, x: a.x } : {}), cols: a.cols, rows: [...a.rows, ...rows], stray: a.stray + b.stray };
 }
