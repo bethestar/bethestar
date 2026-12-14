@@ -20,6 +20,8 @@ export interface CalculatorItem {
   id: string;
   label: string;
   description: string;
+  /** 실제로 계산되는 계산기. 없으면 아직 화면만 있는 준비 중 계산기. */
+  ready?: boolean;
 }
 
 export interface CommunityCategory {
@@ -239,6 +241,8 @@ export const otherLawCategories: OtherLawCategory[] = [
 ];
 
 export const calculatorCategories: CalculatorItem[] = [
+  { id: "car-expense", label: "업무용승용차 비용 계산기", description: "매입·리스·렌트별 올해 경비 인정액 비교", ready: true },
+  { id: "retire-settle", label: "4대보험 퇴직정산 계산기", description: "퇴사자 건강·장기요양·고용보험 정산액", ready: true },
   { id: "income-tax-calc", label: "종합소득세 계산기", description: "종합소득세 산출세액 계산" },
   { id: "corporate-tax-calc", label: "법인세 계산기", description: "법인세 산출세액 계산" },
   { id: "vat-calc", label: "부가가치세 계산기", description: "부가가치세 납부세액 계산" },
