@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { RuleBoxLine, RuleKind, RuleParagraph, TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
+import type { RuleBoxLine, RuleGrid, RuleKind, RuleParagraph, TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
 import MobileToc from "./MobileToc";
 
 const HEADING_CLS = [
@@ -148,6 +148,7 @@ function Paragraph({ p }: { p: RuleParagraph }) {
   }
   if ("sub" in p) return <p className="pt-2 font-semibold text-gray-900">{p.sub}</p>;
   if ("table" in p) return <TableBlock rows={p.table} />;
+  if ("grid" in p) return <GridBlock grid={p.grid} />;
   return <BoxBlock lines={p.box} />;
 }
 
@@ -172,6 +173,82 @@ function TableBlock({ rows }: { rows: string[][] }) {
   );
 }
 
+/** 칸 안 문단 첫머리 표시(① 1) 가. • 등): 이어지는 줄을 그만큼 들여 쓴다 */
+const CELL_MARK_RE = /^([①-⑳㉠-㉻㈀-㈎]|\d{1,2}\)|\d{1,2}\.(?!\d)|[가-하]\.|\(\d{1,2}\)|\([가-하]\)|[•▪∙·◦○●□■◎▶►※＊*]|-\s)/;
+
+/**
+ * 집행기준 표. PDF 의 테두리 선으로 나눈 칸을 그대로 옮기고, 칸 폭은 원문 비율(%)을 쓴다.
+ * 칸 안 줄바꿈은 원문과 같게 두므로 표 폭을 원문 표(약 470pt)만큼 두고, 폰에서는 옆으로 밀어 보게 한다.
+ */
+function GridBlock({ grid, nested }: { grid: RuleGrid; nested?: boolean }) {
+  return (
+    <div className={nested ? "my-1.5" : "my-3 overflow-x-auto border-y-2 border-gray-300"}>
+      {/* border-hidden: 바깥 왼쪽·오른쪽 테두리는 원문처럼 긋지 않는다 (칸 테두리 우선 규칙으로 가장자리만 숨김) */}
+      <table
+        className={`w-full border-collapse text-[13px] leading-6 text-gray-700 ${nested ? "border border-gray-300" : "border-hidden"}`}
+        style={nested ? undefined : { minWidth: "40rem" }}
+      >
+        <colgroup>
+          {grid.cols.map((w, i) => (
+            <col key={i} style={{ width: `${w}%` }} />
+          ))}
+        </colgroup>
+        <tbody>
+          {grid.rows.map((row, r) => (
+            <tr key={r}>
+              {row.map((cell, c) => {
+                const Tag = cell.h ? "th" : "td";
+                return (
+                  <Tag
+                    key={c}
+                    colSpan={cell.cs}
+                    rowSpan={cell.rs}
+                    className={`border border-gray-300 px-2.5 py-1.5 align-top ${cell.h ? "bg-gray-100 text-center font-semibold text-gray-800" : "text-left font-normal"}`}
+                  >
+                    {cell.p.map((raw, k) => {
+                      if (typeof raw !== "string") return <GridBlock key={k} grid={raw.grid} nested />;
+                      const ind = raw.match(/^\{>(\d)\}/);
+                      const para = ind ? raw.slice(ind[0].length) : raw;
+                      return (
+                        <p
+                          key={k}
+                          className={CELL_MARK_RE.test(para) && !cell.h ? "pl-[1.3em] -indent-[1.3em]" : ""}
+                          style={ind ? { marginLeft: `${ind[1]}em` } : undefined}
+                        >
+                          {para.split("\n").map((line, j) => (
+                            <span key={j}>
+                              {j > 0 && <br />}
+                              {withSup(line)}
+                            </span>
+                          ))}
+                        </p>
+                      );
+                    })}
+                  </Tag>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** "{^1)^}" → 위첨자 */
+function withSup(text: string) {
+  if (!text.includes("{^")) return text;
+  return text.split(/(\{\^[^{}]*\^\})/).map((part, i) =>
+    part.startsWith("{^") && part.endsWith("^}") ? (
+      <sup key={i} className="ml-px text-[10px] text-gray-500">
+        {part.slice(2, -2)}
+      </sup>
+    ) : (
+      part
+    ),
+  );
+}
+
 /**
  * 집행기준 표·사례 상자. PDF 의 칸 위치(x %)를 그대로 써서 표 모양을 살린다.
  * 폰에서는 칸이 겹치지 않게 최소 폭을 두고 옆으로 밀어 보게 한다.
@@ -184,13 +261,13 @@ function BoxBlock({ lines }: { lines: RuleBoxLine[] }) {
           line.length === 1 && line[0].x < 12 ? (
             // 왼쪽에서 시작하는 줄은 글 흐름대로 (길게 이어지는 설명 줄)
             <div key={i} style={{ paddingLeft: `${line[0].x}%` }}>
-              {line[0].s}
+              {withSup(line[0].s)}
             </div>
           ) : (
             <div key={i} className="relative h-6">
               {line.map((c, j) => (
                 <span key={j} className="absolute whitespace-nowrap" style={{ left: `${c.x}%` }}>
-                  {c.s}
+                  {withSup(c.s)}
                 </span>
               ))}
             </div>

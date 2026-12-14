@@ -6,6 +6,10 @@
 // - 표·사례·주석: 본문보다 작은 글자(9~10.5pt). 칸 위치가 뜻을 가지므로 줄마다 글자 조각의 x 위치를 남긴다.
 // - 장 제목(13pt 이상), 쪽 아래 "2_ 소득세 집행기준" 같은 쪽 번호(y≈795)는 본문이 아니다.
 
+import { buildTable, findTables, joinTables } from "./execTable.mjs";
+import { tableStats } from "./execTable.mjs";
+export { tableStats };
+
 const BODY_MIN = 11.1; // 이보다 작으면 표·사례 상자
 const HEADING_MIN = 13; // 장 제목
 const FOOTER_Y = 785;
@@ -125,9 +129,14 @@ export function splitExecItems(pages, toc) {
         continue;
       }
       flushHeading();
+      // 책 끝의 "2026년 세법집행기준 신구조문 대비표 (…)" 는 마지막 항목 본문이 아니다 → 다음 항목 머리까지 버린다
+      if (fs >= 11.7 && /신구조문\s*대비표/.test(text)) {
+        cur = null;
+        continue;
+      }
       if (cur) {
         const last = line.segs[line.segs.length - 1];
-        cur.lines.push({ text, fs, x: line.segs[0].x, end: last.x + last.w, segs: line.segs, page: n });
+        cur.lines.push({ text, fs, x: line.segs[0].x, end: last.x + last.w, segs: line.segs, page: n, y: line.y });
       }
     }
   }
@@ -159,27 +168,85 @@ export function splitExecItems(pages, toc) {
     }
     if (idx < 0) return { found: false, paragraphs: [], headings: [] };
     used.add(idx);
-    return { found: true, pdfNo, paragraphs: toParagraphs(found[idx].lines), headings: found[idx].headings, pdfTitle: found[idx].title };
+    tableStats.current = found[idx].no;
+    return { found: true, pdfNo, paragraphs: toParagraphs(found[idx].lines, pages), headings: found[idx].headings, pdfTitle: found[idx].title };
   });
 }
 
-/** 본문 줄 → 문단(문자열) / 상자({ box: 줄[] }) / 소제목({ sub }) */
-function toParagraphs(lines) {
+/** 쪽마다 표(테두리 선으로 칸이 나뉜 것)를 한 번만 찾는다 */
+const tablesCache = new WeakMap();
+function pageTables(page) {
+  if (!tablesCache.has(page)) tablesCache.set(page, findTables(page));
+  return tablesCache.get(page);
+}
+
+/**
+ * 상자 줄의 위첨자 주석 번호("1)" 처럼 작은 글자만 있는 줄이 바로 아래 줄보다 몇 pt 위에 떠 있는 것)를 아래 줄에 붙인다.
+ * 줄마다 { y, page, segs } 를 받아 상자 줄(RuleBoxLine)로 돌려준다.
+ */
+function fixBoxSup(rows) {
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const next = rows[i + 1];
+    const mainFs = Math.max(...rows.map((r) => Math.max(...r.segs.map((s) => s.fs))));
+    const small = row.segs.every((s) => s.fs < mainFs - 1.2 && /^\s*(\d{1,2}\)|\*\d?|주\d*\))\s*$/.test(s.s));
+    if (small && next && next.page === row.page && next.y - row.y > 0.5 && next.y - row.y < 6.5) {
+      next.segs = [...next.segs, ...row.segs.map((s) => ({ ...s, s: `{^${s.s.trim()}^}`, w: 0 }))].sort((a, b) => a.x - b.x);
+      continue;
+    }
+    out.push(boxLine(row.segs));
+  }
+  return out;
+}
+
+/** 본문 줄 → 문단(문자열) / 표({ grid }) / 상자({ box: 줄[] }) / 소제목({ sub }) */
+function toParagraphs(lines, pages) {
   const out = [];
   let para = null; // { text, x, end }
   let box = null;
+  let table = null; // { t, page, lines }
   const endPara = () => {
     if (para) out.push(para.text);
     para = null;
   };
   const endBox = () => {
-    if (box && box.length) out.push({ box });
+    if (box && box.length) out.push({ box: fixBoxSup(box) });
     box = null;
   };
+  const endTable = () => {
+    if (!table) return;
+    const built = buildTable(table.t, table.lines, pages[table.page - 1].fills);
+    const src = table;
+    table = null;
+    if (!built) {
+      // 칸을 못 나눈 표는 예전처럼 상자로
+      for (const l of src.lines) (box ??= []).push({ y: l.y, page: l.page, segs: l.segs });
+      endBox();
+      return;
+    }
+    const prev = out[out.length - 1];
+    const joined = prev && prev.grid ? joinTables(prev.grid, built) : null;
+    if (joined) prev.grid = joined;
+    else out.push({ grid: built });
+  };
   for (const l of lines) {
+    const page = pages?.[l.page - 1];
+    const t = page && pageTables(page).find((tb) => l.y > tb.y0 + 0.5 && l.y < tb.y1 + 1 && l.x >= tb.x0 - 4 && l.end <= tb.x1 + 4);
+    if (t) {
+      endPara();
+      endBox();
+      if (!table || table.t !== t) {
+        endTable();
+        table = { t, page: l.page, lines: [] };
+      }
+      table.lines.push(l);
+      continue;
+    }
+    endTable();
     if (l.fs < BODY_MIN) {
       endPara();
-      (box ??= []).push(boxLine(l.segs));
+      (box ??= []).push({ y: l.y, page: l.page, segs: l.segs });
       continue;
     }
     endBox();
@@ -200,7 +267,14 @@ function toParagraphs(lines) {
       para.text += (/[\s(「｢]$/.test(para.text) ? "" : " ") + l.text;
     }
   }
+  endTable();
   endPara();
   endBox();
+  for (const p of out) {
+    if (!p.grid) continue;
+    tableStats.tables++;
+    if (p.grid.stray) tableStats.stray.push({ no: tableStats.current, n: p.grid.stray });
+    delete p.grid.stray;
+  }
   return out;
 }
