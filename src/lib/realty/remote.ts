@@ -51,3 +51,21 @@ export async function getCommercialPrices(pnu: string, opt: { dong?: string; flo
     return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
   }
 }
+
+/** 아파트 매매 실거래가(최근 12개월, 서버 /api/realty/trades). 금액은 원. */
+export interface AptTradeRow {
+  date: string;
+  complex: string;
+  dong: string;
+  floor: string;
+  area: number | null;
+  amount: number | null;
+}
+
+export async function getAptTrades(pnu: string, name = ""): Promise<Fetched<AptTradeRow[]>> {
+  try {
+    return await get(`/api/realty/trades?${new URLSearchParams({ pnu, ...(name ? { name } : {}) })}`);
+  } catch (e) {
+    return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
+  }
+}

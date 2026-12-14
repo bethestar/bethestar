@@ -12,6 +12,7 @@ import { useRoadAddress } from "@/components/realty/RoadAddress";
 import { useAddressMap } from "@/components/realty/AddressMap";
 import { pickYears } from "@/lib/realty/pickYears";
 import { fmt, todayKst } from "@/lib/realty/regions";
+import AptTradesSection from "@/components/realty/AptTradesSection";
 import { useDetail } from "@/components/realty/useDetail";
 import { isPnu } from "@/lib/realty/pnu";
 import { BUILDING_KINDS } from "@/lib/realty/menu";
@@ -187,6 +188,10 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
             {n}
           </p>
         ))}
+
+        {kind === "apt" && d.units.length > 0 && (
+          <AptTradesSection pnu={pnu} complex={typeof d.rows[0]?.complex === "string" ? d.rows[0].complex : ""} unitArea={typeof d.rows[0]?.area === "number" ? d.rows[0].area : null} />
+        )}
 
         {kind !== "land" && (hasRows || d.lots.length > 0 || d.buildings.length > 0) && (
           <div className="mt-6">
