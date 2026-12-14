@@ -1,7 +1,7 @@
 // 기준표 점검: node --experimental-strip-types --no-warnings scripts/check-tax-tables.mts
 import assert from "node:assert/strict";
 import { shiftDeadline, HOLIDAYS } from "../src/data/tax-tables/holidays.ts";
-import { LATE_PAYMENT_DAILY_RATES, REFUND_ANNUAL_RATES, rateOn, splitByRate } from "../src/data/tax-tables/interestRates.ts";
+import { LATE_PAYMENT_DAILY_RATES, LATE_PAYMENT_MONTHLY_RATE, REFUND_ANNUAL_RATES, rateOn, splitByRate } from "../src/data/tax-tables/interestRates.ts";
 import { INCOME_TAX_RATES, incomeTaxOn, incomeTaxTableOn } from "../src/data/tax-tables/incomeTaxRates.ts";
 import {
   GENERAL_TRANSFER_RATES,
@@ -12,7 +12,7 @@ import {
 import { LONG_TERM_DEDUCTION, ltdRateOn } from "../src/data/tax-tables/longTermDeduction.ts";
 import { DESIGNATED_AREA_NOTICES, replayDesignatedAreas, isDesignatedOn } from "../src/data/tax-tables/designatedAreas.ts";
 
-import { SURCHARGE_RULES, surchargeRuleOn } from "../src/data/tax-tables/transferSurcharge.ts";
+import { SURCHARGE_RULES, surchargeExcludedOn, surchargeRuleOn } from "../src/data/tax-tables/transferSurcharge.ts";
 
 // 공휴일: 날짜 형식·중복·오름차순
 const dates = HOLIDAYS.map((h) => h.date);
@@ -196,5 +196,14 @@ assert.equal(nbl("2017-01-01", 500_000_000), 220_600_000); // 2017.1.1. 시행�
 assert.equal(nbl("2018-04-01", 500_000_000), 224_600_000); // 2018.4.1. 시행본: 5억원까지 2억2,460만원
 assert.equal(nbl("2021-06-01", 1_000_000_000), 484_600_000); // 2021.6.1. 시행본: 10억원까지 4억8,460만원
 assert.equal(nbl("2026-12-12", 1_000_000_000), 484_060_000); // 현행본: 10억원까지 4억8,406만원
+
+// 다주택 중과 한시 배제(시행령 제167조의3 제1항 제12호의2), 지정납부기한 뒤 월 이자율
+assert.equal(surchargeExcludedOn("2022-05-09", "threeHouses", 5), false);
+assert.equal(surchargeExcludedOn("2022-05-10", "threeHouses", 2), true);
+assert.equal(surchargeExcludedOn("2026-05-09", "twoHouses", 2), true);
+assert.equal(surchargeExcludedOn("2026-05-10", "twoHouses", 10), false);
+assert.equal(surchargeExcludedOn("2024-01-01", "twoHouses", 1), false);
+assert.equal(surchargeExcludedOn("2024-01-01", "nonBusinessLand", 10), false);
+assert.equal(LATE_PAYMENT_MONTHLY_RATE.num / LATE_PAYMENT_MONTHLY_RATE.den, 0.0067);
 
 console.log("기준표 점검 통과");
