@@ -7,6 +7,7 @@ import { calculatorCategories } from "@/lib/menuData";
 import CarExpenseCalc from "@/components/calc/CarExpenseCalc";
 import AcquisitionTaxCalc from "@/components/calc/AcquisitionTaxCalc";
 import RetireSettleCalc from "@/components/calc/RetireSettleCalc";
+import NetPayCalc from "@/components/calc/NetPayCalc";
 import BookkeepingDutyCalc from "@/components/calc/BookkeepingDutyCalc";
 import SimpleVatCalc from "@/components/calc/SimpleVatCalc";
 
@@ -15,6 +16,7 @@ const READY: Record<string, () => React.ReactElement> = {
   "car-expense": CarExpenseCalc,
   "retire-settle": RetireSettleCalc,
   "acquisition-tax-calc": AcquisitionTaxCalc,
+  "net-pay": NetPayCalc,
   "bookkeeping-duty": BookkeepingDutyCalc,
   "simple-vat": SimpleVatCalc,
 };
