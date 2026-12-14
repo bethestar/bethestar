@@ -1,4 +1,4 @@
-import type { AddressCandidate, AptPrice, BuildingInfo, HousePrice, LandLedger, LandYear } from "./types";
+import type { AddressCandidate, AptPrice, BuildingInfo, FloorInfo, HousePrice, LandLedger, LandYear } from "./types";
 
 /**
  * 예시 자료: 브이월드 인증키(VWORLD_API_KEY)가 없을 때 화면·동작을 보이기 위한 값이다.
@@ -8,12 +8,14 @@ import type { AddressCandidate, AptPrice, BuildingInfo, HousePrice, LandLedger, 
 const APT = "1168010600103160000"; // 예시: 공동주택이 있는 필지
 const LAND = "1168010600103160001"; // 예시: 토지만 있는 필지
 const HOUSE = "1168010100101230000"; // 예시: 단독주택 필지
+const MIXED = "1168010100101240000"; // 예시: 층마다 용도가 다른 근린생활시설
 
 const CANDS: AddressCandidate[] = [
   { pnu: APT, jibun: "서울특별시 강남구 대치동 316", road: "서울특별시 강남구 삼성로 212", building: "예시아파트", exact: false },
   { pnu: LAND, jibun: "서울특별시 강남구 대치동 316-1", road: "", building: "", exact: false },
   { pnu: "1168010600103160003", jibun: "서울특별시 강남구 대치동 316-3", road: "", building: "", exact: false },
   { pnu: HOUSE, jibun: "서울특별시 강남구 역삼동 123", road: "서울특별시 강남구 예시로 1", building: "", exact: false },
+  { pnu: MIXED, jibun: "서울특별시 강남구 역삼동 124", road: "", building: "예시빌딩", exact: false },
 ];
 
 export function candidates(q: string): AddressCandidate[] {
@@ -61,5 +63,13 @@ export function buildings(pnu: string): BuildingInfo[] {
   if (pnu === APT)
     return ["101", "102"].map((dong) => ({ name: "예시아파트", dong: `${dong}동`, mainOrSub: "주건축물", purpose: "공동주택", structure: "철근콘크리트구조", platArea: 1000, archArea: 250, totalArea: 1200, floorsUp: 2, floorsDown: 1, approvalDate: "2015-06-30" }));
   if (pnu === HOUSE) return [{ name: "", dong: "", mainOrSub: "주건축물", purpose: "단독주택", structure: "벽돌구조", platArea: 200, archArea: 90, totalArea: 150, floorsUp: 2, floorsDown: 0, approvalDate: "1998-03-02" }];
+  if (pnu === MIXED) return [{ name: "예시빌딩", dong: "", mainOrSub: "주건축물", purpose: "제2종근린생활시설", structure: "철근콘크리트구조", platArea: 126, archArea: 70, totalArea: 299.54, floorsUp: 4, floorsDown: 1, approvalDate: "1993-06-17", pk: "DEMO-1", roof: "(철근)콘크리트" }];
   return [];
+}
+
+/** 예시 층별개요 (예시 근린생활시설 필지만) */
+export function floors(pnu: string): FloorInfo[] {
+  if (pnu !== MIXED) return [];
+  const f = (kind: string, no: number, etc: string, area: number): FloorInfo => ({ pk: "DEMO-1", dong: "", mainOrSub: "주건축물", floorKind: kind, floorNo: no, floorName: kind === "지하" ? `지${no}층` : `${no}층`, structure: "철근콘크리트구조", purpose: "제2종근린생활시설", etcPurpose: etc, area });
+  return [f("지하", 1, "노래연습장", 61.06), f("지상", 1, "소매점", 61.06), f("지상", 2, "일반음식점", 61.06), f("지상", 3, "사무소", 58.18), f("지상", 4, "사무소", 58.18)];
 }

@@ -12,7 +12,7 @@ import { isPnu, lotLabel } from "@/lib/realty/pnu";
 import { getLandLedger } from "@/lib/realty/vworld";
 import { getBuildingData } from "@/lib/realty/remote";
 import { todayKst } from "@/lib/realty/regions";
-import type { BuildingInfo, DataSource } from "@/lib/realty/types";
+import type { BuildingInfo, DataSource, FloorInfo } from "@/lib/realty/types";
 import {
   DAMAGE,
   NO_WALL,
@@ -24,7 +24,9 @@ import {
   STD_TO,
   STRUCTURES,
   USES,
+  autoPosition,
   calcBuildingStd,
+  guessFloorUse,
   guessStructure,
   guessUse,
   structureOf,
@@ -39,7 +41,7 @@ const num = (v: number | null | undefined) => (v === null || v === undefined ? "
 const field = "w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900";
 
 type LotLand = { pnu: string; label: string; area: number | null; pricePerM2: number | null; year: number | null };
-type Loaded = { address: string; buildings: BuildingInfo[]; buildingsMessage: string; lots: LotLand[]; source: DataSource; message: string };
+type Loaded = { address: string; buildings: BuildingInfo[]; buildingsMessage: string; floors: FloorInfo[]; floorsMessage: string; lots: LotLand[]; source: DataSource; message: string };
 
 /** /realty/std?pnu=…&tax=transfer|gift&date=YYYY-MM-DD */
 export default function BuildingStdView() {
@@ -60,12 +62,12 @@ export default function BuildingStdView() {
       const ledger = await getLandLedger(pnu);
       const ldName = ledger.data?.ldName ?? "";
       const address = `${ldName ? `${ldName} ` : ""}${lotLabel(pnu)}`;
-      const b = await getBuildingData(pnu, ldName);
+      const b = await getBuildingData(pnu, ldName, { floors: true });
       const lotRows = [{ pnu, label: address }, ...b.lots.data.map((l) => ({ pnu: l.pnu, label: l.jibun }))].slice(0, 30);
       const lands = await Promise.all(lotRows.map((l) => loadOne(l.pnu, date).catch(() => null)));
       const lots: LotLand[] = lotRows.map((l, i) => ({ ...l, area: lands[i]?.area ?? null, pricePerM2: lands[i]?.pricePerM2 ?? null, year: lands[i]?.year ?? null }));
       const source: DataSource = b.buildings.source === "error" || ledger.source === "error" ? "error" : b.buildings.source === "demo" || ledger.source === "demo" ? "demo" : "live";
-      if (alive) setState({ key, data: { address, buildings: b.buildings.data, buildingsMessage: b.buildings.message ?? "", lots, source, message: b.buildings.message ?? ledger.message ?? "" } });
+      if (alive) setState({ key, data: { address, buildings: b.buildings.data, buildingsMessage: b.buildings.message ?? "", floors: b.floors?.data ?? [], floorsMessage: b.floors?.source === "error" ? (b.floors.message ?? "조회 실패") : "", lots, source, message: b.buildings.message ?? ledger.message ?? "" } });
     })();
     return () => {
       alive = false;
@@ -142,10 +144,10 @@ export default function BuildingStdView() {
             <p className="text-sm text-gray-600">
               이 필지에서 건축물대장을 찾지 못했습니다{d.buildingsMessage ? ` (${d.buildingsMessage})` : ""}. 대장이 없는 건물(무허가 등)은 아래에 값을 직접 넣어 계산하세요.
             </p>
-            <Calculator key={`${key}|none|${tax}`} tax={tax} building={null} lots={d.lots} />
+            <Calculator key={`${key}|none|${tax}`} tax={tax} building={null} floors={[]} lots={d.lots} />
           </div>
         ) : (
-          <BuildingPicker buildings={d.buildings} lots={d.lots} tax={tax} k={key} />
+          <BuildingPicker buildings={d.buildings} floors={d.floors} floorsMessage={d.floorsMessage} lots={d.lots} tax={tax} k={key} />
         )}
 
         <div className="mt-8 space-y-1 text-[13px] leading-relaxed text-gray-500">
@@ -164,7 +166,7 @@ export default function BuildingStdView() {
 }
 
 /** 한 필지에 건물이 여럿이면 고른다. 고르면 계산 칸을 그 건물 값으로 다시 채운다. */
-function BuildingPicker({ buildings, lots, tax, k }: { buildings: BuildingInfo[]; lots: LotLand[]; tax: Tax; k: string }) {
+function BuildingPicker({ buildings, floors, floorsMessage, lots, tax, k }: { buildings: BuildingInfo[]; floors: FloorInfo[]; floorsMessage: string; lots: LotLand[]; tax: Tax; k: string }) {
   const [idx, setIdx] = useState(0);
   const b = buildings[idx] ?? buildings[0];
   const name = (x: BuildingInfo) => [x.name, x.dong, x.mainOrSub && `(${x.mainOrSub})`].filter(Boolean).join(" ") || "건물";
@@ -185,29 +187,64 @@ function BuildingPicker({ buildings, lots, tax, k }: { buildings: BuildingInfo[]
       <p className="text-[13px] text-gray-500">
         건축물대장: {name(b)} · 구조 {b.structure || "-"} · 주용도 {b.purpose || "-"} · 연면적 {num(b.totalArea)}㎡ · 지상 {b.floorsUp ?? "-"}층{b.floorsDown ? `/지하 ${b.floorsDown}층` : ""} · 사용승인 {b.approvalDate ? b.approvalDate.replace(/-/g, ".") : "-"}
       </p>
-      <Calculator key={`${k}|${idx}|${tax}`} tax={tax} building={b} lots={lots} />
+      {floorsMessage && <p className="mt-1 text-[13px] text-amber-700">층별개요를 받지 못해 건물 전체를 주용도 하나로 넣었습니다({floorsMessage}). 층마다 용도가 다르면 부분을 추가하세요.</p>}
+      <Calculator key={`${k}|${idx}|${tax}`} tax={tax} building={b} floors={floorsOf(b, floors, buildings.length)} lots={lots} />
     </div>
   );
 }
 
-function initialPart(b: BuildingInfo | null): StdPart & { guessed: { structure: boolean; use: boolean } } {
-  const st = b ? guessStructure(b.structure) : null;
-  const use = b ? guessUse(b.purpose) : null;
-  const year = b?.approvalDate ? Number(b.approvalDate.slice(0, 4)) : NaN;
-  return {
-    structureNo: st ?? 0,
-    useNo: use ?? 0,
-    area: b?.totalArea ?? 0,
-    builtYear: Number.isFinite(year) ? year : 0,
-    guessed: { structure: st !== null, use: use !== null },
-  };
+/** 이 건물(표제부 한 줄)의 층별개요. 관리번호가 있으면 그것으로, 없으면 동 이름으로 잇는다. 건물이 하나면 전부. */
+function floorsOf(b: BuildingInfo, floors: FloorInfo[], count: number): FloorInfo[] {
+  if (b.pk && floors.some((f) => f.pk)) return floors.filter((f) => f.pk === b.pk);
+  if (count === 1) return floors;
+  return floors.filter((f) => f.dong === b.dong && f.mainOrSub === b.mainOrSub);
 }
 
-type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean } };
+const isUnder = (f: FloorInfo) => /지하/.test(f.floorKind) || /^지/.test(f.floorName);
+const floorLabel = (f: FloorInfo) => f.floorName || `${isUnder(f) ? "지하" : ""}${f.floorNo ?? ""}층`;
 
-function Calculator({ tax, building, lots }: { tax: Tax; building: BuildingInfo | null; lots: LotLand[] }) {
+/**
+ * 처음 채울 부분. 층별개요가 있으면 층마다 한 부분(지하 깊은 층부터, 양코·홈택스 계산서와 같은 순서),
+ * 없으면 표제부 값으로 건물 전체 한 부분.
+ */
+function initialParts(b: BuildingInfo | null, floors: FloorInfo[]): EditPart[] {
+  const year = b?.approvalDate ? Number(b.approvalDate.slice(0, 4)) : NaN;
+  const builtYear = Number.isFinite(year) ? year : 0;
+  const mainSt = b ? guessStructure(b.structure) : null;
+  const mainUse = b ? guessUse(b.purpose) : null;
+  const usable = floors.filter((f) => (f.area ?? 0) > 0);
+  if (!usable.length) {
+    return [{ structureNo: mainSt ?? 0, useNo: mainUse ?? 0, area: b?.totalArea ?? 0, builtYear, guessed: { structure: mainSt !== null, use: mainUse !== null }, source: b ? `대장: ${b.purpose || "-"}` : undefined }];
+  }
+  const sorted = [...usable].sort((x, y) => {
+    const ux = isUnder(x), uy = isUnder(y);
+    if (ux !== uy) return ux ? -1 : 1;
+    return ux ? (y.floorNo ?? 0) - (x.floorNo ?? 0) : (x.floorNo ?? 0) - (y.floorNo ?? 0);
+  });
+  const floorsUp = b?.floorsUp ?? 0;
+  return sorted.map((f) => {
+    const st = guessStructure(f.structure) ?? mainSt;
+    const g = guessFloorUse(f.purpose, f.etcPurpose, f.area);
+    const useNo = g.accessory ? mainUse : g.useNo;
+    return {
+      label: floorLabel(f),
+      structureNo: st ?? 0,
+      useNo: useNo ?? 0,
+      area: f.area ?? 0,
+      builtYear,
+      positionNo: autoPosition({ underground: isUnder(f), floorNo: f.floorNo, floorsUp, useNo, accessory: g.accessory }),
+      guessed: { structure: st !== null, use: useNo !== null },
+      source: `대장: ${[f.purpose, f.etcPurpose].filter(Boolean).join(" · ") || "-"}${f.structure && f.structure !== b?.structure ? ` · ${f.structure}` : ""}`,
+    };
+  });
+}
+
+type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean }; source?: string };
+
+function Calculator({ tax, building, floors, lots }: { tax: Tax; building: BuildingInfo | null; floors: FloorInfo[]; lots: LotLand[] }) {
   const gift = tax === "gift";
-  const [parts, setParts] = useState<EditPart[]>(() => [initialPart(building)]);
+  const [parts, setParts] = useState<EditPart[]>(() => initialParts(building, floors));
+  const floorSum = floors.reduce((a, f) => a + (f.area ?? 0), 0);
   const autoLand = useMemo(
     () => weightedLandPrice(lots.filter((l) => l.area !== null && l.pricePerM2 !== null).map((l) => ({ area: l.area!, pricePerM2: l.pricePerM2! }))),
     [lots],
@@ -235,41 +272,42 @@ function Calculator({ tax, building, lots }: { tax: Tax; building: BuildingInfo 
 
   return (
     <div className="mt-3 space-y-5">
-      {/* 부분별 입력 */}
-      <div className="space-y-3">
+      {/* 부분별 입력: 한 줄에 한 부분(층). 상속·증여면 둘째 줄에 위치·개축·대수선 */}
+      <div className="rounded-xl border border-gray-200 bg-white">
+        <div className="hidden grid-cols-[5.5rem_1fr_1.3fr_6.5rem_5rem_2.5rem] gap-2 border-b border-gray-100 px-4 py-2 text-[12px] font-semibold text-gray-500 sm:grid">
+          <span>{parts.length > 1 ? "층·부분" : ""}</span>
+          <span>구조</span>
+          <span>용도</span>
+          <span>면적(㎡)</span>
+          <span>신축연도</span>
+          <span />
+        </div>
         {parts.map((p, i) => (
-          <fieldset key={i} className="rounded-xl border border-gray-200 bg-white p-4">
+          <fieldset key={i} className="border-b border-gray-100 px-4 py-3 last:border-0">
             <legend className="sr-only">부분 {i + 1}</legend>
-            <div className="mb-3 flex items-center justify-between">
+            <div className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[5.5rem_1fr_1.3fr_6.5rem_5rem_2.5rem]">
               <input
                 value={p.label ?? ""}
                 onChange={(e) => set(i, { label: e.target.value })}
-                placeholder={parts.length > 1 ? `부분 ${i + 1} (예: 1층 상가)` : "건물 전체"}
-                aria-label="부분 이름"
-                className="w-48 border-0 border-b border-transparent bg-transparent p-0 text-sm font-semibold text-gray-900 placeholder:text-gray-900 focus:border-gray-300 focus:outline-none print:placeholder:text-gray-900"
+                placeholder={parts.length > 1 ? `부분 ${i + 1}` : "건물 전체"}
+                aria-label="층·부분 이름"
+                className="col-span-2 min-w-0 border-0 bg-transparent p-0 text-sm font-semibold text-gray-900 placeholder:text-gray-900 focus:outline-none sm:col-span-1"
               />
-              {parts.length > 1 && (
-                <button type="button" onClick={() => remove(i)} className="text-[13px] text-gray-400 hover:text-red-600 print:hidden">
-                  삭제
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <label className="col-span-2 block text-[13px] text-gray-600 sm:col-span-1">
-                구조{p.guessed?.structure && <Auto />}
-                <select value={p.structureNo} onChange={(e) => set(i, { structureNo: Number(e.target.value) })} className={`${field} mt-1`}>
-                  <option value={0}>고르세요</option>
-                  {STRUCTURES.map((s) => (
-                    <option key={s.no} value={s.no}>
-                      {s.label} ({s.index})
+              <label className="col-span-2 min-w-0 sm:col-span-1">
+                <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">구조</span>
+                <select aria-label="구조" value={p.structureNo} onChange={(e) => set(i, { structureNo: Number(e.target.value) })} className={field}>
+                  <option value={0}>구조 고르기</option>
+                  {STRUCTURES.map((st) => (
+                    <option key={st.no} value={st.no}>
+                      {st.label} ({st.index})
                     </option>
                   ))}
                 </select>
               </label>
-              <label className="col-span-2 block text-[13px] text-gray-600 sm:col-span-1">
-                용도{p.guessed?.use && <Auto />}
-                <select value={p.useNo} onChange={(e) => set(i, { useNo: Number(e.target.value) })} className={`${field} mt-1`}>
-                  <option value={0}>고르세요</option>
+              <label className="col-span-2 min-w-0 sm:col-span-1">
+                <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">용도</span>
+                <select aria-label="용도" value={p.useNo} onChange={(e) => set(i, { useNo: Number(e.target.value) })} className={field}>
+                  <option value={0}>용도 고르기</option>
                   {[...new Set(USES.map((u) => u.group))].map((g) => (
                     <optgroup key={g} label={g}>
                       {USES.filter((u) => u.group === g).map((u) => (
@@ -281,50 +319,70 @@ function Calculator({ tax, building, lots }: { tax: Tax; building: BuildingInfo 
                   ))}
                 </select>
               </label>
-              <label className="block text-[13px] text-gray-600">
-                면적(㎡)
-                <input inputMode="decimal" value={p.area || ""} onChange={(e) => set(i, { area: Number(e.target.value.replace(/[^\d.]/g, "")) || 0 })} className={`${field} mt-1 tabular-nums`} />
+              <label className="min-w-0">
+                <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">면적(㎡)</span>
+                <input aria-label="면적(㎡)" inputMode="decimal" value={p.area || ""} onChange={(e) => set(i, { area: Number(e.target.value.replace(/[^\d.]/g, "")) || 0 })} className={`${field} tabular-nums`} />
               </label>
-              <label className="block text-[13px] text-gray-600">
-                신축연도
-                <input inputMode="numeric" value={p.builtYear || ""} onChange={(e) => set(i, { builtYear: Number(e.target.value.replace(/\D/g, "").slice(0, 4)) || 0 })} className={`${field} mt-1 tabular-nums`} />
+              <label className="min-w-0">
+                <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">신축연도</span>
+                <input aria-label="신축연도" inputMode="numeric" value={p.builtYear || ""} onChange={(e) => set(i, { builtYear: Number(e.target.value.replace(/\D/g, "").slice(0, 4)) || 0 })} className={`${field} tabular-nums`} />
               </label>
-              {gift && (
-                <>
-                  <label className="col-span-2 block text-[13px] text-gray-600">
-                    위치(상가 층·지하·부속시설)
-                    <select value={p.positionNo ?? 0} onChange={(e) => set(i, { positionNo: Number(e.target.value) })} className={`${field} mt-1`}>
-                      {POSITION.map((x) => (
-                        <option key={x.no} value={x.no}>
-                          {x.label}
-                          {x.no ? ` (${x.index})` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block text-[13px] text-gray-600">
-                    일부 개축
-                    <select value={p.rebuildNo ?? 0} onChange={(e) => set(i, { rebuildNo: Number(e.target.value) })} className={`${field} mt-1`}>
-                      {REBUILD.map((x) => (
-                        <option key={x.no} value={x.no}>
-                          {x.label}
-                          {x.no ? ` (${x.index})` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block text-[13px] text-gray-600">
-                    대수선 연도
-                    <input inputMode="numeric" placeholder="없으면 비움" value={p.remodelYear || ""} onChange={(e) => set(i, { remodelYear: Number(e.target.value.replace(/\D/g, "").slice(0, 4)) || undefined })} className={`${field} mt-1 tabular-nums placeholder:text-gray-400`} />
-                  </label>
-                </>
-              )}
+              <span className="col-span-2 text-right sm:col-span-1">
+                {parts.length > 1 && (
+                  <button type="button" onClick={() => remove(i)} aria-label={`${p.label || `부분 ${i + 1}`} 삭제`} className="text-[13px] text-gray-400 hover:text-red-600 print:hidden">
+                    삭제
+                  </button>
+                )}
+              </span>
             </div>
+            {gift && (
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:ml-[6rem] sm:grid-cols-[1.6fr_1fr_6rem]">
+                <label className="col-span-2 min-w-0 sm:col-span-1">
+                  <span className="mb-0.5 block text-[12px] text-gray-500">위치 조정률</span>
+                  <select value={p.positionNo ?? 0} onChange={(e) => set(i, { positionNo: Number(e.target.value) })} className={field}>
+                    {POSITION.map((x) => (
+                      <option key={x.no} value={x.no}>
+                        {x.label}
+                        {x.no ? ` (${x.index})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="min-w-0">
+                  <span className="mb-0.5 block text-[12px] text-gray-500">일부 개축</span>
+                  <select value={p.rebuildNo ?? 0} onChange={(e) => set(i, { rebuildNo: Number(e.target.value) })} className={field}>
+                    {REBUILD.map((x) => (
+                      <option key={x.no} value={x.no}>
+                        {x.label}
+                        {x.no ? ` (${x.index})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="min-w-0">
+                  <span className="mb-0.5 block text-[12px] text-gray-500">대수선 연도</span>
+                  <input inputMode="numeric" placeholder="없으면 비움" value={p.remodelYear || ""} onChange={(e) => set(i, { remodelYear: Number(e.target.value.replace(/\D/g, "").slice(0, 4)) || undefined })} className={`${field} tabular-nums placeholder:text-gray-400`} />
+                </label>
+              </div>
+            )}
+            {(p.source || p.guessed?.structure || p.guessed?.use) && (
+              <p className="mt-1.5 text-[12px] text-gray-400 sm:ml-[6rem]">
+                {p.source}
+                {(p.guessed?.structure || p.guessed?.use) && " → 자동 선택, 다르면 바꾸세요"}
+              </p>
+            )}
           </fieldset>
         ))}
+      </div>
+      <div className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         <button type="button" onClick={add} className="rounded-lg border border-dashed border-gray-300 px-3 py-1.5 text-sm text-gray-600 hover:border-brand-400 hover:text-brand-700 print:hidden">
-          + 부분 추가 (층별 구조·용도가 다르거나 증축한 경우)
+          + 부분 추가
         </button>
+        {floors.length > 0 && building?.totalArea && Math.abs(floorSum - building.totalArea) >= 0.01 && (
+          <span className="text-[13px] text-amber-700">
+            층별 면적 합계({num(floorSum)}㎡)가 연면적({num(building.totalArea)}㎡)과 다릅니다. 건축물대장으로 확인하세요.
+          </span>
+        )}
       </div>
 
       {/* 위치(부속토지 공시지가) */}
@@ -472,10 +530,6 @@ function Calculator({ tax, building, lots }: { tax: Tax; building: BuildingInfo 
       </details>
     </div>
   );
-}
-
-function Auto() {
-  return <span className="ml-1 rounded bg-gray-100 px-1 text-[11px] text-gray-500">대장 기준 자동</span>;
 }
 
 function Pick({ label, value, onChange, list, wide }: { label: string; value: number; onChange: (v: number) => void; list: readonly { no: number; label: string; index: number }[]; wide?: boolean }) {

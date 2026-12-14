@@ -2,7 +2,9 @@
 // 국세청 「2026 건물 기준시가 계산방법 해설」 계산 사례(54~72쪽)를 다시 계산해 책자 값과 맞춰 본다.
 import assert from "node:assert/strict";
 import {
+  autoPosition,
   calcBuildingStd,
+  guessFloorUse,
   locationIndex,
   residualRate,
   weightedLandPrice,
@@ -93,3 +95,32 @@ for (const [g, y, v] of R) assert.equal(residualRate(g, y), v, `잔가율 ${g} $
 // 리모델링 할증 (67쪽): 0.46 + 0.0648 = 0.5248
 assert.equal(residualRate("Ⅰ", 1996, 2008), 0.5248);
 console.log("ok 위치지수 구간·잔가율표 표본·리모델링 할증");
+
+// 실제 사례: 서울 동작구 사당동 144-7 (양도, 2026.12.14). 사용자가 받은 양코 계산서 값 141,978,500원과 맞춘다.
+// 철근콘크리트조 1993년 사용승인, 부속토지 ㎡당 11,260,000원(위치 140), 지하1층 풍속영업시설(105), 지상1~4층 근린생활시설(95).
+{
+  const fl = (useNo: number, area: number, label: string): StdPart => ({ label, structureNo: 4, useNo, area, builtYear: 1993 });
+  const r = calcBuildingStd({ tax: "transfer", landPricePerM2: 11_260_000, floorsUp: 4, totalArea: 299.54 }, [
+    fl(40, 61.06, "지하1"), fl(41, 61.06, "지상1"), fl(41, 61.06, "지상2"), fl(41, 58.18, "지상3"), fl(41, 58.18, "지상4"),
+  ]);
+  assert.deepEqual(r.parts.map((p) => p.perM2), [513_000, 464_000, 464_000, 464_000, 464_000]);
+  assert.deepEqual(r.parts.map((p) => p.amount), [31_323_780, 28_331_840, 28_331_840, 26_995_520, 26_995_520]);
+  assert.equal(r.total, 141_978_500);
+  console.log(`ok 사당동 144-7(층별): ${r.total.toLocaleString()}원 (양코 계산서와 같음)`);
+}
+
+// 층별 용도 고르기
+assert.deepEqual(guessFloorUse("제2종근린생활시설", "노래연습장", 61.06), { useNo: 40, accessory: false });
+assert.deepEqual(guessFloorUse("제2종근린생활시설", "단란주점", 120), { useNo: 40, accessory: false });
+assert.deepEqual(guessFloorUse("위락시설", "단란주점", 200), { useNo: 17, accessory: false });
+assert.deepEqual(guessFloorUse("제1종근린생활시설", "목욕장", 1500), { useNo: 38, accessory: false });
+assert.deepEqual(guessFloorUse("제1종근린생활시설", "소매점", 60), { useNo: 41, accessory: false });
+assert.deepEqual(guessFloorUse("업무시설", "주차장", 300), { useNo: null, accessory: true });
+assert.deepEqual(guessFloorUse("업무시설", "", 300), { useNo: 29, accessory: false });
+assert.equal(autoPosition({ underground: false, floorNo: 1, floorsUp: 3, useNo: 41, accessory: false }), 20);
+assert.equal(autoPosition({ underground: false, floorNo: 2, floorsUp: 3, useNo: 2, accessory: false }), 0);
+assert.equal(autoPosition({ underground: true, floorNo: 1, floorsUp: 4, useNo: 40, accessory: false }), 22);
+assert.equal(autoPosition({ underground: true, floorNo: 2, floorsUp: 4, useNo: 41, accessory: false }), 23);
+assert.equal(autoPosition({ underground: true, floorNo: 1, floorsUp: 8, useNo: 41, accessory: false }), 0);
+assert.equal(autoPosition({ underground: true, floorNo: 1, floorsUp: 3, useNo: 41, accessory: true }), 24);
+console.log("ok 층별 용도·위치 자동 고르기");
