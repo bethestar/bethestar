@@ -149,10 +149,10 @@ export default function BuildingStdView() {
             <p className="text-sm text-gray-600">
               이 필지에서 건축물대장을 찾지 못했습니다{d.buildingsMessage ? ` (${d.buildingsMessage})` : ""}. 대장이 없는 건물(무허가 등)은 아래에 값을 직접 넣어 계산하세요.
             </p>
-            <Calculator key={`${key}|none|${tax}`} tax={tax} building={null} floors={[]} lots={d.lots} />
+            <Calculator key={`${key}|none|${tax}`} tax={tax} building={null} floors={[]} lots={d.lots} ctx={{ address: d.address, date, demo: d.source === "demo" }} />
           </div>
         ) : (
-          <BuildingPicker buildings={d.buildings} floors={d.floors} floorsMessage={d.floorsMessage} lots={d.lots} tax={tax} k={key} />
+          <BuildingPicker buildings={d.buildings} floors={d.floors} floorsMessage={d.floorsMessage} lots={d.lots} tax={tax} k={key} ctx={{ address: d.address, date, demo: d.source === "demo" }} />
         )}
 
         <div className="mt-8 space-y-1 text-[13px] leading-relaxed text-gray-500">
@@ -171,7 +171,7 @@ export default function BuildingStdView() {
 }
 
 /** 한 필지에 건물이 여럿이면 고른다. 고르면 계산 칸을 그 건물 값으로 다시 채운다. */
-function BuildingPicker({ buildings, floors, floorsMessage, lots, tax, k }: { buildings: BuildingInfo[]; floors: FloorInfo[]; floorsMessage: string; lots: LotLand[]; tax: Tax; k: string }) {
+function BuildingPicker({ buildings, floors, floorsMessage, lots, tax, k, ctx }: { buildings: BuildingInfo[]; floors: FloorInfo[]; floorsMessage: string; lots: LotLand[]; tax: Tax; k: string; ctx: FormCtx }) {
   const [idx, setIdx] = useState(0);
   const b = buildings[idx] ?? buildings[0];
   const name = (x: BuildingInfo) => [x.name, x.dong, x.mainOrSub && `(${x.mainOrSub})`].filter(Boolean).join(" ") || "건물";
@@ -193,7 +193,7 @@ function BuildingPicker({ buildings, floors, floorsMessage, lots, tax, k }: { bu
         건축물대장: {name(b)} · 구조 {b.structure || "-"} · 주용도 {b.purpose || "-"} · 연면적 {num(b.totalArea)}㎡ · 지상 {b.floorsUp ?? "-"}층{b.floorsDown ? `/지하 ${b.floorsDown}층` : ""} · 사용승인 {b.approvalDate ? b.approvalDate.replace(/-/g, ".") : "-"}
       </p>
       {floorsMessage && <p className="mt-1 text-[13px] text-amber-700">층별개요를 받지 못해 건물 전체를 주용도 하나로 넣었습니다({floorsMessage}). 층마다 용도가 다르면 부분을 추가하세요.</p>}
-      <Calculator key={`${k}|${idx}|${tax}`} tax={tax} building={b} floors={floorsOf(b, floors, buildings.length)} lots={lots} />
+      <Calculator key={`${k}|${idx}|${tax}`} tax={tax} building={b} floors={floorsOf(b, floors, buildings.length)} lots={lots} ctx={ctx} />
     </div>
   );
 }
@@ -247,9 +247,11 @@ function initialParts(b: BuildingInfo | null, floors: FloorInfo[]): EditPart[] {
   });
 }
 
+type FormCtx = { address: string; date: string; demo: boolean };
+
 type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean }; source?: string; assumed?: boolean };
 
-function Calculator({ tax, building, floors, lots }: { tax: Tax; building: BuildingInfo | null; floors: FloorInfo[]; lots: LotLand[] }) {
+function Calculator({ tax, building, floors, lots, ctx }: { tax: Tax; building: BuildingInfo | null; floors: FloorInfo[]; lots: LotLand[]; ctx: FormCtx }) {
   const gift = tax === "gift";
   const [parts, setParts] = useState<EditPart[]>(() => initialParts(building, floors));
   const floorSum = floors.filter((f) => !excluded(f)).reduce((a, f) => a + (f.area ?? 0), 0);
@@ -438,7 +440,21 @@ function Calculator({ tax, building, floors, lots }: { tax: Tax; building: Build
         {result ? (
           <>
             <p className="text-sm text-gray-600">{gift ? "상속·증여세" : "양도소득세"} 건물 기준시가</p>
-            <p className="mt-0.5 text-2xl font-bold tabular-nums text-gray-900">{won(result.total)}원</p>
+            <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-2xl font-bold tabular-nums text-gray-900">{won(result.total)}원</p>
+              <FormButton
+                body={{
+                  tax,
+                  date: ctx.date,
+                  address: ctx.address,
+                  demo: ctx.demo,
+                  lots: usedLots.map((l) => ({ label: l.label, area: l.area, pricePerM2: l.pricePerM2 })),
+                  building: { landPricePerM2: landPrice, floorsUp, totalArea, roofNo, smartNo, noWallNo, damageNo },
+                  parts: parts.map((p) => ({ label: p.label, structureNo: p.structureNo, useNo: p.useNo, area: p.area, builtYear: p.builtYear, remodelYear: p.remodelYear, positionNo: p.positionNo, rebuildNo: p.rebuildNo, aptPrivateArea: p.aptPrivateArea })),
+                }}
+                fileName={`건물기준시가계산서_${ctx.address}`}
+              />
+            </div>
             {/* 폰: 부분마다 짧은 줄 */}
             <div className="mt-3 space-y-3 sm:hidden">
               {result.parts.map((r, i) => (
@@ -545,5 +561,39 @@ function Pick({ label, value, onChange, list, wide }: { label: string; value: nu
         ))}
       </select>
     </label>
+  );
+}
+
+/** 국세청 해설책자 ｢별지｣ 건물 기준시가 계산서 모양 엑셀을 받는다(서버에서 다시 계산). */
+function FormButton({ body, fileName }: { body: unknown; fileName: string }) {
+  const [state, setState] = useState<"idle" | "busy" | "fail">("idle");
+  const download = async () => {
+    setState("busy");
+    try {
+      const res = await fetch("/api/realty/std-form", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(String(res.status));
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${fileName}.xlsx`.replace(/\s+/g, "_");
+      a.click();
+      URL.revokeObjectURL(url);
+      setState("idle");
+    } catch {
+      setState("fail");
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={download}
+      disabled={state === "busy"}
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-gray-300 bg-white px-3 py-1.5 text-[13px] text-gray-700 hover:border-brand-400 hover:text-brand-700 disabled:opacity-60 print:hidden"
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4">
+        <path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M3.5 14.5v2h13v-2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      {state === "busy" ? "만드는 중…" : state === "fail" ? "실패, 다시" : "계산서 받기(엑셀)"}
+    </button>
   );
 }
