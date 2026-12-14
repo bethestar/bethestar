@@ -253,7 +253,7 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "capital-gains-calc", label: "양도소득세 계산기", description: "부동산·주식 양도소득세 계산" },
   { id: "inheritance-tax-calc", label: "상속세 계산기", description: "상속세 산출세액 계산" },
   { id: "gift-tax-calc", label: "증여세 계산기", description: "증여세 산출세액 계산" },
-  { id: "comprehensive-real-estate-tax-calc", label: "종합부동산세 계산기", description: "종합부동산세 산출세액 계산" },
+  { id: "comprehensive-real-estate-tax-calc", label: "종합부동산세 계산기", description: "주택·토지 종부세, 재산세 공제·세액공제·세부담 상한·부부 공동명의 비교", ready: true },
   { id: "retirement-income-calc", label: "퇴직소득세 계산기", description: "퇴직소득세 산출세액 계산" },
   { id: "earned-income-calc", label: "근로소득세 계산기", description: "간이세액표 기반 근로소득세 계산" },
   { id: "local-income-tax-calc", label: "지방소득세 계산기", description: "지방소득세 산출세액 계산" },

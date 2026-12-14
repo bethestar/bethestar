@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { calcCar, type CarInput } from "../src/lib/calc/carExpense.ts";
 import { calcSettle, defaultWorkMonths } from "../src/lib/calc/retireSettle.ts";
 import { calcAcq, houseRateBp, type AcqInput } from "../src/lib/calc/acquisitionTax.ts";
+import { calcHouseTax, calcLandTax, housePropTax, ageAt, yearsHeld, type HouseIn } from "../src/lib/calc/comprehensiveRealEstateTax.ts";
 
 const base: CarInput = { biz: "corp", car: "passenger", special: false, months: 12, insured: true, nth: 1, plate: "na", logPct: null, buy: null, lease: null, rent: null };
 const by = (r: ReturnType<typeof calcCar>, m: string) => r.results.find((x) => x.method === m)!;
@@ -178,4 +179,81 @@ assert.equal(houseRateBp(900_000_000), 300);
 assert.equal(houseRateBp(750_000_000), 200);
 assert.equal(calcAcq({ ...acq0, who: "corp", cause: "inherit", price: 1 }).ok, false);
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건`);
+// ── 종합부동산세 ──
+const crtH = (price: number, p: Partial<HouseIn> = {}): HouseIn => ({ price, sharePct: 100, prevPrice: null, propTax: null, propOne: false, excluded: false, special: "none", ...p });
+const crtOne = (r: ReturnType<typeof calcHouseTax>) => {
+  assert.ok(r.ok);
+  return r.ok ? r.results : [];
+};
+// 재산세: 6억 × 60% = 3.6억 → 57만 + 6천만 × 0.4% = 81만, 10억 → 6억 → 177만(지방세법 §111①3호나목)
+assert.equal(housePropTax(600_000_000, 10000, false), 810_000);
+assert.equal(housePropTax(1_000_000_000, 10000, false), 1_770_000);
+// 1세대 1주택 5억(9억 이하 특례세율): 5억 × 44% = 2.2억 → 12만 + 7천만 × 0.2% = 26만(§111의2, 영 §109①2호나목)
+assert.equal(housePropTax(500_000_000, 10000, true), 260_000);
+// 1세대 1주택 20억: 20억 × 45% = 9억(특례세율 안 됨) → 57만 + 6억 × 0.4% = 297만
+assert.equal(housePropTax(2_000_000_000, 10000, true), 2_970_000);
+// 나이·보유: 생일 당일 한 살, 같은 날 돌아오면 1년
+assert.equal(ageAt("1966-06-01", "2026-06-01"), 60);
+assert.equal(ageAt("1966-06-02", "2026-06-01"), 59);
+assert.equal(yearsHeld("2021-06-01", "2026-06-01"), 5);
+assert.equal(yearsHeld("2021-06-02", "2026-06-01"), 4);
+{
+  // 2주택 6억 + 10억: 과세표준 (16억 − 9억) × 60% = 4.2억, 산출 150만 + 1.2억 × 0.7% = 234만
+  // 재산세 공제 258만 × (4.2억 × 60% × 0.4% = 100.8만) ÷ (9.6억 → 321만) = 810,168
+  // 종부세 2,340,000 − 810,168 = 1,529,832 → 1,529,830, 농특 305,960
+  const [d] = crtOne(calcHouseTax({ who: "person", status: "other", houses: [crtH(600_000_000), crtH(1_000_000_000)], birth: "", acquired: "", prevTotal: null }));
+  assert.deepEqual([d.base, d.gross, d.propCredit, d.crt, d.farm], [420_000_000, 2_340_000, 810_168, 1_529_830, 305_960]);
+}
+{
+  // 1세대 1주택 20억, 만 68세(30%)·보유 13년(40%): 과세표준 (20억 − 12억) × 60% = 4.8억, 산출 276만
+  // 재산세 297만 × (4.8억 × 45% × 0.4% = 86.4만) ÷ 297만 = 86.4만 → 189.6만 × 70% = 132.72만 공제 → 568,800
+  // 상한: 작년 18억 → 재산세 261만 + 종부세 (6억×60%=3.6억 → 192만 − 64.8만 = 127.2만) × 30% = 381,600 → 2,991,600 × 150% = 4,487,400 > 3,538,800
+  const [d] = crtOne(calcHouseTax({ who: "person", status: "one", houses: [crtH(2_000_000_000, { propOne: true, prevPrice: 1_800_000_000 })], birth: "1958-03-02", acquired: "2012-07-01", prevTotal: null }));
+  assert.deepEqual([d.base, d.gross, d.propCredit, d.creditRate, d.credit, d.prevTotal, d.capExcess, d.crt, d.farm], [480_000_000, 2_760_000, 864_000, 70, 1_327_200, 2_991_600, 0, 568_800, 113_760]);
+}
+{
+  // 3주택 이상 중과: 10억 × 3채 = 30억 − 9억 = 21억 × 60% = 12.6억 → 960만 + 0.6억 × 2% = 1,080만
+  // 재산세 177만 × 3 = 531만, 공제 531만 × (12.6억 × 60% × 0.4% = 302.4만) ÷ (18억 → 57만 + 15억 × 0.4% = 657만) = 2,444,054
+  // 상한: 직전 연도 500만 × 150% = 750만, 올해 531만 + 8,355,946 = 13,665,946 → 초과 6,165,946 → 종부세 219만
+  const [d] = crtOne(calcHouseTax({ who: "person", status: "other", houses: [crtH(1e9), crtH(1e9), crtH(1e9)], birth: "", acquired: "", prevTotal: 5_000_000 }));
+  assert.deepEqual([d.gross, d.propCredit, d.capExcess, d.crt, d.farm], [10_800_000, 2_444_054, 6_165_946, 2_190_000, 438_000]);
+}
+{
+  // 법인 3주택 각 3억: 공제 0, 9억 × 60% = 5.4억 × 5% = 2,700만, 상한 없음
+  const [d] = crtOne(calcHouseTax({ who: "corp", status: "other", houses: [crtH(3e8), crtH(3e8), crtH(3e8)], birth: "", acquired: "", prevTotal: 1 }));
+  assert.equal(d.gross, 27_000_000);
+  assert.equal(d.capExcess, 0);
+}
+{
+  // 부부 공동명의 20억 반반: 각자 10억 − 9억 = 1억 × 60% = 6천만 × 0.5% = 30만 − 재산세 공제 137,076 → 162,920 ×2
+  //   (재산세 지분 148.5만, 공제 = 148.5만 × (6천만 × 45% × 0.4% = 10.8만) ÷ (4.5억 → 117만))
+  // 특례: 위 1세대 1주택 20억과 같은 568,800 → 각자 과세(합계 391,000)가 유리
+  const r = crtOne(calcHouseTax({ who: "person", status: "couple", houses: [crtH(2_000_000_000, { propOne: true, sharePct: 50 })], birth: "1958-03-02", acquired: "2012-07-01", prevTotal: null }));
+  assert.deepEqual(r.map((x) => x.crt), [325_840, 568_800]);
+  assert.equal(r[0].total, 391_000);
+}
+{
+  // 1주택 15억 + 지방 저가주택 3억: 12억 공제, (18억 − 12억) × 60% = 3.6억 → 192만
+  // 재산세 일반 60%: 15억 → 9억 → 297만, 3억 → 1.8억 → 27만(19.5만 + 3천만 × 0.25%) = 324만
+  // 공제 324만 × (3.6억 × 60% × 0.4% = 86.4만) ÷ (10.8억 → 369만) = 758,634 → 1,161,366
+  // 세액공제는 지방 저가주택분(3/18) 빼고: 1,161,366 × 15/18 = 967,805 × 40%(보유 10년, 만 59세) = 387,122
+  const [d] = crtOne(
+    calcHouseTax({ who: "person", status: "onePlus", houses: [crtH(1_500_000_000), crtH(300_000_000, { special: "local" })], birth: "1967-01-01", acquired: "2016-01-01", prevTotal: null }),
+  );
+  assert.deepEqual([d.base, d.gross, d.propCredit, d.creditRate, d.credit, d.crt], [360_000_000, 1_920_000, 758_634, 40, 387_122, 774_240]);
+}
+{
+  // 토지: 종합합산 20억 → 15억 × 1% = 1,500만, 재산세 14억 → 25만 + 13억 × 0.5% = 675만, 공제 = 15억 × 70% × 0.5% = 525만
+  //       별도합산 100억 → 20억 × 0.5% = 1,000만, 재산세 70억 → 280만 + 60억 × 0.4% = 2,680만, 공제 20억 × 70% × 0.4% = 560만
+  const r = calcLandTax({ price: 2e9, propTax: null, prevPrice: null, prevTotal: null }, { price: 1e10, propTax: null, prevPrice: null, prevTotal: null });
+  assert.ok(r.ok);
+  if (r.ok) {
+    assert.deepEqual(r.parts.map((p) => [p.gross, p.propTotal, p.propCredit, p.crt]), [
+      [15_000_000, 6_750_000, 5_250_000, 9_750_000],
+      [10_000_000, 26_800_000, 5_600_000, 4_400_000],
+    ]);
+    assert.equal(r.farm, 2_830_000);
+  }
+}
+
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건`);
