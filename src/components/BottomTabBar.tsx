@@ -10,7 +10,7 @@ import { resetHome } from "@/lib/homeReset";
  * PC(lg 이상)에서는 숨기고 상단 메뉴를 쓴다.
  * 2026-12-15 사용자 결정: "홈"만 왼쪽에 고정하고 나머지는 좌우로 밀어 본다(실무 도구를 넣으려고 5칸 고정을 풂).
  * 칸 폭을 일부러 화면에 딱 맞추지 않아 오른쪽 끝 칸이 잘려 보이게 하고, 맨 오른쪽 회색 막대의 › 로 더 있다는 걸 알린다(사용자 제안).
- * 막대를 누르면 옆으로 넘어가고, 끝까지 가면 ‹ 로 바뀌어 처음으로 돌아간다.
+ * 막대는 표시만 한다(누르지 않음, 사용자 결정). 넘기기는 손가락으로 민다. 끝까지 밀면 ‹ 로 바뀐다.
  */
 type Tab = { label: string; href: string; match: (p: string) => boolean; icon: string };
 
@@ -99,12 +99,6 @@ export default function BottomTabBar() {
     };
   }, []);
 
-  const page = () => {
-    const ul = listRef.current;
-    if (!ul) return;
-    if (atEnd) ul.scrollTo({ left: 0, behavior: "smooth" });
-    else ul.scrollBy({ left: ul.clientWidth * 0.8, behavior: "smooth" });
-  };
 
   // 화면 밖에 있는 탭(예: 지원사업)으로 들어오면 그 탭이 보이게 밀어 둔다.
   useEffect(() => {
@@ -133,16 +127,14 @@ export default function BottomTabBar() {
             ))}
           </ul>
         </div>
-        <button
-          type="button"
-          onClick={page}
-          aria-label={atEnd ? "메뉴 처음으로" : "메뉴 더 보기"}
-          className="flex w-5 shrink-0 items-center justify-center border-l border-gray-200 bg-gray-100 text-gray-500 active:bg-gray-200"
+        <div
+          aria-hidden="true"
+          className="pointer-events-none flex w-5 shrink-0 items-center justify-center border-l border-gray-200 bg-gray-100 text-gray-500"
         >
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d={atEnd ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"} />
           </svg>
-        </button>
+        </div>
       </div>
     </nav>
   );
