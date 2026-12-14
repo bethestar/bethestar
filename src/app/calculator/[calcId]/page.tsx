@@ -4,6 +4,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { use } from "react";
 import { calculatorCategories } from "@/lib/menuData";
+import CarExpenseCalc from "@/components/calc/CarExpenseCalc";
+import RetireSettleCalc from "@/components/calc/RetireSettleCalc";
+
+/** 실제로 계산되는 계산기. 모두 같은 틀(src/components/calc/CalcKit.tsx)을 쓴다. */
+const READY: Record<string, () => React.ReactElement> = {
+  "car-expense": CarExpenseCalc,
+  "retire-settle": RetireSettleCalc,
+};
 
 export default function CalculatorDetailPage({
   params,
@@ -14,6 +22,8 @@ export default function CalculatorDetailPage({
   const searchParams = useSearchParams();
   const mode = searchParams.get("mode") || "professional";
   const calc = calculatorCategories.find((c) => c.id === calcId);
+  const Ready = READY[calcId];
+  if (Ready) return <Ready />;
 
   if (!calc) {
     return (

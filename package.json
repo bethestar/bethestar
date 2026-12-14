@@ -16,7 +16,8 @@
     "nts:office:build": "node scripts/build-nts-office-rules.mjs --report",
     "tables:check": "node --experimental-strip-types --no-warnings scripts/check-tax-tables.mts",
     "bstd:check": "node --experimental-strip-types --no-warnings scripts/check-building-std.mts",
-    "links:check": "node --env-file=.env.local --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-law-links.mts"
+    "links:check": "node --env-file=.env.local --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-law-links.mts",
+    "calc:check": "node --experimental-strip-types --no-warnings scripts/check-calcs.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
