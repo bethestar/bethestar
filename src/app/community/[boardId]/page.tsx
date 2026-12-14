@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { getLatestPosts, QNA_TAGS } from "@/lib/community";
+import { canSeeBoard, getLatestPosts, getSemusaTitles, QNA_TAGS } from "@/lib/community";
+import { getMe } from "@/lib/supabase/server";
 import BoardTabs from "@/components/community/BoardTabs";
 import PostList from "@/components/community/PostList";
+import MembersGate from "@/components/community/MembersGate";
 import WriteFab from "@/components/community/WriteFab";
 
 export function generateStaticParams() {
@@ -35,6 +37,30 @@ export default async function BoardPage({
   const { f = "" } = await searchParams;
   const board = communityCategories.find((c) => c.id === boardId);
   if (!board) notFound();
+
+  // 세무사 전용 게시판: 세무사가 아니면 글쓴이를 가린 회색 목록 위에 안내 창(본문·댓글은 DB가 세무사에게만 준다)
+  const me = board.id === "semusa" ? await getMe() : null;
+  if (!canSeeBoard(board.id, me?.role)) {
+    const titles = await getSemusaTitles(30);
+    return (
+      <div className="mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
+        <BoardTabs current={board.id} />
+        <h1 className="sr-only">{board.label}</h1>
+        <p className="mt-4 text-sm text-gray-500">{board.description}</p>
+        <div className="relative mt-4 min-h-[22rem] border-t border-gray-200">
+          <div aria-hidden="true" inert className="pointer-events-none select-none opacity-40 grayscale">
+            <PostList posts={titles} emptyText="아직 올라온 글이 없어요." />
+          </div>
+          <div className="absolute inset-0 bg-gray-100/50" aria-hidden="true" />
+          <div className="absolute inset-x-0 top-8 mx-auto w-full max-w-md px-2">
+            <div className="rounded-xl bg-white shadow-xl ring-1 ring-gray-200">
+              <MembersGate kind="semusa" next={`/community/${board.id}`} signedIn={Boolean(me)} floating />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const posts = await getLatestPosts(board.id, 50, board.id === "qna" ? f : "");
   const isQna = board.id === "qna";

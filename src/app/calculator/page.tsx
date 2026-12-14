@@ -45,7 +45,7 @@ export default function CalculatorPage() {
             세무사, 회계사 등 전문가를 위한 정밀 계산기입니다. 세부 항목별 입력과 정확한 결과를 제공합니다.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {calculatorCategories.map((calc) => (
+            {[...calculatorCategories].sort((a, b) => Number(!!b.ready) - Number(!!a.ready)).map((calc) => (
               <Link
                 key={calc.id}
                 href={`/calculator/${calc.id}?mode=professional`}
@@ -60,6 +60,7 @@ export default function CalculatorPage() {
                   <div className="font-semibold text-gray-900 group-hover:text-brand-700">
                     {calc.label}
                   </div>
+                  {!calc.ready && <span className="ml-auto shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-400">준비 중</span>}
                 </div>
                 <p className="text-sm text-gray-400">{calc.description}</p>
               </Link>
@@ -74,7 +75,7 @@ export default function CalculatorPage() {
             간단한 정보 입력만으로 대략적인 세액을 빠르게 확인할 수 있는 간편 계산기입니다.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {calculatorCategories.map((calc) => (
+            {[...calculatorCategories].sort((a, b) => Number(!!b.ready) - Number(!!a.ready)).map((calc) => (
               <Link
                 key={calc.id}
                 href={`/calculator/${calc.id}?mode=simple`}
@@ -89,6 +90,7 @@ export default function CalculatorPage() {
                   <div className="font-semibold text-gray-900 group-hover:text-green-700">
                     {calc.label}
                   </div>
+                  {!calc.ready && <span className="ml-auto shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-400">준비 중</span>}
                 </div>
                 <p className="text-sm text-gray-400">{calc.description}</p>
               </Link>

@@ -16,6 +16,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -30,8 +31,7 @@ const isWhite = (c) => typeof c !== "string" || /^#f[a-f0-9]f[a-f0-9]f[a-f0-9]$/
  * 쪽의 선과 채운 네모를 모은다. 국세청 집행기준 책의 표는 가는 선(0.36pt, 칸 나눔)과 굵은 회색 선(1.08pt, 표 위·아래·머리 칸)으로
  * 그려져 있다. 선은 가로·세로만 남기고(사선·곡선 버림), 1.5pt 보다 얇은 채운 네모도 선으로 본다.
  */
-async function graphics(page, H) {
-  const ol = await page.getOperatorList();
+function graphics(ol, H) {
   let ctm = [1, 0, 0, 1, 0, 0];
   let fill = "#000000";
   const stack = [];
@@ -67,6 +67,21 @@ async function graphics(page, H) {
         else if (c === 3) { cur?.push(null, pt(data[k + 3], data[k + 4])); k += 5; }
         else { if (cur?.length) cur.push(cur[0]); k += 1; }
       }
+      // 점선: 아주 작은 채운 조각(점)이 한 줄로 4개 넘게 늘어선 것 → 점선 표시(5번째 값 1)를 단 선
+      if (filled && !isWhite(fill)) {
+        const dots = subs.map((sp) => sp.filter(Boolean)).filter((pts) => {
+          const xs = pts.map((p) => p[0]);
+          const ys = pts.map((p) => p[1]);
+          return pts.length && Math.max(...xs) - Math.min(...xs) < 3 && Math.max(...ys) - Math.min(...ys) < 3;
+        });
+        if (dots.length >= 4) {
+          const xs = dots.flat().map((p) => p[0]);
+          const ys = dots.flat().map((p) => p[1]);
+          const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+          if (y1 - y0 < 3 && x1 - x0 > 10) rules.push([r1(x0), r1((y0 + y1) / 2), r1(x1), r1((y0 + y1) / 2), 1]);
+          else if (x1 - x0 < 3 && y1 - y0 > 10) rules.push([r1((x0 + x1) / 2), r1(y0), r1((x0 + x1) / 2), r1(y1), 1]);
+        }
+      }
       for (const sp of subs) {
         if (stroke) for (let k = 1; k < sp.length; k++) if (sp[k] && sp[k - 1]) addRule(sp[k - 1], sp[k]);
         if (filled && !isWhite(fill)) {
@@ -84,15 +99,62 @@ async function graphics(page, H) {
   return { rules, fills };
 }
 
+/**
+ * 사용자 정의 영역(U+E000~F8FF) 글자: 이 책의 한컴 글꼴은 서로 다른 기호(◆, 『, 화살표, 네모 숫자…)를 모두 U+F000 처럼 같은 코드로 적어 둔다.
+ * 그래서 글자 모양(글리프 윤곽선)의 해시로 원래 기호를 찾는다. 해시는 pdfjs-dist 가 만드는 윤곽선 숫자로 계산하므로,
+ * pdfjs 를 올린 뒤 모르는 해시가 나오면 (화면에 □ 로 보임) 원문 PDF 와 대조해 이 표에 더한다.
+ * 수식 글꼴(HyhwpEQ)의 조각은 무엇인지 확실하지 않아 넣지 않았다.
+ */
+const PUA_GLYPHS = {
+  b8eb189e5b: "『",
+  "16b4cf8bfd": "』",
+  "460a6ae4e7": "[1]",
+  "97c2a6ae37": "[2]",
+  a3efec3729: "[3]",
+  c4756b8cbc: "◆",
+  "192336135f": "◆",
+  "0f0b0b8aba": "↓",
+  "8b1986a40f": "↑",
+};
+const PUA_RE = /[\ue000-\uf8ff]/;
+
+/** 쪽의 사용자 정의 영역 글자를 그리는 순서대로 → 원래 기호(모르면 null) */
+function puaGlyphs(page, ol) {
+  const out = [];
+  let font = null;
+  for (let i = 0; i < ol.fnArray.length; i++) {
+    if (ol.fnArray[i] === OPS.setFont) font = page.commonObjs.get(ol.argsArray[i][0]);
+    else if (ol.fnArray[i] === OPS.showText)
+      for (const g of ol.argsArray[i][0]) {
+        if (!g?.unicode || !PUA_RE.test(g.unicode)) continue;
+        let path = null;
+        try {
+          path = page.commonObjs.get(`${font.loadedName}_path_${g.fontChar}`)?.path;
+        } catch {}
+        const h = path ? createHash("md5").update(Buffer.from(new Float32Array(path).buffer)).digest("hex").slice(0, 10) : "";
+        out.push(PUA_GLYPHS[h] ?? null);
+      }
+  }
+  return out;
+}
+
 async function convert(file) {
   const data = new Uint8Array(await readFile(file));
-  const task = getDocument({ data, useSystemFonts: false, isEvalSupported: false, verbosity: 0 });
+  const task = getDocument({ data, useSystemFonts: false, isEvalSupported: false, verbosity: 0, fontExtraProperties: true, disableFontFace: true });
   const pdf = await task.promise;
   const pages = [];
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n);
     const vp = page.getViewport({ scale: 1 });
     const tc = await page.getTextContent();
+    const ol = await page.getOperatorList();
+    // 사용자 정의 영역 글자는 글자 조각에도 같은 순서로 나온다 → 개수가 맞을 때만 바꾼다
+    const pua = puaGlyphs(page, ol);
+    const puaCount = tc.items.reduce((n, it) => n + ([...(it.str ?? "")].filter((c) => PUA_RE.test(c)).length), 0);
+    if (pua.length && pua.length === puaCount) {
+      let k = 0;
+      for (const it of tc.items) if (it.str && PUA_RE.test(it.str)) it.str = [...it.str].map((c) => (PUA_RE.test(c) ? (pua[k++] ?? c) : c)).join("");
+    }
     const segs = [];
     for (const it of tc.items) {
       if (!("str" in it) || !it.str.trim()) continue;
@@ -112,7 +174,7 @@ async function convert(file) {
       for (const s of l.segs) delete s.y;
     }
     lines.sort((p, q) => p.y - q.y);
-    const { rules, fills } = await graphics(page, vp.height);
+    const { rules, fills } = graphics(ol, vp.height);
     pages.push({ n, w: r1(vp.width), h: r1(vp.height), lines, rules, fills });
     page.cleanup();
   }

@@ -20,6 +20,8 @@ export interface CalculatorItem {
   id: string;
   label: string;
   description: string;
+  /** 실제로 계산되는 계산기. 없으면 아직 화면만 있는 준비 중 계산기. */
+  ready?: boolean;
 }
 
 export interface CommunityCategory {
@@ -239,6 +241,8 @@ export const otherLawCategories: OtherLawCategory[] = [
 ];
 
 export const calculatorCategories: CalculatorItem[] = [
+  { id: "car-expense", label: "업무용승용차 비용 계산기", description: "매입·리스·렌트별 올해 경비 인정액 비교", ready: true },
+  { id: "retire-settle", label: "4대보험 퇴직정산 계산기", description: "퇴사자 건강·장기요양·고용보험 정산액", ready: true },
   { id: "income-tax-calc", label: "종합소득세 계산기", description: "종합소득세 산출세액 계산" },
   { id: "corporate-tax-calc", label: "법인세 계산기", description: "법인세 산출세액 계산" },
   { id: "vat-calc", label: "부가가치세 계산기", description: "부가가치세 납부세액 계산" },
@@ -257,12 +261,13 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "tax-refund-calc", label: "환급세액 계산기", description: "부가세·소득세 환급세액 계산" },
 ];
 
-/** 커뮤니티 게시판. 세무사·세무사무소 직원·경리 실무자가 함께 쓴다(직종별로 나누지 않는다). */
+/** 커뮤니티 게시판. 세무사·세무사무소 직원·경리 실무자가 함께 쓴다. 세무사 전용(semusa)은 세무사 회원만 본문·댓글을 읽고 쓴다. */
 export const communityCategories: CommunityCategory[] = [
   { id: "qna", label: "세무 Q&A", description: "세목별 실무 질문과 답변" },
   { id: "free", label: "자유", description: "실무자끼리 자유롭게 나누는 이야기" },
   { id: "office", label: "사무소 운영", description: "수임·기장료·직원·프로그램 등 사무소 운영 이야기" },
   { id: "bookkeeping", label: "경리 실무", description: "급여·4대보험·증빙·결산 등 경리 업무" },
+  { id: "semusa", label: "세무사 전용", description: "세무사 회원만 읽고 쓰는 게시판" },
 ];
 
 /**

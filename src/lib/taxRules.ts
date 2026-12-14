@@ -38,7 +38,7 @@ export type RuleBoxLine = { x: number; s: string }[];
  */
 export interface RuleGridCell {
   /** 문단 글, 또는 칸 안에 든 작은 표 */
-  p: (string | { grid: RuleGrid })[];
+  p: (string | { grid: RuleGrid } | RuleDrawnBox)[];
   cs?: number;
   rs?: number;
   h?: 1;
@@ -50,7 +50,19 @@ export interface RuleGrid {
   rows: RuleGridCell[][];
 }
 
-export type RuleParagraph = string | { sub: string } | { box: RuleBoxLine[]; ys?: number[] } | { table: string[][] } | { grid: RuleGrid };
+/**
+ * 선을 그리는 상자(분수·시간 흐름 그림 등): 줄마다 세로 위치 ys(pt), 선 rules [x0 %, y0 pt, x1 %, y1 pt], 본문 글자 크기 fs(pt),
+ * 폭 w(pt, 없으면 본문 폭). 표 칸 안의 분수도 같은 모양으로 넣는다.
+ */
+export type RuleDrawnBox = { box: RuleBoxLine[]; ys: number[]; rules: RuleLine[]; fills?: RuleRect[]; br?: RuleBracket[]; fs?: number; w?: number };
+/** 여러 줄에 걸친 큰 괄호 [모양, x0 %, x1 %, 위 y pt, 아래 y pt] */
+export type RuleBracket = ["[" | "]" | "(" | ")", number, number, number, number];
+/** 선 [x0 %, y0 pt, x1 %, y1 pt, 점선이면 1] */
+export type RuleLine = [number, number, number, number] | [number, number, number, number, number];
+/** 색 채운 네모 [x0 %, y0 pt, x1 %, y1 pt] */
+export type RuleRect = [number, number, number, number];
+
+export type RuleParagraph = string | { sub: string } | { box: RuleBoxLine[]; ys?: number[]; rules?: RuleLine[]; fills?: RuleRect[]; br?: RuleBracket[]; fs?: number; plain?: 1 } | { table: string[][] } | { grid: RuleGrid };
 
 /** bsc 통칙, exe 집행기준, local 지방세 운영예규, office 국세청 사무처리규정(훈령) */
 export type RuleKind = "bsc" | "exe" | "local" | "office";

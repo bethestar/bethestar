@@ -79,6 +79,28 @@ export async function getLatestPosts(boardId?: string, limit = 20, filter = ""):
   return (data as unknown as Row[]).map(toPost);
 }
 
+/**
+ * 세무사 전용 게시판을 세무사가 아닌 사람에게 회색 목록으로 보일 때 쓰는 목록.
+ * DB 함수 semusa_titles(0010)가 제목·댓글 수·추천 수·날짜만 돌려준다. 글쓴이는 *** 로 가린다.
+ */
+export async function getSemusaTitles(limit = 50): Promise<Post[]> {
+  const supabase = await createClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc("semusa_titles", { lim: limit });
+  if (error) console.error("[community] semusa titles failed:", error.code, error.message);
+  if (error || !data) return [];
+  return (data as { id: number; title: string; comment_count: number; like_count: number; created_at: string }[]).map((r) => ({
+    id: String(r.id),
+    boardId: "semusa",
+    title: r.title,
+    authorRole: "***",
+    authorName: "",
+    createdAt: timeAgo(r.created_at),
+    comments: r.comment_count,
+    likes: r.like_count,
+  }));
+}
+
 /** 이번 주 인기글: 최근 7일(지금부터 거꾸로 7×24시간) 글 중 추천 1개 이상, 추천·댓글 많은 순 */
 export async function getPopularPosts(limit = 5): Promise<Post[]> {
   const supabase = await createClient();
@@ -103,13 +125,29 @@ export async function getPost(id: string): Promise<PostDetail | null> {
   const supabase = await createClient();
   if (!supabase) return null;
   const get = (cols: string) => supabase.from("posts").select(cols).eq("id", Number(id)).maybeSingle();
-  let { data, error } = await get(`${POST_COLUMNS}, body, author_id, edited_at`);
-  // 0008(edited_at) 전 DB
-  if (error) ({ data, error } = await get(`${POST_COLUMNS}, body, author_id`));
+  // 0010 뒤에는 로그아웃 상태에 본문(body) 칸 권한이 없다(42501) → 본문 없이 목록 칸만 읽는다.
+  // 0008(edited_at) 전 DB면 edited_at 없이 다시 읽는다.
+  let data: unknown = null;
+  let error: { code: string; message: string } | null = null;
+  let bodyHidden = false;
+  for (const extra of [", body, author_id, edited_at", ", body, author_id", ", author_id, edited_at", ", author_id"]) {
+    ({ data, error } = await get(`${POST_COLUMNS}${extra}`));
+    if (!error) {
+      bodyHidden = !extra.includes("body");
+      break;
+    }
+  }
   if (error) console.error("[community] getPost failed:", error.code, error.message);
   if (!data) return null;
   const r = data as unknown as Row & { edited_at?: string | null };
-  return { ...toPost(r), body: r.body ?? "", authorId: r.author_id ?? "", createdAtIso: r.created_at, edited: Boolean(r.edited_at) };
+  return {
+    ...toPost(r),
+    body: r.body ?? "",
+    bodyHidden,
+    authorId: r.author_id ?? "",
+    createdAtIso: r.created_at,
+    edited: Boolean(r.edited_at),
+  };
 }
 
 const COMMENT_COLUMNS = "id, body, author_id, created_at, author:profiles!comments_author_id_fkey(nickname, role)";
