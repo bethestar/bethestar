@@ -106,7 +106,9 @@ export default function PriceFinder({
         return;
       }
       if (hp.data.length) {
-        const codes = [...new Set(hp.data.map((r) => r.dongCode ?? ""))];
+        // 최근 연도에 가격이 있는 주택만(헐린 주택의 옛 자료는 뺀다)
+        const top = Math.max(...hp.data.map((r) => r.year));
+        const codes = [...new Set(hp.data.filter((r) => r.year === top).map((r) => r.dongCode ?? ""))];
         if (codes.length > 1) {
           // 한 필지에 주택이 여러 채: 어느 주택인지 고르게 한다
           setHouseRows(hp.data);
@@ -150,7 +152,8 @@ export default function PriceFinder({
     setFound({ ...y, kind: "apt", label: `${any?.complex || lot.jibun} ${dong ? `${dong}동 ` : ""}${h}호${any?.area ? ` (${any.area}㎡)` : ""}` });
   };
 
-  const houseCodes = [...new Set(houseRows.map((r) => r.dongCode ?? ""))];
+  const houseTop = houseRows.length ? Math.max(...houseRows.map((r) => r.year)) : 0;
+  const houseCodes = [...new Set(houseRows.filter((r) => r.year === houseTop).map((r) => r.dongCode ?? ""))];
   const houseOption = (code: string, i: number) => {
     const rs = houseRows.filter((r) => (r.dongCode ?? "") === code);
     const cur = rs.find((r) => r.year === year) ?? rs[0];
