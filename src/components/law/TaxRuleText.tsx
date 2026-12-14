@@ -149,7 +149,7 @@ function Paragraph({ p }: { p: RuleParagraph }) {
   if ("sub" in p) return <p className="pt-2 font-semibold text-gray-900">{p.sub}</p>;
   if ("table" in p) return <TableBlock rows={p.table} />;
   if ("grid" in p) return <GridBlock grid={p.grid} />;
-  return <BoxBlock lines={p.box} />;
+  return <BoxBlock lines={p.box} ys={p.ys} />;
 }
 
 /** 사무처리규정 원문의 표. 첫 줄은 머리글로 굵게, 폰에서는 옆으로 밀어 본다. */
@@ -253,27 +253,59 @@ function withSup(text: string) {
  * 집행기준 표·사례 상자. PDF 의 칸 위치(x %)를 그대로 써서 표 모양을 살린다.
  * 폰에서는 칸이 겹치지 않게 최소 폭을 두고 옆으로 밀어 보게 한다.
  */
-function BoxBlock({ lines }: { lines: RuleBoxLine[] }) {
+function BoxBlock({ lines, ys }: { lines: RuleBoxLine[]; ys?: number[] }) {
+  // 몇 pt 간격으로 겹쳐 놓인 줄(산식의 큰 괄호 ⎡⎣, 두 줄 이름, 분수)은 한 덩어리로 묶어 원문 세로 위치대로 겹쳐 그린다
+  const groups: { lines: RuleBoxLine[]; ys: number[] }[] = [];
+  lines.forEach((line, i) => {
+    const y = ys?.[i];
+    const last = groups[groups.length - 1];
+    const prevY = last?.ys[last.ys.length - 1];
+    if (last && y !== undefined && prevY !== undefined && y - prevY < BOX_STACK_GAP) {
+      last.lines.push(line);
+      last.ys.push(y);
+    } else groups.push({ lines: [line], ys: y === undefined ? [] : [y] });
+  });
   return (
     <div className="my-2 overflow-x-auto rounded-lg border border-gray-200 bg-gray-50">
       <div className="min-w-[36rem] px-3 py-2 text-[13px] leading-6 text-gray-700">
-        {lines.map((line, i) =>
-          line.length === 1 && line[0].x < 12 ? (
-            // 왼쪽에서 시작하는 줄은 글 흐름대로 (길게 이어지는 설명 줄)
-            <div key={i} style={{ paddingLeft: `${line[0].x}%` }}>
-              {withSup(line[0].s)}
-            </div>
-          ) : (
-            <div key={i} className="relative h-6">
-              {line.map((c, j) => (
-                <span key={j} className="absolute whitespace-nowrap" style={{ left: `${c.x}%` }}>
-                  {withSup(c.s)}
-                </span>
+        {groups.map((g, i) =>
+          g.lines.length > 1 ? (
+            <div key={i} className="relative" style={{ height: `calc(${(g.ys[g.ys.length - 1] - g.ys[0]) * BOX_PX_PER_PT}px + 1.5rem)` }}>
+              {g.lines.map((line, k) => (
+                <div key={k} className="absolute inset-x-0 h-6" style={{ top: `${(g.ys[k] - g.ys[0]) * BOX_PX_PER_PT}px` }}>
+                  {line.map((c, j) => (
+                    <span key={j} className="absolute whitespace-nowrap" style={{ left: `${c.x}%` }}>
+                      {withSup(c.s)}
+                    </span>
+                  ))}
+                </div>
               ))}
             </div>
+          ) : (
+            <BoxLine key={i} line={g.lines[0]} />
           ),
         )}
       </div>
+    </div>
+  );
+}
+
+/** 상자 줄 사이가 이보다 좁으면(pt) 겹쳐 놓인 줄로 본다. 보통 줄 간격은 13~16pt */
+const BOX_STACK_GAP = 11;
+/** 겹쳐 그릴 때 원문 1pt 를 몇 px 로: 원문 두 줄 간격(약 14.7pt)이 화면 한 줄(24px)이 되게 */
+const BOX_PX_PER_PT = 1.6;
+
+function BoxLine({ line }: { line: RuleBoxLine }) {
+  return line.length === 1 && line[0].x < 12 ? (
+    // 왼쪽에서 시작하는 줄은 글 흐름대로 (길게 이어지는 설명 줄)
+    <div style={{ paddingLeft: `${line[0].x}%` }}>{withSup(line[0].s)}</div>
+  ) : (
+    <div className="relative h-6">
+      {line.map((c, j) => (
+        <span key={j} className="absolute whitespace-nowrap" style={{ left: `${c.x}%` }}>
+          {withSup(c.s)}
+        </span>
+      ))}
     </div>
   );
 }

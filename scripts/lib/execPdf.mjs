@@ -186,6 +186,12 @@ function pageTables(page) {
  */
 function fixBoxSup(rows) {
   const out = [];
+  const ys = [];
+  // 줄 세로 위치(pt, 상자 첫 줄 기준): 산식의 큰 괄호·분수처럼 몇 pt 간격으로 겹쳐 놓인 줄을 화면에서도 겹쳐 그리려고 남긴다.
+  // 쪽이 바뀌면 앞 쪽 마지막 줄 아래로 이어 붙인다.
+  let base = null;
+  let prevPage = null;
+  let prevY = 0;
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const next = rows[i + 1];
@@ -196,8 +202,13 @@ function fixBoxSup(rows) {
       continue;
     }
     out.push(boxLine(row.segs));
+    if (base === null) base = row.y;
+    else if (row.page !== prevPage) base = row.y - (prevY + 20);
+    prevPage = row.page;
+    prevY = Math.round((row.y - base) * 10) / 10;
+    ys.push(prevY);
   }
-  return out;
+  return { box: out, ys };
 }
 
 /** 본문 줄 → 문단(문자열) / 표({ grid }) / 상자({ box: 줄[] }) / 소제목({ sub }) */
@@ -211,7 +222,7 @@ function toParagraphs(lines, pages) {
     para = null;
   };
   const endBox = () => {
-    if (box && box.length) out.push({ box: fixBoxSup(box) });
+    if (box && box.length) out.push(fixBoxSup(box));
     box = null;
   };
   const endTable = () => {

@@ -50,7 +50,7 @@ export interface RuleGrid {
   rows: RuleGridCell[][];
 }
 
-export type RuleParagraph = string | { sub: string } | { box: RuleBoxLine[] } | { table: string[][] } | { grid: RuleGrid };
+export type RuleParagraph = string | { sub: string } | { box: RuleBoxLine[]; ys?: number[] } | { table: string[][] } | { grid: RuleGrid };
 
 /** bsc 통칙, exe 집행기준, local 지방세 운영예규, office 국세청 사무처리규정(훈령) */
 export type RuleKind = "bsc" | "exe" | "local" | "office";
