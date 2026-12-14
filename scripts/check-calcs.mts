@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { calcCar, type CarInput } from "../src/lib/calc/carExpense.ts";
 import { calcSettle, defaultWorkMonths } from "../src/lib/calc/retireSettle.ts";
+import { calcAcq, houseRateBp, type AcqInput } from "../src/lib/calc/acquisitionTax.ts";
 
 const base: CarInput = { biz: "corp", car: "passenger", special: false, months: 12, insured: true, nth: 1, plate: "na", logPct: null, buy: null, lease: null, rent: null };
 const by = (r: ReturnType<typeof calcCar>, m: string) => r.results.find((x) => x.method === m)!;
@@ -127,4 +128,54 @@ for (const [pay, health, ltc, emp] of [
 assert.equal(calcSettle({ hire: "", retire: "2027-01-31", total: 1, workMonths: 1, paidHealth: 0, paidLtc: 0, paidEmp: 0 }).ok, false);
 assert.equal(calcSettle({ hire: "2026-05-01", retire: "2026-04-30", total: 1, workMonths: 1, paidHealth: 0, paidLtc: 0, paidEmp: 0 }).ok, false);
 
-console.log("계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함)");
+// ── 취득세 ── [과세표준 × 세율] 손계산. 배열 = [취득세, 지방교육세, 농어촌특별세]
+const acq0: AcqInput = { who: "person", cause: "buy", kind: "house", price: 0, sharePct: null, small: false, houses: 1, adjusted: false, temp2: false, excluded: false, inheritOneHouse: false, giftOver3: false, giftFamilyOneHouse: false };
+const acqCases: [string, Partial<AcqInput>, [number, number, number]][] = [
+  // 5억 × 1% / × 1% × 50% × 20% = 0.1% / × 2% × 10% = 0.2%
+  ["1주택 5억", { price: 500_000_000 }, [5_000_000, 500_000, 1_000_000]],
+  // 7억: (7억 × 2/3억 − 3)/100 = 0.016666… → 0.0167 = 1.67%, 85㎡ 이하 농특 비과세
+  ["1주택 7억 85㎡ 이하", { price: 700_000_000, small: true }, [11_690_000, 1_169_000, 0]],
+  // 8억: 0.023333… → 2.33%
+  ["1주택 8억", { price: 800_000_000 }, [18_640_000, 1_864_000, 1_600_000]],
+  // 6.5억: 0.013333… → 1.33%; 교육세 650,000,000 × 1.33% × 10% = 864,500
+  ["1주택 6.5억", { price: 650_000_000 }, [8_645_000, 864_500, 1_300_000]],
+  // 712,345,678: 2V/3,000,000 = 474.897… → 475 → 1.75%; 12,466,049.4 → 12,466,040 / 1,246,604.9 → 1,246,600 / 1,424,691.4 → 1,424,690
+  ["1주택 712,345,678", { price: 712_345_678 }, [12_466_040, 1_246_600, 1_424_690]],
+  ["1주택 10억", { price: 1_000_000_000 }, [30_000_000, 3_000_000, 2_000_000]],
+  ["1주택 6억 경계", { price: 600_000_000 }, [6_000_000, 600_000, 1_200_000]],
+  // 2주택 조정 → 4% + 2% × 200% = 8%, 교육 (4−2)% × 20% = 0.4%, 농특 (2 + 4)% × 10% = 0.6%
+  ["2주택 조정 6억", { price: 600_000_000, houses: 2, adjusted: true }, [48_000_000, 2_400_000, 3_600_000]],
+  ["2주택 조정 일시적", { price: 600_000_000, houses: 2, adjusted: true, temp2: true }, [6_000_000, 600_000, 1_200_000]],
+  ["2주택 비조정", { price: 600_000_000, houses: 2 }, [6_000_000, 600_000, 1_200_000]],
+  ["3주택 비조정 → 8%", { price: 300_000_000, houses: 3 }, [24_000_000, 1_200_000, 1_800_000]],
+  // 3주택 조정 → 12%, 농특 (2 + 8)% × 10% = 1%
+  ["3주택 조정 → 12%", { price: 300_000_000, houses: 3, adjusted: true }, [36_000_000, 1_200_000, 3_000_000]],
+  ["4주택 비조정 → 12%", { price: 300_000_000, houses: 4 }, [36_000_000, 1_200_000, 3_000_000]],
+  ["3주택 조정 중과 제외", { price: 300_000_000, houses: 3, adjusted: true, excluded: true }, [3_000_000, 300_000, 600_000]],
+  ["법인 3억 85㎡ 이하", { who: "corp", price: 300_000_000, small: true }, [36_000_000, 1_200_000, 0]],
+  // 지분 50%, 지분 가액 4억 → 전체 8억 → 2.33%
+  ["지분 50% 4억", { price: 400_000_000, sharePct: 50 }, [9_320_000, 932_000, 800_000]],
+  // 상속 2.8%, 교육 (2.8−2)% × 20% = 0.16%, 농특 0.2%
+  ["상속 주택 5억", { cause: "inherit", price: 500_000_000 }, [14_000_000, 800_000, 1_000_000]],
+  // 상속 1가구 1주택: 2.8 − 2 = 0.8%, 교육 0.16%, 농특 비과세
+  ["상속 1가구 1주택", { cause: "inherit", price: 500_000_000, inheritOneHouse: true }, [4_000_000, 800_000, 0]],
+  ["상속 농지 1억", { cause: "inherit", kind: "farm", price: 100_000_000 }, [2_300_000, 60_000, 200_000]],
+  ["증여 주택 비조정 4억", { cause: "gift", price: 400_000_000 }, [14_000_000, 1_200_000, 800_000]],
+  ["증여 조정 3억 이상 → 12%", { cause: "gift", price: 400_000_000, adjusted: true, giftOver3: true }, [48_000_000, 1_600_000, 4_000_000]],
+  ["증여 조정 1세대1주택 가족", { cause: "gift", price: 400_000_000, adjusted: true, giftOver3: true, giftFamilyOneHouse: true }, [14_000_000, 1_200_000, 800_000]],
+  ["신축 주택 85㎡ 이하", { cause: "build", price: 300_000_000, small: true }, [8_400_000, 480_000, 0]],
+  ["상가 매매 10억", { kind: "other", price: 1_000_000_000 }, [40_000_000, 4_000_000, 2_000_000]],
+  ["농지 매매 1억", { kind: "farm", price: 100_000_000 }, [3_000_000, 200_000, 200_000]],
+];
+for (const [name, patch, want] of acqCases) {
+  const r = calcAcq({ ...acq0, ...patch });
+  assert.ok(r.ok, name);
+  if (r.ok) assert.deepEqual(r.rows.map((x) => x.amount), want, name);
+}
+// 6억 초과 9억 이하 세율 경계: 6억 1원 → 1.00%, 9억 → 3.00%
+assert.equal(houseRateBp(600_000_001), 100);
+assert.equal(houseRateBp(900_000_000), 300);
+assert.equal(houseRateBp(750_000_000), 200);
+assert.equal(calcAcq({ ...acq0, who: "corp", cause: "inherit", price: 1 }).ok, false);
+
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건`);

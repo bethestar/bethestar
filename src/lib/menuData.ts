@@ -253,7 +253,7 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "retirement-income-calc", label: "퇴직소득세 계산기", description: "퇴직소득세 산출세액 계산" },
   { id: "earned-income-calc", label: "근로소득세 계산기", description: "간이세액표 기반 근로소득세 계산" },
   { id: "local-income-tax-calc", label: "지방소득세 계산기", description: "지방소득세 산출세액 계산" },
-  { id: "acquisition-tax-calc", label: "취득세 계산기", description: "부동산·차량 취득세 계산" },
+  { id: "acquisition-tax-calc", label: "취득세 계산기", description: "매매·상속·증여·신축 부동산 취득세", ready: true },
   { id: "registration-tax-calc", label: "등록면허세 계산기", description: "등기·등록 시 등록면허세 계산" },
   { id: "withholding-tax-calc", label: "원천징수세액 계산기", description: "각종 원천징수세액 계산" },
   { id: "depreciation-calc", label: "감가상각비 계산기", description: "정액법·정률법 감가상각비 계산" },

@@ -5,12 +5,14 @@ import { useSearchParams } from "next/navigation";
 import { use } from "react";
 import { calculatorCategories } from "@/lib/menuData";
 import CarExpenseCalc from "@/components/calc/CarExpenseCalc";
+import AcquisitionTaxCalc from "@/components/calc/AcquisitionTaxCalc";
 import RetireSettleCalc from "@/components/calc/RetireSettleCalc";
 
 /** 실제로 계산되는 계산기. 모두 같은 틀(src/components/calc/CalcKit.tsx)을 쓴다. */
 const READY: Record<string, () => React.ReactElement> = {
   "car-expense": CarExpenseCalc,
   "retire-settle": RetireSettleCalc,
+  "acquisition-tax-calc": AcquisitionTaxCalc,
 };
 
 export default function CalculatorDetailPage({
