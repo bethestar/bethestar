@@ -10,13 +10,13 @@ import { useState } from "react";
  * 출처는 같은 화면의 PrintNote 가 <html data-print-source> 에 적어 둔 값을 쓴다.
  * 파일 만드는 코드는 누를 때 불러온다(처음 화면을 무겁게 하지 않도록).
  */
-export default function HwpxButton({ fileName, className = "", primary = false }: { fileName: string; className?: string; primary?: boolean }) {
+export default function HwpxButton({ fileName, className = "", primary = false, header }: { fileName: string; className?: string; primary?: boolean; /** 머리말을 바꿀 때(계약서처럼 출처 표시가 맞지 않는 문서는 "") */ header?: string }) {
   const [busy, setBusy] = useState(false);
   const onClick = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      await saveHwpx({ fileName });
+      await saveHwpx({ fileName, header });
     } catch (e) {
       console.error(e);
       alert("한글 파일을 만들지 못했어요. 잠시 뒤 다시 해 주세요.");
@@ -49,13 +49,13 @@ export default function HwpxButton({ fileName, className = "", primary = false }
  * 본문을 .hwpx 로 내려받는다.
  * skip: 빼고 저장할 요소 (조문 골라 저장할 때 고르지 않은 조문 등).
  */
-export async function saveHwpx({ fileName, skip }: { fileName: string; skip?: (el: HTMLElement) => boolean }) {
+export async function saveHwpx({ fileName, skip, header: custom }: { fileName: string; skip?: (el: HTMLElement) => boolean; header?: string }) {
   const [{ buildHwpx }, { domToBlocks }] = await Promise.all([import("@/lib/hwpx/build"), import("@/lib/hwpx/dom")]);
   const root = document.querySelector("main");
   if (!root) throw new Error("본문을 찾지 못함");
   const blocks = domToBlocks(root as HTMLElement, skip);
   const source = document.documentElement.getAttribute("data-print-source") || "";
-  const header = `세무인(www.semuin.co.kr)에서 저장 · ${today(".")}${source ? ` · 출처: ${source}` : ""}`;
+  const header = custom ?? `세무인(www.semuin.co.kr)에서 저장 · ${today(".")}${source ? ` · 출처: ${source}` : ""}`;
   const bytes = buildHwpx(blocks, { header, title: fileName });
   const blob = new Blob([bytes as BlobPart], { type: "application/hwp+zip" });
   const url = URL.createObjectURL(blob);

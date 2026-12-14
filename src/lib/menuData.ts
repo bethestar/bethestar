@@ -243,6 +243,9 @@ export const otherLawCategories: OtherLawCategory[] = [
 export const calculatorCategories: CalculatorItem[] = [
   { id: "car-expense", label: "업무용승용차 비용 계산기", description: "매입·리스·렌트별 올해 경비 인정액 비교", ready: true },
   { id: "retire-settle", label: "4대보험 퇴직정산 계산기", description: "퇴사자 건강·장기요양·고용보험 정산액", ready: true },
+  { id: "bookkeeping-duty", label: "장부 의무 판정", description: "간편장부대상자·복식부기의무자 판정(겸영 환산)", ready: true },
+  { id: "simple-vat", label: "간이과세 판정", description: "간이과세 가능 여부·배제 사유·적용 기간", ready: true },
+  { id: "biz-status", label: "사업자 상태 일괄조회", description: "사업자번호를 붙여 넣고 국세청 휴·폐업 상태 한 번에 조회(회원 전용)", ready: true },
   { id: "income-tax-calc", label: "종합소득세 계산기", description: "종합소득세 산출세액 계산" },
   { id: "corporate-tax-calc", label: "법인세 계산기", description: "법인세 산출세액 계산" },
   { id: "vat-calc", label: "부가가치세 계산기", description: "부가가치세 납부세액 계산" },
