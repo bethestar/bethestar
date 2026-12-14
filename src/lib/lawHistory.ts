@@ -100,9 +100,11 @@ const MAX_PAGES = 10;
 async function fetchHistory(lawId: string, jo: string): Promise<ArticleHistory> {
   const page = (n: number) =>
     lawSearch({ target: "lsJoHstInf", ID: lawId, JO: jo, fromRegDt: "19480101", toRegDt: "20991231", display: PER_PAGE, page: n });
-  const first = parseHistoryPage(await page(1), jo);
+  // 한 쪽에 약 2초라 1·2쪽은 같이 부른다(세법은 대개 100~200판: 소득세법 172판). 그보다 많으면 나머지를 이어서 부른다.
+  const [first, second] = await Promise.all([page(1), page(2)].map((p) => p.then((j) => parseHistoryPage(j, jo))));
   const pages = Math.min(MAX_PAGES, Math.ceil(first.total / PER_PAGE));
-  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => page(i + 2).then((j) => parseHistoryPage(j, jo))));
+  const more = await Promise.all(Array.from({ length: Math.max(0, pages - 2) }, (_, i) => page(i + 3).then((j) => parseHistoryPage(j, jo))));
+  const rest = pages >= 2 ? [second, ...more] : [];
   return {
     lawId,
     lawName: first.name || rest.find((r) => r.name)?.name || "",
@@ -134,12 +136,21 @@ async function fetchArticleAt(mst: string, efYd: string, jo: string): Promise<La
   return doc.items.find((i): i is LawArticle => i.kind === "article" && i.anchor === anchor) ?? null;
 }
 
-/** 과거 판의 조문 하나. 지난 판은 바뀌지 않으므로 한 번 받으면 저장해 두고 다시 받지 않는다. */
-export async function getArticleAt(mst: string, efYd: string, jo: string): Promise<LawArticle | null> {
-  const key = `hist-art/${mst}/${efYd}/${jo}`;
+/**
+ * 과거 판의 조문 하나. 지난 판은 바뀌지 않으므로 한 번 받으면 저장해 두고 다시 받지 않는다.
+ * 조문 시행일이 판 시행일보다 늦은 판(분리 시행)은 판 시행일로 부르면 바뀌기 전 조문이 온다
+ * (2026-12-14 실호출: 법인세법 제55조 MST 267551 판 시행 2025.1.1.·조문 시행 2026.1.1., 소득세법 제104조 MST 258015).
+ * 그래서 조문 시행일로 먼저 부르고, 그 날짜의 판이 없으면 판 시행일로 부른다.
+ */
+export async function getArticleAt(mst: string, joEfYd: string, jo: string, efYd?: string): Promise<LawArticle | null> {
+  const key = `hist-art/${mst}/${joEfYd}/${jo}`;
   const stored = await readStored<LawArticle | null>(key);
   if (stored) return stored.value;
-  const value = await fetchArticleAt(mst, efYd, jo);
-  if (value) later(() => writeStored(key, value));
+  let value = await fetchArticleAt(mst, joEfYd, jo).catch(() => null);
+  if (!value && efYd && efYd !== joEfYd) value = await fetchArticleAt(mst, efYd, jo);
+  if (value) {
+    const v = value;
+    later(() => writeStored(key, v));
+  }
   return value;
 }

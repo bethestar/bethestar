@@ -202,7 +202,11 @@ function VersionBody({ base, entry, prev }: { base: string; entry: HistoryEntry;
 
   useEffect(() => {
     let alive = true;
-    const url = (e: HistoryEntry) => `${base}&m=${e.mst}&e=${e.efYd}`;
+    const url = (e: HistoryEntry) => {
+      // 조문 시행일이 판 시행일보다 늦으면(분리 시행) 조문 시행일로 불러야 바뀐 조문이 온다.
+      const at = e.joEfYd || e.efYd;
+      return `${base}&m=${e.mst}&e=${at}${at !== e.efYd ? `&f=${e.efYd}` : ""}`;
+    };
     Promise.all([
       getJson<{ article: LawArticle }>(url(entry)).then((r) => r.article),
       prev ? getJson<{ article: LawArticle }>(url(prev)).then((r) => r.article).catch(() => null) : Promise.resolve(undefined),
