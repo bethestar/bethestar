@@ -13,6 +13,8 @@ import { BookmarkScope, BookmarkStar } from "@/components/bookmark/Bookmarks";
 import { PrintPickBox, PrintPickProvider } from "./PrintPick";
 import { HistoryBox, HistoryChip } from "./ArticleHistory";
 import { QnaBox, QnaChip } from "./ArticleQna";
+import { SideLayout, SideViewToggle } from "./SideView";
+import { MemoBox, MemoChip, MemoGate, MemoOnlyToggle, MemoScope } from "@/components/memo/ArticleMemos";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900", // 편
@@ -42,12 +44,19 @@ export default function LawText({
   /** 시행령·시행규칙 탭 주소 */
   delegationHrefs?: Partial<Record<DelegateLevel, string>>;
   /** 조문 앵커 → 관련 통칙·집행기준 (법률·시행령 화면), 각 목록 화면 주소와 이름 */
-  related?: { byArticle: Record<string, ArticleRelated>; rulesPath?: string; execPath?: string; rulesLabel?: string };
+  related?: { byArticle: Record<string, ArticleRelated>; rulesPath?: string; execPath?: string; rulesLabel?: string; menuId?: string };
 }) {
   const articles = doc.items.filter((i): i is LawArticle => i.kind === "article");
+  const live = articles.filter((a) => !a.deleted);
   return (
-    <div className="lg:grid lg:grid-cols-[16rem_1fr] lg:gap-10">
-      {/* 폰: 상단에 붙어 따라오는 현재 위치 줄 + 목록 팝업 */}
+    <SideLayout
+      menuId={related?.menuId}
+      byArticle={related?.byArticle}
+      labels={Object.fromEntries(live.map((a) => [a.anchor, `${a.label}${a.title ? `(${a.title})` : ""}`]))}
+      rulesLabel={related?.rulesLabel ?? "기본통칙"}
+      rulesPath={related?.rulesPath}
+      execPath={related?.execPath}
+      mobileToc={
       <MobileToc
         entries={doc.items
           .filter((i) => i.kind === "heading" || !i.deleted)
@@ -57,6 +66,8 @@ export default function LawText({
               : { kind: "article" as const, anchor: i.anchor, label: i.label, title: i.title },
           )}
       />
+      }
+      pcToc={
       <aside className="hidden lg:block">
         <div className="sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] flex max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem)] flex-col">
         <LawFind media="pc" anchors={articles.filter((a) => !a.deleted).map((a) => a.anchor)} />
@@ -75,6 +86,8 @@ export default function LawText({
         </div>
       </aside>
 
+      }
+    >
       <article className="min-w-0">
         <LawFind media="mobile" anchors={articles.filter((a) => !a.deleted).map((a) => a.anchor)} />
         <LawRefProvider
@@ -88,12 +101,19 @@ export default function LawText({
           labels={Object.fromEntries(articles.filter((a) => !a.deleted).map((a) => [a.anchor, a.label]))}
         >
         <BookmarkScope kind="article" match={{ prefix: `${doc.id}:` }}>
+        <MemoScope prefix={`${doc.id}:`}>
+        <div className="mb-2 flex justify-end gap-2 empty:hidden print:hidden">
+          <SideViewToggle />
+          <MemoOnlyToggle />
+        </div>
         {doc.items.map((item) =>
           item.kind === "heading" ? (
-            <Heading key={item.key} item={item} />
+            <MemoGate key={item.key}>
+              <Heading item={item} />
+            </MemoGate>
           ) : (
+            <MemoGate key={item.key} refKey={`${doc.id}:${item.anchor}`}>
             <Article
-              key={item.key}
               item={item}
               doc={doc}
               related={related?.byArticle[item.anchor]}
@@ -102,13 +122,15 @@ export default function LawText({
               hrefs={delegationHrefs}
               precs={precs && precs.counts[item.anchor] ? { target: precs.target, count: precs.counts[item.anchor] } : undefined}
             />
+            </MemoGate>
           ),
         )}
+        </MemoScope>
         </BookmarkScope>
         </PrintPickProvider>
         </LawRefProvider>
       </article>
-    </div>
+    </SideLayout>
   );
 }
 
@@ -159,7 +181,13 @@ function Article({
         {precs && <PrecChip />}
         {doc.id && <HistoryChip lawId={doc.id} anchor={item.anchor} />}
         {doc.id && <QnaChip docId={doc.id} anchor={item.anchor} />}
+        <MemoChip refKey={`${doc.id}:${item.anchor}`} label={item.label} />
       </h3>
+      <MemoBox
+        refKey={`${doc.id}:${item.anchor}`}
+        title={`${doc.name} ${item.label}${item.title ? `(${item.title})` : ""}`}
+        hash={item.anchor}
+      />
       {doc.id && <HistoryBox lawId={doc.id} anchor={item.anchor} label={item.label} />}
       {doc.id && <QnaBox docId={doc.id} anchor={item.anchor} />}
       {/* 칩 바로 아래에 펼쳐 긴 조문에서도 누른 자리에서 바로 보이게 한다 */}

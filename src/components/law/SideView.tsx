@@ -1,0 +1,276 @@
+"use client";
+
+import Link from "next/link";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type { ArticleRelated, RuleParagraph } from "@/lib/taxRules";
+import { RuleParagraphs } from "./TaxRuleText";
+
+// PC 법령 화면 "나란히 보기": 켜면 목차 자리를 비우고 오른쪽 칸에 지금 보고 있는(또는 누른) 조문의
+// 관련 통칙·집행기준 본문을 띄운다. 폰(lg 미만)에서는 스위치도 칸도 보이지 않는다.
+// 기본은 꺼짐(지금 화면). 켠 상태는 이 브라우저에 기억한다(localStorage).
+
+const STORE_KEY = "semuin:law-side-view";
+
+type Tab = "rules" | "exec";
+interface RuleItem {
+  no: string;
+  title: string;
+  anchor: string;
+  paragraphs: RuleParagraph[];
+}
+
+interface Ctx {
+  on: boolean;
+  setOn: (on: boolean) => void;
+  available: boolean;
+}
+const SideCtx = createContext<Ctx | null>(null);
+
+/**
+ * 법령 본문 틀. 꺼져 있으면 예전과 같은 [목차 | 본문], 켜면(PC) [본문 | 함께 보기].
+ */
+export function SideLayout({
+  menuId,
+  byArticle,
+  labels,
+  rulesLabel,
+  rulesPath,
+  execPath,
+  mobileToc,
+  pcToc,
+  children,
+}: {
+  /** 통칙·집행기준 데이터의 메뉴 id (income-tax 등). 없으면 나란히 보기를 쓰지 않는다 */
+  menuId?: string;
+  byArticle?: Record<string, ArticleRelated>;
+  /** 조문 앵커 → "제28조(대손충당금의 필요경비 계산)" */
+  labels: Record<string, string>;
+  rulesLabel: string;
+  rulesPath?: string;
+  execPath?: string;
+  mobileToc: ReactNode;
+  pcToc: ReactNode;
+  children: ReactNode;
+}) {
+  const available = Boolean(menuId && byArticle && Object.keys(byArticle).length > 0);
+  const [on, setOnState] = useState(false);
+
+  useEffect(() => {
+    if (!available) return;
+    try {
+      // 마운트 뒤에 기억해 둔 값을 읽는다(서버 렌더는 항상 꺼짐)
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (localStorage.getItem(STORE_KEY) === "1") setOnState(true);
+    } catch {}
+  }, [available]);
+
+  const setOn = useCallback((v: boolean) => {
+    setOnState(v);
+    try {
+      if (v) localStorage.setItem(STORE_KEY, "1");
+      else localStorage.removeItem(STORE_KEY);
+    } catch {}
+  }, []);
+
+  const side = available && on;
+  return (
+    <SideCtx.Provider value={{ on: side, setOn, available }}>
+      <div className={side ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8" : "lg:grid lg:grid-cols-[16rem_1fr] lg:gap-10"}>
+        {mobileToc}
+        {!side && pcToc}
+        {children}
+        {side && (
+          <SidePanel
+            menuId={menuId!}
+            byArticle={byArticle!}
+            labels={labels}
+            rulesLabel={rulesLabel}
+            rulesPath={rulesPath}
+            execPath={execPath}
+          />
+        )}
+      </div>
+    </SideCtx.Provider>
+  );
+}
+
+/** 본문 위 도구 줄의 "나란히 보기" 스위치 (PC만) */
+export function SideViewToggle() {
+  const c = useContext(SideCtx);
+  if (!c || !c.available) return null;
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={c.on}
+      onClick={() => c.setOn(!c.on)}
+      title="조문 옆에 관련 통칙·집행기준 본문을 띄워요"
+      className="hidden items-center gap-2 rounded-full border border-gray-300 py-1 pl-1.5 pr-3 text-xs text-gray-600 hover:border-brand-300 lg:inline-flex"
+    >
+      <span className={`relative inline-block h-4 w-7 rounded-full transition-colors ${c.on ? "bg-brand-600" : "bg-gray-300"}`} aria-hidden="true">
+        <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${c.on ? "left-3.5" : "left-0.5"}`} />
+      </span>
+      나란히 보기
+    </button>
+  );
+}
+
+function SidePanel({
+  menuId,
+  byArticle,
+  labels,
+  rulesLabel,
+  rulesPath,
+  execPath,
+}: {
+  menuId: string;
+  byArticle: Record<string, ArticleRelated>;
+  labels: Record<string, string>;
+  rulesLabel: string;
+  rulesPath?: string;
+  execPath?: string;
+}) {
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("rules");
+  const [items, setItems] = useState<RuleItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const cache = useRef(new Map<string, RuleItem[]>());
+  const pinned = useRef<{ anchor: string; until: number } | null>(null);
+
+  // 화면 위쪽에 걸린 조문을 따라간다. 조문을 누르면 그 조문으로 바꾸고 잠깐 고정한다.
+  useEffect(() => {
+    const sections = Array.from(document.querySelectorAll<HTMLElement>("section[id]")).filter((s) => s.id in labels);
+    if (sections.length === 0) return;
+    const top = () => {
+      const v = getComputedStyle(document.documentElement).getPropertyValue("--law-sticky-bottom");
+      const px = parseFloat(v);
+      return (Number.isFinite(px) ? (v.includes("rem") ? px * 16 : px) : 128) + 24;
+    };
+    let raf = 0;
+    const pick = () => {
+      raf = 0;
+      if (pinned.current && pinned.current.until > Date.now()) return;
+      const line = top();
+      let cur = sections[0];
+      for (const s of sections) {
+        if (s.getBoundingClientRect().top <= line) cur = s;
+        else break;
+      }
+      setAnchor(cur.id);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(pick);
+    };
+    const onClick = (e: MouseEvent) => {
+      const s = (e.target as HTMLElement | null)?.closest?.("section[id]");
+      if (s && s.id in labels) {
+        pinned.current = { anchor: s.id, until: Date.now() + 1500 };
+        setAnchor(s.id);
+      }
+    };
+    pick();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("click", onClick);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      document.removeEventListener("click", onClick);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [labels]);
+
+  const rel = anchor ? byArticle[anchor] : undefined;
+  const refs = tab === "rules" ? rel?.rules : rel?.exec;
+  // 고른 조문에 이 탭 항목이 없고 다른 탭에 있으면 그쪽을 보여 준다
+  const shownTab: Tab = refs?.length ? tab : tab === "rules" && rel?.exec?.length ? "exec" : tab === "exec" && rel?.rules?.length ? "rules" : tab;
+  const shownRefs = shownTab === "rules" ? rel?.rules : rel?.exec;
+  const key = shownRefs?.length ? `${shownTab}|${shownRefs.map((r) => r.anchor).join(",")}` : "";
+
+  useEffect(() => {
+    if (!key || !shownRefs) return;
+    const hit = cache.current.get(key);
+    if (hit) {
+      setItems(hit);
+      return;
+    }
+    setItems(null);
+    setFailed(false);
+    const ctrl = new AbortController();
+    const kind = shownTab === "rules" ? "bsc" : "exe";
+    fetch(`/api/rule-items?menu=${encodeURIComponent(menuId)}&kind=${kind}&ids=${shownRefs.map((r) => encodeURIComponent(r.anchor)).join(",")}`, {
+      signal: ctrl.signal,
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: { items: RuleItem[] }) => {
+        cache.current.set(key, d.items);
+        setItems(d.items);
+      })
+      .catch((e: unknown) => {
+        if ((e as Error).name !== "AbortError") setFailed(true);
+      });
+    return () => ctrl.abort();
+    // key 가 탭·항목 목록을 대신한다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, menuId]);
+
+  const path = shownTab === "rules" ? rulesPath : execPath;
+  const tabBtn = (t: Tab, label: string, n: number) => (
+    <button
+      key={t}
+      type="button"
+      role="tab"
+      aria-selected={shownTab === t}
+      disabled={n === 0}
+      onClick={() => setTab(t)}
+      className={`-mb-px mr-5 border-b-2 py-2 text-sm disabled:cursor-default disabled:text-gray-300 ${
+        shownTab === t && n > 0 ? "border-brand-600 font-semibold text-gray-900" : "border-transparent text-gray-500 hover:text-gray-800"
+      }`}
+    >
+      {label} {n}
+    </button>
+  );
+
+  return (
+    <aside aria-label="함께 보기" className="hidden lg:block">
+      <div className="sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] flex max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem)] flex-col rounded-xl border border-gray-200 bg-white">
+        <div className="border-b border-gray-200 px-4 pt-3">
+          <p className="text-xs text-gray-500">함께 보기 · 보고 있는 조문을 따라 바뀌어요</p>
+          <p className="mt-0.5 truncate font-semibold text-gray-900">{anchor ? labels[anchor] : " "}</p>
+          <div role="tablist" className="mt-1 flex">
+            {tabBtn("rules", rulesLabel, rel?.rules?.length ?? 0)}
+            {tabBtn("exec", "집행기준", rel?.exec?.length ?? 0)}
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          {!shownRefs?.length ? (
+            <p className="py-10 text-center text-sm text-gray-500">이 조문에 딸린 {rulesLabel}·집행기준이 없어요.</p>
+          ) : failed ? (
+            <p className="py-10 text-center text-sm text-gray-500">본문을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.</p>
+          ) : !items ? (
+            <p className="py-10 text-center text-sm text-gray-400">불러오는 중…</p>
+          ) : (
+            items.map((it) => (
+              <section key={it.anchor} className="border-b border-gray-100 py-3 last:border-0">
+                <h4 className="mb-1.5 text-sm font-semibold text-gray-900">
+                  {path ? (
+                    <Link href={`${path}#${it.anchor}`} className="hover:text-brand-700">
+                      <span className="mr-2 text-brand-700">{it.no}</span>
+                      {it.title}
+                    </Link>
+                  ) : (
+                    <>
+                      <span className="mr-2 text-brand-700">{it.no}</span>
+                      {it.title}
+                    </>
+                  )}
+                </h4>
+                <div className="space-y-1.5 text-sm leading-relaxed text-gray-700 [overflow-wrap:anywhere]">
+                  <RuleParagraphs paragraphs={it.paragraphs} />
+                </div>
+              </section>
+            ))
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}
