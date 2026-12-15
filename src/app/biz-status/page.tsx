@@ -11,17 +11,19 @@ export const metadata = {
 
 export default function BizStatusPage() {
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-8">
-      <h1 className="text-2xl font-extrabold text-gray-900">사업자 상태 일괄조회</h1>
-      <p className="mt-1 text-sm text-gray-500">거래처 사업자등록번호를 붙여 넣으면 계속·휴업·폐업 여부와 과세유형을 한 번에 보여 드려요.</p>
-      <div className="mt-6">
-        <Suspense fallback={<div className="min-h-[200px]" />}>
-          <Gate />
-        </Suspense>
-      </div>
-      <div className="mt-8 space-y-1 text-xs leading-relaxed text-gray-400">
-        <p>자료: 국세청 사업자등록 상태조회(공공데이터포털 「국세청_사업자등록정보 진위확인 및 상태조회 서비스」). 조회 시점의 국세청 자료예요.</p>
-        <p>한 번에 {(1000).toLocaleString()}개까지 조회할 수 있어요. 넣은 번호와 결과는 세무인에 저장하지 않아요.</p>
+    <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
+      <div className="max-w-2xl">
+        <h1 className="text-2xl font-extrabold text-gray-900">사업자 상태 일괄조회</h1>
+        <p className="mt-1 text-sm text-gray-500">거래처 사업자등록번호를 붙여 넣으면 계속·휴업·폐업 여부와 과세유형을 한 번에 보여 드려요.</p>
+        <div className="mt-6">
+          <Suspense fallback={<div className="min-h-[200px]" />}>
+            <Gate />
+          </Suspense>
+        </div>
+        <div className="mt-8 space-y-1 text-xs leading-relaxed text-gray-400">
+          <p>자료: 국세청 사업자등록 상태조회(공공데이터포털 「국세청_사업자등록정보 진위확인 및 상태조회 서비스」). 조회 시점의 국세청 자료예요.</p>
+          <p>한 번에 {(1000).toLocaleString()}개까지 조회할 수 있어요. 넣은 번호와 결과는 세무인에 저장하지 않아요.</p>
+        </div>
       </div>
     </div>
   );
