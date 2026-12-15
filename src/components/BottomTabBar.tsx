@@ -25,6 +25,12 @@ const TABS: Tab[] = [
     icon: "M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h6",
   },
   {
+    label: "부동산",
+    href: "/realty",
+    match: (p) => p.startsWith("/realty"),
+    icon: "M3 21h18M5 21V10l5-4 5 4v11M15 21v-8h4v8M8 13h4M8 17h4",
+  },
+  {
     label: "계산기",
     href: "/calculator",
     match: (p) => p.startsWith("/calculator"),
@@ -37,12 +43,6 @@ const TABS: Tab[] = [
     match: (p) =>
       p.startsWith("/tools") || p.startsWith("/close") || p.startsWith("/biz-status") || p.startsWith("/accounting/accounts"),
     icon: "M3 9h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM8 9V6a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3M3 13h18M11 13v2h2v-2",
-  },
-  {
-    label: "부동산",
-    href: "/realty",
-    match: (p) => p.startsWith("/realty"),
-    icon: "M3 21h18M5 21V10l5-4 5 4v11M15 21v-8h4v8M8 13h4M8 17h4",
   },
   { label: "양식", href: "/forms", match: (p) => p.startsWith("/forms"), icon: "M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5" },
   {
