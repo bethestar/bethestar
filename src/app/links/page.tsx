@@ -1,18 +1,18 @@
 import { USEFUL_SITE_GROUPS, type UsefulSite } from "@/data/usefulSites";
 
 export const metadata = {
-  title: "실무바로가기 | 세무인",
+  title: "콕링크 | 세무인",
   description: "홈택스·법령·고시·4대보험·부동산 평가 등 세무 실무에 쓰는 공공 사이트를 범주별로 모았어요.",
 };
 
 export default function LinksPage() {
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8">
-      <h1 className="text-2xl font-extrabold text-gray-900">실무바로가기</h1>
+      <h1 className="text-2xl font-extrabold text-gray-900">콕링크</h1>
       <p className="mt-1 text-sm text-gray-500">세무 실무에 자주 여는 공공 사이트를 범주별로 모았어요. 누르면 새 창으로 열려요.</p>
       {/* 폰·태블릿(lg 미만)에서는 제공하지 않는다 (menuData.ts pcOnly) */}
       <p className="mt-6 rounded-xl border border-gray-200 bg-gray-50 px-5 py-8 text-center text-sm text-gray-600 lg:hidden">
-        실무바로가기는 PC에서 볼 수 있어요.
+        콕링크는 PC에서 볼 수 있어요.
       </p>
       <div className="mt-6 hidden gap-4 lg:grid lg:grid-cols-3">
         {USEFUL_SITE_GROUPS.map((g, i) => {

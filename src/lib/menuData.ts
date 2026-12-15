@@ -301,7 +301,7 @@ export interface MenuItem {
 /**
  * 상단 메뉴 순서(PC 메뉴 줄·폰 메뉴 서랍·바닥글 "서비스"가 이 순서를 따른다).
  * 커뮤니티가 사이트의 중심이라 맨 앞. 나머지는 폰 하단 탭(BottomTabBar)과 같은 순서로 맞추고,
- * 실무바로가기는 성격이 같은 실무 도구 바로 뒤에 둔다. 회계는 준비 중이라 맨 뒤.
+ * 콕링크는 성격이 같은 실무 도구 바로 뒤에 둔다. 회계는 준비 중이라 맨 뒤.
  */
 export const mainMenuItems: MenuItem[] = [
   { id: "community", label: "커뮤니티", href: "/community" },
@@ -311,8 +311,8 @@ export const mainMenuItems: MenuItem[] = [
   { id: "realty", label: "부동산 정보", href: "/realty" },
   { id: "calculator", label: "계산기", href: "/calculator" },
   { id: "tools", label: "실무 도구", href: "/tools" },
-  // 실무바로가기(/links)는 PC에서만 제공한다
-  { id: "links", label: "실무바로가기", href: "/links", pcOnly: true },
+  // 콕링크(/links)는 PC에서만 제공한다
+  { id: "links", label: "콕링크", href: "/links", pcOnly: true },
   { id: "forms", label: "양식", href: "/forms" },
   { id: "support", label: "지원사업", href: "/support" },
   { id: "accounting", label: "회계", href: "/accounting" },
