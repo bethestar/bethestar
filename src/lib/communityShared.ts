@@ -1,4 +1,5 @@
 /** 커뮤니티 공용 타입·상수(브라우저에서도 쓴다) */
+import type { CommunityRef } from "./communityRefs";
 export type AnswerState = "waiting" | "answered" | "accepted";
 
 export interface Post {
@@ -39,6 +40,8 @@ export interface Comment {
   deleted?: boolean;
   /** 고친 적 있음 */
   edited?: boolean;
+  /** 본문 속 근거 조문·사건번호 (서버에서 찾아 넣는다) */
+  refs?: CommunityRef[];
 }
 
 /** 세무 Q&A 말머리 */

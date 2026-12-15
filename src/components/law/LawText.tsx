@@ -12,6 +12,7 @@ import { ArticlePrecProvider, PrecBox, PrecChip, type PrecTarget } from "./Artic
 import { BookmarkScope, BookmarkStar } from "@/components/bookmark/Bookmarks";
 import { PrintPickBox, PrintPickProvider } from "./PrintPick";
 import { HistoryBox, HistoryChip } from "./ArticleHistory";
+import { QnaBox, QnaChip } from "./ArticleQna";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900", // 편
@@ -157,8 +158,10 @@ function Article({
         />
         {precs && <PrecChip />}
         {doc.id && <HistoryChip lawId={doc.id} anchor={item.anchor} />}
+        {doc.id && <QnaChip docId={doc.id} anchor={item.anchor} />}
       </h3>
       {doc.id && <HistoryBox lawId={doc.id} anchor={item.anchor} label={item.label} />}
+      {doc.id && <QnaBox docId={doc.id} anchor={item.anchor} />}
       {/* 칩 바로 아래에 펼쳐 긴 조문에서도 누른 자리에서 바로 보이게 한다 */}
       {precs && <PrecBox target={precs.target} anchor={item.anchor} articleLabel={item.label} />}
       <div className="space-y-1.5 text-[15px] leading-relaxed text-gray-700 [overflow-wrap:anywhere]">

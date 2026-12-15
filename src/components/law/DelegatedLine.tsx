@@ -230,7 +230,8 @@ function BoxLines({ data, depth, label, flush = false }: { data: LawArticleRespo
   );
 }
 
-function RefBox({
+/** 조문 인용 하나를 펼친 상자. 커뮤니티 글의 근거 링크(RefText)도 같은 상자를 쓴다. */
+export function RefBox({
   target,
   indent,
   depth,
