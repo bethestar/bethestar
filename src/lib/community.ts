@@ -106,12 +106,9 @@ export async function getPopularPosts(limit = 5): Promise<Post[]> {
   const supabase = await createClient();
   if (!supabase) return [];
   const since = new Date(Date.now() - 7 * 86400000).toISOString();
-  const { data, error } = await supabase
-    .from("posts")
-    .select(POST_COLUMNS)
-    .gte("created_at", since)
-    .gt("like_count", 0)
-    .not("board_id", "in", HIDDEN_BOARDS_FILTER)
+  let q = supabase.from("posts").select(POST_COLUMNS).gte("created_at", since).gt("like_count", 0);
+  if (HIDDEN_BOARD_IDS.length) q = q.not("board_id", "in", HIDDEN_BOARDS_FILTER);
+  const { data, error } = await q
     .order("like_count", { ascending: false })
     .order("comment_count", { ascending: false })
     .limit(limit);

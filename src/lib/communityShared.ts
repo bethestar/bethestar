@@ -55,6 +55,18 @@ export const ROLES = ["세무사", "사무소 직원", "경리", "기타"] as co
 export const SEMUSA_BOARD = "semusa";
 export const SEMUSA_ROLE = "세무사";
 
+/**
+ * 회원 전용 게시판: 목록(제목)까지 로그인한 회원만 본다. 로그아웃이면 목록·검색·인기글에서 빠진다
+ * (DB 규칙: supabase/migrations/0015_jobs_members_only.sql).
+ * 구인·구직: 비회원에게 구인·구직 정보를 보이지 않기 위함(「직업안정법」 제2조의2제8호·제23조 직업정보제공사업 쟁점, 2026-12-15 사용자 결정).
+ */
+export const MEMBERS_ONLY_BOARDS: readonly string[] = ["jobs"];
+
+/** 로그인해야 목록을 볼 수 있는 게시판인가 */
+export function isMembersOnlyBoard(boardId: string): boolean {
+  return MEMBERS_ONLY_BOARDS.includes(boardId);
+}
+
 /** 이 게시판 글을 볼 수 있는가. role 은 로그인한 회원의 하시는 일(로그아웃이면 undefined) */
 export function canSeeBoard(boardId: string, role?: string): boolean {
   return boardId !== SEMUSA_BOARD || role === SEMUSA_ROLE;

@@ -3,6 +3,7 @@ import Link from "next/link";
 /**
  * 글 내용을 볼 수 없을 때 본문 자리에 두는 안내.
  * - kind "login": 로그아웃 상태. 글 내용은 회원만 본다.
+ * - kind "board": 회원 전용 게시판(구인·구직)인데 로그아웃 상태다. 목록부터 회원만 본다.
  * - kind "semusa": 세무사 전용 게시판인데 하시는 일이 세무사가 아니다(로그아웃 포함).
  */
 export default function MembersGate({
@@ -11,7 +12,7 @@ export default function MembersGate({
   signedIn = false,
   floating = false,
 }: {
-  kind: "login" | "semusa";
+  kind: "login" | "board" | "semusa";
   next: string;
   signedIn?: boolean;
   /** 회색 목록 위에 띄우는 창 안에 넣을 때(바깥 여백·테두리 없이) */
@@ -24,6 +25,11 @@ export default function MembersGate({
         <>
           <p className="text-[15px] font-semibold text-gray-900">글 내용은 회원만 볼 수 있어요.</p>
           <p className="mt-1 text-sm text-gray-500">로그인하면 본문과 댓글을 볼 수 있습니다.</p>
+        </>
+      ) : kind === "board" ? (
+        <>
+          <p className="text-[15px] font-semibold text-gray-900">회원만 볼 수 있는 게시판이에요.</p>
+          <p className="mt-1 text-sm text-gray-500">로그인하면 글 목록과 내용을 볼 수 있습니다.</p>
         </>
       ) : (
         <>
