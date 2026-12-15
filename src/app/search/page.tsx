@@ -9,10 +9,12 @@ import {
   searchInterpretations,
   searchLaws,
   searchTribunal,
+  searchTribunalAllTerms,
   type CaseList,
   type InterpList,
   type LawHit,
   type TribunalList,
+  type TribunalMultiList,
 } from "@/lib/lawGoKr";
 import {
   CASE_COURTS,
@@ -26,6 +28,7 @@ import {
   siteLawHref,
   sortLawsForSite,
   strictCaseQuery,
+  caseQueryGroups,
   tribunalClaimQuery,
   type ArticleHit,
   type CaseCourtTab,
@@ -507,27 +510,37 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
   paged?: boolean;
 }) {
   if (!lawApiConfigured()) return <Notice>국가법령정보 API가 설정되지 않았어요.</Notice>;
-  let data: CaseList | TribunalList;
+  let data: CaseList | TribunalList | TribunalMultiList;
   try {
     // 낱말이 모두 그대로 들어간 결과만 (strictCaseQuery 설명 참조)
     const apiQ = strictCaseQuery(q) || q;
     const claimQ = court === "tribunal" ? tribunalClaimQuery(q) : "";
+    // 심판원 검색은 여러 낱말을 한 문구로 찾아서(searchTribunalAllTerms 설명) 낱말이 둘 이상이면 따로 찾는다
+    const groups = court === "tribunal" && !claimQ ? caseQueryGroups(q) : [];
     data =
       court !== "tribunal"
         ? await searchCasesByCourt(apiQ, court, page, perPage)
         : claimQ
           ? await searchTribunal(claimQ, page, perPage, { titleOnly: true })
-          : await searchTribunal(apiQ, page, perPage);
+          : groups.length > 1
+            ? await searchTribunalAllTerms(groups, page, perPage)
+            : await searchTribunal(apiQ, page, perPage);
   } catch (err) {
     return <Notice>{errorText(err)}</Notice>;
   }
   const label = SOURCE_LABEL[court];
+  const multi = "pivot" in data ? (data as TribunalMultiList) : null;
   if (!data.items.length) return <Notice>{label} 결과가 없어요.</Notice>;
   return (
     <>
       <p className="pt-2 text-sm text-gray-500">
         {label} {data.total.toLocaleString("ko-KR")}건 · 최신순
       </p>
+      {multi && multi.checked < multi.candidates && (
+        <p className="pt-1 text-xs text-gray-400">
+          ‘{multi.pivot}’이 들어간 결정 {multi.candidates.toLocaleString("ko-KR")}건 중 최신 {multi.checked.toLocaleString("ko-KR")}건에서 찾았어요.
+        </p>
+      )}
       <ul>
         {court === "tribunal"
           ? (data as TribunalList).items.map((d) => (

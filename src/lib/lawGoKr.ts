@@ -1098,6 +1098,85 @@ const searchTribunalShared = unstable_cache(
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
 
+// 법제처 ttSpecialDecc 검색은 낱말을 여러 개 넣으면 띄어쓰기까지 포함한 한 문구로 찾는다
+// (2026-12-15 실호출: "분양 상생임대주택" 0건, "상생임대주택" 5건(조심 2026서2935 포함), "분양" 2,242건,
+//  따옴표로 낱말마다 묶어도 0건). 그래서 여러 낱말이면 건수가 가장 적은 낱말로 목록을 받고,
+// 사건명·청구번호에 나머지 낱말이 없으면 본문(getTribunal, 하루 캐시)을 열어 모든 낱말이 들어간 결정만 남긴다.
+const TRIBUNAL_MULTI_MAX = 200; // 본문까지 확인하는 후보 수 상한 (최신순 앞에서부터)
+
+export interface TribunalMultiList extends TribunalList {
+  /** 목록을 받은 낱말 */
+  pivot: string;
+  /** 그 낱말이 들어간 결정 전체 건수 */
+  candidates: number;
+  /** 실제로 확인한 후보 수 (candidates 보다 작으면 최신 결정 일부만 확인) */
+  checked: number;
+}
+
+/** 여러 낱말이 모두 (제목·청구번호·본문 어디든) 들어간 조세심판원 결정. 의결일자 최신순. */
+export function searchTribunalAllTerms(terms: string[], page = 1, perPage = 20): Promise<TribunalMultiList> {
+  const key = terms.join("\u0001");
+  return cached(`ttmulti:${key}`, 6 * 60 * 60 * 1000, () => searchTribunalAllTermsShared(key)).then((all) => ({
+    ...all,
+    page,
+    perPage,
+    items: all.items.slice((page - 1) * perPage, page * perPage),
+  }));
+}
+
+const searchTribunalAllTermsShared = unstable_cache(
+  async (key: string): Promise<TribunalMultiList> => {
+    const terms = key.split("\u0001");
+    const firsts = await Promise.all(terms.map((t) => searchTribunal(t, 1, 100)));
+    let pick = 0;
+    firsts.forEach((f, i) => {
+      if (f.total < firsts[pick].total) pick = i;
+    });
+    const pivot = terms[pick];
+    const candidates = firsts[pick].total;
+    const empty = { total: 0, page: 1, perPage: 0, items: [], pivot, candidates, checked: 0 };
+    if (!candidates) return empty;
+
+    const list = [...firsts[pick].items];
+    for (let p = 2; list.length < Math.min(candidates, TRIBUNAL_MULTI_MAX); p++) {
+      const more = await searchTribunal(pivot, p, 100);
+      if (!more.items.length) break;
+      list.push(...more.items);
+    }
+    const pool = list.slice(0, TRIBUNAL_MULTI_MAX);
+
+    const norm = (s: string) => s.replace(/\s+/g, "");
+    const need = terms.map(norm);
+    const hasAll = (text: string) => {
+      const t = norm(text);
+      return need.every((w) => t.includes(w));
+    };
+    const keep: boolean[] = new Array(pool.length).fill(false);
+    let next = 0;
+    const worker = async () => {
+      while (next < pool.length) {
+        const i = next++;
+        const it = pool[i];
+        if (hasAll(`${it.name} ${it.claimNo}`)) {
+          keep[i] = true;
+          continue;
+        }
+        try {
+          const d = await getTribunal(it.id);
+          if (d) keep[i] = hasAll([d.name, d.claimNo, d.summary, d.order, d.claim, d.reason, d.relatedLaws, d.refDecisions].join(" "));
+        } catch {
+          // 본문을 못 받은 결정은 뺀다
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: 10 }, worker));
+    const items = pool.filter((_, i) => keep[i]);
+    return { total: items.length, page: 1, perPage: items.length, items, pivot, candidates, checked: pool.length };
+  },
+  ["law-go-kr", "tt-multi", "v1"],
+  { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
+);
+
 export interface TribunalDetail {
   id: string;
   name: string;

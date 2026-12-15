@@ -60,6 +60,11 @@ export function queryTerms(q: string): string[] {
  * 한 글자 낱말("수")만 따로 묶으면 "수의"·"수가"를 놓쳐서 앞 낱말과 한 문구로 묶는다 → "상시근로자 수".
  */
 export function strictCaseQuery(q: string): string {
+  return caseQueryGroups(q).map((g) => `"${g}"`).join(" ");
+}
+
+/** strictCaseQuery 가 묶는 낱말 묶음(따옴표 없이). 한 글자 낱말은 앞 낱말과 한 묶음. */
+export function caseQueryGroups(q: string): string[] {
   const groups: string[] = [];
   for (const t of queryTerms(q)) {
     const word = t.replace(/"/g, "").trim();
@@ -67,7 +72,7 @@ export function strictCaseQuery(q: string): string {
     if ([...word.replace(/\s+/g, "")].length < 2 && groups.length) groups[groups.length - 1] += ` ${word}`;
     else groups.push(word);
   }
-  return groups.map((g) => `"${g}"`).join(" ");
+  return groups;
 }
 
 /**
