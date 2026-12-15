@@ -61,7 +61,7 @@ function href(q: string, type: SearchType, extra: Record<string, string | number
 type CaseSource = CaseCourtTab | "tribunal";
 const SOURCE_LABEL: Record<CaseSource, string> = { supreme: "대법원", lower: "하급심", tribunal: "조세심판원" };
 
-/** /search?q=검색어&type=all|law|case|tribunal|interp|post&court=supreme|lower&agency=nts|mois&page=1
+/** /search?q=검색어&type=all|law|case|tribunal|interp|post&court=supreme|lower&agency=nts|moef|mois&page=1
  *  (예전 주소 type=case&court=tribunal 은 조세심판원 탭으로 본다) */
 export default async function SearchPage({ searchParams }: { searchParams: SearchParams }) {
   await connection();
@@ -138,6 +138,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
             <SubHead title="국세청" more={href(q, "interp")} />
             <Suspense fallback={<Loading />}>
               <InterpResults q={q} terms={terms} agency="nts" page={1} perPage={PREVIEW} />
+            </Suspense>
+            <SubHead title="기획재정부" more={href(q, "interp", { agency: "moef" })} />
+            <Suspense fallback={<Loading />}>
+              <InterpResults q={q} terms={terms} agency="moef" page={1} perPage={PREVIEW} />
             </Suspense>
             <SubHead title="행정안전부(지방세)" more={href(q, "interp", { agency: "mois" })} />
             <Suspense fallback={<Loading />}>
@@ -318,7 +322,7 @@ function SearchTipText() {
       <li>
         법령·판례·조세심판원 결정·해석은 국가법령정보센터에서, 커뮤니티 글은 세무인 게시판에서 찾아요. 판례·결정·해석은 최신순이에요.
       </li>
-      <li>해석은 국세청·행정안전부 해석의 제목(안건명)에서 찾아요. 국세청 해석 본문은 국세법령정보시스템에서 열려요.</li>
+      <li>해석은 국세청·기획재정부·행정안전부 해석의 제목과 본문에서 찾아요. 국세청 해석 본문은 국세법령정보시스템에서 열려요.</li>
     </ul>
   );
 }
@@ -562,7 +566,7 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
   );
 }
 
-// ───────────── 해석 (국세청·행정안전부) ─────────────
+// ───────────── 해석 (국세청·기획재정부·행정안전부) ─────────────
 
 async function InterpResults({ q, terms, agency, page, perPage, paged = false }: {
   q: string;
@@ -576,7 +580,7 @@ async function InterpResults({ q, terms, agency, page, perPage, paged = false }:
   const label = INTERP_AGENCIES.find((a) => a.id === agency)?.label ?? "";
   let data: InterpList;
   try {
-    data = await searchInterpretations(agency, q, "new", page, perPage);
+    data = await searchInterpretations(agency, q, "new", page, perPage, true);
   } catch (err) {
     return <Notice>{errorText(err)}</Notice>;
   }
@@ -584,7 +588,7 @@ async function InterpResults({ q, terms, agency, page, perPage, paged = false }:
   return (
     <>
       <p className="pt-2 text-sm text-gray-500">
-        {label} {data.total.toLocaleString("ko-KR")}건 · 최신순
+        {label} {data.total.toLocaleString("ko-KR")}건 · 제목·본문 · 최신순
       </p>
       <ul>
         {data.items.map((d) => {
@@ -599,7 +603,7 @@ async function InterpResults({ q, terms, agency, page, perPage, paged = false }:
               {d.externalUrl ? (
                 <a href={d.externalUrl} target="_blank" rel="noopener noreferrer" className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">
                   {title}
-                  <span className="ml-1 text-xs font-normal text-gray-400">국세법령정보시스템 ↗</span>
+                  <span className="ml-1 text-xs font-normal text-gray-400">{d.externalUrl.includes("moef.go.kr") ? "기획재정부" : "국세법령정보시스템"} ↗</span>
                 </a>
               ) : agency === "mois" && /^\d{1,12}$/.test(d.id) ? (
                 <Link href={`/tax/local-tax/rulings/mois/${d.id}`} className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">

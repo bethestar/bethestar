@@ -28,9 +28,10 @@ export const CASE_COURTS = [
 ] as const;
 export type CaseCourtTab = (typeof CASE_COURTS)[number]["id"];
 
-/** 해석 탭 안의 기관 칩. 법제처 Open API 중앙부처 1차 해석(국세청 ntsCgmExpc, 행정안전부 moisCgmExpc). */
+/** 해석 탭 안의 기관 칩. 법제처 Open API 중앙부처 1차 해석(국세청 ntsCgmExpc, 기획재정부 moefCgmExpc, 행정안전부 moisCgmExpc). */
 export const INTERP_AGENCIES = [
   { id: "nts", label: "국세청" },
+  { id: "moef", label: "기획재정부" },
   { id: "mois", label: "행정안전부(지방세)" },
 ] as const;
 export type InterpAgencyTab = (typeof INTERP_AGENCIES)[number]["id"];
