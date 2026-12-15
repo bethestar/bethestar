@@ -26,6 +26,7 @@ import {
   siteLawHref,
   sortLawsForSite,
   strictCaseQuery,
+  tribunalClaimQuery,
   type ArticleHit,
   type CaseCourtTab,
   type InterpAgencyTab,
@@ -510,7 +511,13 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
   try {
     // 낱말이 모두 그대로 들어간 결과만 (strictCaseQuery 설명 참조)
     const apiQ = strictCaseQuery(q) || q;
-    data = court === "tribunal" ? await searchTribunal(apiQ, page, perPage) : await searchCasesByCourt(apiQ, court, page, perPage);
+    const claimQ = court === "tribunal" ? tribunalClaimQuery(q) : "";
+    data =
+      court !== "tribunal"
+        ? await searchCasesByCourt(apiQ, court, page, perPage)
+        : claimQ
+          ? await searchTribunal(claimQ, page, perPage, { titleOnly: true })
+          : await searchTribunal(apiQ, page, perPage);
   } catch (err) {
     return <Notice>{errorText(err)}</Notice>;
   }
