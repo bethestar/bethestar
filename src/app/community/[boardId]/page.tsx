@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { canSeeBoard, getLatestPosts, getSemusaTitles, QNA_TAGS } from "@/lib/community";
+import { canSeeBoard, getLatestPosts, getSemusaTitles, isMembersOnlyBoard, QNA_TAGS } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
+import { supabaseReady } from "@/lib/supabase/config";
 import BoardTabs from "@/components/community/BoardTabs";
 import PostList from "@/components/community/PostList";
 import MembersGate from "@/components/community/MembersGate";
@@ -38,8 +39,20 @@ export default async function BoardPage({
   const board = communityCategories.find((c) => c.id === boardId);
   if (!board) notFound();
 
+  // 회원 전용 게시판(구인·구직): 로그아웃이면 목록 없이 안내만(목록은 DB가 회원에게만 준다)
+  const me = board.id === "semusa" || isMembersOnlyBoard(board.id) ? await getMe() : null;
+  if (isMembersOnlyBoard(board.id) && supabaseReady && !me) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
+        <BoardTabs current={board.id} />
+        <h1 className="sr-only">{board.label}</h1>
+        <p className="mt-4 text-sm text-gray-500">{board.description}</p>
+        <MembersGate kind="board" next={`/community/${board.id}`} />
+      </div>
+    );
+  }
+
   // 세무사 전용 게시판: 세무사가 아니면 글쓴이를 가린 회색 목록 위에 안내 창(본문·댓글은 DB가 세무사에게만 준다)
-  const me = board.id === "semusa" ? await getMe() : null;
   if (!canSeeBoard(board.id, me?.role)) {
     const titles = await getSemusaTitles(30);
     return (

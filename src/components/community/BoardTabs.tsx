@@ -1,7 +1,7 @@
 import Link from "next/link";
 import StickyChips from "@/components/StickyChips";
 import { communityCategories } from "@/lib/menuData";
-import { SEMUSA_BOARD } from "@/lib/communityShared";
+import { isMembersOnlyBoard, SEMUSA_BOARD } from "@/lib/communityShared";
 
 /**
  * 커뮤니티 게시판 칩 줄. 맨 앞 "인기"는 커뮤니티 첫 화면(이번 주 인기글), "전체"는 게시판 구분 없는 최신글.
@@ -27,7 +27,7 @@ export default function BoardTabs({ current }: { current?: string }) {
           href: `/community/${c.id}`,
           label: c.label,
           active: current === c.id,
-          lock: c.id === SEMUSA_BOARD,
+          lock: c.id === SEMUSA_BOARD || isMembersOnlyBoard(c.id),
         })),
       ]}
     />

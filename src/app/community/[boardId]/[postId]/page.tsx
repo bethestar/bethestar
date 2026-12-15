@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { ANSWER_LABEL, canSeeBoard, getComments, getPost, hasLiked } from "@/lib/community";
+import { ANSWER_LABEL, canSeeBoard, getComments, getPost, hasLiked, isMembersOnlyBoard } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
 import BoardTabs from "@/components/community/BoardTabs";
 import MembersGate from "@/components/community/MembersGate";
@@ -25,6 +25,16 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
   const [post, me] = await Promise.all([getPost(postId), getMe()]);
   const here = `/community/${boardId}/${postId}`;
 
+  // 회원 전용 게시판(구인·구직) 글은 DB가 회원에게만 돌려준다. 로그아웃이면 제목도 없이 안내만.
+  if (isMembersOnlyBoard(boardId) && !me && !post) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+        <BoardTabs current={boardId} />
+        <h1 className="sr-only">{board.label}</h1>
+        <MembersGate kind="board" next={here} />
+      </div>
+    );
+  }
   // 세무사 전용 글은 DB가 세무사에게만 돌려준다. 그 밖의 사람에게는 없는 글 대신 안내를 보인다.
   if (!canSeeBoard(boardId, me?.role)) {
     return (
