@@ -88,7 +88,7 @@ export default function BuildingStdView() {
   const d = state.key === key ? state.data : null;
   if (!d) {
     return (
-      <RealtyShell current="std" pnu={pnu}>
+      <RealtyShell current="std" pnu={pnu} date={rawDate && date !== today ? date : undefined}>
         <Loading />
       </RealtyShell>
     );
@@ -98,7 +98,7 @@ export default function BuildingStdView() {
   const tabHref = (t: Tax) => `/realty/std?${new URLSearchParams({ pnu, tax: t, ...(rawDate ? { date: rawDate } : {}) })}`;
 
   return (
-    <RealtyShell current="std" pnu={pnu} address={d.address}>
+    <RealtyShell current="std" pnu={pnu} address={d.address} date={rawDate && date !== today ? date : undefined}>
       <SourceNote source={d.source} message={d.message} />
       <section className="mt-5">
         <PrintNote source={SOURCE} />

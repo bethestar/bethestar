@@ -4,16 +4,19 @@ import AddressSearch from "./AddressSearch";
 import { REALTY_MENU } from "@/lib/realty/menu";
 import type { DataSource } from "@/lib/realty/types";
 
-/** 부동산 정보 화면 공통 틀: 탭 + 주소 검색창. 탭을 옮겨도 고른 필지(pnu)는 따라간다. */
+/** 부동산 정보 화면 공통 틀: 탭 + 주소 검색창. 탭을 옮겨도 고른 필지(pnu)와 기준일(date)은 따라간다. */
 export default function RealtyShell({
   current,
   pnu,
   address,
+  date,
   children,
 }: {
   current: (typeof REALTY_MENU)[number]["id"];
   pnu?: string;
   address?: string;
+  /** 기준일(YYYY-MM-DD). 있으면 탭을 옮기거나 주소를 새로 골라도 따라간다 */
+  date?: string;
   children: ReactNode;
 }) {
   const me = REALTY_MENU.find((m) => m.id === current)!;
@@ -24,7 +27,7 @@ export default function RealtyShell({
         <StickyChips
           label="부동산 정보"
           chips={REALTY_MENU.map((m) => ({
-            href: pnu ? `${m.href}?pnu=${pnu}` : m.href,
+            href: pnu ? `${m.href}?${new URLSearchParams({ pnu, ...(date ? { date } : {}) })}` : m.href,
             label: m.label,
             active: m.id === current,
           }))}
@@ -32,7 +35,7 @@ export default function RealtyShell({
       </div>
       <h1 className="sr-only">부동산 정보 {me.label}</h1>
       <div className="mt-4">
-        <AddressSearch key={pnu ?? "none"} basePath={me.href} initial={address ?? ""} />
+        <AddressSearch key={`${pnu ?? "none"}|${address ?? ""}`} basePath={me.href} initial={address ?? ""} date={date} />
       </div>
       {children}
     </div>

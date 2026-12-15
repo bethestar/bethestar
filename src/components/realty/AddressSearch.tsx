@@ -9,7 +9,7 @@ import { searchAddress } from "@/lib/realty/vworld";
  * 주소 검색창. 입력하는 동안 아래로 후보 필지를 띄우고, 입력한 지번과 정확히 같은 필지를 맨 위에 올린다.
  * 하나를 고르면 필지고유번호(PNU)로 확정해 basePath?pnu=… 로 간다.
  */
-export default function AddressSearch({ basePath, initial = "" }: { basePath: string; initial?: string }) {
+export default function AddressSearch({ basePath, initial = "", date }: { basePath: string; initial?: string; date?: string }) {
   const router = useRouter();
   const [q, setQ] = useState(initial);
   const [items, setItems] = useState<AddressCandidate[]>([]);
@@ -54,7 +54,7 @@ export default function AddressSearch({ basePath, initial = "" }: { basePath: st
   const pick = (c: AddressCandidate) => {
     setOpen(false);
     setQ(c.jibun);
-    router.push(`${basePath}?pnu=${c.pnu}`);
+    router.push(`${basePath}?${new URLSearchParams({ pnu: c.pnu, ...(date ? { date } : {}) })}`);
   };
 
   const onKey = (e: React.KeyboardEvent) => {

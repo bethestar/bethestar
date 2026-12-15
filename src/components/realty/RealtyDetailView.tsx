@@ -7,6 +7,9 @@ import PrintButton, { PrintNote } from "@/components/PrintButton";
 import RealtyShell, { Empty, Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import BuildingSection from "@/components/realty/BuildingSection";
 import UnitPicker from "@/components/realty/UnitPicker";
+import DateField from "@/components/realty/DateField";
+import { pickYears } from "@/lib/realty/pickYears";
+import { fmt, todayKst } from "@/lib/realty/regions";
 import { useDetail } from "@/components/realty/useDetail";
 import { isPnu } from "@/lib/realty/pnu";
 import { BUILDING_KINDS } from "@/lib/realty/menu";
@@ -31,10 +34,14 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
   const d = useDetail(kind, isPnu(pnu) ? pnu : "", { from, to, unit });
   /** 공동주택·개별주택·상업용은 위쪽 탭에서 "건물정보" 하나로 묶인다 */
   const tab = kind === "land" ? "land" : "building";
+  // 기준일: 통합검색에서 넣은 값이 탭을 옮겨도 따라온다. 오늘이거나 없으면 기준일 없이 본다.
+  const today = todayKst();
+  const rawDate = sp.date ?? "";
+  const asOf = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate < today ? rawDate : undefined;
 
   if (!isPnu(pnu)) {
     return (
-      <RealtyShell current={tab}>
+      <RealtyShell current={tab} date={asOf}>
         <Guide />
       </RealtyShell>
     );
@@ -42,7 +49,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
 
   if (!d) {
     return (
-      <RealtyShell current={tab} pnu={pnu}>
+      <RealtyShell current={tab} pnu={pnu} date={asOf}>
         <Loading />
       </RealtyShell>
     );
@@ -52,10 +59,13 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
   for (const [k, v] of Object.entries(sp)) if (v !== "") qs.set(k, v);
   const hasRows = d.rows.length > 0;
   const prefix = kind === "commercial" ? "c" : "";
+  /** 기준일에 적용되는 연도(표에서 색으로 표시) */
+  const pick = asOf ? pickYears(d, asOf) : null;
+  const pickTag = new Map((pick?.rows ?? []).filter((r) => r.tag !== "최근").map((r) => [r.year, r.tag.replace(/^최근·/, "")]));
   const selCls = "rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900";
 
   return (
-    <RealtyShell current={tab} pnu={pnu} address={d.address}>
+    <RealtyShell current={tab} pnu={pnu} address={d.address} date={asOf}>
       <SourceNote source={d.source} message={d.message} />
       <section className="mt-5">
         <PrintNote source={KIND_SOURCE[kind]} />
@@ -73,7 +83,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
           </div>
         </div>
 
-        {kind !== "land" && <BuildingKindChips kind={kind} pnu={pnu} />}
+        {kind !== "land" && <BuildingKindChips kind={kind} pnu={pnu} date={asOf} />}
 
         {d.units.length > 0 && (
           <div className="mt-4">
@@ -81,9 +91,15 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
           </div>
         )}
 
-        {d.years.length > 0 && (
-          <form method="get" className="mt-4 flex flex-wrap items-center gap-2 text-sm print:hidden">
-            {Object.entries(sp).map(([k, v]) => (k !== "from" && k !== "to" ? <input key={k} type="hidden" name={k} value={v} /> : null))}
+        {d && (
+          <form method="get" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm print:hidden">
+            {Object.entries(sp).map(([k, v]) => (k !== "from" && k !== "to" && k !== "date" ? <input key={k} type="hidden" name={k} value={v} /> : null))}
+            <span className="flex items-center gap-2 text-gray-600">
+              기준일
+              <DateField name="date" label="기준일" defaultValue={asOf ?? ""} min="1990-01-01" max={today} placeholder="예: 20260101" placeholderWide="예: 20260101 · 비우면 오늘" width="w-[8.5rem] sm:w-[12.5rem]" />
+            </span>
+            {d.years.length > 0 && (
+            <span className="flex flex-wrap items-center gap-2">
             <span className="text-gray-600">연도 범위</span>
             <select name="from" defaultValue={from ?? ""} aria-label="시작 연도" className={selCls}>
               <option value="">처음</option>
@@ -102,16 +118,19 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
                 </option>
               ))}
             </select>
+            </span>
+            )}
             <button type="submit" className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-700">
               적용
             </button>
-            {(from || to) && (
+            {d.years.length > 0 && (from || to) && (
               <Link href={`/realty/${kind}?${withoutRange(qs)}`} className="text-gray-500 underline underline-offset-2">
                 전체 연도
               </Link>
             )}
           </form>
         )}
+        {asOf && <p className="mt-2 hidden text-[9pt] text-gray-600 print:block">기준일: {fmt(asOf)}</p>}
         {(from || to) && (
           <p className="mt-2 hidden text-[9pt] text-gray-600 print:block">
             연도 범위: {from ?? "처음"} ~ {to ?? "최근"}
@@ -131,15 +150,19 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
                 </tr>
               </thead>
               <tbody>
-                {d.rows.map((r, i) => (
-                  <tr key={i} className="border-b border-gray-100 last:border-0">
+                {d.rows.map((r, i) => {
+                  const tag = pickTag.get(Number(r.year));
+                  return (
+                  <tr key={i} className={`border-b border-gray-100 last:border-0 ${tag ? "bg-brand-50" : ""}`}>
                     {d.columns.map((c, ci) => (
-                      <td key={c.key} className={`whitespace-nowrap px-3 py-2 text-gray-900 text-center tabular-nums ${ci === 0 ? STICKY_FIRST + " bg-white" : ""} ${PHONE_COLS[kind].includes(c.key) ? "" : "hidden sm:table-cell"}`}>
+                      <td key={c.key} className={`whitespace-nowrap px-3 py-2 text-gray-900 text-center tabular-nums ${ci === 0 ? STICKY_FIRST + (tag ? " bg-brand-50" : " bg-white") : ""} ${PHONE_COLS[kind].includes(c.key) ? "" : "hidden sm:table-cell"}`}>
                         {formatCell(r[c.key], c.fmt)}
+                        {ci === 0 && tag && <span className="ml-1.5 block text-[11px] font-semibold text-brand-700 sm:inline">{tag}</span>}
                       </td>
                     ))}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           ) : (
@@ -148,6 +171,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
             </div>
           )}
         </div>
+        {hasRows && pick?.note && <p className="mt-2 text-[13px] text-gray-500">{pick.note}</p>}
         {hasRows && <p className="mt-2 text-[13px] text-gray-500 sm:hidden print:hidden">폰에서는 주요 칸만 보입니다. 나머지 칸은 PC 화면이나 엑셀에서 볼 수 있습니다.</p>}
         {d.notes.map((n) => (
           <p key={n} className="mt-2 text-[13px] text-gray-500">
@@ -157,7 +181,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
 
         {kind !== "land" && (hasRows || d.lots.length > 0 || d.buildings.length > 0) && (
           <div className="mt-6">
-            <BuildingSection pnu={pnu} address={d.address} buildings={d.buildings} buildingsMessage={d.buildingsMessage} recap={d.recap} lots={d.lots} lotsMessage={d.lotsMessage} limit={5} />
+            <BuildingSection pnu={pnu} address={d.address} buildings={d.buildings} buildingsMessage={d.buildingsMessage} recap={d.recap} lots={d.lots} lotsMessage={d.lotsMessage} asOf={asOf} limit={5} />
           </div>
         )}
         <p className="mt-6 text-xs text-gray-400">출처: {KIND_SOURCE[kind]}</p>
@@ -167,7 +191,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
 }
 
 /** 건물정보 탭 안에서 가격 종류 고르기. 고른 필지는 따라간다. 자료가 없는 종류는 흐리게 보인다. 폰에서는 짧은 이름. */
-export function BuildingKindChips({ kind, pnu }: { kind: Kind; pnu: string }) {
+export function BuildingKindChips({ kind, pnu, date }: { kind: Kind; pnu: string; date?: string }) {
   const has = useBuildingKinds(pnu);
   return (
     <nav aria-label="건물 가격 종류" className="mt-4 flex gap-x-4 overflow-x-auto whitespace-nowrap border-b border-gray-200 text-[15px] sm:gap-x-5 print:hidden">
@@ -177,7 +201,7 @@ export function BuildingKindChips({ kind, pnu }: { kind: Kind; pnu: string }) {
         return (
           <Link
             key={b.kind}
-            href={`/realty/${b.kind}?pnu=${pnu}`}
+            href={`/realty/${b.kind}?${new URLSearchParams({ pnu, ...(date ? { date } : {}) })}`}
             aria-current={cur ? "page" : undefined}
             title={empty ? "이 필지에는 자료가 없습니다" : undefined}
             className={`shrink-0 border-b-2 pb-2 ${cur ? "border-brand-600 font-semibold text-gray-900" : empty ? "border-transparent text-gray-300 hover:text-gray-500" : "border-transparent text-gray-500 hover:text-gray-800"}`}
