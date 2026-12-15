@@ -70,6 +70,18 @@ export function strictCaseQuery(q: string): string {
   return groups.map((g) => `"${g}"`).join(" ");
 }
 
+/**
+ * 조세심판원 청구번호처럼 생긴 검색어("조심2026서 2935", "2026서2935", "국심 2005서 1234")를
+ * 법제처 목록의 청구번호 모양("조심 2026서2935")으로 고친다. 청구번호가 아니면 "".
+ * 청구번호는 본문검색(search=2)·따옴표 검색으로는 안 잡혀 제목 검색(search=1)으로 찾는다.
+ */
+export function tribunalClaimQuery(q: string): string {
+  const m = q.replace(/\s+/g, "").match(/^(조심|국심)?(\d{4})([가-힣]{1,2})(\d{1,6})$/);
+  if (!m) return "";
+  const no = `${m[2]}${m[3]}${m[4]}`;
+  return m[1] ? `${m[1]} ${no}` : no;
+}
+
 // ───────────── 법령ID → 사이트 안 주소 ─────────────
 
 const SITE_LAW_HREF = new Map<string, string>();
