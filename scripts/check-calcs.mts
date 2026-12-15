@@ -223,6 +223,16 @@ assert.equal(yearsHeld("2021-06-02", "2026-06-01"), 4);
   const [d] = crtOne(calcHouseTax({ who: "corp", status: "other", houses: [crtH(3e8), crtH(3e8), crtH(3e8)], birth: "", acquired: "", prevTotal: 1 }));
   assert.equal(d.gross, 27_000_000);
   assert.equal(d.capExcess, 0);
+  // 재산세 공제(법인): 재산세 3억×60%=1.8억 → 27만 ×3 = 81만, 분자 누진(5.4억×60%=3.24억) = 66.6만, 분모 누진(9억×60%=5.4억) = 153만
+  //   81만 × 66.6만 ÷ 153만 = 352,588 — 홈택스 종부세 간이세액계산(2026 귀속)과 같음(2026-12-15 대조)
+  assert.equal(d.propCredit, 352_588);
+  assert.equal(d.crt, 26_647_410);
+}
+{
+  // 법인 1주택 8억: 과세표준 4.8억 × 2.7% = 1,296만, 재산세 129만, 분자 누진(2.88억) = 54만 = 분모와 비례해 공제 54만 → 1,242만
+  const [d] = crtOne(calcHouseTax({ who: "corp", status: "other", houses: [crtH(8e8)], birth: "", acquired: "", prevTotal: null }));
+  assert.equal(d.propCredit, 540_000);
+  assert.equal(d.crt, 12_420_000);
 }
 {
   // 부부 공동명의 20억 반반: 각자 10억 − 9억 = 1억 × 60% = 6천만 × 0.5% = 30만 − 재산세 공제 137,076 → 162,920 ×2

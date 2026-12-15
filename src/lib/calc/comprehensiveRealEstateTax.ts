@@ -302,8 +302,13 @@ function core(
     // 공제 = T × Bn / Dn = T × base × S × 4 × 100 × 10000 / (sum × 100 × 1000 × progNum)
     const D = progNum(PROP_HOUSE, S, B(100));
     if (D > B(0)) {
-      const num = B(propTotal) * B(base) * S * B(4) * B(10000);
-      const den = B(sum) * B(1000) * D;
+      // 법인(공제 0원)은 분자도 표준세율을 누진으로 적용: progNum(base × S/sum) — 홈택스 간이세액계산과 같음(2026-12-15 대조).
+      // 개인은 공제액(9억·12억) × 비율이 3억(재산세 최고 구간)을 넘어 0.4% 한계세율과 같아진다(별지 제35호서식 작성방법 6).
+      const num =
+        opt.who === "corp"
+          ? B(propTotal) * progNum(PROP_HOUSE, B(base) * S, B(sum) * B(100))
+          : B(propTotal) * B(base) * S * B(4) * B(10000);
+      const den = opt.who === "corp" ? B(sum) * D : B(sum) * B(1000) * D;
       propCredit = Number(num / den);
       if (propCredit > propTotal) {
         propCredit = propTotal;
