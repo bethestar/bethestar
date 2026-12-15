@@ -10,7 +10,7 @@ import CommentList from "./CommentList";
 import LikeButton from "./LikeButton";
 import DeletePostButton from "./DeletePostButton";
 import RefText, { RefChips } from "@/components/community/RefText";
-import { getRefFinder } from "@/lib/communityLawCatalog";
+import { checkRuleRefs, getRefFinder } from "@/lib/communityLawCatalog";
 
 export async function generateMetadata({ params }: { params: Promise<{ postId: string }> }) {
   const { postId } = await params;
@@ -45,8 +45,10 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
   ]);
   // 본문·댓글 속 근거 조문("소득세법 시행령 제154조제1항", "소령 154조")·사건번호에 링크를 건다
   const finder = getRefFinder();
-  const bodyRefs = membersOnly ? [] : finder.find(post.body);
-  const comments = rawComments.map((c) => (c.deleted ? c : { ...c, refs: finder.find(c.body) }));
+  const bodyRefs = membersOnly ? [] : await checkRuleRefs(finder.find(post.body));
+  const comments = await Promise.all(
+    rawComments.map(async (c) => (c.deleted ? c : { ...c, refs: await checkRuleRefs(finder.find(c.body)) })),
+  );
   const loginHref = `/login?next=${here}`;
 
   return (

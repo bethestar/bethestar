@@ -5,6 +5,7 @@ import MobileToc from "./MobileToc";
 import PcToc from "./PcToc";
 import FitSpans from "./FitSpans";
 import { PrintPickBox, PrintPickProvider } from "./PrintPick";
+import { QnaBox, QnaChip } from "./ArticleQna";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900",
@@ -33,6 +34,9 @@ export default function TaxRuleText({
   const items = doc.items.filter((i) => i.kind === "heading" || !i.deleted);
   const live = items.filter((i): i is TaxRule => i.kind === "rule" && i.no !== "부칙");
   const deletedCount = doc.items.filter((i) => i.kind === "rule" && i.deleted).length;
+  // 세무 Q&A 칩: 국세 통칙·집행기준만(글 속 번호 알아보기와 같은 범위). 지방세 운영예규·사무처리규정은 번호 체계가 달라 뺀다.
+  const kind = doc.kind ?? "bsc";
+  const qna = kind === "bsc" || kind === "exe" ? { kind, menu: doc.id } : undefined;
 
   return (
     <div className="lg:grid lg:grid-cols-[16rem_1fr] lg:gap-10">
@@ -82,7 +86,7 @@ export default function TaxRuleText({
           item.kind === "heading" ? (
             <Heading key={`h${i}`} item={item} />
           ) : (
-            <Rule key={item.anchor} item={item} lawPath={lawPath} decreePath={decreePath} />
+            <Rule key={item.anchor} item={item} lawPath={lawPath} decreePath={decreePath} qna={qna} />
           ),
         )}
         </article>
@@ -95,7 +99,26 @@ function Heading({ item }: { item: TaxRuleHeading }) {
   return <h2 className={`${HEADING_CLS[item.level] ?? HEADING_CLS[1]} mt-10 mb-4 first:mt-0`}>{item.text}</h2>;
 }
 
-function Rule({ item, lawPath, decreePath }: { item: TaxRule; lawPath: string; decreePath?: string }) {
+function Rule({
+  item,
+  lawPath,
+  decreePath,
+  qna,
+}: {
+  item: TaxRule;
+  lawPath: string;
+  decreePath?: string;
+  qna?: { kind: "bsc" | "exe"; menu: string };
+}) {
+  const q =
+    qna && item.no !== "부칙"
+      ? {
+          scope: `${qna.kind}:${qna.menu}`,
+          anchor: item.anchor,
+          noun: qna.kind === "bsc" ? "통칙" : "집행기준",
+          askHref: `/community/qna/write?ask=${qna.kind}:${qna.menu}:${item.anchor}`,
+        }
+      : undefined;
   return (
     <section id={item.anchor} className="scroll-mt-[calc(var(--law-sticky-bottom,8rem)+3.5rem)] lg:scroll-mt-[calc(var(--law-sticky-bottom,8rem)+1rem)] border-b border-gray-100 py-5">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -105,6 +128,7 @@ function Rule({ item, lawPath, decreePath }: { item: TaxRule; lawPath: string; d
             <span className="mr-2 text-brand-700">{item.no}</span>
             {item.title}
           </a>
+          {q && <QnaChip {...q} />}
         </h3>
         <span className="flex shrink-0 gap-3 text-xs text-gray-500">
           {/* 사무처리규정은 법 조문 번호가 없어 연결 링크를 두지 않는다 */}
@@ -126,6 +150,7 @@ function Rule({ item, lawPath, decreePath }: { item: TaxRule; lawPath: string; d
             ))}
         </span>
       </div>
+      {q && <QnaBox {...q} />}
       <div className="space-y-1.5 text-[15px] leading-relaxed text-gray-700 [overflow-wrap:anywhere]">
         {item.paragraphs.map((p, i) => (
           <Paragraph key={i} p={p} />

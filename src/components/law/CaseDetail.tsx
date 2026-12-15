@@ -3,6 +3,8 @@ import PrintButton, { PrintNote } from "@/components/PrintButton";
 import HwpxButton from "@/components/HwpxButton";
 import { SingleBookmark } from "@/components/bookmark/Bookmarks";
 import { casePublicUrl, getCase, lawApiConfigured } from "@/lib/lawGoKr";
+import { normalizeCaseNo } from "@/lib/communityRefs";
+import { QnaBox, QnaChip } from "./ArticleQna";
 
 /** 판례 상세 본문 (예규·판례 탭, 검색 결과에서 함께 쓴다). */
 export default async function CaseDetailView({ caseId }: { caseId: string }) {
@@ -28,6 +30,12 @@ export default async function CaseDetailView({ caseId }: { caseId: string }) {
     ["전문", detail.body],
   ];
 
+  // 세무 Q&A 칩: 글에 적힌 사건번호(case:2015두12345)로 센다
+  const caseKey = normalizeCaseNo(detail.caseNo ?? "");
+  const qna = caseKey
+    ? { scope: "case", anchor: caseKey, noun: "판례", askHref: `/community/qna/write?ask=case:${encodeURIComponent(caseKey)}`, domId: "case" }
+    : undefined;
+
   return (
     <article>
       <PrintNote source="국가법령정보센터(www.law.go.kr)" />
@@ -50,7 +58,9 @@ export default async function CaseDetailView({ caseId }: { caseId: string }) {
         />
         <PrintButton fileName={[detail.court, detail.caseNo].filter(Boolean).join(" ") || "판례"} className="h-8" />
         <HwpxButton fileName={[detail.court, detail.caseNo].filter(Boolean).join(" ") || "판례"} className="h-8" />
+        {qna && <QnaChip {...qna} size="md" />}
       </div>
+      {qna && <QnaBox {...qna} />}
       {sections
         .filter(([, text]) => text)
         .map(([title, text]) => (
