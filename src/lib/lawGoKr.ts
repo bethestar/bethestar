@@ -129,12 +129,23 @@ async function drfOnce(path: "lawService.do" | "lawSearch.do", params: Record<st
       const res = await fetch(url, { cache: "no-store", redirect: "manual", signal: ac.signal });
       const text = await res.text();
       if (!res.ok) throw new LawApiError(`국가법령정보센터 응답 오류 (HTTP ${res.status})`);
+      let parsed: unknown;
       try {
-        return JSON.parse(text);
+        parsed = JSON.parse(text);
       } catch {
         // 인증 실패 등은 HTML/XML 로 온다. 원문에는 OC 가 섞일 수 있어 그대로 노출하지 않는다.
         throw new LawApiError("국가법령정보센터 응답을 해석하지 못했습니다. OC 값과 API 신청 상태를 확인하세요.");
       }
+      // 인증 실패는 JSON 으로도 온다: {"result":"사용자 정보 검증에 실패하였습니다.","msg":"…IP주소 및 도메인주소를 등록해 주세요."}
+      // 빈 결과로 보고 캐시에 넣지 않도록 오류로 바꾼다.
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const o = parsed as Record<string, unknown>;
+        const keys = Object.keys(o);
+        if (typeof o.result === "string" && keys.every((k) => k === "result" || k === "msg") && /실패|오류/.test(o.result)) {
+          throw new LawApiError("국가법령정보센터 사용자 인증에 실패했어요. 잠시 뒤 다시 시도해 주세요.");
+        }
+      }
+      return parsed;
     } catch (err) {
       lastErr = err;
       if (err instanceof LawApiError) throw err;
@@ -576,7 +587,7 @@ const threeTierShared = unstable_cache(
     const load = async () => parseThreeTier(await drf("lawService.do", { target: "thdCmp", ID: lawId, knd: 2 }));
     return lawStoreConfigured() ? storedOrFetch(`thdcmp-${lawId}`, load) : load();
   },
-  ["law-go-kr", "thdcmp", "v2"],
+  ["law-go-kr", "thdcmp", "v3"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -599,7 +610,7 @@ const lawIdShared = unstable_cache(
     const hit = list.find((l) => String(l["법령명한글"] ?? "").replace(/\s+/g, "") === norm && String(l["현행연혁코드"] ?? "현행") === "현행");
     return hit ? String(hit["법령ID"] ?? "") || null : null;
   },
-  ["law-go-kr", "lawid", "v1"],
+  ["law-go-kr", "lawid", "v2"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -639,7 +650,7 @@ const searchCasesShared = unstable_cache(
     const items = asArray(root["prec"] as Raw | Raw[]).map(parseCaseSummary);
     return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
   },
-  ["law-go-kr", "prec-search", "v1"],
+  ["law-go-kr", "prec-search", "v2"],
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
 
@@ -830,7 +841,7 @@ const searchInterpretationsShared = unstable_cache(
     }));
     return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
   },
-  ["law-go-kr", "interp-search", "v2"],
+  ["law-go-kr", "interp-search", "v3"],
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
 
@@ -865,7 +876,7 @@ const getMoisInterpretationShared = unstable_cache(
       reason: lawText(d["이유"]),
     };
   },
-  ["law-go-kr", "mois-detail", "v1"],
+  ["law-go-kr", "mois-detail", "v2"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -911,7 +922,7 @@ const getCaseShared = unstable_cache(
       sourceUrl: casePublicUrl(id),
     };
   },
-  ["law-go-kr", "prec-detail", "v1"],
+  ["law-go-kr", "prec-detail", "v2"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -972,7 +983,7 @@ const searchLawsShared = unstable_cache(
     }));
     return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
   },
-  ["law-go-kr", "law-search", "v1"],
+  ["law-go-kr", "law-search", "v2"],
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
 
@@ -1021,7 +1032,7 @@ const searchCasesByCourtShared = unstable_cache(
     });
     return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
   },
-  ["law-go-kr", "prec-search-court", "v1"],
+  ["law-go-kr", "prec-search-court", "v2"],
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
 
@@ -1083,7 +1094,7 @@ const searchTribunalShared = unstable_cache(
     }));
     return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
   },
-  ["law-go-kr", "tt-search", "v1"],
+  ["law-go-kr", "tt-search", "v2"],
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
 
@@ -1128,7 +1139,7 @@ const getTribunalShared = unstable_cache(
       refDecisions: lawText(d["참조결정"]),
     };
   },
-  ["law-go-kr", "tt-detail", "v1"],
+  ["law-go-kr", "tt-detail", "v2"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -1222,7 +1233,7 @@ const delegatedAdmRulesShared = unstable_cache(
     const load = async () => parseDelegatedAdmRules(await drf("lawService.do", { target: "lsDelegated", ID: lawId }));
     return lawStoreConfigured() ? storedOrFetch(`lsdeleg-${lawId}`, load) : load();
   },
-  ["law-go-kr", "lsdeleg", "v1"],
+  ["law-go-kr", "lsdeleg", "v2"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -1282,7 +1293,7 @@ const admRuleShared = unstable_cache(
     const load = () => resolveAdmRuleNow(serial, title);
     return lawStoreConfigured() ? storedOrFetch(`admrule-${serial}`, load) : load();
   },
-  ["law-go-kr", "admrule", "v1"],
+  ["law-go-kr", "admrule", "v2"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
