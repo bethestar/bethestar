@@ -61,35 +61,23 @@ async function getText(url: string): Promise<string> {
 }
 
 /**
- * 재정경제부 API는 글 내용(contents) 안의 줄바꿈·탭을 이스케이프하지 않고 그대로 보내
- * JSON.parse가 실패한다(2026-12-15 실제 응답 확인). 문자열 안의 제어문자만 이스케이프하고,
- * 문자열 밖의 끝 쉼표(…,] / …,})는 지운다.
+ * 재정경제부 API의 JSON은 글 내용(contents) 안의 줄바꿈·큰따옴표를 이스케이프하지 않고 보내
+ * JSON.parse가 실패한다(2026-12-15 실제 응답 확인). 그래서 한 줄짜리 필드만 줄 단위로 읽는다.
+ * 응답은 필드마다 한 줄씩 들여쓴 꼴: \t\t\t\t"title" : "…",
  */
-const CLOSE_AHEAD = /\s*[\]}]/y;
-function looseJson(text: string): string {
-  let out = "";
-  let inStr = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inStr) {
-      if (c === "\\") {
-        out += c + (text[i + 1] ?? "");
-        i++;
-      } else if (c === '"') {
-        inStr = false;
-        out += c;
-      } else if (c < " ") {
-        out += c === "\n" ? "\\n" : c === "\r" ? "\\r" : c === "\t" ? "\\t" : "";
-      } else out += c;
-    } else if (c === '"') {
-      inStr = true;
-      out += c;
-    } else if (c === ",") {
-      CLOSE_AHEAD.lastIndex = i + 1;
-      if (!CLOSE_AHEAD.test(text)) out += c;
-    } else out += c;
-  }
-  return out;
+const MOFE_FIELDS = ["itemId", "registDate", "divisionName", "deptName", "title"] as const;
+function mofeRecords(text: string): Record<(typeof MOFE_FIELDS)[number], string>[] {
+  return text
+    .split(/\r?\n[ \t]*"itemId"[ \t]*:/)
+    .slice(1)
+    .map((chunk) => {
+      const rec = '"itemId" :' + chunk;
+      const get = (f: string) => {
+        const m = rec.match(new RegExp(`^[ \\t]*"${f}"[ \\t]*:[ \\t]*"(.*)"[ \\t]*,?[ \\t]*\\r?$`, "m"));
+        return m ? m[1].replace(/\\"/g, '"').replace(/\\\\/g, "\\") : "";
+      };
+      return Object.fromEntries(MOFE_FIELDS.map((f) => [f, get(f)])) as Record<(typeof MOFE_FIELDS)[number], string>;
+    });
 }
 
 /** registDate는 "11/02/2026 00:00:00"(월/일/연) 꼴. 혹시 연-월-일로 오면 그대로 읽는다. */
@@ -109,44 +97,28 @@ function mofeUrl(id: string): string {
   return MOFE_LIST;
 }
 
-/** JSON 안 어디에 있든 item 배열을 찾는다(응답 겉모양이 result/response 어느 쪽이어도). */
-function findItems(v: unknown): Record<string, unknown>[] {
-  if (!v || typeof v !== "object") return [];
-  const o = v as Record<string, unknown>;
-  if (o.items && typeof o.items === "object") {
-    const it = (o.items as Record<string, unknown>).item ?? o.items;
-    return (Array.isArray(it) ? it : [it]).filter((x) => x && typeof x === "object") as Record<string, unknown>[];
-  }
-  for (const k of Object.keys(o)) {
-    const found = findItems(o[k]);
-    if (found.length) return found;
-  }
-  return [];
-}
-
 export const getMofePress = unstable_cache(
   async (today: string): Promise<MofePress[]> => {
     const raw = (process.env.DATA_GO_KR_API_KEY ?? "").trim();
     if (!raw) throw new Error("DATA_GO_KR_API_KEY 없음");
     const key = raw.includes("%") ? decodeURIComponent(raw) : raw;
-    const qs = new URLSearchParams({
-      serviceKey: key,
-      start_date: ymd8(shiftDays(today, -45)),
-      end_date: ymd8(today),
-      page_no: "1",
-      page_unit: "100",
-      result_type: "json",
-    });
-    const text = await getText(`https://apis.data.go.kr/1053000/brief/list?${qs}`);
-    let json: unknown;
-    try {
-      json = JSON.parse(looseJson(text));
-    } catch (e) {
-      console.warn("[tax-news] 재정경제부 응답을 읽지 못함:", e instanceof Error ? e.message : e, text.slice(0, 120));
-      throw new Error("재정경제부 응답을 읽지 못함(활용신청 승인 여부 확인)");
-    }
-    const items = findItems(json);
-    if (!items.length) console.warn("[tax-news] 재정경제부 목록 0건:", text.slice(0, 300));
+    const page = (n: number) =>
+      getText(
+        `https://apis.data.go.kr/1053000/brief/list?${new URLSearchParams({
+          serviceKey: key,
+          start_date: ymd8(shiftDays(today, -45)),
+          end_date: ymd8(today),
+          page_no: String(n),
+          page_unit: "100",
+          result_type: "json",
+        })}`,
+      );
+    const text = await page(1);
+    // 첫 쪽이 옛 글부터 오는 경우(11/02부터 온 것 확인)가 있어, 100건이 넘으면 마지막 쪽도 읽는다.
+    const total = Number(text.match(/"totalCnt"\s*:\s*"?(\d+)/)?.[1] ?? 0);
+    const last = Math.ceil(total / 100);
+    const items = [...mofeRecords(text), ...(last > 1 ? mofeRecords(await page(last)) : [])];
+    if (!items.length) console.warn("[tax-news] 재정경제부 목록 0건:", text.slice(0, 200));
     return items
       .map((i) => {
         const id = String(i.itemId ?? "").trim();
@@ -163,7 +135,7 @@ export const getMofePress = unstable_cache(
       .map((p) => ({ id: p.id, title: p.title, dept: p.dept, date: p.date, url: p.url }))
       .sort((a, b) => b.date.localeCompare(a.date));
   },
-  ["tax-news", "mofe-press", "v3"],
+  ["tax-news", "mofe-press", "v4"],
   { revalidate: 3600 },
 );
 
