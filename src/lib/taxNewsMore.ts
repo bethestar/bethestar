@@ -60,6 +60,55 @@ async function getText(url: string): Promise<string> {
   }
 }
 
+/**
+ * 재정경제부 API는 글 내용(contents) 안의 줄바꿈·탭을 이스케이프하지 않고 그대로 보내
+ * JSON.parse가 실패한다(2026-12-15 실제 응답 확인). 문자열 안의 제어문자만 이스케이프하고,
+ * 문자열 밖의 끝 쉼표(…,] / …,})는 지운다.
+ */
+const CLOSE_AHEAD = /\s*[\]}]/y;
+function looseJson(text: string): string {
+  let out = "";
+  let inStr = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) {
+      if (c === "\\") {
+        out += c + (text[i + 1] ?? "");
+        i++;
+      } else if (c === '"') {
+        inStr = false;
+        out += c;
+      } else if (c < " ") {
+        out += c === "\n" ? "\\n" : c === "\r" ? "\\r" : c === "\t" ? "\\t" : "";
+      } else out += c;
+    } else if (c === '"') {
+      inStr = true;
+      out += c;
+    } else if (c === ",") {
+      CLOSE_AHEAD.lastIndex = i + 1;
+      if (!CLOSE_AHEAD.test(text)) out += c;
+    } else out += c;
+  }
+  return out;
+}
+
+/** registDate는 "11/02/2026 00:00:00"(월/일/연) 꼴. 혹시 연-월-일로 오면 그대로 읽는다. */
+function mofeDate(v: unknown): string {
+  const s = String(v ?? "");
+  const m = s.match(/^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return m ? `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : toYmd(s);
+}
+
+/**
+ * API itemId는 "0000079820"(10자리), 누리집 글 번호는 "MOSF_000000000079820"(15자리).
+ * 0000079820 → MOSF_000000000079820 상세가 같은 글(2026.11.02 경제현안간담회, 종합정책과)인 것을 확인함.
+ */
+function mofeUrl(id: string): string {
+  if (/^MOSF_/.test(id)) return mofeView(id);
+  if (/^\d{1,15}$/.test(id)) return mofeView(`MOSF_${id.padStart(15, "0")}`);
+  return MOFE_LIST;
+}
+
 /** JSON 안 어디에 있든 item 배열을 찾는다(응답 겉모양이 result/response 어느 쪽이어도). */
 function findItems(v: unknown): Record<string, unknown>[] {
   if (!v || typeof v !== "object") return [];
@@ -91,9 +140,9 @@ export const getMofePress = unstable_cache(
     const text = await getText(`https://apis.data.go.kr/1053000/brief/list?${qs}`);
     let json: unknown;
     try {
-      json = JSON.parse(text);
-    } catch {
-      console.warn("[tax-news] 재정경제부 응답이 JSON 아님:", text.slice(0, 200));
+      json = JSON.parse(looseJson(text));
+    } catch (e) {
+      console.warn("[tax-news] 재정경제부 응답을 읽지 못함:", e instanceof Error ? e.message : e, text.slice(0, 120));
       throw new Error("재정경제부 응답을 읽지 못함(활용신청 승인 여부 확인)");
     }
     const items = findItems(json);
@@ -106,15 +155,15 @@ export const getMofePress = unstable_cache(
           title: String(i.title ?? "").replace(/\s+/g, " ").trim(),
           dept: String(i.deptName ?? "").trim(),
           division: String(i.divisionName ?? "").trim(),
-          date: toYmd(i.registDate),
-          url: /^MOSF_/.test(id) ? mofeView(id) : MOFE_LIST,
+          date: mofeDate(i.registDate),
+          url: mofeUrl(id),
         };
       })
       .filter((p) => p.title && p.date && (p.division.includes("세제") || TAX_WORDS.test(p.title)))
       .map((p) => ({ id: p.id, title: p.title, dept: p.dept, date: p.date, url: p.url }))
       .sort((a, b) => b.date.localeCompare(a.date));
   },
-  ["tax-news", "mofe-press", "v2"],
+  ["tax-news", "mofe-press", "v3"],
   { revalidate: 3600 },
 );
 
