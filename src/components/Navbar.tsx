@@ -387,7 +387,7 @@ function MobileMenu({
         </div>
 
         <nav className="p-2">
-          {mainMenuItems.map((item) => (
+          {mainMenuItems.filter((item) => !item.pcOnly).map((item) => (
             <div key={item.id} className="border-b border-gray-50">
               <button
                 onClick={() =>
