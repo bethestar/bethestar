@@ -14,13 +14,13 @@ import { getBuildingData } from "@/lib/realty/remote";
 import { todayKst } from "@/lib/realty/regions";
 import type { BuildingInfo, DataSource, FloorInfo } from "@/lib/realty/types";
 import {
+  BASE_PRICE,
   DAMAGE,
   NO_WALL,
   POSITION,
   REBUILD,
   ROOF,
   SMART,
-  STD_FROM,
   STD_TO,
   STRUCTURES,
   USES,
@@ -34,6 +34,16 @@ import {
   type StdPart,
   type Tax,
 } from "@/data/tax-tables/buildingStd2026";
+import {
+  HIST_FROM_YEAR,
+  HIST_TO_YEAR,
+  calcHistStd,
+  guessHistFloorUse,
+  guessHistStructure,
+  guessHistUse,
+  loadHistYear,
+  type HistYear,
+} from "@/data/tax-tables/buildingStdHistory";
 
 const SOURCE = "국세청 건물 기준시가 계산방법 고시(제2025-39호, 2026.1.1. 시행) · 건축물대장(건축HUB) · 개별공시지가(브이월드)";
 const won = (v: number) => v.toLocaleString("ko-KR");
@@ -43,6 +53,10 @@ const fieldWarn = "w-full rounded-lg border border-amber-400 bg-amber-50 px-2.5 
 
 const STRUCTURE_OPTIONS = STRUCTURES.map((st) => ({ value: st.no, label: `${st.label} (${st.index})` }));
 const USE_OPTIONS = USES.map((u) => ({ value: u.no, label: `${u.label} (${u.index})`, group: u.group }));
+/** 2025년 이전: 구조는 하나하나(내용연수 그룹이 달라서), 용도는 그해 번호 그대로. 용도 검색은 그 번호에 든 대상 건물 전부로 */
+const histStructureOptions = (h: HistYear) => h.materials.map((m) => ({ value: m.id, label: `${m.name} (${m.index})`, group: `${m.group}그룹` }));
+const histUseOptions = (h: HistYear) => h.uses.map((u) => ({ value: u.no, label: `${u.label} (${u.index})`, group: `${u.no}번`, keywords: u.text }));
+const HIST_FROM = `${HIST_FROM_YEAR}-01-01`;
 
 type LotLand = { pnu: string; label: string; area: number | null; pricePerM2: number | null; year: number | null };
 type Loaded = { address: string; buildings: BuildingInfo[]; buildingsMessage: string; floors: FloorInfo[]; floorsMessage: string; lots: LotLand[]; source: DataSource; message: string };
@@ -58,6 +72,17 @@ export default function BuildingStdView() {
   const ok = isPnu(pnu);
   const key = `${pnu}|${date}`;
   const [state, setState] = useState<{ key: string; data: Loaded | null }>({ key: "", data: null });
+  const year = Number(date.slice(0, 4));
+  const needHist = year >= HIST_FROM_YEAR && year <= HIST_TO_YEAR;
+  const [hist, setHist] = useState<{ year: number; data: HistYear | null } | null>(null);
+  useEffect(() => {
+    if (!needHist) return;
+    let alive = true;
+    loadHistYear(year).then((h) => alive && setHist({ year, data: h }));
+    return () => {
+      alive = false;
+    };
+  }, [needHist, year]);
 
   useEffect(() => {
     if (!ok) return;
@@ -86,7 +111,8 @@ export default function BuildingStdView() {
     );
   }
   const d = state.key === key ? state.data : null;
-  if (!d) {
+  const h = needHist && hist?.year === year ? hist.data : null;
+  if (!d || (needHist && hist?.year !== year)) {
     return (
       <RealtyShell current="std" pnu={pnu} date={rawDate && date !== today ? date : undefined}>
         <Loading />
@@ -94,14 +120,16 @@ export default function BuildingStdView() {
     );
   }
 
-  const inRange = date >= STD_FROM && date <= STD_TO;
+  const source = h ? `국세청 건물 기준시가(${h.year}.1.1. 시행, 국세청 「2026 건물 기준시가 계산방법 해설」 부록 연도별 표) · 건축물대장(건축HUB) · 개별공시지가(브이월드)` : SOURCE;
+  const inRange = date >= HIST_FROM && date <= STD_TO && (!needHist || h !== null);
+  const giftOld = needHist && tax === "gift";
   const tabHref = (t: Tax) => `/realty/std?${new URLSearchParams({ pnu, tax: t, ...(rawDate ? { date: rawDate } : {}) })}`;
 
   return (
     <RealtyShell current="std" pnu={pnu} address={d.address} date={rawDate && date !== today ? date : undefined}>
       <SourceNote source={d.source} message={d.message} />
       <section className="mt-5">
-        <PrintNote source={SOURCE} />
+        <PrintNote source={source} />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-sm text-gray-500">건물 기준시가</p>
@@ -129,8 +157,8 @@ export default function BuildingStdView() {
             ))}
           </div>
           <span className="inline-flex items-center gap-2">
-            <span className="text-gray-600">{tax === "transfer" ? "양도일" : "상속·증여일"}</span>
-            <DateField name="date" label="평가 기준일" defaultValue={date === today ? "" : date} min={STD_FROM} max={STD_TO} placeholder="비우면 오늘" width="w-[8.5rem]" />
+            <span className="text-gray-600">{tax === "transfer" ? "양도·취득일" : "상속·증여일"}</span>
+            <DateField name="date" label="평가 기준일" defaultValue={date === today ? "" : date} min={HIST_FROM} max={STD_TO} placeholder="비우면 오늘" width="w-[8.5rem]" />
           </span>
           <button type="submit" className="rounded-lg bg-gray-900 px-3 py-1.5 font-medium text-white hover:bg-gray-700">
             적용
@@ -139,17 +167,23 @@ export default function BuildingStdView() {
 
         {!inRange ? (
           <p className="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            지금은 2026.1.1. 시행 고시 표만 들어 있어 2026년 양도·상속·증여분만 계산합니다. 2025년 이전 날짜는 그해 고시 표가 필요합니다.
+            {date < HIST_FROM
+              ? "2009.1.1. 시행분부터 표가 들어 있어 2009년 이후 날짜만 계산합니다. 2008년 이전 날짜는 그해 고시 표가 필요합니다."
+              : "2027년 이후 날짜는 그해 고시 표가 나오면 계산합니다."}
+          </p>
+        ) : giftOld ? (
+          <p className="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            2025년 이전 날짜는 양도소득세(양도·취득 당시)만 계산합니다. 상속·증여세는 그해 조정률 표가 필요해 아직 2026년분만 계산합니다.
           </p>
         ) : d.buildings.length === 0 ? (
           <div className="mt-5">
             <p className="text-sm text-gray-600">
               이 필지에서 건축물대장을 찾지 못했습니다{d.buildingsMessage ? ` (${d.buildingsMessage})` : ""}. 대장이 없는 건물(무허가 등)은 아래에 값을 직접 넣어 계산하세요.
             </p>
-            <Calculator key={`${key}|none|${tax}`} tax={tax} building={null} floors={[]} lots={d.lots} ctx={{ address: d.address, date, demo: d.source === "demo" }} />
+            <Calculator key={`${key}|none|${tax}`} tax={tax} building={null} floors={[]} lots={d.lots} ctx={{ address: d.address, date, demo: d.source === "demo" }} hist={h} />
           </div>
         ) : (
-          <BuildingPicker buildings={d.buildings} floors={d.floors} floorsMessage={d.floorsMessage} lots={d.lots} tax={tax} k={key} ctx={{ address: d.address, date, demo: d.source === "demo" }} />
+          <BuildingPicker buildings={d.buildings} floors={d.floors} floorsMessage={d.floorsMessage} lots={d.lots} tax={tax} k={key} ctx={{ address: d.address, date, demo: d.source === "demo" }} hist={h} />
         )}
 
         <div className="mt-8 space-y-1 text-[13px] leading-relaxed text-gray-500">
@@ -161,14 +195,14 @@ export default function BuildingStdView() {
             근거: 「소득세법」 제99조 제1항 제1호 나목, 「상속세 및 증여세법」 제61조 제1항 제2호, 국세청 「2026 건물 기준시가 계산방법 해설」. 신고 전에는 홈택스 건물 기준시가 조회 결과와 맞춰 보세요.
           </p>
         </div>
-        <p className="mt-6 text-xs text-gray-400">출처: {SOURCE}</p>
+        <p className="mt-6 text-xs text-gray-400">출처: {source}</p>
       </section>
     </RealtyShell>
   );
 }
 
 /** 한 필지에 건물이 여럿이면 고른다. 고르면 계산 칸을 그 건물 값으로 다시 채운다. */
-function BuildingPicker({ buildings, floors, floorsMessage, lots, tax, k, ctx }: { buildings: BuildingInfo[]; floors: FloorInfo[]; floorsMessage: string; lots: LotLand[]; tax: Tax; k: string; ctx: FormCtx }) {
+function BuildingPicker({ buildings, floors, floorsMessage, lots, tax, k, ctx, hist }: { buildings: BuildingInfo[]; floors: FloorInfo[]; floorsMessage: string; lots: LotLand[]; tax: Tax; k: string; ctx: FormCtx; hist: HistYear | null }) {
   const [idx, setIdx] = useState(0);
   const b = buildings[idx] ?? buildings[0];
   const name = (x: BuildingInfo) => [x.name, x.dong, x.mainOrSub && `(${x.mainOrSub})`].filter(Boolean).join(" ") || "건물";
@@ -190,7 +224,7 @@ function BuildingPicker({ buildings, floors, floorsMessage, lots, tax, k, ctx }:
         건축물대장: {name(b)} · 구조 {b.structure || "-"} · 주용도 {b.purpose || "-"} · 연면적 {num(b.totalArea)}㎡ · 지상 {b.floorsUp ?? "-"}층{b.floorsDown ? `/지하 ${b.floorsDown}층` : ""} · 사용승인 {b.approvalDate ? b.approvalDate.replace(/-/g, ".") : "-"}
       </p>
       {floorsMessage && <p className="mt-1 text-[13px] text-amber-700">층별개요를 받지 못해 건물 전체를 주용도 하나로 넣었습니다({floorsMessage}). 층마다 용도가 다르면 부분을 추가하세요.</p>}
-      <Calculator key={`${k}|${idx}|${tax}`} tax={tax} building={b} floors={floorsOf(b, floors, buildings.length)} lots={lots} ctx={ctx} />
+      <Calculator key={`${k}|${idx}|${tax}`} tax={tax} building={b} floors={floorsOf(b, floors, buildings.length)} lots={lots} ctx={ctx} hist={hist} />
     </div>
   );
 }
@@ -210,11 +244,13 @@ const floorLabel = (f: FloorInfo) => f.floorName || `${isUnder(f) ? "지하" : "
  * 처음 채울 부분. 층별개요가 있으면 층마다 한 부분(지하 깊은 층부터, 양코·홈택스 계산서와 같은 순서),
  * 없으면 표제부 값으로 건물 전체 한 부분.
  */
-function initialParts(b: BuildingInfo | null, floors: FloorInfo[]): EditPart[] {
+function initialParts(b: BuildingInfo | null, floors: FloorInfo[], hist: HistYear | null): EditPart[] {
   const year = b?.approvalDate ? Number(b.approvalDate.slice(0, 4)) : NaN;
   const builtYear = Number.isFinite(year) ? year : 0;
-  const mainSt = b ? guessStructure(b.structure) : null;
-  const mainUse = b ? guessUse(b.purpose) : null;
+  const stOf = (name: string) => (hist ? guessHistStructure(hist, name) : guessStructure(name));
+  const floorUseOf = (f: FloorInfo) => (hist ? guessHistFloorUse(hist, f.purpose, f.etcPurpose, f.area) : guessFloorUse(f.purpose, f.etcPurpose, f.area));
+  const mainSt = b ? stOf(b.structure) : null;
+  const mainUse = b ? (hist ? guessHistUse(hist, b.purpose) : guessUse(b.purpose)) : null;
   // 물탱크 등 대장에 "연면적 제외"로 적힌 층은 연면적에 들어가지 않으므로 계산에서 뺀다(건물 면적 = 연면적)
   const usable = floors.filter((f) => (f.area ?? 0) > 0 && !excluded(f));
   if (!usable.length) {
@@ -227,8 +263,8 @@ function initialParts(b: BuildingInfo | null, floors: FloorInfo[]): EditPart[] {
   });
   const floorsUp = b?.floorsUp ?? 0;
   return sorted.map((f) => {
-    const st = guessStructure(f.structure) ?? mainSt;
-    const g = guessFloorUse(f.purpose, f.etcPurpose, f.area);
+    const st = stOf(f.structure) ?? mainSt;
+    const g = floorUseOf(f);
     const useNo = g.accessory ? mainUse : g.useNo;
     return {
       label: floorLabel(f),
@@ -248,9 +284,13 @@ type FormCtx = { address: string; date: string; demo: boolean };
 
 type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean }; source?: string; assumed?: boolean };
 
-function Calculator({ tax, building, floors, lots, ctx }: { tax: Tax; building: BuildingInfo | null; floors: FloorInfo[]; lots: LotLand[]; ctx: FormCtx }) {
-  const gift = tax === "gift";
-  const [parts, setParts] = useState<EditPart[]>(() => initialParts(building, floors));
+function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; building: BuildingInfo | null; floors: FloorInfo[]; lots: LotLand[]; ctx: FormCtx; hist: HistYear | null }) {
+  // 2025년 이전 표(hist)는 양도소득세만 — 상속·증여는 화면 위에서 막는다
+  const gift = tax === "gift" && !hist;
+  const [parts, setParts] = useState<EditPart[]>(() => initialParts(building, floors, hist));
+  const structureOptions = useMemo(() => (hist ? histStructureOptions(hist) : STRUCTURE_OPTIONS), [hist]);
+  const useOptions = useMemo(() => (hist ? histUseOptions(hist) : USE_OPTIONS), [hist]);
+  const basePrice = hist ? hist.base : BASE_PRICE;
   const floorSum = floors.filter((f) => !excluded(f)).reduce((a, f) => a + (f.area ?? 0), 0);
   const autoLand = useMemo(
     () => weightedLandPrice(lots.filter((l) => l.area !== null && l.pricePerM2 !== null).map((l) => ({ area: l.area!, pricePerM2: l.pricePerM2! }))),
@@ -273,8 +313,8 @@ function Calculator({ tax, building, floors, lots, ctx }: { tax: Tax; building: 
   });
   if (landText === "" || !Number.isFinite(landPrice)) missing.push("부속토지 공시지가");
   const ready = parts.every((p) => p.structureNo && p.useNo && p.area > 0 && p.builtYear > 1800) && landText !== "" && Number.isFinite(landPrice);
-  const result = ready ? calcBuildingStd({ tax, landPricePerM2: landPrice, floorsUp, totalArea, roofNo, smartNo, noWallNo, damageNo }, parts) : null;
-  const needRoof = parts.some((p) => (structureOf(p.structureNo)?.index ?? 100) < 100);
+  const result = !ready ? null : hist ? calcHistStd(hist, landPrice, parts) : calcBuildingStd({ tax, landPricePerM2: landPrice, floorsUp, totalArea, roofNo, smartNo, noWallNo, damageNo }, parts);
+  const needRoof = !hist && parts.some((p) => (structureOf(p.structureNo)?.index ?? 100) < 100);
   const usedLots = lots.filter((l) => l.area !== null && l.pricePerM2 !== null);
   const years = [...new Set(usedLots.map((l) => l.year).filter(Boolean))];
 
@@ -307,11 +347,11 @@ function Calculator({ tax, building, floors, lots, ctx }: { tax: Tax; building: 
               />
               <div className="col-span-2 min-w-0 sm:col-span-1">
                 <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">구조</span>
-                <SearchSelect ariaLabel="구조" value={p.structureNo} options={STRUCTURE_OPTIONS} onChange={(v) => set(i, { structureNo: v })} placeholder="구조 고르기" className={p.structureNo ? field : fieldWarn} />
+                <SearchSelect ariaLabel="구조" value={p.structureNo} options={structureOptions} onChange={(v) => set(i, { structureNo: v })} placeholder="구조 고르기" className={p.structureNo ? field : fieldWarn} />
               </div>
               <div className="col-span-2 min-w-0 sm:col-span-1">
                 <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">용도</span>
-                <SearchSelect ariaLabel="용도" value={p.useNo} options={USE_OPTIONS} onChange={(v) => set(i, { useNo: v })} placeholder="용도 고르기 · 글자로 찾기" className={p.useNo && !(p.assumed && p.guessed?.use) ? field : fieldWarn} />
+                <SearchSelect ariaLabel="용도" value={p.useNo} options={useOptions} onChange={(v) => set(i, { useNo: v })} placeholder="용도 고르기 · 글자로 찾기" className={p.useNo && !(p.assumed && p.guessed?.use) ? field : fieldWarn} />
               </div>
               <label className="min-w-0">
                 <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">면적(㎡)</span>
@@ -521,7 +561,7 @@ function Calculator({ tax, building, floors, lots, ctx }: { tax: Tax; building: 
               </table>
             </div>
             <p className="mt-3 text-[13px] text-gray-500">
-              ㎡당 금액 = 860,000원 × 구조 × 용도 × 위치 × 잔가율{gift ? " × 조정률" : ""}, 천 원 미만 버림 → × 면적(원 미만 반올림).
+              {hist ? `${hist.year}.1.1. 시행 고시 기준. ` : ""}㎡당 금액 = {won(basePrice)}원 × 구조 × 용도 × 위치 × 잔가율{gift ? " × 조정률" : ""}, 천 원 미만 버림 → × 면적(원 미만 반올림).
               {gift ? " 조정률은 상속·증여세에만 씁니다." : " 양도소득세는 조정률을 쓰지 않습니다."}
             </p>
           </>

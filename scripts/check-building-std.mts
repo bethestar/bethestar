@@ -126,3 +126,56 @@ assert.equal(autoPosition({ underground: true, floorNo: 2, floorsUp: 4, useNo: 4
 assert.equal(autoPosition({ underground: true, floorNo: 1, floorsUp: 8, useNo: 41, accessory: false }), 0);
 assert.equal(autoPosition({ underground: true, floorNo: 1, floorsUp: 3, useNo: 41, accessory: true }), 24);
 console.log("ok 층별 용도·위치 자동 고르기");
+
+// ── 2009~2025년 표(양도소득세) ──────────────────────────────────────────────
+// 표 값은 책자 부록에서 옮긴 JSON. 여기서는 (1) 모양이 맞는지 (2) 잔가율 산식이 책자 잔가율표와 같은지
+// (3) 2026 해설 54~58쪽 "2026.1.1. 시행 조정사항"에 적힌 2025년 값과 같은지 (4) 손으로 셈한 표본과 같은지 본다.
+{
+  const { readFileSync } = await import("node:fs");
+  const H = await import("../src/data/tax-tables/buildingStdHistory.ts");
+  const file = JSON.parse(readFileSync(new URL("../src/data/tax-tables/building-std-history.json", import.meta.url), "utf8"));
+  const Y = (y: number) => file.years[String(y)] as import("../src/data/tax-tables/buildingStdHistory.ts").HistYear;
+  const BASE: Record<number, number> = { 2009: 510_000, 2010: 540_000, 2011: 580_000, 2012: 610_000, 2013: 620_000, 2014: 640_000, 2015: 650_000, 2016: 660_000, 2017: 670_000, 2018: 690_000, 2019: 710_000, 2020: 730_000, 2021: 740_000, 2022: 780_000, 2023: 820_000, 2024: 830_000, 2025: 850_000 };
+  for (let y = 2009; y <= 2025; y++) {
+    const t = Y(y);
+    assert.equal(t.base, BASE[y], `${y} 신축가격기준액`);
+    assert.deepEqual(t.uses.map((u) => u.no), t.uses.map((_, i) => i + 1), `${y} 용도 번호`);
+    assert.ok(t.materials.every((m) => ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ"].includes(m.group) && m.index > 0), `${y} 구조 그룹`);
+    assert.ok(t.bands.every((b, i) => i === 0 ? b[0] === 0 : b[0] > t.bands[i - 1][0] && b[1] >= t.bands[i - 1][1]), `${y} 위치 구간`);
+    assert.equal(t.bands.length, y <= 2013 ? 13 : y === 2014 ? 25 : 45, `${y} 위치 구간 수`);
+  }
+  // 잔가율: 2009~2015 Ⅰ·Ⅱ그룹 최종잔존가치율 20%, 2016~ 10%
+  assert.equal(H.histResidual(Y(2009), "Ⅰ", 1985), 0.616); // 1 − 0.8/50 × 24
+  assert.equal(H.histResidual(Y(2009), "Ⅱ", 1960), 0.2);
+  assert.equal(H.histResidual(Y(2025), "Ⅱ", 1998), 0.3925); // 1 − 0.9/40 × 27
+  assert.equal(H.histResidual(Y(2025), "Ⅰ", 1975), 0.1);
+  assert.equal(H.histResidual(Y(2015), "Ⅳ", 2015), 1);
+  // 2026 해설 조정사항에 적힌 2025년 값: 목구조 120, 직업훈련소(33번) 100, 양로원·경로당(35번) 83, 위치 100만~120만 105, 120만~160만 108, 160만~200만 111
+  const t25 = Y(2025);
+  assert.equal(t25.materials.find((m) => m.name === "목구조")!.index, 120);
+  assert.equal(H.histUse(t25, 33)!.index, 100);
+  assert.equal(H.histUse(t25, 35)!.index, 83);
+  assert.deepEqual([1_000_000, 1_200_000, 1_600_000].map((p) => H.histLocation(t25, p).index), [105, 108, 111]);
+  // 손으로 셈한 표본: 2025년 시멘트벽돌조(90) 직업훈련소(100) 위치 350만원(120) 1998년 Ⅱ그룹(0.3925)
+  // 850,000 × 0.9 × 1.0 × 1.2 × 0.3925 = 360,315 → 360,000원, × 518.82㎡ = 186,775,200원
+  {
+    const brick = t25.materials.find((m) => m.name === "시멘트벽돌조")!;
+    const r = H.calcHistStd(t25, 3_500_000, [{ structureNo: brick.id, useNo: 33, area: 518.82, builtYear: 1998 }]);
+    assert.deepEqual([r.parts[0].perM2, r.total], [360_000, 186_775_200]);
+  }
+  // 2009년 철근콘크리트조(100, Ⅱ그룹) 근생(32번 90) 위치 500만원(120) 1993년: 510,000 × 1 × 0.9 × 1.2 × (1 − 0.8/40 × 16 = 0.68) = 374,544 → 374,000원
+  {
+    const t = Y(2009);
+    const rc = t.materials.find((m) => m.name === "철근콘크리트조")!;
+    assert.equal(rc.group, "Ⅱ");
+    const r = H.calcHistStd(t, 5_000_000, [{ structureNo: rc.id, useNo: 32, area: 100, builtYear: 1993 }]);
+    assert.deepEqual([r.parts[0].perM2, r.total], [374_000, 37_400_000]);
+  }
+  // 대장 이름으로 고르기: 그해 표에 같은 이름이 하나뿐일 때만
+  assert.equal(H.histMaterial(Y(2014), H.guessHistStructure(Y(2014), "철근콘크리트구조")!)!.name, "철근콘크리트조");
+  assert.equal(H.histMaterial(Y(2009), H.guessHistStructure(Y(2009), "철골철근콘크리트구조")!)!.index, 110);
+  assert.equal(H.guessHistFloorUse(Y(2009), "제2종근린생활시설", "노래연습장", 61).useNo, 32); // 2009년엔 노래연습장이 근생(32번)에
+  assert.equal(H.guessHistFloorUse(Y(2025), "제2종근린생활시설", "노래연습장", 61).useNo, 40); // 2025년엔 풍속영업시설(40번)
+  assert.equal(H.guessHistFloorUse(Y(2015), "제1종근린생활시설", "소매점", 60).useNo, H.histUse(Y(2015), 42)!.label.startsWith("제1종") ? 42 : -1);
+  console.log("ok 2009~2025년 표(17년): 기준액·용도 번호·구조 그룹·위치 구간·잔가율·2025 조정사항·표본 계산");
+}

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-export type SearchOption = { value: number; label: string; group?: string };
+export type SearchOption = { value: number; label: string; group?: string; /** 목록엔 안 보이지만 검색에 쓰는 글자 */ keywords?: string };
 
 const norm = (s: string) => s.replace(/[\s·()（）,]/g, "").toLowerCase();
 
@@ -35,7 +35,7 @@ export default function SearchSelect({
   const shown = useMemo(() => {
     const q = norm(query);
     if (!q) return options;
-    return options.filter((o) => norm(`${o.group ?? ""}${o.label}`).includes(q));
+    return options.filter((o) => norm(`${o.group ?? ""}${o.label}${o.keywords ?? ""}`).includes(q));
   }, [options, query]);
 
   useEffect(() => {
