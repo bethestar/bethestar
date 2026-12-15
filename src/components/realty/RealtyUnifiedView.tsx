@@ -137,6 +137,12 @@ export default function RealtyUnifiedView() {
         ) : null;
       })()}
 
+      {/* 건축물대장이 비었거나 조회에 실패해도 칸은 남겨 그 사실을 보인다(전에는 칸 전체가 숨어 "건물 정보가 사라진" 것처럼 보였다) */}
+      <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+        {/* 나머지 건물·필지는 그 자리에서 펼친다(상세 화면으로 가면 기준일이 빠진다) */}
+        <BuildingSection pnu={pnu} address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} recap={house.recap} lots={house.lots} lotsMessage={house.lotsMessage} asOf={asOf} limit={5} />
+      </section>
+
       <TransferRatesCard
         keep={keep}
         sale={date}
@@ -145,13 +151,6 @@ export default function RealtyUnifiedView() {
         asset={sp.asset === "house" || sp.asset === "other" ? sp.asset : apt.units.length > 0 || house.years.length > 0 ? "house" : "other"}
         live={/^\d{1,2}$/.test(sp.live ?? "") ? Number(sp.live) : undefined}
       />
-
-      {(house.buildings.length > 0 || house.lots.length > 0 || apt.units.length > 0 || house.years.length > 0 || commercial.units.length > 0) && (
-        <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
-          {/* 나머지 건물·필지는 그 자리에서 펼친다(상세 화면으로 가면 기준일이 빠진다) */}
-          <BuildingSection pnu={pnu} address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} recap={house.recap} lots={house.lots} lotsMessage={house.lotsMessage} asOf={asOf} limit={5} />
-        </section>
-      )}
 
       <p className="mt-6 text-xs text-gray-400">
         출처: 국토교통부 개별공시지가·공동주택가격·개별주택가격·토지대장(브이월드), 국세청 상업용건물·오피스텔 기준시가, 국토교통부 건축물대장(건축HUB). 신고 전에는 원자료(부동산공시가격알리미·홈택스)로 다시 확인하세요.
