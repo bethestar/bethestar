@@ -17,21 +17,23 @@ export default async function MyPostsPage({ searchParams }: { searchParams: Prom
     `flex-1 border-b-2 py-2.5 text-center text-sm font-semibold ${on ? "border-brand-600 text-brand-700" : "border-transparent text-gray-500"}`;
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-8">
-      <h1 className="text-2xl font-extrabold text-gray-900">내 글</h1>
-      <div className="mt-4 flex border-b border-gray-200">
-        <Link href="/me/posts" className={tabClass(!showComments && !showReceived)}>쓴 글</Link>
-        <Link href="/me/posts?tab=comments" className={tabClass(showComments)}>쓴 댓글</Link>
-        <Link href="/me/posts?tab=received" className={tabClass(showReceived)}>받은 댓글</Link>
-      </div>
-      <div className="mt-2">
-        {showReceived ? (
-          <Received userId={me.id} />
-        ) : showComments ? (
-          <MyComments userId={me.id} />
-        ) : (
-          <PostList posts={await getMyPosts(me.id)} emptyText="아직 쓴 글이 없어요." />
-        )}
+    <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
+      <div className="max-w-2xl">
+        <h1 className="text-2xl font-extrabold text-gray-900">내 글</h1>
+        <div className="mt-4 flex border-b border-gray-200">
+          <Link href="/me/posts" className={tabClass(!showComments && !showReceived)}>쓴 글</Link>
+          <Link href="/me/posts?tab=comments" className={tabClass(showComments)}>쓴 댓글</Link>
+          <Link href="/me/posts?tab=received" className={tabClass(showReceived)}>받은 댓글</Link>
+        </div>
+        <div className="mt-2">
+          {showReceived ? (
+            <Received userId={me.id} />
+          ) : showComments ? (
+            <MyComments userId={me.id} />
+          ) : (
+            <PostList posts={await getMyPosts(me.id)} emptyText="아직 쓴 글이 없어요." />
+          )}
+        </div>
       </div>
     </div>
   );
