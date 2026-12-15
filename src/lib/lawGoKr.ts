@@ -745,13 +745,14 @@ export async function getCasesByTier(
 }
 
 // ───────────────────────── 법령해석 (국세청·행정안전부) ─────────────────────────
-// 법제처 Open API 의 중앙부처 1차 해석: 국세청 target=ntsCgmExpc, 행정안전부(지방세) target=moisCgmExpc.
+// 법제처 Open API 의 중앙부처 1차 해석: 국세청 target=ntsCgmExpc, 행정안전부(지방세) target=moisCgmExpc,
+// 기획재정부(재정경제부) target=moefCgmExpc (목록만 제공, 본문 API 없음).
 // 검색 변수: query, search(1 안건명 기본 / 2 본문), sort(lasc·ldes·dasc·ddes), display, page.
 // 국세청 해석은 법제처 API 로 본문을 받을 수 없어 국세법령정보시스템(taxlaw.nts.go.kr) 상세 링크로 연다.
 // 행정안전부 해석은 lawService.do target=moisCgmExpc 로 본문(질의요지·회답·이유)을 받는다.
 
-export type InterpAgency = "nts" | "mois";
-const INTERP_TARGET: Record<InterpAgency, string> = { nts: "ntsCgmExpc", mois: "moisCgmExpc" };
+export type InterpAgency = "nts" | "mois" | "moef";
+const INTERP_TARGET: Record<InterpAgency, string> = { nts: "ntsCgmExpc", mois: "moisCgmExpc", moef: "moefCgmExpc" };
 
 export interface InterpSummary {
   id: string; // 법령해석일련번호
@@ -785,29 +786,35 @@ function dotDate(v: unknown): string {
   return m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : s;
 }
 
-/** 국세법령정보시스템 상세 주소만 바깥 링크로 쓴다 (법제처 DRF 주소에는 인증값이 섞여 있어 쓰지 않는다). */
+/**
+ * 국세법령정보시스템·기획재정부 누리집 상세 주소만 바깥 링크로 쓴다
+ * (법제처 DRF 주소에는 인증값이 섞여 있어 쓰지 않는다).
+ */
 function safeTaxlawUrl(v: unknown): string {
   const s = String(v ?? "").trim();
-  return /^https:\/\/taxlaw\.nts\.go\.kr\/[^\s"<>]*$/.test(s) ? s : "";
+  return /^https:\/\/(taxlaw\.nts\.go\.kr|(www\.)?moef\.go\.kr)\/[^\s"<>]*$/.test(s) ? s : "";
 }
 
+/** body=true 면 본문까지 찾는다(search=2). 기본은 안건명(search=1). */
 export function searchInterpretations(
   agency: InterpAgency,
   query: string,
   sort: ListSort,
   page = 1,
   perPage = 20,
+  body = false,
 ): Promise<InterpList> {
-  return cached(`interp:${agency}:${query}:${sort}:${page}:${perPage}`, 6 * 60 * 60 * 1000, () =>
-    searchInterpretationsShared(agency, query, sort, page, perPage),
+  return cached(`interp:${agency}:${body ? "body" : "title"}:${query}:${sort}:${page}:${perPage}`, 6 * 60 * 60 * 1000, () =>
+    searchInterpretationsShared(agency, query, sort, page, perPage, body),
   );
 }
 
 const searchInterpretationsShared = unstable_cache(
-  async (agency: InterpAgency, query: string, sort: ListSort, page: number, perPage: number): Promise<InterpList> => {
+  async (agency: InterpAgency, query: string, sort: ListSort, page: number, perPage: number, body: boolean): Promise<InterpList> => {
     const json = await drf("lawSearch.do", {
       target: INTERP_TARGET[agency],
       query,
+      search: body ? 2 : 1,
       sort: sort === "old" ? "dasc" : "ddes",
       display: perPage,
       page,
@@ -823,7 +830,7 @@ const searchInterpretationsShared = unstable_cache(
     }));
     return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
   },
-  ["law-go-kr", "interp-search", "v1"],
+  ["law-go-kr", "interp-search", "v2"],
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
 
