@@ -9,6 +9,8 @@ import CommentForm from "./CommentForm";
 import CommentList from "./CommentList";
 import LikeButton from "./LikeButton";
 import DeletePostButton from "./DeletePostButton";
+import RefText, { RefChips } from "@/components/community/RefText";
+import { getRefFinder } from "@/lib/communityLawCatalog";
 
 export async function generateMetadata({ params }: { params: Promise<{ postId: string }> }) {
   const { postId } = await params;
@@ -37,10 +39,14 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
 
   // 글 내용(본문·댓글)은 회원만. 로그아웃이면 제목·글쓴이까지만 보이고 본문 자리에 로그인 안내.
   const membersOnly = !me || post.bodyHidden;
-  const [comments, liked] = await Promise.all([
+  const [rawComments, liked] = await Promise.all([
     membersOnly ? Promise.resolve([]) : getComments(postId),
     me ? hasLiked(postId, me.id) : Promise.resolve(false),
   ]);
+  // 본문·댓글 속 근거 조문("소득세법 시행령 제154조제1항", "소령 154조")·사건번호에 링크를 건다
+  const finder = getRefFinder();
+  const bodyRefs = membersOnly ? [] : finder.find(post.body);
+  const comments = rawComments.map((c) => (c.deleted ? c : { ...c, refs: finder.find(c.body) }));
   const loginHref = `/login?next=${here}`;
 
   return (
@@ -61,9 +67,14 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
         {membersOnly ? (
           <MembersGate kind="login" next={here} />
         ) : (
-          <div className="mt-6 whitespace-pre-wrap break-words border-t border-gray-100 pt-6 text-[16px] leading-relaxed text-gray-900">
-            {post.body}
-          </div>
+          <>
+            <RefText
+              text={post.body}
+              refs={bodyRefs}
+              className="mt-6 whitespace-pre-wrap break-words border-t border-gray-100 pt-6 text-[16px] leading-relaxed text-gray-900"
+            />
+            <RefChips refs={bodyRefs} />
+          </>
         )}
 
         <div className="mt-8 flex items-center justify-center gap-3">

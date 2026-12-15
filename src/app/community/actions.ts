@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { communityCategories } from "@/lib/menuData";
 import { QNA_TAGS, SEMUSA_BOARD } from "@/lib/community";
+import { articleKeys } from "@/lib/communityRefs";
+import { getRefFinder } from "@/lib/communityLawCatalog";
 
 export interface FormState {
   error?: string;
@@ -19,6 +21,31 @@ async function requireUser() {
 }
 
 /** 약관 동의 기록이 없는 회원은 글·댓글을 쓰기 전에 동의 화면(/agree)으로 보낸다 */
+type Supa = NonNullable<Awaited<ReturnType<typeof createClient>>>;
+
+/**
+ * 세무 Q&A 글·댓글의 근거 조문을 post_refs 에 다시 적는다(법령 화면 "Q&A n" 칩이 센다, DB 0013).
+ * 본문에서 찾은 조문을 조 단위로 적고, 예전 것은 지운다. 표가 아직 없거나 실패해도 글 저장은 그대로 둔다.
+ */
+async function syncRefs(supabase: Supa, boardId: string, postId: number, commentId: number | null, body: string | null) {
+  if (boardId !== "qna") return;
+  // 폼의 게시판 값만 믿지 않고 실제 글의 게시판을 다시 본다
+  const { data: post } = await supabase.from("posts").select("board_id").eq("id", postId).maybeSingle();
+  if (post?.board_id !== "qna") return;
+  let del = supabase.from("post_refs").delete().eq("post_id", postId);
+  del = commentId === null ? del.is("comment_id", null) : del.eq("comment_id", commentId);
+  const { error: delErr } = await del;
+  if (delErr) {
+    console.error("[community] post_refs delete failed:", delErr.code, delErr.message);
+    return;
+  }
+  const keys = body ? articleKeys(getRefFinder().find(body)).slice(0, 30) : [];
+  if (!keys.length) return;
+  const rows = keys.map((k) => ({ post_id: postId, comment_id: commentId, doc_id: k.docId, anchor: k.anchor }));
+  const { error } = await supabase.from("post_refs").insert(rows);
+  if (error) console.error("[community] post_refs insert failed:", error.code, error.message);
+}
+
 function requireAgreed(user: { user_metadata?: Record<string, unknown> }, back: string) {
   if (!user.user_metadata?.terms_agreed_at) redirect(`/agree?next=${encodeURIComponent(back)}`);
 }
@@ -49,6 +76,7 @@ export async function createPost(_prev: FormState, form: FormData): Promise<Form
     if (boardId === SEMUSA_BOARD && error?.code === "42501") return { error: "세무사 회원만 글을 쓸 수 있어요." };
     return { error: "글을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
   }
+  await syncRefs(supabase, boardId, Number(data.id), null, body);
 
   revalidatePath("/community", "layout");
   revalidatePath("/");
@@ -71,11 +99,12 @@ export async function addComment(_prev: FormState, form: FormData): Promise<Form
 
   // 답글에 단 답글은 DB(0006 트리거)가 맨 위 댓글 아래로 붙인다
   const row = { post_id: Number(postId), body, author_id: user.id, ...(parentRaw ? { parent_id: Number(parentRaw) } : {}) };
-  const { error } = await supabase.from("comments").insert(row);
-  if (error) {
-    console.error("[community] comment insert failed:", error.code, error.message);
+  const { data: added, error } = await supabase.from("comments").insert(row).select("id").single();
+  if (error || !added) {
+    if (error) console.error("[community] comment insert failed:", error.code, error.message);
     return { error: parentRaw ? "답글을 저장하지 못했어요." : "댓글을 저장하지 못했어요." };
   }
+  await syncRefs(supabase, boardId, Number(postId), Number(added.id), body);
   revalidatePath(`/community/${boardId}/${postId}`);
   return {};
 }
@@ -138,6 +167,7 @@ export async function updatePost(_prev: FormState, form: FormData): Promise<Form
     if (error) console.error("[community] post update failed:", error.code, error.message);
     return { error: "글을 고치지 못했어요." };
   }
+  await syncRefs(supabase, boardId, Number(postId), null, body);
   revalidatePath("/community", "layout");
   redirect(`/community/${boardId}/${postId}`);
 }
@@ -166,6 +196,7 @@ export async function updateComment(_prev: FormState, form: FormData): Promise<F
     if (error) console.error("[community] comment update failed:", error.code, error.message);
     return { error: "고치지 못했어요." };
   }
+  await syncRefs(supabase, boardId, Number(postId), Number(commentId), body);
   revalidatePath(`/community/${boardId}/${postId}`);
   return { ok: true };
 }
@@ -193,6 +224,8 @@ export async function deleteComment(form: FormData) {
   const { count } = await supabase.from("comments").select("id", { count: "exact", head: true }).eq("parent_id", id);
   if ((count ?? 0) > 0) {
     await supabase.from("comments").update({ deleted: true }).eq("id", id).eq("author_id", user.id);
+    // 남은 자리의 근거는 지운다(댓글을 아주 지우면 DB가 같이 지운다)
+    await syncRefs(supabase, boardId, Number(postId), id, null);
   } else {
     await supabase.from("comments").delete().eq("id", id).eq("author_id", user.id);
     if (target.parent_id) {

@@ -6,6 +6,7 @@ import type { Comment } from "@/lib/communityShared";
 import { deleteComment } from "@/app/community/actions";
 import CommentForm from "./CommentForm";
 import CommentEditForm from "./CommentEditForm";
+import RefText from "@/components/community/RefText";
 
 /**
  * 댓글 목록. 답글은 한 단까지: 댓글 바로 아래에 들여 쓴다.
@@ -92,7 +93,7 @@ export default function CommentList({
           <CommentEditForm commentId={c.id} postId={postId} boardId={boardId} body={c.body} onDone={stopEdit} />
         ) : (
           <>
-            <p className="mt-1 whitespace-pre-wrap break-words text-[15px] text-gray-900">{c.body}</p>
+            <RefText text={c.body} refs={c.refs ?? []} className="mt-1 whitespace-pre-wrap break-words text-[15px] text-gray-900" />
             <div className="mt-1.5 flex items-center gap-3">
               {replyButton(rootId, mention)}
               {ownButtons(c)}
