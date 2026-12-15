@@ -26,6 +26,8 @@ interface Ctx {
   available: boolean;
   /** 나란히 보기를 켜면 왼쪽 목차 자리가 비므로, "목차" 버튼이 같은 목차를 겹쳐 띄운다 */
   pcToc: ReactNode;
+  /** 목차 창 머리에 쓰는 조문 수 */
+  tocCount?: number;
 }
 const SideCtx = createContext<Ctx | null>(null);
 
@@ -41,6 +43,7 @@ export function SideLayout({
   execPath,
   mobileToc,
   pcToc,
+  tocCount,
   children,
 }: {
   /** 통칙·집행기준 데이터의 메뉴 id (income-tax 등). 없으면 나란히 보기를 쓰지 않는다 */
@@ -53,6 +56,7 @@ export function SideLayout({
   execPath?: string;
   mobileToc: ReactNode;
   pcToc: ReactNode;
+  tocCount?: number;
   children: ReactNode;
 }) {
   const available = Boolean(menuId && byArticle && Object.keys(byArticle).length > 0);
@@ -93,7 +97,7 @@ export function SideLayout({
 
   const side = available && on;
   return (
-    <SideCtx.Provider value={{ on: side, setOn, available, pcToc }}>
+    <SideCtx.Provider value={{ on: side, setOn, available, pcToc, tocCount }}>
       <div className={side ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8" : "lg:grid lg:grid-cols-[16rem_1fr] lg:gap-10"}>
         {mobileToc}
         {!side && pcToc}
@@ -149,11 +153,12 @@ export function SideTocButton() {
       {open &&
         createPortal(
         <div className="fixed inset-0 z-40 hidden lg:block" onClick={() => setOpen(false)}>
-          <div className="absolute inset-0 bg-black/20" aria-hidden="true" />
+          <div className="absolute inset-0 bg-gray-900/10" aria-hidden="true" />
           <div
             role="dialog"
             aria-label="조문 목차"
-            className="absolute bottom-0 left-0 w-80 overflow-hidden bg-white px-4 shadow-xl"
+            // 목차 상자(aside)를 창 높이에 맞춰 채우고, 상자 안 "목차 · N개 조문" 줄은 머리와 겹쳐 숨긴다
+            className="absolute bottom-0 left-0 flex w-[21rem] flex-col border-r border-gray-200 bg-white px-4 shadow-[8px_0_24px_-12px_rgba(0,0,0,0.18)] [&_[data-toc-count]]:hidden [&>aside]:min-h-0 [&>aside]:flex-1 [&>aside>div]:static [&>aside>div]:h-full [&>aside>div]:max-h-none"
             style={{ top: "var(--law-sticky-bottom, 8rem)" }}
             onClick={(e) => {
               e.stopPropagation();
@@ -161,10 +166,20 @@ export function SideTocButton() {
               if ((e.target as HTMLElement).closest("a")) setOpen(false);
             }}
           >
-            <div className="flex items-center justify-between pb-1 pt-3">
-              <span className="text-sm font-semibold text-gray-900">목차</span>
-              <button type="button" onClick={() => setOpen(false)} aria-label="목차 닫기" className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
-                ✕
+            <div className="flex items-center justify-between pb-2.5 pr-1 pt-3.5">
+              <p className="text-sm font-semibold text-gray-900">
+                목차
+                {c.tocCount ? <span className="ml-1.5 text-xs font-normal text-gray-400">{c.tocCount}개 조문</span> : null}
+              </p>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="목차 닫기"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              >
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                  <path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" />
+                </svg>
               </button>
             </div>
             {c.pcToc}

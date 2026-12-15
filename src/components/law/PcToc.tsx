@@ -61,10 +61,18 @@ export default function PcToc({ items }: { items: PcTocItem[] }) {
   }, [current]);
 
   return (
-    <ul ref={listRef} className="space-y-0.5 text-sm">
+    <ul ref={listRef} className="text-[13px] leading-snug">
       {items.map((item) =>
         item.kind === "heading" ? (
-          <li key={item.key} className={`pt-3 pb-1 font-semibold text-gray-800 ${item.level >= 2 ? "pl-2 text-xs text-gray-600" : ""}`}>
+          <li
+            key={item.key}
+            title={item.text}
+            className={
+              item.level >= 2
+                ? "line-clamp-2 px-2 pb-1 pt-2.5 text-xs font-medium text-gray-500"
+                : "line-clamp-2 border-t border-gray-100 px-2 pb-1.5 pt-3.5 text-[13px] font-semibold text-gray-900 first:border-t-0 first:pt-1"
+            }
+          >
             {item.text}
           </li>
         ) : (
@@ -73,11 +81,11 @@ export default function PcToc({ items }: { items: PcTocItem[] }) {
               href={`#${item.anchor}`}
               data-anchor={item.anchor}
               aria-current={current === item.anchor ? "location" : undefined}
-              className={`block truncate rounded px-2 py-1 hover:bg-brand-50 hover:text-brand-700 ${
-                current === item.anchor ? "bg-brand-100 font-semibold text-brand-800" : "text-gray-600"
+              className={`block truncate rounded-md px-2 py-[5px] transition-colors ${
+                current === item.anchor ? "bg-brand-50 font-semibold text-brand-700" : "text-gray-700 hover:bg-gray-50 hover:text-gray-900"
               }`}
             >
-              <span className={`mr-1 ${current === item.anchor ? "text-brand-700" : "text-gray-400"}`}>{item.label}</span>
+              <span className={`mr-1.5 tabular-nums ${current === item.anchor ? "text-brand-600" : "text-gray-400"}`}>{item.label}</span>
               {item.title}
             </a>
           </li>

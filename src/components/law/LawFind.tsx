@@ -162,8 +162,12 @@ export default function LawFind({ anchors, media }: { anchors: string[]; media: 
           e.preventDefault();
           submit();
         }}
-        className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white pl-3 pr-1 focus-within:border-brand-400"
+        className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white pl-3 pr-1 focus-within:border-brand-400"
       >
+        <svg className="h-4 w-4 shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+        </svg>
         <input
           ref={inputRef}
           value={q}
@@ -188,17 +192,17 @@ export default function LawFind({ anchors, media }: { anchors: string[]; media: 
           onClick={() => jump(idx - 1)}
           disabled={!matches.length}
           aria-label="이전 조문"
-          className="h-8 w-7 shrink-0 rounded text-gray-500 hover:bg-gray-100 disabled:opacity-30"
+          className="h-7 w-7 shrink-0 rounded-md text-gray-500 hover:bg-gray-100 disabled:opacity-30"
         >
-          ▲
+          <svg className="mx-auto h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M6 15l6-6 6 6" /></svg>
         </button>
         <button
           type="submit"
           disabled={!q.trim()}
           aria-label="다음 조문"
-          className="h-8 w-7 shrink-0 rounded text-gray-500 hover:bg-gray-100 disabled:opacity-30"
+          className="h-7 w-7 shrink-0 rounded-md text-gray-500 hover:bg-gray-100 disabled:opacity-30"
         >
-          ▼
+          <svg className="mx-auto h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" /></svg>
         </button>
       </form>
     </div>
