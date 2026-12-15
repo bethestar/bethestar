@@ -50,6 +50,11 @@ async function getText(url: string): Promise<string> {
     const res = await fetch(url, { cache: "no-store", signal: ac.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.text();
+  } catch (e) {
+    // 주소에 키가 들어 있으니 호스트·경로만 남긴다.
+    const u = new URL(url);
+    console.warn(`[tax-news] ${u.host}${u.pathname} 요청 실패:`, e instanceof Error ? e.message : e);
+    throw e;
   } finally {
     clearTimeout(timer);
   }
@@ -88,9 +93,12 @@ export const getMofePress = unstable_cache(
     try {
       json = JSON.parse(text);
     } catch {
+      console.warn("[tax-news] 재정경제부 응답이 JSON 아님:", text.slice(0, 200));
       throw new Error("재정경제부 응답을 읽지 못함(활용신청 승인 여부 확인)");
     }
-    return findItems(json)
+    const items = findItems(json);
+    if (!items.length) console.warn("[tax-news] 재정경제부 목록 0건:", text.slice(0, 300));
+    return items
       .map((i) => {
         const id = String(i.itemId ?? "").trim();
         return {
@@ -106,7 +114,7 @@ export const getMofePress = unstable_cache(
       .map((p) => ({ id: p.id, title: p.title, dept: p.dept, date: p.date, url: p.url }))
       .sort((a, b) => b.date.localeCompare(a.date));
   },
-  ["tax-news", "mofe-press", "v1"],
+  ["tax-news", "mofe-press", "v2"],
   { revalidate: 3600 },
 );
 
@@ -129,7 +137,10 @@ export const getLegisNotices = unstable_cache(
     const oc = (process.env.LAWMAKING_OC ?? "").trim();
     if (!oc) throw new Error("LAWMAKING_OC 없음");
     const xml = await getText(`https://opinion.lawmaking.go.kr/rest/ogLmPp.xml?${new URLSearchParams({ OC: oc, diff: "0" })}`);
-    if (/<retMsg>\s*\d+\s*<\/retMsg>/.test(xml) && !xml.includes("<ogLmPpSeq>")) throw new Error("입법예고 API 인증 실패");
+    if (/<retMsg>\s*\d+\s*<\/retMsg>/.test(xml) && !xml.includes("<ogLmPpSeq>")) {
+      console.warn("[tax-news] 입법예고 API 거절:", xml.slice(0, 200));
+      throw new Error("입법예고 API 인증 실패");
+    }
     const names = taxNames();
     return xml
       .split("<ogLmPpSeq>")
@@ -149,7 +160,7 @@ export const getLegisNotices = unstable_cache(
       .filter((n) => n.id && n.title && startsWithTaxName(n.title, names))
       .sort((a, b) => a.end.localeCompare(b.end));
   },
-  ["tax-news", "legis-notices", "v1"],
+  ["tax-news", "legis-notices", "v2"],
   { revalidate: 3600 },
 );
 
