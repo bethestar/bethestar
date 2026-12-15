@@ -203,6 +203,7 @@ async function TabContent({
               rulesPath: `${basePath}?tab=${RULES_TAB}`,
               execPath: `${basePath}?tab=${EXEC_TAB}`,
               rulesLabel: categoryId === "local-tax" ? "운영예규" : "기본통칙",
+              menuId: lawId,
             }
           }
           delegationHrefs={{ decree: `${basePath}?tab=decree`, rule: `${basePath}?tab=rule` }}

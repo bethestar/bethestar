@@ -160,6 +160,17 @@ function Rule({
   );
 }
 
+/** 통칙·집행기준 한 항목의 본문 문단들 (법령 화면 "나란히 보기" 칸에서도 쓴다) */
+export function RuleParagraphs({ paragraphs }: { paragraphs: RuleParagraph[] }) {
+  return (
+    <>
+      {paragraphs.map((p, i) => (
+        <Paragraph key={i} p={p} />
+      ))}
+    </>
+  );
+}
+
 function Paragraph({ p }: { p: RuleParagraph }) {
   if (typeof p === "string") {
     return <p className={/^\d+(?:의\d+)?\.\s|^[가-힣]\.\s|^\(\d+\)/.test(p) ? "pl-5" : ""}>{renderParagraph(p)}</p>;

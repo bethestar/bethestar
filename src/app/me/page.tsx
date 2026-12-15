@@ -10,7 +10,7 @@ export const metadata = { title: "내 정보 | 세무인" };
 const MENU = [
   { href: "/me/posts", label: "내가 쓴 글·댓글" },
   { href: "/me/notifications", label: "알림" },
-  { href: "/me/bookmarks", label: "즐겨찾기 (법령·판례)" },
+  { href: "/me/bookmarks", label: "즐겨찾기·메모 (법령·판례)" },
 ];
 
 export default async function MePage() {
