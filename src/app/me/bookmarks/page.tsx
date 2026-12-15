@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient, getMe } from "@/lib/supabase/server";
@@ -46,7 +47,7 @@ export default async function BookmarksPage({ searchParams }: { searchParams: Pr
   const rows = (data ?? []) as Row[];
   
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-8">
+    <Shell>
       <Header kind={kind} />
       {error ? (
         <p className="py-16 text-center text-sm text-gray-500">즐겨찾기를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.</p>
@@ -97,7 +98,7 @@ export default async function BookmarksPage({ searchParams }: { searchParams: Pr
           </button>
         </form>
       )}
-    </div>
+    </Shell>
   );
 }
 
@@ -135,7 +136,7 @@ async function MemoList({ userId, supabase }: { userId: string; supabase: NonNul
   if (error) console.error("memos load failed", error.message);
   const rows = (data ?? []) as MemoRow[];
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-8">
+    <Shell>
       <Header kind="memo" />
       {error ? (
         <p className="py-16 text-center text-sm text-gray-500">메모를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.</p>
@@ -160,6 +161,15 @@ async function MemoList({ userId, supabase }: { userId: string; supabase: NonNul
           ))}
         </ol>
       )}
+    </Shell>
+  );
+}
+
+/** 다른 내 정보 화면과 같은 바깥 틀 (헤더 폭에 맞춘 왼쪽 정렬) */
+function Shell({ children }: { children: ReactNode }) {
+  return (
+    <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
+      <div className="max-w-2xl">{children}</div>
     </div>
   );
 }

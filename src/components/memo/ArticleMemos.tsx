@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { supabaseReady } from "@/lib/supabase/config";
 
@@ -119,7 +120,8 @@ export function MemoScope({ prefix, children }: { prefix: string; children: Reac
 /** 조문 제목 옆 연필 칩. 로그인한 회원에게만 보인다. */
 export function MemoChip({ refKey, label }: { refKey: string; label: string }) {
   const c = useContext(MemoCtx);
-  if (!supabaseReady || !c || !c.signedIn) return null;
+  // 로그인 전에도 보인다. 누르면 조문 아래에 "회원만 쓸 수 있어요" 안내가 열린다(MemoBox).
+  if (!supabaseReady || !c) return null;
   const has = c.memos?.has(refKey) ?? false;
   const open = c.editing === refKey;
   return (
@@ -128,7 +130,7 @@ export function MemoChip({ refKey, label }: { refKey: string; label: string }) {
       onClick={() => c.setEditing(open ? null : refKey)}
       aria-expanded={open}
       aria-label={has ? `${label} 메모 고치기` : `${label}에 메모 쓰기`}
-      title={has ? "메모 고치기" : "메모 쓰기"}
+      title={!c.signedIn ? "메모 (회원 전용)" : has ? "메모 고치기" : "메모 쓰기"}
       className={`ml-1 inline-flex shrink-0 items-center rounded-full p-1 align-middle transition-colors print:hidden ${
         has ? "text-amber-600" : "text-gray-300 hover:text-amber-600"
       }`}
@@ -146,7 +148,8 @@ export function MemoBox({ refKey, title, hash }: { refKey: string; title: string
   const c = useContext(MemoCtx);
   const memo = c?.memos?.get(refKey);
   const editing = c?.editing === refKey;
-  if (!c || !c.signedIn || (!memo && !editing)) return null;
+  if (!c || (!memo && !editing)) return null;
+  if (!c.signedIn) return <MemoLoginNotice hash={hash} onClose={() => c.setEditing(null)} />;
 
   return (
     <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-sm print:hidden">
@@ -167,6 +170,27 @@ export function MemoBox({ refKey, title, hash }: { refKey: string; title: string
       ) : (
         <p className="whitespace-pre-wrap leading-relaxed text-stone-700 [overflow-wrap:anywhere]">{memo?.body}</p>
       )}
+    </div>
+  );
+}
+
+/** 로그인 전에 연필을 눌렀을 때: 회원만 쓸 수 있다는 안내 */
+function MemoLoginNotice({ hash, onClose }: { hash: string; onClose: () => void }) {
+  const next = typeof location === "undefined" ? "/" : `${location.pathname}${location.search}#${hash}`;
+  return (
+    <div role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-sm print:hidden">
+      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">회원 전용</span>
+      <span className="text-stone-700">로그인하면 조문마다 나만 보는 메모를 남길 수 있어요.</span>
+      <span className="flex-1" />
+      <Link href={`/login?next=${encodeURIComponent(next)}`} className="rounded-full bg-brand-600 px-3 py-1 text-xs font-semibold text-white hover:bg-brand-700">
+        로그인
+      </Link>
+      <Link href="/signup" className="rounded-full border border-gray-300 bg-white px-3 py-1 text-xs text-gray-700 hover:border-brand-300 hover:text-brand-700">
+        회원가입
+      </Link>
+      <button type="button" onClick={onClose} aria-label="안내 닫기" className="rounded px-1.5 py-0.5 text-xs text-stone-500 hover:bg-amber-100">
+        닫기
+      </button>
     </div>
   );
 }
