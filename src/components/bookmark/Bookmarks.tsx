@@ -135,7 +135,7 @@ export function BookmarkStar({ item, withLabel = false }: { item: BookmarkItem; 
       className={`inline-flex shrink-0 items-center gap-1 rounded-full align-middle transition-colors print:hidden ${
         withLabel
           ? `border px-3 py-1 text-sm ${on ? "border-brand-500 bg-brand-50 text-brand-700" : "border-gray-300 text-gray-600 hover:border-brand-300 hover:text-brand-700"}`
-          : `ml-1.5 p-1 ${on ? "text-brand-600" : "text-gray-500 hover:text-brand-600"}`
+          : `ml-1.5 p-1 ${on ? "text-brand-600" : "text-gray-400 hover:text-brand-600"}`
       }`}
     >
       <svg viewBox="0 0 24 24" className={icon} aria-hidden="true" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.8}>

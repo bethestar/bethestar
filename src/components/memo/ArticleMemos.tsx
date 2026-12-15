@@ -132,7 +132,7 @@ export function MemoChip({ refKey, label }: { refKey: string; label: string }) {
       aria-label={has ? `${label} 메모 고치기` : `${label}에 메모 쓰기`}
       title={!c.signedIn ? "메모 (회원 전용)" : has ? "메모 고치기" : "메모 쓰기"}
       className={`ml-1 inline-flex shrink-0 items-center rounded-full p-1 align-middle transition-colors print:hidden ${
-        has ? "text-amber-600" : "text-gray-500 hover:text-amber-600"
+        has ? "text-amber-600" : "text-gray-400 hover:text-amber-600"
       }`}
     >
       <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round">
