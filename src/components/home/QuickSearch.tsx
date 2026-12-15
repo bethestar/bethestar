@@ -17,12 +17,14 @@ interface Entry {
   href: string;
 }
 
-// 검색창: 분야(통합·법령·판례·커뮤니티)를 골라 /search 결과 화면으로 간다.
+// 검색창: 분야(통합·법령·판례·조세심판원·해석·커뮤니티)를 골라 /search 결과 화면으로 간다.
 // 입력하는 동안에는 사이트 안의 법령·계산기·서식·커뮤니티 메뉴를 이름으로 바로가기로 보여 준다.
 const SEARCH_TYPES = [
   { id: "all", label: "통합" },
   { id: "law", label: "법령" },
   { id: "case", label: "판례" },
+  { id: "tribunal", label: "조세심판원" },
+  { id: "interp", label: "해석" },
   { id: "post", label: "커뮤니티" },
 ] as const;
 
@@ -46,7 +48,8 @@ function SyncFromUrl({ onSync }: { onSync: (q: string, type: SearchType) => void
   const pathname = usePathname();
   const params = useSearchParams();
   const q = pathname === "/search" ? (params.get("q") ?? "") : null;
-  const t = params.get("type");
+  // 예전 주소(type=case&court=tribunal)는 조세심판원으로 본다.
+  const t = params.get("type") === "case" && params.get("court") === "tribunal" ? "tribunal" : params.get("type");
   useEffect(() => {
     if (q === null) return;
     onSync(q, SEARCH_TYPES.some((x) => x.id === t) ? (t as SearchType) : "all");
@@ -99,7 +102,7 @@ function TypeMenu({ value, onChange }: { value: SearchType; onChange: (t: Search
         <ul
           role="listbox"
           aria-label="검색 분야"
-          className="absolute left-0 top-full z-40 mt-2 w-32 overflow-hidden rounded-xl bg-white py-1.5 shadow-[0_6px_24px_rgba(0,0,0,0.12)]"
+          className="absolute left-0 top-full z-40 mt-2 w-36 overflow-hidden rounded-xl bg-white py-1.5 shadow-[0_6px_24px_rgba(0,0,0,0.12)]"
         >
           {SEARCH_TYPES.map((t) => {
             const on = t.id === value;

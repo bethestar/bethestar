@@ -6,14 +6,17 @@ import {
   lawApiConfigured,
   lawPublicUrl,
   searchCasesByCourt,
+  searchInterpretations,
   searchLaws,
   searchTribunal,
   type CaseList,
+  type InterpList,
   type LawHit,
   type TribunalList,
 } from "@/lib/lawGoKr";
 import {
   CASE_COURTS,
+  INTERP_AGENCIES,
   SEARCH_TYPES,
   cleanQuery,
   queryTerms,
@@ -25,6 +28,7 @@ import {
   strictCaseQuery,
   type ArticleHit,
   type CaseCourtTab,
+  type InterpAgencyTab,
   type SearchType,
 } from "@/lib/siteSearch";
 import PostList from "@/components/community/PostList";
@@ -53,15 +57,27 @@ function href(q: string, type: SearchType, extra: Record<string, string | number
   return `/search?${sp}`;
 }
 
-/** /search?q=검색어&type=all|law|case|post&court=supreme|lower|tribunal&page=1 */
+/** 판례 목록이 받는 출처: 판례 탭의 법원 칩 + 조세심판원 탭. */
+type CaseSource = CaseCourtTab | "tribunal";
+const SOURCE_LABEL: Record<CaseSource, string> = { supreme: "대법원", lower: "하급심", tribunal: "조세심판원" };
+
+/** /search?q=검색어&type=all|law|case|tribunal|interp|post&court=supreme|lower&agency=nts|mois&page=1
+ *  (예전 주소 type=case&court=tribunal 은 조세심판원 탭으로 본다) */
 export default async function SearchPage({ searchParams }: { searchParams: SearchParams }) {
   await connection();
   const sp = await searchParams;
   const q = cleanQuery(one(sp.q));
   const typeRaw = one(sp.type);
-  const type: SearchType = SEARCH_TYPES.some((t) => t.id === typeRaw) ? (typeRaw as SearchType) : "all";
   const courtRaw = one(sp.court);
+  const type: SearchType =
+    typeRaw === "case" && courtRaw === "tribunal"
+      ? "tribunal"
+      : SEARCH_TYPES.some((t) => t.id === typeRaw)
+        ? (typeRaw as SearchType)
+        : "all";
   const court: CaseCourtTab = CASE_COURTS.some((c) => c.id === courtRaw) ? (courtRaw as CaseCourtTab) : "supreme";
+  const agencyRaw = one(sp.agency);
+  const agency: InterpAgencyTab = INTERP_AGENCIES.some((a) => a.id === agencyRaw) ? (agencyRaw as InterpAgencyTab) : "nts";
   const page = Math.max(1, Math.min(200, parseInt(one(sp.page) || "1", 10) || 1));
   const terms = queryTerms(q);
 
@@ -103,9 +119,29 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
               <LawPreview q={q} terms={terms} />
             </Suspense>
           </Section>
-          <Section title="판례 · 대법원" more={href(q, "case")}>
+          <Section title="판례" more={href(q, "case")}>
+            <SubHead title="대법원" more={href(q, "case")} />
             <Suspense fallback={<Loading />}>
               <CaseResults q={q} terms={terms} court="supreme" page={1} perPage={PREVIEW} />
+            </Suspense>
+            <SubHead title="하급심" more={href(q, "case", { court: "lower" })} />
+            <Suspense fallback={<Loading />}>
+              <CaseResults q={q} terms={terms} court="lower" page={1} perPage={PREVIEW} />
+            </Suspense>
+          </Section>
+          <Section title="조세심판원" more={href(q, "tribunal")}>
+            <Suspense fallback={<Loading />}>
+              <CaseResults q={q} terms={terms} court="tribunal" page={1} perPage={PREVIEW} />
+            </Suspense>
+          </Section>
+          <Section title="해석" more={href(q, "interp")}>
+            <SubHead title="국세청" more={href(q, "interp")} />
+            <Suspense fallback={<Loading />}>
+              <InterpResults q={q} terms={terms} agency="nts" page={1} perPage={PREVIEW} />
+            </Suspense>
+            <SubHead title="행정안전부(지방세)" more={href(q, "interp", { agency: "mois" })} />
+            <Suspense fallback={<Loading />}>
+              <InterpResults q={q} terms={terms} agency="mois" page={1} perPage={PREVIEW} />
             </Suspense>
           </Section>
           <Section title="커뮤니티 글" more={href(q, "post")}>
@@ -121,25 +157,24 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
         </Suspense>
       ) : type === "case" ? (
         <>
-          <ul className="mb-5 flex flex-wrap gap-2">
-            {CASE_COURTS.map((c) => (
-              <li key={c.id}>
-                <Link
-                  href={href(q, "case", c.id === "supreme" ? {} : { court: c.id })}
-                  aria-current={c.id === court ? "true" : undefined}
-                  className={`inline-flex h-9 items-center rounded-full border px-4 text-sm font-semibold ${
-                    c.id === court
-                      ? "border-brand-600 bg-brand-600 text-white"
-                      : "border-gray-300 text-gray-600 hover:border-brand-400 hover:text-brand-700"
-                  }`}
-                >
-                  {c.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Chips
+            items={CASE_COURTS.map((c) => ({ label: c.label, href: href(q, "case", c.id === "supreme" ? {} : { court: c.id }), on: c.id === court }))}
+          />
           <Suspense key={`case-${court}-${q}-${page}`} fallback={<Loading />}>
             <CaseResults q={q} terms={terms} court={court} page={page} perPage={PER_PAGE} paged />
+          </Suspense>
+        </>
+      ) : type === "tribunal" ? (
+        <Suspense key={`tribunal-${q}-${page}`} fallback={<Loading />}>
+          <CaseResults q={q} terms={terms} court="tribunal" page={page} perPage={PER_PAGE} paged />
+        </Suspense>
+      ) : type === "interp" ? (
+        <>
+          <Chips
+            items={INTERP_AGENCIES.map((a) => ({ label: a.label, href: href(q, "interp", a.id === "nts" ? {} : { agency: a.id }), on: a.id === agency }))}
+          />
+          <Suspense key={`interp-${agency}-${q}-${page}`} fallback={<Loading />}>
+            <InterpResults q={q} terms={terms} agency={agency} page={page} perPage={PER_PAGE} paged />
           </Suspense>
         </>
       ) : (
@@ -164,6 +199,38 @@ function Section({ title, more, children }: { title: string; more: string; child
       </div>
       {children}
     </section>
+  );
+}
+
+/** 통합검색 한 분야 안의 작은 제목(예: 판례 › 대법원). */
+function SubHead({ title, more }: { title: string; more: string }) {
+  return (
+    <div className="mt-4 flex items-center justify-between first:mt-2">
+      <h3 className="text-sm font-bold text-gray-700">{title}</h3>
+      <Link href={more} className="text-xs font-semibold text-gray-500 hover:text-brand-700">
+        더보기
+      </Link>
+    </div>
+  );
+}
+
+function Chips({ items }: { items: { label: string; href: string; on: boolean }[] }) {
+  return (
+    <ul className="mb-5 flex flex-wrap gap-2">
+      {items.map((c) => (
+        <li key={c.label}>
+          <Link
+            href={c.href}
+            aria-current={c.on ? "true" : undefined}
+            className={`inline-flex h-9 items-center rounded-full border px-4 text-sm font-semibold ${
+              c.on ? "border-brand-600 bg-brand-600 text-white" : "border-gray-300 text-gray-600 hover:border-brand-400 hover:text-brand-700"
+            }`}
+          >
+            {c.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -248,7 +315,10 @@ function SearchTipText() {
       <li>
         큰따옴표로 묶으면 <b>그 문구 그대로</b> 찾아요. 예) <code>&quot;1세대 1주택&quot;</code>
       </li>
-      <li>법령·판례는 국가법령정보센터에서, 커뮤니티 글은 세무인 게시판에서 찾아요. 판례는 최신 선고일 순이에요.</li>
+      <li>
+        법령·판례·조세심판원 결정·해석은 국가법령정보센터에서, 커뮤니티 글은 세무인 게시판에서 찾아요. 판례·결정·해석은 최신순이에요.
+      </li>
+      <li>해석은 국세청·행정안전부 해석의 제목(안건명)에서 찾아요. 국세청 해석 본문은 국세법령정보시스템에서 열려요.</li>
     </ul>
   );
 }
@@ -426,7 +496,7 @@ async function OtherLaws({ q, terms }: { q: string; terms: string[] }) {
 async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
   q: string;
   terms: string[];
-  court: CaseCourtTab;
+  court: CaseSource;
   page: number;
   perPage: number;
   paged?: boolean;
@@ -440,7 +510,7 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
   } catch (err) {
     return <Notice>{errorText(err)}</Notice>;
   }
-  const label = CASE_COURTS.find((c) => c.id === court)?.label ?? "";
+  const label = SOURCE_LABEL[court];
   if (!data.items.length) return <Notice>{label} 결과가 없어요.</Notice>;
   return (
     <>
@@ -482,9 +552,68 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
               </li>
             ))}
       </ul>
-      {paged && (
-        <Pager q={q} type="case" page={page} total={data.total} perPage={perPage} extra={court === "supreme" ? {} : { court }} />
-      )}
+      {paged &&
+        (court === "tribunal" ? (
+          <Pager q={q} type="tribunal" page={page} total={data.total} perPage={perPage} />
+        ) : (
+          <Pager q={q} type="case" page={page} total={data.total} perPage={perPage} extra={court === "supreme" ? {} : { court }} />
+        ))}
+    </>
+  );
+}
+
+// ───────────── 해석 (국세청·행정안전부) ─────────────
+
+async function InterpResults({ q, terms, agency, page, perPage, paged = false }: {
+  q: string;
+  terms: string[];
+  agency: InterpAgencyTab;
+  page: number;
+  perPage: number;
+  paged?: boolean;
+}) {
+  if (!lawApiConfigured()) return <Notice>국가법령정보 API가 설정되지 않았어요.</Notice>;
+  const label = INTERP_AGENCIES.find((a) => a.id === agency)?.label ?? "";
+  let data: InterpList;
+  try {
+    data = await searchInterpretations(agency, q, "new", page, perPage);
+  } catch (err) {
+    return <Notice>{errorText(err)}</Notice>;
+  }
+  if (!data.items.length) return <Notice>{label} 해석 결과가 없어요.</Notice>;
+  return (
+    <>
+      <p className="pt-2 text-sm text-gray-500">
+        {label} {data.total.toLocaleString("ko-KR")}건 · 최신순
+      </p>
+      <ul>
+        {data.items.map((d) => {
+          const meta = (
+            <p className="mt-1 text-xs text-gray-500">
+              {[d.agency || label, d.no, d.date && `${d.date} 해석`].filter(Boolean).join(" · ")}
+            </p>
+          );
+          const title = <Highlight text={d.name} terms={terms} />;
+          return (
+            <li key={`${agency}-${d.id || d.no}`} className="border-b border-gray-100 py-3 last:border-0">
+              {d.externalUrl ? (
+                <a href={d.externalUrl} target="_blank" rel="noopener noreferrer" className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">
+                  {title}
+                  <span className="ml-1 text-xs font-normal text-gray-400">국세법령정보시스템 ↗</span>
+                </a>
+              ) : agency === "mois" && /^\d{1,12}$/.test(d.id) ? (
+                <Link href={`/tax/local-tax/rulings/mois/${d.id}`} className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">
+                  {title}
+                </Link>
+              ) : (
+                <span className="text-[15px] font-semibold text-gray-900">{title}</span>
+              )}
+              {meta}
+            </li>
+          );
+        })}
+      </ul>
+      {paged && <Pager q={q} type="interp" page={page} total={data.total} perPage={perPage} extra={agency === "nts" ? {} : { agency }} />}
     </>
   );
 }

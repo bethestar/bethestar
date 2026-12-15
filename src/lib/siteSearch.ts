@@ -15,16 +15,25 @@ export const SEARCH_TYPES = [
   { id: "all", label: "통합" },
   { id: "law", label: "법령" },
   { id: "case", label: "판례" },
+  { id: "tribunal", label: "조세심판원" },
+  { id: "interp", label: "해석" },
   { id: "post", label: "커뮤니티" },
 ] as const;
 export type SearchType = (typeof SEARCH_TYPES)[number]["id"];
 
+/** 판례 탭 안의 법원 칩. (조세심판원은 2026-12-15부터 따로 탭 — 예전 주소 court=tribunal 은 그 탭으로 보낸다) */
 export const CASE_COURTS = [
   { id: "supreme", label: "대법원" },
   { id: "lower", label: "하급심" },
-  { id: "tribunal", label: "조세심판원" },
 ] as const;
 export type CaseCourtTab = (typeof CASE_COURTS)[number]["id"];
+
+/** 해석 탭 안의 기관 칩. 법제처 Open API 중앙부처 1차 해석(국세청 ntsCgmExpc, 행정안전부 moisCgmExpc). */
+export const INTERP_AGENCIES = [
+  { id: "nts", label: "국세청" },
+  { id: "mois", label: "행정안전부(지방세)" },
+] as const;
+export type InterpAgencyTab = (typeof INTERP_AGENCIES)[number]["id"];
 
 /** 검색어 정리: 공백 하나로, 100자까지. */
 export function cleanQuery(q: string): string {
