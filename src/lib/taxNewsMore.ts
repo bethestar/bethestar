@@ -148,40 +148,54 @@ const startsWithTaxName = (title: string, names: string[]) => {
   return names.find((n) => t.startsWith(n.replace(/\s+/g, "")));
 };
 
-const xmlField = (rec: string, tag: string) => {
-  const m = rec.match(new RegExp(`<${tag}>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?</${tag}>`));
-  return m ? m[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim() : "";
-};
+/**
+ * 입법예고 Open API(ogLmPp.xml)는 신청서에 서버 IP를 꼭 등록해야 해서(2026-12-15 신청 화면 확인)
+ * IP가 바뀌는 Vercel에서는 못 쓴다. 대신 로그인 없이 열리는 공개 목록 화면에서 제목·부처·기간만 읽는다.
+ * 기본값이 "의견 접수 끝난 것 제외"라 진행 중인 것만 나온다.
+ *  - 재정경제부(1053000): 국세 법령 전부 → 이름으로 거른다
+ *  - 행정안전부(1741000): 지방세 법령만 lsNm=지방세로 검색
+ */
+const LEGIS_LIST = "https://opinion.lawmaking.go.kr/gcom/ogLmPp";
+const LEGIS_QUERIES: Record<string, string>[] = [
+  { cptOfiOrgCd: "1053000" },
+  { cptOfiOrgCd: "1741000", lsNm: "지방세" },
+];
+const stripTags = (h: string) =>
+  h.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&middot;/g, "·").replace(/\s+/g, " ").trim();
+const cell = (row: string, th: string) => row.match(new RegExp(`data-th="${th}"[^>]*>([\\s\\S]*?)</td>`))?.[1] ?? "";
+
+export function parseLegisList(html: string): LegisNotice[] {
+  const body = html.slice(html.indexOf("<tbody"), html.indexOf("</tbody>"));
+  return body
+    .split(/<tr[\s>]/)
+    .slice(1)
+    .map((row) => {
+      const id = row.match(/href="\/gcom\/ogLmPp\/(\d+)/)?.[1] ?? "";
+      const title = stripTags(cell(row, "법령 제명").match(/<a[^>]*>([\s\S]*?)<\/a>/)?.[1] ?? "").replace(/\s*입법예고\s*$/, "");
+      const ministry = stripTags(cell(row, "소관부처 \\(법령종류\\)").match(/<p>([\s\S]*?)<\/p>/)?.[1] ?? "");
+      const dates = [...stripTags(cell(row, "입법의견 접수기간")).matchAll(/(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})/g)].map(
+        (m) => `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`,
+      );
+      return { id, title, ministry, start: dates[0] ?? "", end: dates[1] ?? "", url: `${LEGIS_LIST}/${id}` };
+    })
+    .filter((n) => n.id && n.title);
+}
 
 export const getLegisNotices = unstable_cache(
   async (): Promise<LegisNotice[]> => {
-    const oc = (process.env.LAWMAKING_OC ?? "").trim();
-    if (!oc) throw new Error("LAWMAKING_OC 없음");
-    const xml = await getText(`https://opinion.lawmaking.go.kr/rest/ogLmPp.xml?${new URLSearchParams({ OC: oc, diff: "0" })}`);
-    if (/<retMsg>\s*\d+\s*<\/retMsg>/.test(xml) && !xml.includes("<ogLmPpSeq>")) {
-      console.warn("[tax-news] 입법예고 API 거절:", xml.slice(0, 200));
-      throw new Error("입법예고 API 인증 실패");
-    }
+    const pages = await Promise.all(
+      LEGIS_QUERIES.map((q) => getText(`${LEGIS_LIST}?${new URLSearchParams({ ...q, isOgYn: "Y", opYn: "Y" })}`)),
+    );
     const names = taxNames();
-    return xml
-      .split("<ogLmPpSeq>")
-      .slice(1)
-      .map((chunk) => {
-        const rec = "<ogLmPpSeq>" + chunk;
-        const id = xmlField(rec, "ogLmPpSeq");
-        return {
-          id,
-          title: xmlField(rec, "lsNm"),
-          ministry: xmlField(rec, "asndOfiNm"),
-          start: toYmd(xmlField(rec, "stYd")),
-          end: toYmd(xmlField(rec, "edYd")),
-          url: `https://opinion.lawmaking.go.kr/gcom/ogLmPp/${id}`,
-        };
-      })
-      .filter((n) => n.id && n.title && startsWithTaxName(n.title, names))
+    const seen = new Set<string>();
+    const list = pages
+      .flatMap(parseLegisList)
+      .filter((n) => !seen.has(n.id) && seen.add(n.id) && startsWithTaxName(n.title, names))
       .sort((a, b) => a.end.localeCompare(b.end));
+    if (!pages.some((h) => h.includes("<tbody"))) console.warn("[tax-news] 입법예고 목록 화면 모양이 바뀜");
+    return list;
   },
-  ["tax-news", "legis-notices", "v2"],
+  ["tax-news", "legis-notices", "v3"],
   { revalidate: 3600 },
 );
 
