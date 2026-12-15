@@ -39,6 +39,9 @@ const OTHER_TAX_LAWS = OTHER_TAX_CATS.flatMap((cid) =>
   (otherLawCategories.find((c) => c.id === cid)?.laws ?? []).map((l) => ({ href: `/other-laws/${cid}/${l.id}`, label: l.label })),
 );
 
+/** 세법 메뉴 맨 위 "예규·판례 검색" 줄이 가는 곳: 검색 화면의 판례 탭. */
+const RULINGS_SEARCH_HREF = "/search?type=case";
+
 const DROPDOWN_CLASS =
   "absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]";
 
@@ -103,6 +106,16 @@ function TaxMegaMenu() {
   return (
     <div className={DROPDOWN_CLASS} style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <ul className="py-2">
+        {/* 예규·판례 검색: 새 화면 없이 지금 검색 화면의 판례 탭으로 보낸다. */}
+        <li className="border-b border-gray-100 mb-1 pb-1">
+          <Link
+            href={RULINGS_SEARCH_HREF}
+            className="flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-brand-700 hover:bg-gray-50 transition-colors"
+          >
+            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" /></svg>
+            예규·판례 검색
+          </Link>
+        </li>
         {MAIN_TAX_LAWS.map((law) => (
           <li key={law.id}>
             <Link
@@ -409,6 +422,14 @@ function MobileMenu({
               {expandedMenu === "tax" && item.id === "tax" && (
                 <div className="pl-4 pb-2">
                   {/* PC 세법 메뉴와 같은 분류: 주요 세법 8개는 바로 가고, 지방세·기타세법은 펼쳐서 고른다. */}
+                  <Link
+                    href={RULINGS_SEARCH_HREF}
+                    onClick={onClose}
+                    className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-brand-700"
+                  >
+                    <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" /></svg>
+                    예규·판례 검색
+                  </Link>
                   {MAIN_TAX_LAWS.map((law) => (
                     <Link
                       key={law.id}
