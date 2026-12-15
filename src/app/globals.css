@@ -50,6 +50,12 @@
   --color-gray-900: #1d1d1f;
 }
 
+/* 메뉴를 옮길 때 화면이 좌우로 흔들리지 않게: 글이 짧아 스크롤바가 없는 화면에서도
+   스크롤바 자리를 늘 비워 둔다(폰처럼 스크롤바가 화면 위에 떠 있는 기기는 영향 없음). */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
