@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { unstable_cache } from "next/cache";
 import { TAX_LAW_IDS, getLawDocument, searchLaws, type LawArticle, type LawHit } from "@/lib/lawGoKr";
 import { OTHER_LAW_DOCS } from "@/lib/otherLawIds";
-import { HIDDEN_BOARDS_FILTER, otherLawCategories } from "@/lib/menuData";
+import { HIDDEN_BOARD_IDS, HIDDEN_BOARDS_FILTER, otherLawCategories } from "@/lib/menuData";
 import { timeAgo, type Post } from "@/lib/community";
 import { later, lawStoreConfigured, readStored, writeStored } from "@/lib/lawStore";
 
@@ -167,7 +167,8 @@ export async function searchPosts(q: string, page = 1, perPage = 20): Promise<Po
   if (!supabase) return empty;
   const from = (page - 1) * perPage;
   const run = (withBody: boolean) => {
-    let req = supabase.from("posts").select(POST_COLUMNS, { count: "exact" }).not("board_id", "in", HIDDEN_BOARDS_FILTER);
+    let req = supabase.from("posts").select(POST_COLUMNS, { count: "exact" });
+    if (HIDDEN_BOARD_IDS.length) req = req.not("board_id", "in", HIDDEN_BOARDS_FILTER);
     // or() 를 여러 번 걸면 서로 AND 로 묶인다: (제목에 A 또는 본문에 A) 그리고 (제목에 B 또는 본문에 B)
     for (const t of terms) req = withBody ? req.or(`title.ilike.*${t}*,body.ilike.*${t}*`) : req.ilike("title", `%${t}%`);
     return req.order("created_at", { ascending: false }).range(from, from + perPage - 1);
