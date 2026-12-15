@@ -345,6 +345,8 @@ export async function getHousePrices(pnu: string): Promise<Fetched<HousePrice[]>
     const list = rows
       .map((r) => ({
         year: Number(str(r.stdrYear)),
+        // 한 필지에 개별주택이 여러 채면 동 코드(10001, 10002…)로 나뉜다(실측 2026-12-15, 돈암동 2-40).
+        dongCode: str(r.dongCode),
         price: num(r.housePc),
         landArea: num(r.ladRegstrAr),
         plotArea: num(r.calcPlotAr),
