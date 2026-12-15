@@ -188,6 +188,7 @@ async function SectionContent({
               rulesPath: `/tax/${lawId}/general-rules`,
               execPath: `/tax/${lawId}/execution-standards`,
               rulesLabel: lawId === "local-tax" ? "운영예규" : "기본통칙",
+              menuId: lawId,
             }
           }
           delegations={loaded.delegations}
