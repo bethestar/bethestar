@@ -156,8 +156,8 @@ export function SideTocButton() {
                     <div
             role="dialog"
             aria-label="조문 목차"
-            // 목차 상자(aside)를 창 높이에 맞춰 채우고, 상자 안 "목차 · N개 조문" 줄은 머리와 겹쳐 숨긴다
-            className="absolute bottom-4 left-4 flex w-[21rem] flex-col rounded-xl border border-gray-200 bg-white px-4 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.18)] [&_[data-toc-count]]:hidden [&>aside]:min-h-0 [&>aside]:flex-1 [&>aside>div]:static [&>aside>div]:h-full [&>aside>div]:max-h-none [&>aside>div]:rounded-none [&>aside>div]:border-0 [&>aside>div]:bg-transparent [&>aside>div]:p-0"
+            // 너비는 평소 PC 목차 칸(16rem)과 같게. 목차 상자(aside)를 창 높이에 맞춰 채우고, 상자 안 "목차 · N개 조문" 줄은 머리와 겹쳐 숨긴다
+            className="absolute bottom-4 left-4 flex w-64 flex-col rounded-xl border border-gray-200 bg-white px-3 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.18)] [&_[data-toc-count]]:hidden [&>aside]:min-h-0 [&>aside]:flex-1 [&>aside>div]:static [&>aside>div]:h-full [&>aside>div]:max-h-none [&>aside>div]:rounded-none [&>aside>div]:border-0 [&>aside>div]:bg-transparent [&>aside>div]:p-0"
             style={{ top: "calc(var(--law-sticky-bottom, 8rem) + 0.5rem)" }}
             onClick={(e) => {
               e.stopPropagation();
