@@ -305,8 +305,8 @@ export const mainMenuItems: MenuItem[] = [
   { id: "forms", label: "양식", href: "/forms" },
   { id: "community", label: "커뮤니티", href: "/community" },
   { id: "support", label: "지원사업", href: "/support" },
-  // 유용한 사이트 모음(/links)은 PC에서만 제공한다
-  { id: "links", label: "사이트 모음", href: "/links", pcOnly: true },
+  // 실무 바로가기(/links)는 PC에서만 제공한다
+  { id: "links", label: "실무 바로가기", href: "/links", pcOnly: true },
   // 회계는 아직 준비 중이라 맨 뒤
   { id: "accounting", label: "회계", href: "/accounting" },
 ];
