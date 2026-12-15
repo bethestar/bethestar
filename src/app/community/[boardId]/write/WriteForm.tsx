@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { createPost, updatePost, type FormState } from "@/app/community/actions";
 import { QNA_TAGS } from "@/lib/communityShared";
 import type { CatalogDoc } from "@/lib/communityRefs";
 import RefPicker from "@/components/community/RefPicker";
+import { QNA_DRAFT_KEY } from "@/lib/qnaDraft";
 
 /** 글쓰기 칸. initial(글 id·제목·본문·말머리)을 주면 고치기 화면이 된다 */
 export default function WriteForm({
@@ -12,6 +13,7 @@ export default function WriteForm({
   initial,
   lawDocs,
   defaultBody,
+  fromCalc,
 }: {
   boardId: string;
   initial?: { postId: string; title: string; body: string; tag?: string };
@@ -19,9 +21,29 @@ export default function WriteForm({
   lawDocs?: CatalogDoc[];
   /** 새 글 본문 처음 값 (법령 화면 "이 조문으로 질문하기"에서 온 조문) */
   defaultBody?: string;
+  /** 계산기 "이 계산으로 질문하기"에서 왔으면 그 탭에 남긴 초안(입력값·결과·근거)을 빈 본문에 넣는다 */
+  fromCalc?: boolean;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(initial ? updatePost : createPost, {});
   const isQna = boardId === "qna";
+  useEffect(() => {
+    if (!fromCalc || initial) return;
+    let draft: string | null = null;
+    try {
+      draft = sessionStorage.getItem(QNA_DRAFT_KEY);
+      sessionStorage.removeItem(QNA_DRAFT_KEY);
+    } catch {
+      return;
+    }
+    const ta = document.getElementById("body") as HTMLTextAreaElement | null;
+    if (!draft || !ta || ta.value.trim()) return;
+    ta.value = draft;
+    // "궁금한 점: " 뒤에 바로 이어 쓰게
+    const at = draft.indexOf("\n");
+    ta.focus();
+    ta.setSelectionRange(at < 0 ? draft.length : at, at < 0 ? draft.length : at);
+    ta.scrollTop = 0;
+  }, [fromCalc, initial]);
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="boardId" value={boardId} />

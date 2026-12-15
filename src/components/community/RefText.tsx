@@ -7,7 +7,7 @@ import { RefBox } from "@/components/law/DelegatedLine";
 
 /**
  * 커뮤니티 글·댓글 본문. 근거 조문("소득세법 시행령 제154조제1항", "소령 154조")은 누르면 그 줄 바로 아래에 조문이 펼쳐지고,
- * 사건번호("2015두12345", "조심2020서1234")는 이 사이트 판례 검색으로 간다.
+ * 통칙·집행기준 번호는 그 항목으로, 사건번호("2015두12345", "조심2020서1234")는 이 사이트 판례 검색으로 간다.
  * refs 는 서버에서 communityRefs.find 로 찾아 넘긴다(본문 글자 위치 기준).
  */
 export default function RefText({ text, refs, className }: { text: string; refs: CommunityRef[]; className?: string }) {
@@ -46,7 +46,7 @@ export default function RefText({ text, refs, className }: { text: string; refs:
           if (r.start < ln.start || r.end > ln.end) return;
           parts.push(text.slice(pos, r.start));
           const label = text.slice(r.start, r.end);
-          if (r.kind === "case") {
+          if (r.kind === "case" || r.kind === "rule") {
             parts.push(
               <Link key={i} href={r.href} className="text-brand-700 underline decoration-brand-200 underline-offset-4 hover:bg-brand-50">
                 {label}
@@ -104,6 +104,11 @@ export function RefChips({ refs }: { refs: CommunityRef[] }) {
       seen.add(key);
       const [jo, sub] = r.anchor.slice(1).split("-");
       chips.push({ key, label: `${r.docName} §${jo}${sub ? `의${sub}` : ""}`, href: `${r.href}#${r.anchor}` });
+    } else if (r.kind === "rule") {
+      const key = `${r.ruleKind}:${r.menu}:${r.anchor}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      chips.push({ key, label: `${r.lawName} ${r.ruleKind === "bsc" ? "통칙" : "집행기준"} ${r.no}`, href: r.href });
     } else {
       if (seen.has(r.no)) continue;
       seen.add(r.no);

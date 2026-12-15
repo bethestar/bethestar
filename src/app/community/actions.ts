@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { communityCategories } from "@/lib/menuData";
 import { QNA_TAGS, SEMUSA_BOARD } from "@/lib/community";
-import { articleKeys } from "@/lib/communityRefs";
-import { getRefFinder } from "@/lib/communityLawCatalog";
+import { refRows } from "@/lib/communityRefs";
+import { checkRuleRefs, getRefFinder } from "@/lib/communityLawCatalog";
 
 export interface FormState {
   error?: string;
@@ -39,11 +39,17 @@ async function syncRefs(supabase: Supa, boardId: string, postId: number, comment
     console.error("[community] post_refs delete failed:", delErr.code, delErr.message);
     return;
   }
-  const keys = body ? articleKeys(getRefFinder().find(body)).slice(0, 30) : [];
+  const keys = body ? refRows(await checkRuleRefs(getRefFinder().find(body))).slice(0, 30) : [];
   if (!keys.length) return;
-  const rows = keys.map((k) => ({ post_id: postId, comment_id: commentId, doc_id: k.docId, anchor: k.anchor }));
-  const { error } = await supabase.from("post_refs").insert(rows);
-  if (error) console.error("[community] post_refs insert failed:", error.code, error.message);
+  // 조문은 doc_id·anchor, 통칙·집행기준·판례는 ref_key (DB 0014)
+  // 두 묶음을 따로 넣어 한쪽이 실패해도(예: 0014 실행 전) 다른 쪽은 남게 한다
+  const articles = keys.flatMap((k) => ("refKey" in k ? [] : [{ post_id: postId, comment_id: commentId, doc_id: k.docId, anchor: k.anchor }]));
+  const others = keys.flatMap((k) => ("refKey" in k ? [{ post_id: postId, comment_id: commentId, ref_key: k.refKey }] : []));
+  for (const rows of [articles, others] as Record<string, unknown>[][]) {
+    if (!rows.length) continue;
+    const { error } = await supabase.from("post_refs").insert(rows);
+    if (error) console.error("[community] post_refs insert failed:", error.code, error.message);
+  }
 }
 
 function requireAgreed(user: { user_metadata?: Record<string, unknown> }, back: string) {

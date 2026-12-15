@@ -6,6 +6,8 @@ import PrintButton, { PrintNote } from "@/components/PrintButton";
 import HwpxButton from "@/components/HwpxButton";
 import { SingleBookmark } from "@/components/bookmark/Bookmarks";
 import { getTribunal, lawApiConfigured } from "@/lib/lawGoKr";
+import { normalizeCaseNo } from "@/lib/communityRefs";
+import { QnaBox, QnaChip } from "@/components/law/ArticleQna";
 
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -52,6 +54,11 @@ async function TribunalView({ id, claimNo }: { id: string; claimNo: string }) {
     ["관련법령", d.relatedLaws],
     ["참조결정", d.refDecisions],
   ];
+  // 세무 Q&A 칩: 글에 적힌 청구번호(case:조심2026서2935)로 센다. 청구번호를 모르면(주소에 ?no= 없음) 칩을 그리지 않는다.
+  const caseKey = normalizeCaseNo(d.claimNo || claimNo);
+  const qna = caseKey
+    ? { scope: "case", anchor: caseKey, noun: "결정", askHref: `/community/qna/write?ask=case:${encodeURIComponent(caseKey)}`, domId: "tribunal" }
+    : undefined;
   return (
     <article>
       <PrintNote source="국가법령정보센터(www.law.go.kr)" />
@@ -76,7 +83,9 @@ async function TribunalView({ id, claimNo }: { id: string; claimNo: string }) {
         />
         <PrintButton fileName={`조세심판원 ${d.claimNo || claimNo || "결정"}`} className="h-8" />
         <HwpxButton fileName={`조세심판원 ${d.claimNo || claimNo || "결정"}`} className="h-8" />
+        {qna && <QnaChip {...qna} size="md" />}
       </div>
+      {qna && <QnaBox {...qna} />}
       {sections
         .filter(([, text]) => text)
         .map(([title, text]) => (

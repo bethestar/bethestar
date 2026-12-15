@@ -6,6 +6,8 @@
 // - 이름 뒤 조문: "소득세법 시행령 제154조제1항", "「소득세법」 제89조", "소령 154조 1항", "조특법 §69①"
 // - 앞에서 법령이 나온 뒤의 "같은 법 제n조"·"법 n조"·"영 n조"·"시행규칙 n조" → 그 법령 묶음
 // - 바로 앞 인용에 이어지는 "제154조 및 제155조", "154조, 155조" → 앞 인용과 같은 법령
+// - 기본통칙·집행기준: "소득세법 기본통칙 89-154…1", "「소득세법 기본통칙」 89-154...1", "소득세법 집행기준 89-154-1"
+//   (번호 앞에 법령 이름과 "기본통칙·통칙·집행기준"이 있을 때만. 지방세 운영예규는 번호 체계가 달라 아직 뺀다)
 // - 사건번호: 법원 판결("2015두12345", "95누123")과 조세심판원 결정("조심2020서1234")
 
 export type CatalogLevel = "law" | "decree" | "rule";
@@ -19,6 +21,8 @@ export interface CatalogDoc {
   level: CatalogLevel;
   /** 같은 법률·시행령·시행규칙 묶음 이름 (법률 이름) */
   group: string;
+  /** 법률이고 이 사이트에 통칙·집행기준 화면이 있으면 그 주소 (통칙 데이터의 메뉴 id 와 함께) */
+  rules?: { menu: string; bsc?: string; exe?: string };
 }
 
 export interface LawRef {
@@ -47,7 +51,25 @@ export interface CaseRef {
   href: string;
 }
 
-export type CommunityRef = LawRef | CaseRef;
+export interface RuleRef {
+  kind: "rule";
+  start: number;
+  end: number;
+  /** bsc 기본통칙, exe 집행기준 */
+  ruleKind: "bsc" | "exe";
+  /** 통칙 데이터의 메뉴 id (income-tax) */
+  menu: string;
+  /** 통칙 앵커 r89-154-1, 집행기준 e89-154-1 */
+  anchor: string;
+  /** 89-154…1 / 89-154-1 */
+  no: string;
+  lawName: string;
+  href: string;
+  /** "소득세법 기본통칙 89-154…1" */
+  label: string;
+}
+
+export type CommunityRef = LawRef | CaseRef | RuleRef;
 
 /**
  * 줄임말 (공백 뺀 정식 이름 → 줄임말들). 메뉴에 그 법령이 있을 때만 쓴다.
@@ -119,6 +141,11 @@ const COURT_RE = new RegExp(
 );
 const TRIBUNAL_RE = /(?<![가-힣A-Za-z0-9])(조심|국심)[ \t]?(\d{4})[ \t]?([가-힣])[ \t]?(\d{1,5})(?![0-9])/g;
 
+// 통칙 번호 "89-154…1"(마지막 칸은 …, ..., ··, - 로도 씀), 집행기준 번호 "89-154-1". 조문 번호엔 "의2"가 붙을 수 있다.
+const RNUM = "\\d{1,3}(?:의\\d{1,2})?";
+const RULE_NUM = `(${RNUM})-(${RNUM})(…|\\.{2,3}|·{2,3}|ㆍ{2,3}|-)(\\d{1,3})(?![0-9])`;
+const RULE_WORD = "(기본통칙|통칙|집행기준)";
+
 export interface RefFinder {
   find(text: string): CommunityRef[];
   /** 이름·줄임말로 법령 찾기 (근거 찾기 창) */
@@ -135,10 +162,18 @@ export function makeRefFinder(catalog: CatalogDoc[]): RefFinder {
   }
   const names = [...byAlias.keys()].sort((a, b) => b.length - a.length);
   const lawRe = names.length
-    ? new RegExp(`${NOT_AFTER_WORD}「?[ \\t]?(${names.map(loose).join("|")})[ \\t]?」?[ \\t]?${ART}`, "g")
+    ? new RegExp(`${NOT_AFTER_WORD}(?:「[ \\t]?)?(${names.map(loose).join("|")})[ \\t]?」?[ \\t]?${ART}`, "g")
     : null;
   const famRe = new RegExp(`${NOT_AFTER_WORD}(${FAMILY_ALT})[ \\t]?${ART}`, "g");
   const bareRe = new RegExp(`${NOT_AFTER_WORD}${ART}`, "g");
+  // 통칙·집행기준이 있는 법률 이름·줄임말
+  const ruleNames = [...byAlias.entries()].filter(([, d]) => d.rules).map(([n]) => n).sort((a, b) => b.length - a.length);
+  const ruleRe = ruleNames.length
+    ? new RegExp(
+        `${NOT_AFTER_WORD}(?:「[ \\t]?)?(${ruleNames.map(loose).join("|")})[ \\t]?」?[ \\t]?「?${RULE_WORD}」?[ \\t]?${RULE_NUM}`,
+        "g",
+      )
+    : null;
   const groups = new Map<string, Partial<Record<CatalogLevel, CatalogDoc>>>();
   for (const d of catalog) ((groups.get(d.group) ?? groups.set(d.group, {}).get(d.group)!)[d.level] ??= d);
 
@@ -184,6 +219,34 @@ export function makeRefFinder(catalog: CatalogDoc[]): RefFinder {
       pos = h.end;
       prev = { end: h.end, doc };
       if (h.how !== "bare") last = doc;
+    }
+
+    // 기본통칙·집행기준
+    if (ruleRe) {
+      for (const m of text.matchAll(ruleRe)) {
+        const doc = byAlias.get(NORM(m[1]));
+        const isExe = m[2] === "집행기준";
+        // 통칙은 마지막 칸을 …(또는 ..., ··, -)로, 집행기준은 - 로만 쓴다
+        if (isExe && m[5] !== "-") continue;
+        const nums = [m[3], m[4], m[6]];
+        const page = isExe ? doc?.rules?.exe : doc?.rules?.bsc;
+        if (!doc?.rules || !page) continue;
+        const ruleKind = isExe ? "exe" : "bsc";
+        const no = isExe ? `${nums[0]}-${nums[1]}-${nums[2]}` : `${nums[0]}-${nums[1]}…${nums[2]}`;
+        const anchor = ruleAnchor(ruleKind, no);
+        out.push({
+          kind: "rule",
+          start: m.index!,
+          end: m.index! + m[0].length,
+          ruleKind,
+          menu: doc.rules.menu,
+          anchor,
+          no,
+          lawName: doc.name,
+          href: `${page}#${anchor}`,
+          label: `${doc.name} ${isExe ? "집행기준" : "기본통칙"} ${no}`,
+        });
+      }
     }
 
     // 사건번호
@@ -248,16 +311,42 @@ export function caseHref(no: string, court: "court" | "tribunal"): string {
   return `/search?${qs}`;
 }
 
-/** 근거로 저장할 조문 (같은 조문은 한 번). 항·호는 조문 단위로 묶는다. */
-export function articleKeys(refs: CommunityRef[]): { docId: string; anchor: string }[] {
+/** 통칙 번호 → 앵커: 89-154…1 → r89-154-1, 2의2-0…1 → r2_2-0-1, 집행기준 1의2-2-1 → e1_2-2-1 (통칙 데이터와 같은 규칙) */
+export function ruleAnchor(kind: "bsc" | "exe", no: string): string {
+  return (kind === "bsc" ? "r" : "e") + no.replace("…", "-").replace(/의/g, "_");
+}
+
+/** 앵커 → 통칙 번호 (ruleAnchor 의 반대) */
+export function ruleNoFromAnchor(anchor: string): string {
+  const kind = anchor[0];
+  const parts = anchor.slice(1).replace(/_/g, "의").split("-");
+  return kind === "r" && parts.length === 3 ? `${parts[0]}-${parts[1]}…${parts[2]}` : parts.join("-");
+}
+
+/** 사건번호 칸 글("2015두12345, 2015두12346(병합)")에서 첫 사건번호를 근거 키 모양으로 */
+export function normalizeCaseNo(s: string): string | undefined {
+  const m = s.match(/((?:19|20)?\d{2})\s?(두|누|구합|구단|구|도|다|나|가합|가단|재두|헌바|헌마|헌가)\s?(\d{2,6})/) ?? null;
+  if (m) return `${m[1]}${m[2]}${m[3]}`;
+  const t = s.match(/(조심|국심)\s?(\d{4})\s?([가-힣])\s?(\d{1,5})/);
+  return t ? `${t[1]}${t[2]}${t[3]}${t[4]}` : undefined;
+}
+
+/** 근거로 저장할 것 (같은 것은 한 번). 조문은 조 단위로 묶는다. 통칙·판례는 ref_key 로 */
+export type RefRow = { docId: string; anchor: string } | { refKey: string };
+export function refRows(refs: CommunityRef[]): RefRow[] {
   const seen = new Set<string>();
-  const out: { docId: string; anchor: string }[] = [];
+  const out: RefRow[] = [];
   for (const r of refs) {
-    if (r.kind !== "law") continue;
-    const k = `${r.docId}:${r.anchor}`;
+    const row: RefRow =
+      r.kind === "law"
+        ? { docId: r.docId, anchor: r.anchor }
+        : r.kind === "rule"
+          ? { refKey: `${r.ruleKind}:${r.menu}:${r.anchor}` }
+          : { refKey: `case:${r.no}` };
+    const k = "refKey" in row ? row.refKey : `${row.docId}:${row.anchor}`;
     if (seen.has(k)) continue;
     seen.add(k);
-    out.push({ docId: r.docId, anchor: r.anchor });
+    out.push(row);
   }
   return out;
 }

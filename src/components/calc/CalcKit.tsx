@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
+import { QNA_DRAFT_KEY } from "@/lib/qnaDraft";
 
 export const won = (n: number) => Math.floor(n).toLocaleString("ko-KR");
 export const signed = (n: number) => (n > 0 ? `+${won(n)}` : n < 0 ? `−${won(-n)}` : "0");
@@ -318,7 +319,32 @@ export function Chip({ on, onClick, children }: { on: boolean; onClick: () => vo
 
 /* ── 결과 ──────────────────────────────────────────────── */
 
-/** 결과 카드 아래쪽 도구: 결과 복사(탭으로 나눠 엑셀에 바로 붙음) · 처음 값으로 */
+
+/** 엑셀용 결과(탭 구분)를 글로: 칸은 " | ", 숫자만 있는 칸은 천 단위 쉼표 */
+function calcDraft(copy: string): string {
+  const title = document.querySelector("main h1")?.textContent?.trim() || "계산기";
+  const rows = copy
+    .split("\n")
+    .map((line) =>
+      line
+        .split("\t")
+        .map((c) => (/^-?\d{4,}$/.test(c.trim()) ? Number(c).toLocaleString("ko-KR") : c))
+        .join(" | "),
+    )
+    .filter((l) => l.trim());
+  const basis = [...document.querySelectorAll<HTMLElement>("[data-calc-basis] li")].map((li) => `· ${(li.textContent ?? "").replace(/^·\s*/, "").trim()}`);
+  return [
+    "궁금한 점: ",
+    "",
+    `[세무인 ${title} 결과]`,
+    ...rows,
+    ...(basis.length ? ["", "근거", ...basis] : []),
+  ]
+    .join("\n")
+    .slice(0, 6000);
+}
+
+/** 결과 카드 아래쪽 도구: 결과 복사(탭으로 나눠 엑셀에 바로 붙음) · 처음 값으로 · 이 계산으로 질문하기 */
 export function ResultTools({ copyText, onReset }: { copyText: () => string; onReset: () => void }) {
   const [msg, setMsg] = useState("");
   return (
@@ -341,6 +367,20 @@ export function ResultTools({ copyText, onReset }: { copyText: () => string; onR
       <button type="button" onClick={onReset} className="min-h-10 rounded-xl border border-gray-300 px-4 text-sm text-gray-700 hover:bg-gray-50">
         처음 값으로
       </button>
+      {/* 입력값·결과·근거를 세무 Q&A 본문에 채워 둔다. 글쓰기 화면에서 고치거나 지울 수 있다 */}
+      <Link
+        href="/community/qna/write?from=calc"
+        onClick={() => {
+          try {
+            sessionStorage.setItem(QNA_DRAFT_KEY, calcDraft(copyText()));
+          } catch {
+            /* 저장이 막혀 있으면 빈 글쓰기 화면으로 간다 */
+          }
+        }}
+        className="inline-flex min-h-10 items-center rounded-xl border border-brand-200 px-4 text-sm font-medium text-brand-700 hover:border-brand-400"
+      >
+        이 계산으로 질문하기
+      </Link>
       <span className="text-xs text-gray-500" role="status">
         {msg}
       </span>
@@ -371,7 +411,7 @@ export function Basis({ items, notes }: { items: { text: string; href?: string }
         <span className="text-gray-400 transition group-open:rotate-180">⌄</span>
       </summary>
       <div className="space-y-3 border-t border-gray-100 px-4 py-4 sm:px-5">
-        <ul className="space-y-1.5 text-[13px] leading-relaxed text-gray-600">
+        <ul data-calc-basis className="space-y-1.5 text-[13px] leading-relaxed text-gray-600">
           {items.map((b, i) => (
             <li key={i} className="flex gap-2">
               <span className="text-gray-300">·</span>
