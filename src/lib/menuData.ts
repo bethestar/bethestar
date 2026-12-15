@@ -305,11 +305,12 @@ export const mainMenuItems: MenuItem[] = [
   { id: "community", label: "커뮤니티", href: "/community" },
   { id: "tax", label: "세법", href: "/tax" },
   { id: "other-laws", label: "기타법", href: "/other-laws" },
+  // 부동산 정보는 실무에서 가장 많이 쓰는 조회라 법령 바로 뒤(사용자 결정 12/15)
+  { id: "realty", label: "부동산 정보", href: "/realty" },
   { id: "calculator", label: "계산기", href: "/calculator" },
   { id: "tools", label: "실무 도구", href: "/tools" },
   // 실무바로가기(/links)는 PC에서만 제공한다
   { id: "links", label: "실무바로가기", href: "/links", pcOnly: true },
-  { id: "realty", label: "부동산 정보", href: "/realty" },
   { id: "forms", label: "양식", href: "/forms" },
   { id: "support", label: "지원사업", href: "/support" },
   { id: "accounting", label: "회계", href: "/accounting" },
