@@ -110,7 +110,7 @@ export function BookmarkScope({
 }
 
 /** 별표 버튼. BookmarkScope 안에서 쓴다. 로그인 전이면 누를 때 로그인 화면으로 보낸다. */
-export function BookmarkStar({ item, size = "sm", withLabel = false }: { item: BookmarkItem; size?: "sm" | "md"; withLabel?: boolean }) {
+export function BookmarkStar({ item, withLabel = false }: { item: BookmarkItem; withLabel?: boolean }) {
   const c = useContext(BookmarkCtx);
   const router = useRouter();
   if (!supabaseReady || !c) return null;
@@ -124,7 +124,7 @@ export function BookmarkStar({ item, size = "sm", withLabel = false }: { item: B
     }
     void c.toggle(item);
   };
-  const icon = size === "md" ? "h-5 w-5" : "h-4 w-4";
+  const icon = "h-5 w-5";
   return (
     <button
       type="button"
@@ -135,7 +135,7 @@ export function BookmarkStar({ item, size = "sm", withLabel = false }: { item: B
       className={`inline-flex shrink-0 items-center gap-1 rounded-full align-middle transition-colors print:hidden ${
         withLabel
           ? `border px-3 py-1 text-sm ${on ? "border-brand-500 bg-brand-50 text-brand-700" : "border-gray-300 text-gray-600 hover:border-brand-300 hover:text-brand-700"}`
-          : `ml-1.5 p-1 ${on ? "text-brand-600" : "text-gray-300 hover:text-brand-500"}`
+          : `ml-1.5 p-1 ${on ? "text-brand-600" : "text-gray-500 hover:text-brand-600"}`
       }`}
     >
       <svg viewBox="0 0 24 24" className={icon} aria-hidden="true" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.8}>
