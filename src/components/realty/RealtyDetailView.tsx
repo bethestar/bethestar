@@ -167,13 +167,13 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
 }
 
 /** 건물정보 탭 안에서 가격 종류 고르기. 고른 필지는 따라간다. 자료가 없는 종류는 흐리게 보인다. 폰에서는 짧은 이름. */
-export function BuildingKindChips({ kind, pnu }: { kind: Kind | "std"; pnu: string }) {
+export function BuildingKindChips({ kind, pnu }: { kind: Kind; pnu: string }) {
   const has = useBuildingKinds(pnu);
   return (
     <nav aria-label="건물 가격 종류" className="mt-4 flex gap-x-4 overflow-x-auto whitespace-nowrap border-b border-gray-200 text-[15px] sm:gap-x-5 print:hidden">
       {BUILDING_KINDS.map((b) => {
         const cur = b.kind === kind;
-        const empty = !cur && b.kind !== "std" && has !== null && !has[b.kind];
+        const empty = !cur && has !== null && !has[b.kind];
         return (
           <Link
             key={b.kind}

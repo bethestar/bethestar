@@ -7,7 +7,6 @@ import PrintButton, { PrintNote } from "@/components/PrintButton";
 import RealtyShell, { Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import DateField from "@/components/realty/DateField";
 import SearchSelect from "@/components/realty/SearchSelect";
-import { BuildingKindChips } from "@/components/realty/RealtyDetailView";
 import { loadOne } from "@/components/realty/LotsLandTable";
 import { isPnu, lotLabel } from "@/lib/realty/pnu";
 import { getLandLedger } from "@/lib/realty/vworld";
@@ -81,7 +80,7 @@ export default function BuildingStdView() {
 
   if (!ok) {
     return (
-      <RealtyShell current="building">
+      <RealtyShell current="std">
         <Guide />
       </RealtyShell>
     );
@@ -89,7 +88,7 @@ export default function BuildingStdView() {
   const d = state.key === key ? state.data : null;
   if (!d) {
     return (
-      <RealtyShell current="building" pnu={pnu}>
+      <RealtyShell current="std" pnu={pnu}>
         <Loading />
       </RealtyShell>
     );
@@ -99,7 +98,7 @@ export default function BuildingStdView() {
   const tabHref = (t: Tax) => `/realty/std?${new URLSearchParams({ pnu, tax: t, ...(rawDate ? { date: rawDate } : {}) })}`;
 
   return (
-    <RealtyShell current="building" pnu={pnu} address={d.address}>
+    <RealtyShell current="std" pnu={pnu} address={d.address}>
       <SourceNote source={d.source} message={d.message} />
       <section className="mt-5">
         <PrintNote source={SOURCE} />
@@ -112,8 +111,6 @@ export default function BuildingStdView() {
             <PrintButton fileName={`건물기준시가_${d.address}`.replace(/\s+/g, "_")} className="py-1.5" />
           </div>
         </div>
-
-        <BuildingKindChips kind="std" pnu={pnu} />
 
         <form method="get" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm print:hidden">
           <input type="hidden" name="pnu" value={pnu} />
