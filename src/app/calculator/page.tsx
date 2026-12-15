@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { calculatorCategories } from "@/lib/menuData";
+import { readyCalculators } from "@/lib/menuData";
 
 export default function CalculatorPage() {
   const [mode, setMode] = useState<"professional" | "simple">("professional");
@@ -10,7 +10,7 @@ export default function CalculatorPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
       <div className="mb-6 sm:mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">세액 계산기</h1>
+        <h1 className="text-3xl font-bold text-gray-900 mb-2">계산기</h1>
         <p className="text-gray-500 text-lg">
           전문가용 정밀 계산기와 일반인을 위한 간편 계산기를 선택하세요.
         </p>
@@ -45,7 +45,7 @@ export default function CalculatorPage() {
             세무사, 회계사 등 전문가를 위한 정밀 계산기입니다. 세부 항목별 입력과 정확한 결과를 제공합니다.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[...calculatorCategories].sort((a, b) => Number(!!b.ready) - Number(!!a.ready)).map((calc) => (
+            {readyCalculators.map((calc) => (
               <Link
                 key={calc.id}
                 href={`/calculator/${calc.id}?mode=professional`}
@@ -60,7 +60,6 @@ export default function CalculatorPage() {
                   <div className="font-semibold text-gray-900 group-hover:text-brand-700">
                     {calc.label}
                   </div>
-                  {!calc.ready && <span className="ml-auto shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-400">준비 중</span>}
                 </div>
                 <p className="text-sm text-gray-400">{calc.description}</p>
               </Link>
@@ -75,7 +74,7 @@ export default function CalculatorPage() {
             간단한 정보 입력만으로 대략적인 세액을 빠르게 확인할 수 있는 간편 계산기입니다.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[...calculatorCategories].sort((a, b) => Number(!!b.ready) - Number(!!a.ready)).map((calc) => (
+            {readyCalculators.map((calc) => (
               <Link
                 key={calc.id}
                 href={`/calculator/${calc.id}?mode=simple`}
@@ -90,7 +89,6 @@ export default function CalculatorPage() {
                   <div className="font-semibold text-gray-900 group-hover:text-green-700">
                     {calc.label}
                   </div>
-                  {!calc.ready && <span className="ml-auto shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-400">준비 중</span>}
                 </div>
                 <p className="text-sm text-gray-400">{calc.description}</p>
               </Link>

@@ -40,6 +40,8 @@ import Highlight from "@/components/search/Highlight";
 import CaseSnippet from "@/components/search/CaseSnippet";
 import { SnippetSkeleton } from "@/components/search/SnippetText";
 import { SNIPPET_SIZES } from "@/lib/caseSnippet";
+import { readyCalculators } from "@/lib/menuData";
+import { WORK_TOOLS } from "@/lib/workTools";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -118,6 +120,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
         <SearchHelp />
       ) : type === "all" ? (
         <div className="space-y-10">
+          <ToolMatches q={q} terms={terms} />
           <Section title="법령" more={href(q, "law")}>
             <Suspense fallback={<Loading />}>
               <LawPreview q={q} terms={terms} />
@@ -195,6 +198,42 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
 }
 
 // ───────────── 공통 ─────────────
+
+/** 검색어와 이름이 맞는 계산기·실무 도구를 통합검색 맨 위 한 줄로 보여 준다 (예: "업무용승용차" → 업무용승용차 비용 계산기). */
+const TOOL_ITEMS = [
+  ...readyCalculators.map((c) => ({ label: c.label, href: `/calculator/${c.id}` })),
+  ...WORK_TOOLS.map((t) => ({ label: t.label, href: t.href })),
+];
+const squash = (s: string) => s.replace(/\s/g, "").toLowerCase();
+/** 이름에서 "계산기·판정" 같은 꼬리를 뗀 핵심 말 (검색어 안에 들어 있으면 맞는 것으로 본다) */
+const toolStem = (label: string) => squash(label.replace(/\s*(비용\s*)?(계산기|판정|일괄조회|도우미|사전)$/, ""));
+
+const GENERIC = new Set(["계산기", "계산법", "판정", "일괄조회", "실무도구"]);
+
+function ToolMatches({ q, terms }: { q: string; terms: string[] }) {
+  const nq = squash(q);
+  const words = terms.map(squash).filter((t) => t.length >= 3 && !GENERIC.has(t));
+  const hits = TOOL_ITEMS.filter((t) => {
+    const label = squash(t.label);
+    const stem = toolStem(t.label);
+    return label.includes(nq) || (stem.length >= 3 && nq.includes(stem)) || words.some((w) => label.includes(w));
+  }).slice(0, 4);
+  if (hits.length === 0) return null;
+  return (
+    <div className="-mt-2 flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-gray-500">바로 쓰는 도구</span>
+      {hits.map((t) => (
+        <Link
+          key={t.href}
+          href={t.href}
+          className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-3 py-1 font-medium text-brand-700 hover:bg-brand-100"
+        >
+          {t.label} <span aria-hidden="true">&rarr;</span>
+        </Link>
+      ))}
+    </div>
+  );
+}
 
 function Section({ title, more, children }: { title: string; more: string; children: ReactNode }) {
   return (

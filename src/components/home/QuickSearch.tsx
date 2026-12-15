@@ -6,10 +6,11 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   taxLaws,
   otherLawCategories,
-  calculatorCategories,
+  readyCalculators,
   communityCategories,
 } from "@/lib/menuData";
 import { HOME_RESET_EVENT } from "@/lib/homeReset";
+import { WORK_TOOLS } from "@/lib/workTools";
 
 interface Entry {
   kind: string;
@@ -34,7 +35,8 @@ const entries: Entry[] = [
   ...otherLawCategories.flatMap((c) =>
     c.laws.map((l) => ({ kind: c.label, label: l.label, href: `/other-laws/${c.id}/${l.id}` })),
   ),
-  ...calculatorCategories.map((c) => ({ kind: "계산기", label: c.label, href: `/calculator/${c.id}` })),
+  ...readyCalculators.map((c) => ({ kind: "계산기", label: c.label, href: `/calculator/${c.id}` })),
+  ...WORK_TOOLS.map((t) => ({ kind: "실무 도구", label: t.label, href: t.href })),
   ...communityCategories.map((c) => ({ kind: "커뮤니티", label: c.label, href: `/community/${c.id}` })),
 ];
 
@@ -202,7 +204,7 @@ export default function QuickSearch({ compact = false }: { compact?: boolean }) 
             if (e.key === "Escape") setOpen(false);
           }}
           aria-label="검색어"
-          placeholder={compact ? "법령·판례·글 검색" : "법령·판례·커뮤니티 글 검색 (예: 양도소득세 비과세)"}
+          placeholder={compact ? "법령·판례·글 검색" : "법령·판례·커뮤니티 글 검색"}
           className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-gray-400 h-10"
         />
         <button

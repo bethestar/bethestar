@@ -94,6 +94,13 @@ export function SideLayout({
   );
 }
 
+/** 나란히 보기가 켜져 있으면(PC) 감싼 것을 숨긴다. 오른쪽 칸과 같은 내용(관련 통칙·집행기준 접힘 줄)이 겹치지 않게. */
+export function HideWhenSide({ children }: { children: ReactNode }) {
+  const c = useContext(SideCtx);
+  if (!c?.on) return <>{children}</>;
+  return <div className="lg:hidden">{children}</div>;
+}
+
 /** 본문 위 도구 줄의 "나란히 보기" 스위치 (PC만) */
 export function SideViewToggle() {
   const c = useContext(SideCtx);
