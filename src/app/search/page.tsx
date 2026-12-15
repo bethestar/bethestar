@@ -86,13 +86,13 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
   const terms = queryTerms(q);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+    <div className="mx-auto max-w-7xl px-4 pb-10 pt-6 sm:px-6 sm:pt-8">
       {q ? (
-        <h1 className="mb-5 text-xl sm:text-2xl font-bold text-gray-900">
+        <h1 className="mb-3 text-xl sm:text-2xl font-bold text-gray-900">
           <span className="text-brand-700">&ldquo;{q}&rdquo;</span> 검색 결과
         </h1>
       ) : (
-        <h1 className="mb-5 text-xl sm:text-2xl font-bold text-gray-900">검색</h1>
+        <h1 className="mb-3 text-xl sm:text-2xl font-bold text-gray-900">검색</h1>
       )}
 
       {/* 분야 탭 */}

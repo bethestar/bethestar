@@ -22,7 +22,7 @@ export default async function TribunalPage({ params, searchParams }: { params: P
   const no = typeof noRaw === "string" && /^[가-힣0-9 \-]{2,30}$/.test(noRaw) ? noRaw : "";
   if (!/^\d{1,12}$/.test(id)) notFound();
   return (
-    <div className="max-w-4xl mx-auto px-6 py-12 print:p-0">
+    <div className="mx-auto max-w-4xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8 print:p-0">
       <nav className="flex flex-wrap items-center gap-2 text-sm text-gray-400 mb-8 print:hidden">
         <Link href="/search" className="hover:text-brand-700">검색</Link>
         <span>/</span>

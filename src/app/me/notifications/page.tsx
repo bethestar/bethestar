@@ -18,40 +18,42 @@ export default async function NotificationsPage() {
   const unread = items.filter((n) => !n.read).length;
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-8">
-      <div className="flex items-end justify-between">
-        <h1 className="text-2xl font-extrabold text-gray-900">알림</h1>
-        {unread > 0 && <MarkSeen />}
+    <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
+      <div className="max-w-2xl">
+        <div className="flex items-end justify-between">
+          <h1 className="text-2xl font-extrabold text-gray-900">알림</h1>
+          {unread > 0 && <MarkSeen />}
+        </div>
+        {items.length === 0 ? (
+          <p className="py-16 text-center text-sm text-gray-500">
+            아직 알림이 없어요.
+            <br />
+            내 글에 댓글이 달리거나 내 댓글에 답글이 달리면 여기에 보여요.
+          </p>
+        ) : (
+          <ol className="mt-4 border-t border-gray-100">
+            {items.map((n) => (
+              <li key={n.id} className="border-b border-gray-100">
+                {/* 누르면 읽음 처리 후 그 댓글로 이동 */}
+                <a href={`/me/notifications/go/${n.id}`} className={`flex gap-3 px-2 py-3 hover:bg-gray-50 ${n.read ? "" : "bg-brand-50/60"}`}>
+                  <span aria-hidden className={`mt-2 h-2 w-2 shrink-0 rounded-full ${n.read ? "bg-transparent" : "bg-brand-600"}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] text-gray-900">
+                      <b className="font-semibold">{n.actorName}</b>
+                      {KIND_TEXT[n.kind]}
+                      {!n.read && <span className="sr-only"> (안 읽음)</span>}
+                    </span>
+                    <span className="mt-0.5 block line-clamp-2 text-sm text-gray-600">{n.commentBody}</span>
+                    <span className="mt-0.5 block truncate text-xs text-gray-400">
+                      {n.postTitle} · {n.createdAt}
+                    </span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
-      {items.length === 0 ? (
-        <p className="py-16 text-center text-sm text-gray-500">
-          아직 알림이 없어요.
-          <br />
-          내 글에 댓글이 달리거나 내 댓글에 답글이 달리면 여기에 보여요.
-        </p>
-      ) : (
-        <ol className="mt-4 border-t border-gray-100">
-          {items.map((n) => (
-            <li key={n.id} className="border-b border-gray-100">
-              {/* 누르면 읽음 처리 후 그 댓글로 이동 */}
-              <a href={`/me/notifications/go/${n.id}`} className={`flex gap-3 px-2 py-3 hover:bg-gray-50 ${n.read ? "" : "bg-brand-50/60"}`}>
-                <span aria-hidden className={`mt-2 h-2 w-2 shrink-0 rounded-full ${n.read ? "bg-transparent" : "bg-brand-600"}`} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] text-gray-900">
-                    <b className="font-semibold">{n.actorName}</b>
-                    {KIND_TEXT[n.kind]}
-                    {!n.read && <span className="sr-only"> (안 읽음)</span>}
-                  </span>
-                  <span className="mt-0.5 block line-clamp-2 text-sm text-gray-600">{n.commentBody}</span>
-                  <span className="mt-0.5 block truncate text-xs text-gray-400">
-                    {n.postTitle} · {n.createdAt}
-                  </span>
-                </span>
-              </a>
-            </li>
-          ))}
-        </ol>
-      )}
     </div>
   );
 }
