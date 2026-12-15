@@ -1,14 +1,15 @@
 import ExcelJS from "exceljs";
 import {
-  BASE_PRICE,
-  LIFE,
+  BASE_PRICE as BASE_PRICE26,
+  LIFE as LIFE26,
   calcBuildingStd,
-  purposeOf,
-  structureOf,
+  purposeOf as purposeOf26,
+  structureOf as structureOf26,
   type StdBuilding,
   type StdPart,
   type Tax,
 } from "@/data/tax-tables/buildingStd2026";
+import { calcHistStd, histMaterial, histUse, type HistYear } from "@/data/tax-tables/buildingStdHistory";
 
 /**
  * 국세청 「건물 기준시가 계산서」(2026 건물 기준시가 계산방법 해설 82~84쪽 ｢별지｣) 모양의 엑셀.
@@ -23,6 +24,8 @@ export interface StdFormInput {
   building: StdBuilding;
   parts: StdPart[];
   demo: boolean;
+  /** 2025년 이전 날짜면 그해 표(양도소득세만) */
+  hist?: HistYear | null;
 }
 
 const COLS = 11;
@@ -32,7 +35,16 @@ const headFill = { type: "pattern" as const, pattern: "solid" as const, fgColor:
 const pct = (v: number) => Math.round(v * 10000) / 100;
 
 export async function buildStdForm(x: StdFormInput): Promise<ArrayBuffer> {
-  const res = calcBuildingStd(x.building, x.parts);
+  const h = x.hist ?? null;
+  const res = h ? calcHistStd(h, x.building.landPricePerM2, x.parts) : calcBuildingStd(x.building, x.parts);
+  const structureOf = (no: number) => {
+    if (!h) return structureOf26(no);
+    const m = histMaterial(h, no);
+    return m ? { no: m.id, label: m.name, index: m.index, group: m.group } : undefined;
+  };
+  const purposeOf = (no: number) => (h ? histUse(h, no) : purposeOf26(no));
+  const BASE_PRICE = h ? h.base : BASE_PRICE26;
+  const LIFE = h ? h.life : LIFE26;
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("건물 기준시가 계산서", {
     pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
@@ -80,9 +92,17 @@ export async function buildStdForm(x: StdFormInput): Promise<ArrayBuffer> {
   title("Ⅰ. 구분：작성구분 해당란에 (○)표시하고, 일자에는 양도(취득) 또는 상속·증여일자 기재");
   line([[1, 1, "세목별"], [2, 7, "양도소득세"], [8, 9, "상속세"], [10, 11, "증여세"]], { head: true });
   line([[1, 1, "구분"], [2, 3, "양도당시"], [4, 5, "취득당시\n2001.1.1. 이후 취득"], [6, 7, "취득당시\n2000.12.31. 이전 취득"], [8, 9, ""], [10, 11, ""]], { head: true, height: 30 });
-  line([[1, 1, "작성구분"], [2, 3, gift ? "" : "○"], [4, 5, ""], [6, 7, ""], [8, 9, ""], [10, 11, ""]]);
+  // 2025년 이전 날짜는 주로 취득 당시 기준시가라 "취득당시(2001.1.1. 이후 취득)"에 표시한다(양도 당시면 옮겨 적는다)
+  const acq = !!h;
+  line([[1, 1, "작성구분"], [2, 3, gift || acq ? "" : "○"], [4, 5, acq ? "○" : ""], [6, 7, ""], [8, 9, ""], [10, 11, ""]]);
   const d = x.date.replace(/-/g, ".");
-  line([[1, 1, "일자"], [2, 3, gift ? "" : d], [4, 5, ""], [6, 7, ""], [8, 9, gift ? d : ""], [10, 11, gift ? d : ""]]);
+  line([[1, 1, "일자"], [2, 3, gift || acq ? "" : d], [4, 5, acq ? d : ""], [6, 7, ""], [8, 9, gift ? d : ""], [10, 11, gift ? d : ""]]);
+  if (acq) {
+    ws.mergeCells(r, 1, r, COLS);
+    ws.getCell(r, 1).value = "※ 취득 당시로 표시했습니다. 양도 당시 기준시가면 ○와 일자를 \"양도당시\" 칸으로 옮기세요.";
+    ws.getCell(r, 1).font = { size: 9, color: { argb: "FF6B7280" } };
+    r++;
+  }
   if (gift) {
     ws.mergeCells(r, 1, r, COLS);
     ws.getCell(r, 1).value = "※ 상속세·증여세 중 해당 세목에 ○ 표시하고, 아닌 쪽 일자는 지우세요.";
@@ -177,7 +197,7 @@ export async function buildStdForm(x: StdFormInput): Promise<ArrayBuffer> {
 
   r++;
   const notes = [
-    "근거: 「소득세법」 제99조 제1항 제1호 나목, 「상속세 및 증여세법」 제61조 제1항 제2호, 국세청 건물 기준시가 계산방법 고시(2026.1.1. 시행)",
+    `근거: 「소득세법」 제99조 제1항 제1호 나목, 「상속세 및 증여세법」 제61조 제1항 제2호, 국세청 건물 기준시가 계산방법 고시(${h ? h.year : 2026}.1.1. 시행)${h ? " — 국세청 「2026 건물 기준시가 계산방법 해설」 부록 연도별 표" : ""}`,
     "서식: 국세청 「2026 건물 기준시가 계산방법 해설」 ｢별지｣ 건물 기준시가 계산서(Ⅳ·Ⅴ 부속시설 안분 항목은 생략, 부속 층은 Ⅲ에 주용도로 기재)",
     "토지가액은 부속토지 면적×㎡당 개별공시지가(원 미만 반올림)입니다. 신고 전 홈택스 건물 기준시가 조회 결과와 대조하세요.",
     `세무인(www.semuin.co.kr) 건물 기준시가 계산기로 작성${x.demo ? " — 예시 자료(실제 공시자료 아님)" : ""}`,
