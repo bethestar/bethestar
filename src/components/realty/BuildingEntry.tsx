@@ -16,6 +16,7 @@ export default function BuildingEntry() {
   const router = useRouter();
   const pnu = params.get("pnu") ?? "";
   const ok = isPnu(pnu);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get("date") ?? "") ? params.get("date")! : "";
 
   useEffect(() => {
     if (!ok) return;
@@ -23,12 +24,12 @@ export default function BuildingEntry() {
     loadBuildingKinds(pnu).then((has) => {
       if (!on) return;
       const kind = has.apt ? "apt" : has.commercial && !has.house ? "commercial" : "house";
-      router.replace(`/realty/${kind}?pnu=${pnu}`);
+      router.replace(`/realty/${kind}?${new URLSearchParams({ pnu, ...(date ? { date } : {}) })}`);
     });
     return () => {
       on = false;
     };
-  }, [ok, pnu, router]);
+  }, [ok, pnu, date, router]);
 
-  return <RealtyShell current="building" pnu={ok ? pnu : undefined}>{ok ? <Loading /> : <Guide />}</RealtyShell>;
+  return <RealtyShell current="building" pnu={ok ? pnu : undefined} date={date || undefined}>{ok ? <Loading /> : <Guide />}</RealtyShell>;
 }
