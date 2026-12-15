@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ArticleRelated, RuleParagraph } from "@/lib/taxRules";
 import { RuleParagraphs } from "./TaxRuleText";
@@ -23,6 +24,8 @@ interface Ctx {
   on: boolean;
   setOn: (on: boolean) => void;
   available: boolean;
+  /** 나란히 보기를 켜면 왼쪽 목차 자리가 비므로, "목차" 버튼이 같은 목차를 겹쳐 띄운다 */
+  pcToc: ReactNode;
 }
 const SideCtx = createContext<Ctx | null>(null);
 
@@ -65,7 +68,23 @@ export function SideLayout({
   }, [available]);
 
   const setOn = useCallback((v: boolean) => {
+    // 칸 폭이 바뀌면 본문 높이가 달라져 읽던 자리가 밀린다. 화면 위쪽에 걸린 조문을 기억해 두었다가 같은 높이로 되돌린다.
+    const line = 160;
+    const sections = Array.from(document.querySelectorAll<HTMLElement>("section[id]"));
+    let keep: HTMLElement | null = null;
+    for (const sec of sections) {
+      if (sec.getBoundingClientRect().top <= line) keep = sec;
+      else break;
+    }
+    const before = keep?.getBoundingClientRect().top ?? 0;
     setOnState(v);
+    if (keep) {
+      const el = keep;
+      const fix = () => window.scrollBy(0, el.getBoundingClientRect().top - before);
+      requestAnimationFrame(() => requestAnimationFrame(fix));
+      // 칸이 바뀐 뒤 늦게 자리 잡는 요소(목차·오른쪽 칸)가 있어 한 번 더 맞춘다
+      window.setTimeout(fix, 300);
+    }
     try {
       if (v) localStorage.setItem(STORE_KEY, "1");
       else localStorage.removeItem(STORE_KEY);
@@ -74,7 +93,7 @@ export function SideLayout({
 
   const side = available && on;
   return (
-    <SideCtx.Provider value={{ on: side, setOn, available }}>
+    <SideCtx.Provider value={{ on: side, setOn, available, pcToc }}>
       <div className={side ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8" : "lg:grid lg:grid-cols-[16rem_1fr] lg:gap-10"}>
         {mobileToc}
         {!side && pcToc}
@@ -101,6 +120,63 @@ export function HideWhenSide({ children }: { children: ReactNode }) {
   return <div className="lg:hidden">{children}</div>;
 }
 
+/** 나란히 보기를 켠 동안(PC) 도구 줄에 나오는 "목차" 버튼. 누르면 왼쪽에 목차를 겹쳐 열고, 조문을 고르면 닫는다. */
+export function SideTocButton() {
+  const c = useContext(SideCtx);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  if (!c?.on) return null;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="hidden items-center gap-1.5 rounded-full border border-gray-300 px-3 py-1 text-xs text-gray-600 hover:border-brand-300 lg:inline-flex"
+      >
+        <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+          <path strokeLinecap="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h10" />
+        </svg>
+        목차
+      </button>
+      {open &&
+        createPortal(
+        <div className="fixed inset-0 z-40 hidden lg:block" onClick={() => setOpen(false)}>
+          <div className="absolute inset-0 bg-black/20" aria-hidden="true" />
+          <div
+            role="dialog"
+            aria-label="조문 목차"
+            className="absolute bottom-0 left-0 w-80 overflow-hidden bg-white px-4 shadow-xl"
+            style={{ top: "var(--law-sticky-bottom, 8rem)" }}
+            onClick={(e) => {
+              e.stopPropagation();
+              // 목차에서 조문을 고르면 닫는다
+              if ((e.target as HTMLElement).closest("a")) setOpen(false);
+            }}
+          >
+            <div className="flex items-center justify-between pb-1 pt-3">
+              <span className="text-sm font-semibold text-gray-900">목차</span>
+              <button type="button" onClick={() => setOpen(false)} aria-label="목차 닫기" className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
+                ✕
+              </button>
+            </div>
+            {c.pcToc}
+          </div>
+        </div>,
+        // 도구 줄(sticky)의 쌓임 맥락에 갇히지 않게 body 에 띄운다
+        document.body,
+      )}
+    </>
+  );
+}
+
 /** 본문 위 도구 줄의 "나란히 보기" 스위치 (PC만) */
 export function SideViewToggle() {
   const c = useContext(SideCtx);
@@ -118,6 +194,23 @@ export function SideViewToggle() {
         <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${c.on ? "left-3.5" : "left-0.5"}`} />
       </span>
       나란히 보기
+    </button>
+  );
+}
+
+/** 오른쪽 칸 머리의 ✕: 나란히 보기를 끈다(스크롤 위치 그대로) */
+function CloseSide() {
+  const c = useContext(SideCtx);
+  if (!c) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => c.setOn(false)}
+      aria-label="나란히 보기 끄기"
+      title="나란히 보기 끄기"
+      className="-mr-1 -mt-0.5 rounded p-1 text-xs leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+    >
+      ✕
     </button>
   );
 }
@@ -240,7 +333,10 @@ function SidePanel({
     <aside aria-label="함께 보기" className="hidden lg:block">
       <div className="sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] flex max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem)] flex-col rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-200 px-4 pt-3">
-          <p className="text-xs text-gray-500">함께 보기 · 보고 있는 조문을 따라 바뀌어요</p>
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-xs text-gray-500">함께 보기 · 보고 있는 조문을 따라 바뀌어요</p>
+            <CloseSide />
+          </div>
           <p className="mt-0.5 truncate font-semibold text-gray-900">{anchor ? labels[anchor] : " "}</p>
           <div role="tablist" className="mt-1 flex">
             {tabBtn("rules", rulesLabel, rel?.rules?.length ?? 0)}

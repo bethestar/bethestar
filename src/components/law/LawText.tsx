@@ -13,7 +13,7 @@ import { BookmarkScope, BookmarkStar } from "@/components/bookmark/Bookmarks";
 import { PrintPickBox, PrintPickProvider } from "./PrintPick";
 import { HistoryBox, HistoryChip } from "./ArticleHistory";
 import { QnaBox, QnaChip } from "./ArticleQna";
-import { HideWhenSide, SideLayout, SideViewToggle } from "./SideView";
+import { HideWhenSide, SideLayout, SideTocButton, SideViewToggle } from "./SideView";
 import { MemoBox, MemoChip, MemoGate, MemoOnlyToggle, MemoScope } from "@/components/memo/ArticleMemos";
 
 const HEADING_CLS = [
@@ -102,7 +102,9 @@ export default function LawText({
         >
         <BookmarkScope kind="article" match={{ prefix: `${doc.id}:` }}>
         <MemoScope prefix={`${doc.id}:`}>
-        <div className="mb-2 flex justify-end gap-2 empty:hidden print:hidden">
+        {/* 도구 줄: PC에서는 스크롤해도 위에 붙어 있어 어디서든 나란히 보기를 켜고 끄거나 목차를 열 수 있다 */}
+        <div className="mb-2 flex justify-end gap-2 empty:hidden print:hidden lg:sticky lg:top-[var(--law-sticky-bottom,8rem)] lg:z-20 lg:bg-white lg:py-1.5">
+          <SideTocButton />
           <SideViewToggle />
           <MemoOnlyToggle />
         </div>
