@@ -12,7 +12,7 @@ import {
   mainMenuItems,
   taxLaws,
   otherLawCategories,
-  calculatorCategories,
+  readyCalculators,
   communityCategories,
 } from "@/lib/menuData";
 import { REALTY_MENU } from "@/lib/realty/menu";
@@ -167,7 +167,7 @@ function CalculatorMegaMenu() {
       </Link>
       <p className="px-5 pt-3 pb-1 text-xs font-semibold text-gray-400">전문가용 계산기</p>
       <ul className="pb-2">
-        {calculatorCategories.map((calc) => (
+        {readyCalculators.map((calc) => (
           <li key={calc.id}>
             <Link
               href={`/calculator/${calc.id}?mode=professional`}
@@ -503,7 +503,7 @@ function MobileMenu({
 
               {expandedMenu === "calculator" && item.id === "calculator" && (
                 <div className="pl-4 pb-2">
-                  {calculatorCategories.slice(0, 8).map((calc) => (
+                  {readyCalculators.map((calc) => (
                     <Link
                       key={calc.id}
                       href={`/calculator/${calc.id}`}

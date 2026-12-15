@@ -13,7 +13,7 @@ import { BookmarkScope, BookmarkStar } from "@/components/bookmark/Bookmarks";
 import { PrintPickBox, PrintPickProvider } from "./PrintPick";
 import { HistoryBox, HistoryChip } from "./ArticleHistory";
 import { QnaBox, QnaChip } from "./ArticleQna";
-import { SideLayout, SideViewToggle } from "./SideView";
+import { HideWhenSide, SideLayout, SideViewToggle } from "./SideView";
 import { MemoBox, MemoChip, MemoGate, MemoOnlyToggle, MemoScope } from "@/components/memo/ArticleMemos";
 
 const HEADING_CLS = [
@@ -201,10 +201,13 @@ function Article({
         })}
       </div>
       {item.note && <p className="mt-2 text-xs text-gray-400">{item.note}</p>}
-      {related?.rules && relatedPaths?.rulesPath && (
-        <RelatedBox label={`관련 ${relatedPaths.rulesLabel ?? "기본통칙"}`} items={related.rules} path={relatedPaths.rulesPath} />
-      )}
-      {related?.exec && relatedPaths?.execPath && <RelatedBox label="관련 집행기준" items={related.exec} path={relatedPaths.execPath} />}
+      {/* 나란히 보기를 켜면 오른쪽 칸이 같은 내용을 보여 주므로 접힘 줄은 숨긴다 */}
+      <HideWhenSide>
+        {related?.rules && relatedPaths?.rulesPath && (
+          <RelatedBox label={`관련 ${relatedPaths.rulesLabel ?? "기본통칙"}`} items={related.rules} path={relatedPaths.rulesPath} />
+        )}
+        {related?.exec && relatedPaths?.execPath && <RelatedBox label="관련 집행기준" items={related.exec} path={relatedPaths.execPath} />}
+      </HideWhenSide>
     </section>
   );
   return precs ? (

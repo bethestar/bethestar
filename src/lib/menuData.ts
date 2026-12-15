@@ -246,7 +246,6 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "net-pay", label: "월급 실수령액 계산기", description: "세전 월급에서 4대보험·소득세 빼고 받는 돈", ready: true },
   { id: "bookkeeping-duty", label: "장부 의무 판정", description: "간편장부대상자·복식부기의무자 판정(겸영 환산)", ready: true },
   { id: "simple-vat", label: "간이과세 판정", description: "간이과세 가능 여부·배제 사유·적용 기간", ready: true },
-  { id: "biz-status", label: "사업자 상태 일괄조회", description: "사업자번호를 붙여 넣고 국세청 휴·폐업 상태 한 번에 조회(회원 전용)", ready: true },
   { id: "income-tax-calc", label: "종합소득세 계산기", description: "종합소득세 산출세액 계산" },
   { id: "corporate-tax-calc", label: "법인세 계산기", description: "법인세 산출세액 계산" },
   { id: "vat-calc", label: "부가가치세 계산기", description: "부가가치세 납부세액 계산" },
@@ -264,6 +263,10 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "interest-calc", label: "가산세·가산금 계산기", description: "각종 가산세 및 가산금 계산" },
   { id: "tax-refund-calc", label: "환급세액 계산기", description: "부가세·소득세 환급세액 계산" },
 ];
+
+/** 목록·메뉴·검색 제안에 보여 줄 계산기(실제로 계산되는 것만). 준비 중인 계산기는 주소(/calculator/{id})로만 열린다.
+ *  사업자 상태 일괄조회는 계산기가 아니라 실무 도구(src/lib/workTools.ts, /biz-status)에 있다. 옛 주소 /calculator/biz-status 는 그쪽으로 넘긴다. */
+export const readyCalculators: CalculatorItem[] = calculatorCategories.filter((c) => c.ready);
 
 /** 커뮤니티 게시판. 세무사·세무사무소 직원·경리 실무자가 함께 쓴다. 세무사 전용(semusa)은 세무사 회원만 본문·댓글을 읽고 쓴다. */
 export const communityCategories: CommunityCategory[] = [

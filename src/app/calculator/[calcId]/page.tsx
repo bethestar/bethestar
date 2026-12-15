@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { use, useEffect } from "react";
-import { calculatorCategories } from "@/lib/menuData";
+import { calculatorCategories, readyCalculators } from "@/lib/menuData";
 import CarExpenseCalc from "@/components/calc/CarExpenseCalc";
 import AcquisitionTaxCalc from "@/components/calc/AcquisitionTaxCalc";
 import RetireSettleCalc from "@/components/calc/RetireSettleCalc";
@@ -54,7 +54,7 @@ export default function CalculatorDetailPage({
   }
 
   const isProfessional = mode === "professional";
-  const otherCalcs = calculatorCategories.filter((c) => c.id !== calcId);
+  const otherCalcs = readyCalculators.filter((c) => c.id !== calcId);
 
   return (
     <div className="max-w-4xl mx-auto px-6 py-12">
