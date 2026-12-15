@@ -1,4 +1,4 @@
-import { PREVIEW_COUNT, USEFUL_SITE_GROUPS, type UsefulSite } from "@/data/usefulSites";
+import { USEFUL_SITE_GROUPS, type UsefulSite } from "@/data/usefulSites";
 
 export const metadata = {
   title: "실무바로가기 | 세무인",
@@ -16,8 +16,6 @@ export default function LinksPage() {
       </p>
       <div className="mt-6 hidden gap-4 lg:grid lg:grid-cols-3">
         {USEFUL_SITE_GROUPS.map((g, i) => {
-          const shown = g.sites.slice(0, PREVIEW_COUNT);
-          const rest = g.sites.slice(PREVIEW_COUNT);
           return (
             <section key={g.id} className="rounded-xl border border-gray-200 bg-white p-5">
               <h2 className="text-base font-bold text-gray-900">
@@ -26,23 +24,10 @@ export default function LinksPage() {
                 {g.note && <span className="ml-1.5 text-xs font-normal text-gray-400">{g.note}</span>}
               </h2>
               <ul className="mt-3 space-y-1">
-                {shown.map((s) => (
+                {g.sites.map((s) => (
                   <SiteRow key={s.url} site={s} />
                 ))}
               </ul>
-              {rest.length > 0 && (
-                <details className="group mt-1">
-                  <summary className="cursor-pointer list-none px-2 py-1.5 text-sm font-medium text-brand-700 hover:underline">
-                    <span className="group-open:hidden">더 보기 ({rest.length})</span>
-                    <span className="hidden group-open:inline">접기</span>
-                  </summary>
-                  <ul className="space-y-1">
-                    {rest.map((s) => (
-                      <SiteRow key={s.url} site={s} />
-                    ))}
-                  </ul>
-                </details>
-              )}
             </section>
           );
         })}

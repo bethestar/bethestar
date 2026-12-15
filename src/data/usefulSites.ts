@@ -1,12 +1,10 @@
 /**
  * 실무바로가기 (/links, 누구나 볼 수 있음, PC 전용). 2026-12-15 목록 v7 기준, 주소는 2026-12-15 접속 확인.
  * - 공공·공익 사이트만 넣는다. 세무인과 겹치는 민간 서비스(세무 정보 포털·언론·채용·강의·업무 프로그램)는 넣지 않는다.
- * - 범주와 범주 안 순서는 실무에서 자주 여는 순서다. 화면은 범주마다 앞의 PREVIEW_COUNT 개만 보이고 나머지는 접는다.
+ * - 범주와 범주 안 순서는 실무에서 자주 여는 순서다. 화면은 범주마다 전부 펼쳐 보인다(접기 없음).
  */
 export type UsefulSite = { name: string; url: string; desc: string };
 export type UsefulSiteGroup = { id: string; title: string; note?: string; sites: UsefulSite[] };
-
-export const PREVIEW_COUNT = 5;
 
 export const USEFUL_SITE_GROUPS: UsefulSiteGroup[] = [
   {
