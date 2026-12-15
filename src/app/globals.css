@@ -56,6 +56,12 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* 목차처럼 작은 상자 안의 스크롤바: 화살표 없는 얇은 회색 막대 */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #d1d5db transparent;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

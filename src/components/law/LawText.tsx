@@ -51,6 +51,7 @@ export default function LawText({
   return (
     <SideLayout
       menuId={related?.menuId}
+      tocCount={articles.length}
       byArticle={related?.byArticle}
       labels={Object.fromEntries(live.map((a) => [a.anchor, `${a.label}${a.title ? `(${a.title})` : ""}`]))}
       rulesLabel={related?.rulesLabel ?? "기본통칙"}
@@ -71,8 +72,8 @@ export default function LawText({
       <aside className="hidden lg:block">
         <div className="sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] flex max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem)] flex-col">
         <LawFind media="pc" anchors={articles.filter((a) => !a.deleted).map((a) => a.anchor)} />
-        <nav aria-label="조문 목차" className="min-h-0 flex-1 overflow-y-auto pr-2">
-          <p className="text-xs font-semibold text-gray-400 mb-2">목차 · {articles.length}개 조문</p>
+        <nav aria-label="조문 목차" className="thin-scroll min-h-0 flex-1 overflow-y-auto pr-1">
+          <p data-toc-count className="mb-1 px-2 text-xs text-gray-400">목차 · {articles.length}개 조문</p>
           <PcToc
             items={doc.items
               .filter((i) => i.kind === "heading" || !i.deleted)
