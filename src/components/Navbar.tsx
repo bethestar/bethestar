@@ -647,8 +647,7 @@ export default function Navbar() {
     }
   };
 
-  const handleMenuEnter = (menuId: string) => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+  const openMenu = (menuId: string) => {
     if (navRef.current) {
       const bottom = Math.max(0, navRef.current.getBoundingClientRect().bottom);
       document.documentElement.style.setProperty("--nav-bottom", `${bottom}px`);
@@ -656,10 +655,25 @@ export default function Navbar() {
     setActiveMenu(menuId);
   };
 
+  // 다른 메뉴가 이미 열려 있으면 바로 바꾸지 않고 잠깐 기다린다.
+  // 열린 목록으로 비스듬히 내려가다 옆 메뉴 이름을 스쳐도 목록이 바뀌지 않게 하려는 것이다.
+  // 그 사이 원래 메뉴(목록 포함)로 들어오면 이 함수가 다시 불려 대기를 취소한다.
+  const handleMenuEnter = (menuId: string) => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    timeoutRef.current = null;
+    if (activeMenu && activeMenu !== menuId) {
+      timeoutRef.current = setTimeout(() => openMenu(menuId), 200);
+    } else {
+      openMenu(menuId);
+    }
+  };
+
+  // 메뉴 밖으로 잠깐 벗어나도 바로 닫지 않는다(150ms → 400ms).
   const handleMenuLeave = () => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
     timeoutRef.current = setTimeout(() => {
       setActiveMenu(null);
-    }, 150);
+    }, 400);
   };
 
   const renderMegaMenu = () => {
@@ -733,6 +747,7 @@ export default function Navbar() {
         {/* Desktop menu row */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 hidden lg:flex items-center justify-between gap-6">
           {/* 1024~1279px 창에서 메뉴 글자가 두 줄로 깨지지 않게: 줄바꿈 금지, 간격·검색창 폭을 줄인다 */}
+          {/* 메뉴 이름 사이 빈칸도 양옆 메뉴가 나눠 가진다(before 가상 영역): 글자 폭만 잡혀 금방 꺼지던 것을 막는다 */}
           <nav className="flex items-center gap-5 xl:gap-8 h-14">
             {mainMenuItems.map((item) => (
               <div
@@ -743,7 +758,7 @@ export default function Navbar() {
               >
                 <Link
                   href={item.href}
-                  className={`h-full inline-flex items-center whitespace-nowrap text-[15px] font-semibold transition-colors border-b-2 ${
+                  className={`relative h-full inline-flex items-center whitespace-nowrap text-[15px] font-semibold transition-colors border-b-2 before:absolute before:inset-y-0 before:-inset-x-2.5 xl:before:-inset-x-4 before:content-[''] ${
                     activeMenu === item.id
                       ? "text-brand-600 border-brand-600"
                       : "text-gray-800 border-transparent hover:text-brand-600"
