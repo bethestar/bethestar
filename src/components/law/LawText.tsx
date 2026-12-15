@@ -178,10 +178,10 @@ function Article({
             hash: item.anchor,
           }}
         />
+        <MemoChip refKey={`${doc.id}:${item.anchor}`} label={item.label} />
         {precs && <PrecChip />}
         {doc.id && <HistoryChip lawId={doc.id} anchor={item.anchor} />}
         {doc.id && <QnaChip docId={doc.id} anchor={item.anchor} />}
-        <MemoChip refKey={`${doc.id}:${item.anchor}`} label={item.label} />
       </h3>
       <MemoBox
         refKey={`${doc.id}:${item.anchor}`}

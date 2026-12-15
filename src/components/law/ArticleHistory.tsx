@@ -41,7 +41,7 @@ export function HistoryChip({ lawId, anchor }: { lawId: string; anchor: string }
       aria-expanded={open}
       aria-controls={`${anchor}-hist`}
       title="이 조문의 개정 이력과 과거 조문"
-      className={`ml-2 inline-flex shrink-0 print:hidden items-center gap-1 rounded-full border px-2.5 py-0.5 align-middle text-xs font-medium transition-colors ${
+      className={`ml-1.5 inline-flex shrink-0 print:hidden items-center gap-1 rounded-full border px-2.5 py-0.5 align-middle text-xs font-medium transition-colors ${
         open ? "border-brand-500 bg-brand-50 text-brand-700" : "border-gray-200 bg-white text-gray-600 hover:border-brand-300 hover:text-brand-700"
       }`}
     >

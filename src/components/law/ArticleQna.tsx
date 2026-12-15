@@ -112,7 +112,7 @@ export function QnaChip(props: QnaTarget) {
       aria-expanded={open}
       aria-controls={domId}
       title={`이 ${noun}${eul(noun)} 근거로 단 세무 Q&A`}
-      className={`${props.size === "md" ? "h-8 px-3 text-sm" : "ml-2 px-2.5 py-0.5 text-xs"} inline-flex shrink-0 print:hidden items-center gap-1 rounded-full border align-middle font-medium transition-colors ${
+      className={`${props.size === "md" ? "h-8 px-3 text-sm" : "ml-1.5 px-2.5 py-0.5 text-xs"} inline-flex shrink-0 print:hidden items-center gap-1 rounded-full border align-middle font-medium transition-colors ${
         open
           ? "border-brand-500 bg-brand-50 text-brand-700"
           : n > 0
