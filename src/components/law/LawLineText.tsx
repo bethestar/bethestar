@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { boxCells, looksLikeTable, parseFormula, parseTableGrid, type BoxTableCell, type FormulaPart } from "@/lib/lawBox";
+import { boxCells, findPlainFormulas, looksLikeTable, parseFormula, parseTableGrid, type BoxTableCell, type FormulaPart } from "@/lib/lawBox";
 
 // 법령 본문에는 세율표 등이 ┌─┬─┐ │ ├─┼─┤ └─┴─┘ 선 문자로 그려진 표로 들어 있다.
 // 그대로 두면 ─ 가 줄바꿈 없이 길게 이어져 폰 화면이 옆으로 넓어지고, 칸 맞춤용 공백도 사라져 읽기 어렵다.
@@ -9,7 +9,10 @@ import { boxCells, looksLikeTable, parseFormula, parseTableGrid, type BoxTableCe
 
 const BOX_LINE = /^[┌┬┐├┼┤└┴┘│─━┃┏┓┗┛┣┫┳┻╋\s]*[┌├└│┃┏┣┗]/;
 
-type Segment = { kind: "text"; text: string; offset: number } | { kind: "table"; lines: string[] };
+type Segment =
+  | { kind: "text"; text: string; offset: number }
+  | { kind: "table"; lines: string[] }
+  | { kind: "formula"; parts: FormulaPart[]; lines: string[] };
 
 /** 줄 단위로 나눠 선 문자 표 덩어리와 일반 글을 가른다. offset 은 원래 문자열에서의 시작 위치. */
 export function splitBoxTables(text: string): Segment[] {
@@ -18,7 +21,24 @@ export function splitBoxTables(text: string): Segment[] {
   let buf: { start: number; lines: string[] } | null = null;
   let table: string[] | null = null;
   const flushText = () => {
-    if (buf && buf.lines.length) out.push({ kind: "text", text: buf.lines.join("\n"), offset: buf.start });
+    if (buf && buf.lines.length) {
+      // 상자 없이 줄바꿈으로만 적힌 계산식(lib/lawBox findPlainFormulas)은 따로 떼어 카드로 보여 준다.
+      const lines = buf.lines;
+      let at = 0;
+      let off = buf.start;
+      const pushText = (to: number) => {
+        if (to > at) out.push({ kind: "text", text: lines.slice(at, to).join("\n"), offset: off });
+        for (let k = at; k < to; k++) off += lines[k].length + 1;
+        at = to;
+      };
+      for (const f of findPlainFormulas(lines)) {
+        pushText(f.start);
+        out.push({ kind: "formula", parts: f.parts, lines: lines.slice(f.start, f.end) });
+        for (let k = f.start; k < f.end; k++) off += lines[k].length + 1;
+        at = f.end;
+      }
+      pushText(lines.length);
+    }
     buf = null;
   };
   const flushTable = () => {
@@ -131,17 +151,43 @@ function FormulaLines({ formula, compact }: { formula: FormulaPart[][]; compact?
   );
 }
 
-/** 계산식 상자 → 항목·연산자·분수를 가로로 늘어놓은 카드. 좁은 화면에서는 줄을 바꿔 쌓인다. */
-function FormulaBox({ formula, lines }: { formula: FormulaPart[][]; lines: string[] }) {
+/**
+ * 상자 없는 계산식. 항목이 긴 문장이라 PC 에서는 항목을 같은 폭으로 나란히(가운데 연산자), 폰에서는 위아래로 쌓는다.
+ * 그냥 이어 놓으면 첫 항목이 한 줄을 다 차지해 연산자가 줄 끝에 매달린다.
+ */
+function EvenParts({ parts }: { parts: FormulaPart[] }) {
+  return (
+    <div className="flex flex-col items-stretch gap-2 leading-snug [word-break:keep-all] sm:flex-row sm:items-center sm:gap-3">
+      {parts.map((p, i) =>
+        p.kind === "op" ? (
+          <span key={i} className="self-center px-0.5 text-lg font-bold text-brand-600">
+            {OP_LABEL[p.text] ?? p.text}
+          </span>
+        ) : (
+          <span key={i} className="min-w-0 rounded-md bg-white px-2.5 py-1.5 ring-1 ring-gray-200 sm:flex-1 sm:basis-0">
+            {p.kind === "text" ? p.text : null}
+          </span>
+        ),
+      )}
+    </div>
+  );
+}
+
+/** 계산식 상자 → 항목·연산자·분수를 가로로 늘어놓은 카드. 좁은 화면에서는 줄을 바꿔 쌓인다. plain: 상자 없는 원문(줄 그대로 보여 준다). */
+function FormulaBox({ formula, lines, plain }: { formula: FormulaPart[][]; lines: string[]; plain?: boolean }) {
   return (
     <figure className="my-3 rounded-xl border border-brand-100 bg-brand-50/60 px-3 py-3 sm:px-4">
       <figcaption className="mb-2 text-[11px] font-semibold tracking-wide text-brand-700">계산식</figcaption>
       <div className="text-[15px] text-gray-900">
-        <FormulaLines formula={formula} />
+        {plain ? <EvenParts parts={formula[0]} /> : <FormulaLines formula={formula} />}
       </div>
       <details className="mt-2 text-xs text-gray-500 print:hidden">
         <summary className="cursor-pointer select-none hover:text-gray-700">원문 모양 보기</summary>
-        <AlignedBox lines={lines} />
+        {plain ? (
+          <div className="my-2 whitespace-pre-line rounded-lg border border-gray-200 bg-gray-50 p-3 text-[13px] leading-[1.5] text-gray-800">{lines.join("\n")}</div>
+        ) : (
+          <AlignedBox lines={lines} />
+        )}
       </details>
     </figure>
   );
@@ -189,6 +235,8 @@ export default function LawLineText({
       {segs.map((s, i) =>
         s.kind === "text" ? (
           <p key={i}>{renderText ? renderText(s.text, s.offset) : s.text}</p>
+        ) : s.kind === "formula" ? (
+          <FormulaBox key={i} formula={[s.parts]} lines={s.lines} plain />
         ) : (
           <BoxTable key={i} lines={s.lines} />
         ),

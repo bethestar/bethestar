@@ -411,3 +411,69 @@ function splitText(parts: FormulaPart[]): FormulaPart[] {
   }
   return out;
 }
+
+// ───────────────────────── 상자 없는 계산식 ─────────────────────────
+//
+// 선 문자 상자 없이 줄바꿈만으로 적힌 계산식이 있다. 원문 화면은 항목을 좌우로 놓고 가운데 연산자를 두지만
+// API 글에는 칸 위치가 없어 항목 줄·연산자 줄이 위에서 아래로 이어져 온다. 예: 법인세법 시행규칙 제10조의2제2항제2호
+//   "해당 외국법인이 / 소유하고 있는 주주법인의 / … 차지하는 비율 / × / 주주법인이 소유하고 있는 / … / 차지하는 비율"
+// 연산자 한 글자뿐인 줄을 찾아 그 앞뒤로 이어진 짧은 줄을 항목으로 묶는다. 잘못 묶지 않게
+//   ① 앞 글에 "산식"·"계산식"·"계산한" 이 있고 ② 항목 줄은 짧고(40자 이하) 문장 끝("…다.")·번호("1." "가." "①")로 시작하지 않으며
+//   ③ 연산자 줄이 맨 앞·맨 끝이 아니고 항목마다 줄이 8개 이하일 때만 계산식으로 본다.
+
+const PLAIN_OP = /^[×xX÷+＋\-−－=＝]$/;
+const PLAIN_MENTION = /산식|계산식|계산한|계산하/;
+
+function plainItemLine(l: string): boolean {
+  const t = l.trim();
+  if (!t || t.length > 40) return false;
+  if (PLAIN_OP.test(t)) return false;
+  if (/다\.(?:\s*(?:<[^>]*>|\[[^\]]*\]))*$/.test(t)) return false;
+  if (/^(?:\d+(?:의\d+)?\.|[가-힣]\.|[①-⑳㉑-㉟]|\(\d+\)|[※<[]|제\d+(?:조|항|호))/.test(t)) return false;
+  if (/^[┌├└│┃┏┣┗─━]/.test(t)) return false;
+  return true;
+}
+
+export type PlainFormula = { start: number; end: number; parts: FormulaPart[] };
+
+/** 줄 목록에서 상자 없는 계산식 구간을 찾는다. end 는 마지막 줄 다음 위치. */
+export function findPlainFormulas(lines: string[]): PlainFormula[] {
+  const out: PlainFormula[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (!PLAIN_OP.test(lines[i].trim())) {
+      i++;
+      continue;
+    }
+    // 연산자 줄 앞의 항목 줄
+    let start = i;
+    while (start > 0 && plainItemLine(lines[start - 1]) && i - (start - 1) <= 8) start--;
+    const prevEnd = out.length ? out[out.length - 1].end : 0;
+    if (start === i || start < prevEnd || !PLAIN_MENTION.test(lines.slice(0, start).join("\n"))) {
+      i++;
+      continue;
+    }
+    // 연산자·항목을 번갈아 읽는다.
+    const parts: FormulaPart[] = [{ kind: "text", text: lines.slice(start, i).map((l) => l.trim()).join(" ") }];
+    let j = i;
+    let ok = true;
+    while (j < lines.length && PLAIN_OP.test(lines[j].trim())) {
+      parts.push({ kind: "op", text: lines[j].trim() });
+      let k = j + 1;
+      while (k < lines.length && plainItemLine(lines[k]) && k - j <= 8) k++;
+      if (k === j + 1) {
+        ok = false;
+        break;
+      }
+      parts.push({ kind: "text", text: lines.slice(j + 1, k).map((l) => l.trim()).join(" ") });
+      j = k;
+    }
+    if (!ok) {
+      i = j + 1;
+      continue;
+    }
+    out.push({ start, end: j, parts });
+    i = j;
+  }
+  return out;
+}
