@@ -7,6 +7,11 @@ import { getAttachedLots, getBuildings, getFloors, getRecap } from "@/lib/realty
 export async function GET(req: NextRequest) {
   const pnu = req.nextUrl.searchParams.get("pnu") ?? "";
   if (!isPnu(pnu)) return NextResponse.json({ error: "pnu" }, { status: 400 });
+  // only=floors 면 층별개요만 (건물 정보 표의 층별 펼치기)
+  if (req.nextUrl.searchParams.get("only") === "floors") {
+    const floors = await getFloors(pnu);
+    return NextResponse.json({ floors }, { headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" } });
+  }
   const ld = (req.nextUrl.searchParams.get("ld") ?? "").slice(0, 60);
   // floors=1 이면 층별개요도 (건물 기준시가 계산기만 쓴다)
   const withFloors = req.nextUrl.searchParams.get("floors") === "1";

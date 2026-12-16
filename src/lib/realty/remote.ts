@@ -32,6 +32,15 @@ export async function getBuildingData(
   }
 }
 
+/** 층별개요만 (건물 정보 표의 층별 펼치기) */
+export async function getFloorsData(pnu: string): Promise<Fetched<FloorInfo[]>> {
+  try {
+    return (await get<{ floors: Fetched<FloorInfo[]> }>(`/api/realty/building?${new URLSearchParams({ pnu, only: "floors" })}`)).floors;
+  } catch (e) {
+    return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
+  }
+}
+
 export async function getCommercialPrices(pnu: string, opt: { dong?: string; floor?: string; ho?: string; latestOnly?: boolean } = {}): Promise<Fetched<CommercialPrice[]>> {
   const sp = new URLSearchParams({ pnu });
   if (opt.latestOnly) sp.set("latest", "1");

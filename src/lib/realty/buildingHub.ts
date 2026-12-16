@@ -191,6 +191,8 @@ export async function getFloors(pnu: string): Promise<Fetched<FloorInfo[]>> {
         purpose: s(r.mainPurpsCdNm),
         etcPurpose: s(r.etcPurps),
         area: n(r.area),
+        etcStructure: s(r.etcStrct),
+        areaExcluded: s(r.areaExctYn) === "1" || s(r.areaExctYn).toUpperCase() === "Y",
       })),
       source: "live",
     };

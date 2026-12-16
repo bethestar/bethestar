@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import LotsLandTable from "@/components/realty/LotsLandTable";
-import type { AttachedLot, BuildingInfo, BuildingRecap } from "@/lib/realty/types";
+import { floorLabel, floorsOf, isAreaExcluded, sortFloors } from "@/lib/realty/floors";
+import { getFloorsData } from "@/lib/realty/remote";
+import type { AttachedLot, BuildingInfo, BuildingRecap, FloorInfo } from "@/lib/realty/types";
 
 const num = (v: number | null) => (v === null ? "-" : v.toLocaleString("ko-KR", { maximumFractionDigits: 2 }));
 /** 대지면적: 단지형 건물은 동별 대장에 0으로 적혀 있다(단지 전체 값은 총괄표제부에 있다). 0은 값 없음으로 보인다. */
@@ -38,6 +40,51 @@ function platAreaOf(recap: BuildingRecap | null | undefined, buildings: Building
   if (recap?.platArea) return recap.platArea;
   const vals = [...new Set(buildings.map((b) => b.platArea).filter((v): v is number => !!v))];
   return vals.length === 1 ? vals[0] : null;
+}
+
+type FloorsState = { status: "idle" | "loading" | "done"; data: FloorInfo[]; message: string };
+
+/** 건물 한 동의 층별 현황(건축물대장 층별개요). 대장과 같은 순서·글자(구조·용도는 대장에 적힌 그대로). */
+function FloorTable({ building, state, count }: { building: BuildingInfo; state: FloorsState; count: number }) {
+  if (state.status !== "done") return <p className="py-1 text-center text-[13px] text-gray-500">층별 현황을 불러오는 중…</p>;
+  const rows = sortFloors(floorsOf(building, state.data, count));
+  if (!rows.length) return <p className="py-1 text-center text-[13px] text-gray-500">{state.message ? `층별 현황을 받지 못했습니다(${state.message}).` : "건축물대장에 층별 현황이 없습니다."}</p>;
+  const sum = rows.filter((f) => !isAreaExcluded(f)).reduce((a, f) => a + (f.area ?? 0), 0);
+  const diff = building.totalArea !== null && Math.abs(sum - building.totalArea) >= 0.01;
+  return (
+    <>
+      <table className="mx-auto w-full max-w-[760px] text-[13px]">
+        <thead>
+          <tr className="border-b border-gray-200 text-gray-600">
+            {["층", "구조", "용도", "면적(㎡)"].map((h) => (
+              <th key={h} scope="col" className={`whitespace-nowrap px-2 py-1.5 text-center font-semibold ${h === "구조" ? "hidden sm:table-cell" : ""}`}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((f, i) => {
+            const ex = isAreaExcluded(f);
+            return (
+              <tr key={i} className={`border-b border-gray-100 last:border-0 ${ex ? "text-gray-400" : "text-gray-900"}`}>
+                <td className="whitespace-nowrap px-2 py-1.5 text-center">{floorLabel(f)}</td>
+                <td className="hidden px-2 py-1.5 text-center sm:table-cell">{f.etcStructure || f.structure || "-"}</td>
+                <td className="px-2 py-1.5 text-center">
+                  {f.etcPurpose || f.purpose || "-"}
+                  {ex && !/연면적\s*제외/.test(f.etcPurpose) && <span className="ml-1 text-[12px]">(연면적 제외)</span>}
+                </td>
+                <td className="whitespace-nowrap px-2 py-1.5 text-center tabular-nums">{num(f.area)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="mt-1.5 text-center text-[12px] text-gray-500 tabular-nums">
+        연면적 산입 합계 {num(sum)}㎡{diff && <> · 표제부 연면적 {num(building.totalArea)}㎡와 다릅니다</>}
+      </p>
+    </>
+  );
 }
 
 /** 나머지 보기: moreHref 가 있으면 상세 화면으로 가는 링크, 없으면 그 자리에서 펼치는 단추 */
@@ -90,6 +137,40 @@ export default function BuildingSection({
 }) {
   const [openBuildings, setOpenBuildings] = useState(false);
   const [openLots, setOpenLots] = useState(false);
+  // 층별 현황: 필지 하나의 층별개요를 한 번 받아 동마다 나눠 보인다. 1동이면 처음부터 펼치고, 여러 동이면 누를 때 받는다.
+  const [floorsState, setFloorsState] = useState<FloorsState>({ status: "idle", data: [], message: "" });
+  /** 이용자가 누른 줄. 1동이면 누른 줄이 접힌 줄, 여러 동이면 누른 줄이 펼친 줄 */
+  const [toggled, setToggled] = useState<Set<number>>(() => new Set());
+  const [floorsFor, setFloorsFor] = useState(pnu);
+  if (floorsFor !== pnu) {
+    // 다른 필지로 바뀌면 처음 상태로
+    setFloorsFor(pnu);
+    setFloorsState({ status: "idle", data: [], message: "" });
+    setToggled(new Set());
+  }
+  const fetchFloors = useCallback(() => {
+    if (!pnu) return;
+    const forPnu = pnu;
+    getFloorsData(forPnu).then((r) => setFloorsState({ status: "done", data: r.data, message: r.source === "error" ? (r.message ?? "조회 실패") : "" }));
+  }, [pnu]);
+  const single = buildings.length === 1;
+  const isOpen = (i: number) => (single ? !toggled.has(i) : toggled.has(i));
+  useEffect(() => {
+    if (single && pnu && floorsState.status === "idle") fetchFloors();
+  }, [single, pnu, floorsState.status, fetchFloors]);
+  const toggleFloors = (i: number) => {
+    setToggled((cur) => {
+      const next = new Set(cur);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+    if (floorsState.status === "idle") {
+      setFloorsState((st) => ({ ...st, status: "loading" }));
+      fetchFloors();
+    }
+  };
+  const withFloors = Boolean(pnu);
   const shownBuildings = limit && !openBuildings ? buildings.slice(0, limit) : buildings;
   const shownLots = limit && !openLots ? lots.slice(0, Math.max(limit - 1, 0)) : lots; // 대표 지번까지 합쳐 limit 줄
   const region = regionOf(address);
@@ -119,8 +200,8 @@ export default function BuildingSection({
           <table className="w-full text-sm sm:min-w-[640px]">
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50 text-gray-700">
-                {["건물·동", "주용도", "연면적(㎡)", "건축면적(㎡)", "대지면적(㎡)", "층수", "사용승인일"].map((h, i) => (
-                  <th key={h} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold text-center ${i >= 3 ? "hidden sm:table-cell" : ""}`}>
+                {["건물·동", "주용도", "연면적(㎡)", "건축면적(㎡)", "대지면적(㎡)", "층수", "사용승인일", ...(withFloors ? ["층별"] : [])].map((h, i) => (
+                  <th key={h} scope="col" className={`whitespace-nowrap px-3 py-2.5 font-semibold text-center ${i >= 3 && i <= 6 ? "hidden sm:table-cell" : ""} ${i === 7 ? "hidden sm:table-cell print:hidden" : ""}`}>
                     {h}
                   </th>
                 ))}
@@ -128,11 +209,21 @@ export default function BuildingSection({
             </thead>
             <tbody>
               {/* 펼치기 단추로 접힌 줄은 화면에서만 숨기고 인쇄에는 넣는다 */}
-              {(moreHref ? shownBuildings : buildings).map((b, i) => (
-                <tr key={i} className={`border-b border-gray-100 last:border-0 ${i >= shownBuildings.length ? "hidden print:table-row" : ""}`}>
+              {(moreHref ? shownBuildings : buildings).map((b, i) => {
+                const hiddenRow = i >= shownBuildings.length ? "hidden print:table-row" : "";
+                const open = isOpen(i);
+                return (
+                <Fragment key={i}>
+                <tr className={`border-b border-gray-100 last:border-0 ${hiddenRow}`}>
                   <td className="whitespace-nowrap px-3 py-2 text-center text-gray-900">
                     {title(b)}
                     {b.mainOrSub && !b.mainOrSub.startsWith("주") && <span className="ml-1.5 text-xs text-gray-500">{b.mainOrSub}</span>}
+                    {/* 폰은 층별 칸이 없어 건물 이름 아래에 단추를 둔다 */}
+                    {withFloors && (
+                      <button type="button" onClick={() => toggleFloors(i)} aria-expanded={open} className="mx-auto mt-0.5 block text-[12px] text-brand-700 underline underline-offset-2 sm:hidden print:hidden">
+                        층별 {open ? "접기 ▴" : "보기 ▾"}
+                      </button>
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-center text-gray-900">{b.purpose || "-"}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-900">{num(b.totalArea)}</td>
@@ -140,8 +231,24 @@ export default function BuildingSection({
                   <td className="hidden whitespace-nowrap px-3 py-2 text-center sm:table-cell tabular-nums text-gray-900">{plat(b.platArea)}</td>
                   <td className="hidden whitespace-nowrap px-3 py-2 text-center sm:table-cell text-gray-900">{floors(b)}</td>
                   <td className="hidden whitespace-nowrap px-3 py-2 text-center sm:table-cell tabular-nums text-gray-900">{day(b.approvalDate)}</td>
+                  {withFloors && (
+                    <td className="hidden whitespace-nowrap px-3 py-2 text-center sm:table-cell print:hidden">
+                      <button type="button" onClick={() => toggleFloors(i)} aria-expanded={open} className="text-brand-700 underline underline-offset-2">
+                        {open ? "접기 ▴" : "보기 ▾"}
+                      </button>
+                    </td>
+                  )}
                 </tr>
-              ))}
+                {open && (
+                  <tr className={`border-b border-gray-100 bg-gray-50 last:border-0 ${hiddenRow}`}>
+                    <td colSpan={8} className="px-3 py-2.5">
+                      <FloorTable building={b} state={floorsState} count={buildings.length} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -149,7 +256,7 @@ export default function BuildingSection({
         <p className="mt-2 rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm text-gray-600">{buildingsMessage || "건축물대장에 등록된 건물이 없습니다."}</p>
       )}
       <More href={moreHref} rest={buildings.length - shownBuildings.length} unit="동" onOpen={() => setOpenBuildings(true)} />
-      {buildings.length > 0 && <p className="mt-2 text-[13px] text-gray-500 sm:hidden print:hidden">폰에서는 건물·동·주용도·연면적만 보입니다. 나머지 칸은 PC 화면에서 볼 수 있습니다.</p>}
+      {buildings.length > 0 && <p className="mt-2 text-[13px] text-gray-500 sm:hidden print:hidden">폰에서는 건물·동·주용도·연면적과 층별 현황만 보입니다. 나머지 칸은 PC 화면에서 볼 수 있습니다.</p>}
       <p className="mt-2 text-[13px] text-gray-500">{(buildings.length && buildingsMessage) || (recap ? "건축물대장 기준입니다. 단지 대지면적 등 위 칸은 총괄표제부, 아래 표는 동별 표제부입니다. 동별 대장에는 대지면적이 없어 - 로 보입니다." : "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다.")}</p>
 
       <h3 className="mt-6 text-[15px] font-bold text-gray-900">

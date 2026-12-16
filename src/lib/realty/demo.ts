@@ -69,6 +69,21 @@ export function buildings(pnu: string): BuildingInfo[] {
 
 /** 예시 층별개요 (예시 근린생활시설 필지만) */
 export function floors(pnu: string): FloorInfo[] {
+  if (pnu === HOUSE)
+    return [
+      { pk: "", dong: "", mainOrSub: "주건축물", floorKind: "지상", floorNo: 1, floorName: "1층", structure: "벽돌구조", purpose: "단독주택", etcPurpose: "단독주택", area: 90, etcStructure: "연와조" },
+      { pk: "", dong: "", mainOrSub: "주건축물", floorKind: "지상", floorNo: 2, floorName: "2층", structure: "벽돌구조", purpose: "단독주택", etcPurpose: "단독주택", area: 60, etcStructure: "연와조" },
+    ];
+  if (pnu === APT)
+    return ["101동", "102동"].flatMap((dong) =>
+      (
+        [
+          ["지하", 1, "지1층", "주차장", 200],
+          ["지상", 1, "1층", "공동주택(아파트)", 500],
+          ["지상", 2, "2층", "공동주택(아파트)", 500],
+        ] as const
+      ).map(([kind, no, name, etc, area]) => ({ pk: "", dong, mainOrSub: "주건축물", floorKind: kind, floorNo: no, floorName: name, structure: "철근콘크리트구조", purpose: "공동주택", etcPurpose: etc, area, etcStructure: "철근콘크리트구조" })),
+    );
   if (pnu !== MIXED) return [];
   const f = (kind: string, no: number, etc: string, area: number): FloorInfo => ({ pk: "DEMO-1", dong: "", mainOrSub: "주건축물", floorKind: kind, floorNo: no, floorName: kind === "지하" ? `지${no}층` : `${no}층`, structure: "철근콘크리트구조", purpose: "제2종근린생활시설", etcPurpose: etc, area });
   // 실제 대장처럼 위락시설(용도 하나로 안 정해짐)·연면적 제외 옥탑을 넣어 둔다
