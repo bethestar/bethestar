@@ -419,7 +419,10 @@ function splitText(parts: FormulaPart[]): FormulaPart[] {
 //   "해당 외국법인이 / 소유하고 있는 주주법인의 / … 차지하는 비율 / × / 주주법인이 소유하고 있는 / … / 차지하는 비율"
 // 연산자 한 글자뿐인 줄을 찾아 그 앞뒤로 이어진 짧은 줄을 항목으로 묶는다. 잘못 묶지 않게
 //   ① 앞 글에 "산식"·"계산식"·"계산한" 이 있고 ② 항목 줄은 짧고(40자 이하) 문장 끝("…다.")·번호("1." "가." "①")로 시작하지 않으며
-//   ③ 연산자 줄이 맨 앞·맨 끝이 아니고 항목마다 줄이 8개 이하일 때만 계산식으로 본다.
+//   ③ 연산자 줄이 맨 앞·맨 끝이 아니고 항목마다 줄이 8개 이하이며
+//   ④ 여러 줄 항목은 마지막 줄 말고는 모두 조사·어미("…이" "…의" "…있는" "…에서")로 끝나 한 문장이 줄바꿈된 것일 때만 계산식으로 본다.
+//      API 글에는 분수 선이 없어 "총공사비누적액 / 총공사예정비" 같은 분수(법인세법 시행규칙 제34조·제44조·제45조·제66조, 2026-12 노트북 전수 점검)를
+//      한 문장으로 붙여 버리면 식이 틀려지므로, 그런 곳은 하나라도 있으면 그 식 전체를 바꾸지 않고 원래 줄 그대로 둔다.
 
 const PLAIN_OP = /^[×xX÷+＋\-−－=＝]$/;
 const PLAIN_MENTION = /산식|계산식|계산한|계산하/;
@@ -432,6 +435,12 @@ function plainItemLine(l: string): boolean {
   if (/^(?:\d+(?:의\d+)?\.|[가-힣]\.|[①-⑳㉑-㉟]|\(\d+\)|[※<[]|제\d+(?:조|항|호))/.test(t)) return false;
   if (/^[┌├└│┃┏┣┗─━]/.test(t)) return false;
   return true;
+}
+
+/** 여러 줄 항목이 한 문장을 줄바꿈한 것인가 (마지막 줄 말고는 조사·어미로 끝남). */
+const WRAP_END = /(?:[이가의은는을를에와과로도며고서]|있는|하는|되는|및|또는)$/;
+function wrappedSentence(lines: string[]): boolean {
+  return lines.slice(0, -1).every((l) => WRAP_END.test(l.trim()));
 }
 
 export type PlainFormula = { start: number; end: number; parts: FormulaPart[] };
@@ -454,22 +463,22 @@ export function findPlainFormulas(lines: string[]): PlainFormula[] {
       continue;
     }
     // 연산자·항목을 번갈아 읽는다.
+    let ok = wrappedSentence(lines.slice(start, i));
     const parts: FormulaPart[] = [{ kind: "text", text: lines.slice(start, i).map((l) => l.trim()).join(" ") }];
     let j = i;
-    let ok = true;
     while (j < lines.length && PLAIN_OP.test(lines[j].trim())) {
       parts.push({ kind: "op", text: lines[j].trim() });
       let k = j + 1;
       while (k < lines.length && plainItemLine(lines[k]) && k - j <= 8) k++;
-      if (k === j + 1) {
-        ok = false;
-        break;
-      }
+      if (k === j + 1 || !wrappedSentence(lines.slice(j + 1, k))) ok = false;
+      if (k === j + 1) break;
       parts.push({ kind: "text", text: lines.slice(j + 1, k).map((l) => l.trim()).join(" ") });
       j = k;
     }
     if (!ok) {
-      i = j + 1;
+      // 못 읽는 식은 이어진 항목·연산자 줄을 통째로 건너뛴다 (식 일부만 카드로 만들지 않게).
+      while (j < lines.length && (plainItemLine(lines[j]) || PLAIN_OP.test(lines[j].trim()))) j++;
+      i = Math.max(j, i + 1);
       continue;
     }
     out.push({ start, end: j, parts });
