@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import FigureImage from "./FigureImage";
 import { boxCells, looksLikeTable, parseFormula, parseTableGrid, splitBoxTables, type BoxTableCell, type FormulaPart, type LawFig } from "@/lib/lawBox";
 
 // 법령 본문에는 세율표 등이 ┌─┬─┐ │ ├─┼─┤ └─┴─┘ 선 문자로 그려진 표로 들어 있다.
@@ -101,9 +102,27 @@ function FormulaLines({ formula, compact }: { formula: FormulaPart[][]; compact?
 }
 
 /**
+ * 한 줄짜리 식이고 분수 없이 긴 문장 항목(30자 넘음)과 연산자만 있으면 항목을 같은 폭으로 나란히 둔다.
+ * 그냥 이어 놓으면 PC 에서도 첫 항목 뒤에 연산자가 매달리고 둘째 항목이 다음 줄로 내려간다(법인세법 시행령 제2조제7항).
+ */
+function evenRow(formula: FormulaPart[][]): boolean {
+  if (formula.length !== 1) return false;
+  const parts = formula[0];
+  return (
+    parts.length >= 3 &&
+    parts.length % 2 === 1 &&
+    // 글·연산자가 번갈아 오고 괄호가 없을 때만
+    parts.every((p, i) => (i % 2 === 0 ? p.kind === "text" : p.kind === "op" && !/^[(){}[\]（）]$/.test(p.text))) &&
+    parts.some((p) => p.kind === "text" && p.text.length > 30)
+  );
+}
+
+/**
  * 상자 없는 계산식. 항목이 긴 문장이라 PC 에서는 항목을 같은 폭으로 나란히(가운데 연산자), 폰에서는 위아래로 쌓는다.
  * 그냥 이어 놓으면 첫 항목이 한 줄을 다 차지해 연산자가 줄 끝에 매달린다.
  */
+const isEq = (p?: FormulaPart) => p?.kind === "op" && /^[=＝]$/.test(p.text);
+
 function EvenParts({ parts }: { parts: FormulaPart[] }) {
   return (
     <div className="flex flex-col items-stretch gap-2 leading-snug [word-break:keep-all] sm:flex-row sm:items-center sm:gap-3">
@@ -113,7 +132,11 @@ function EvenParts({ parts }: { parts: FormulaPart[] }) {
             {OP_LABEL[p.text] ?? p.text}
           </span>
         ) : (
-          <span key={i} className="min-w-0 rounded-md bg-white px-2.5 py-1.5 ring-1 ring-gray-200 sm:flex-1 sm:basis-0">
+          <span
+            key={i}
+            // "A = …" 의 왼쪽(구하는 값)은 짧으므로 제 폭만, 나머지 항목은 같은 폭으로 나눈다.
+            className={`min-w-0 rounded-md bg-white px-2.5 py-1.5 ring-1 ring-gray-200 ${i === 0 && isEq(parts[1]) ? "sm:max-w-[30%] sm:flex-none" : "sm:flex-1 sm:basis-0"}`}
+          >
             {p.kind === "text" ? p.text : null}
           </span>
         ),
@@ -128,7 +151,7 @@ function FormulaBox({ formula, lines, plain }: { formula: FormulaPart[][]; lines
     <figure className="my-3 rounded-xl border border-brand-100 bg-brand-50/60 px-3 py-3 sm:px-4">
       <figcaption className="mb-2 text-[11px] font-semibold tracking-wide text-brand-700">계산식</figcaption>
       <div className="text-[15px] text-gray-900">
-        {plain ? <EvenParts parts={formula[0]} /> : <FormulaLines formula={formula} />}
+        {plain || evenRow(formula) ? <EvenParts parts={formula[0]} /> : <FormulaLines formula={formula} />}
       </div>
       <details className="mt-2 text-xs text-gray-500 print:hidden">
         <summary className="cursor-pointer select-none hover:text-gray-700">원문 모양 보기</summary>
@@ -138,26 +161,6 @@ function FormulaBox({ formula, lines, plain }: { formula: FormulaPart[][]; lines
           <AlignedBox lines={lines} />
         )}
       </details>
-    </figure>
-  );
-}
-
-/**
- * 법제처 원본 산식 이미지. 이미지 속 글자는 분수선이 빠지고 순서가 바뀌어 오므로(법인세법 시행규칙 제45조 등) 글로 풀지 않고 이미지를 그대로 보여 준다.
- * API 는 http://www.law.go.kr/flDownload.do 를 주지만 https …/LSW/flDownload.do 가 리다이렉트 없이 바로 온다
- * (2026-12 노트북 확인: GIF, 다른 사이트에서 불러도 200, 차단 헤더 없음).
- */
-function FigureImage({ seq, lines }: { seq: string; lines: string[] }) {
-  const alt = lines.join(" ").trim() || "산식";
-  return (
-    <figure className="my-3 rounded-xl border border-brand-100 bg-brand-50/60 px-3 py-3 sm:px-4">
-      <figcaption className="mb-2 text-[11px] font-semibold tracking-wide text-brand-700">계산식</figcaption>
-      <div className="overflow-x-auto rounded-md bg-white p-2 ring-1 ring-gray-200">
-        {/* 법제처 원본 이미지 크기 그대로(작은 GIF)라 next/image 최적화가 필요 없다. 폰에서는 폭에 맞춰 줄인다. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`https://www.law.go.kr/LSW/flDownload.do?flSeq=${encodeURIComponent(seq)}`} alt={alt} loading="lazy" className="mx-auto h-auto max-w-full" />
-      </div>
-      <p className="mt-1.5 text-[11px] text-gray-400">국가법령정보센터 원문 이미지</p>
     </figure>
   );
 }
@@ -210,7 +213,7 @@ export default function LawLineText({
         ) : s.kind === "formula" ? (
           <FormulaBox key={i} formula={[s.parts]} lines={s.lines} plain />
         ) : s.kind === "image" ? (
-          <FigureImage key={i} seq={s.seq} lines={s.lines} />
+          <FigureImage key={i} seq={s.seq} alt={s.lines.join(" ").trim() || "산식"} />
         ) : (
           <BoxTable key={i} lines={s.lines} />
         ),
