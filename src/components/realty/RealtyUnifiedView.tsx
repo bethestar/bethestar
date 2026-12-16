@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import RealtyShell, { Empty, Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import BuildingSection from "@/components/realty/BuildingSection";
 import DateField from "@/components/realty/DateField";
+import { useAddressMap } from "@/components/realty/AddressMap";
 import { pickYears } from "@/lib/realty/pickYears";
 import UnitPicker from "@/components/realty/UnitPicker";
 import { useDetail } from "@/components/realty/useDetail";
@@ -27,6 +28,7 @@ export default function RealtyUnifiedView() {
   const apt = useDetail("apt", pnu, { unit: readDetailParams(sp, "apt").unit });
   const house = useDetail("house", pnu);
   const commercial = useDetail("commercial", pnu, { unit: readDetailParams(sp, "commercial").unit });
+  const map = useAddressMap(land?.address ?? "");
   if (!isPnu(pnu)) {
     return (
       <RealtyShell current="all">
@@ -68,7 +70,9 @@ export default function RealtyUnifiedView() {
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
             <p className="text-sm text-gray-500">소재지</p>
-            <h2 className="text-xl font-bold text-gray-900">{land.address}</h2>
+            <h2 className="text-xl font-bold text-gray-900">
+              {land.address} <span className="ml-1">{map.button}</span>
+            </h2>
           </div>
           <div className="print:hidden">
             <form method="get" className="flex flex-wrap items-center gap-2 text-sm">
@@ -83,6 +87,7 @@ export default function RealtyUnifiedView() {
             </form>
           </div>
         </div>
+        {map.panel}
 
         <RegionRows label={`현재 (${fmt(today)})`} ldName={land.ldName} date={today} />
         {date !== today && <RegionRows label={`기준일 (${fmt(date)})`} ldName={land.ldName} date={date} />}

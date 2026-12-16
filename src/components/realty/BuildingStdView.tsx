@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
 import RealtyShell, { Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import DateField from "@/components/realty/DateField";
+import { useAddressMap } from "@/components/realty/AddressMap";
 import SearchSelect from "@/components/realty/SearchSelect";
 import { loadOne } from "@/components/realty/LotsLandTable";
 import { isPnu, lotLabel } from "@/lib/realty/pnu";
@@ -102,6 +103,7 @@ export default function BuildingStdView() {
       alive = false;
     };
   }, [ok, pnu, date, key]);
+  const map = useAddressMap(state.key === key ? (state.data?.address ?? "") : "");
 
   if (!ok) {
     return (
@@ -133,12 +135,15 @@ export default function BuildingStdView() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-sm text-gray-500">건물 기준시가</p>
-            <h2 className="text-xl font-bold text-gray-900">{d.address}</h2>
+            <h2 className="text-xl font-bold text-gray-900">
+              {d.address} <span className="ml-1">{map.button}</span>
+            </h2>
           </div>
           <div className="print:hidden">
             <PrintButton fileName={`건물기준시가_${d.address}`.replace(/\s+/g, "_")} className="py-1.5" />
           </div>
         </div>
+        {map.panel}
 
         <form method="get" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm print:hidden">
           <input type="hidden" name="pnu" value={pnu} />
