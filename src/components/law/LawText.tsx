@@ -200,7 +200,7 @@ function Article({
           // 첫 줄의 "제n조(제목)" 머리말은 위 제목과 겹치므로 뺀다
           const text = displayLineText(line, i);
           const cls = `whitespace-pre-line ${LINE_INDENT[line.depth] ?? ""}`;
-          return <DelegatedLine key={i} text={text} className={cls} links={links?.[i]} hrefs={hrefs} articleLabel={item.label} />;
+          return <DelegatedLine key={i} text={text} figs={line.figs} className={cls} links={links?.[i]} hrefs={hrefs} articleLabel={item.label} />;
         })}
       </div>
       {item.note && <p className="mt-2 text-xs text-gray-400">{item.note}</p>}

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { boxCells, findPlainFormulas, looksLikeTable, parseFormula, parseTableGrid, type BoxTableCell, type FormulaPart } from "@/lib/lawBox";
+import { boxCells, looksLikeTable, parseFormula, parseTableGrid, splitBoxTables, type BoxTableCell, type FormulaPart, type LawFig } from "@/lib/lawBox";
 
 // 법령 본문에는 세율표 등이 ┌─┬─┐ │ ├─┼─┤ └─┴─┘ 선 문자로 그려진 표로 들어 있다.
 // 그대로 두면 ─ 가 줄바꿈 없이 길게 이어져 폰 화면이 옆으로 넓어지고, 칸 맞춤용 공백도 사라져 읽기 어렵다.
@@ -7,58 +7,7 @@ import { boxCells, findPlainFormulas, looksLikeTable, parseFormula, parseTableGr
 // 칸을 합친 표(rowSpan·colSpan)와 칸 안 계산식도 읽는다. 안쪽 세로줄이 없는 상자(계산식)는 항목·연산자·분수 카드로,
 // 둘 다 못 읽으면 글자마다 1칸/2칸 폭을 지켜 원문 칸 맞춤 그대로 보여 준다. 읽는 규칙은 lib/lawBox.ts.
 
-const BOX_LINE = /^[┌┬┐├┼┤└┴┘│─━┃┏┓┗┛┣┫┳┻╋\s]*[┌├└│┃┏┣┗]/;
-
-type Segment =
-  | { kind: "text"; text: string; offset: number }
-  | { kind: "table"; lines: string[] }
-  | { kind: "formula"; parts: FormulaPart[]; lines: string[] };
-
-/** 줄 단위로 나눠 선 문자 표 덩어리와 일반 글을 가른다. offset 은 원래 문자열에서의 시작 위치. */
-export function splitBoxTables(text: string): Segment[] {
-  const out: Segment[] = [];
-  let pos = 0;
-  let buf: { start: number; lines: string[] } | null = null;
-  let table: string[] | null = null;
-  const flushText = () => {
-    if (buf && buf.lines.length) {
-      // 상자 없이 줄바꿈으로만 적힌 계산식(lib/lawBox findPlainFormulas)은 따로 떼어 카드로 보여 준다.
-      const lines = buf.lines;
-      let at = 0;
-      let off = buf.start;
-      const pushText = (to: number) => {
-        if (to > at) out.push({ kind: "text", text: lines.slice(at, to).join("\n"), offset: off });
-        for (let k = at; k < to; k++) off += lines[k].length + 1;
-        at = to;
-      };
-      for (const f of findPlainFormulas(lines)) {
-        pushText(f.start);
-        out.push({ kind: "formula", parts: f.parts, lines: lines.slice(f.start, f.end) });
-        for (let k = f.start; k < f.end; k++) off += lines[k].length + 1;
-        at = f.end;
-      }
-      pushText(lines.length);
-    }
-    buf = null;
-  };
-  const flushTable = () => {
-    if (table && table.length) out.push({ kind: "table", lines: table });
-    table = null;
-  };
-  for (const line of text.split("\n")) {
-    if (BOX_LINE.test(line)) {
-      flushText();
-      (table ??= []).push(line);
-    } else {
-      flushTable();
-      (buf ??= { start: pos, lines: [] }).lines.push(line);
-    }
-    pos += line.length + 1;
-  }
-  flushText();
-  flushTable();
-  return out;
-}
+export { splitBoxTables };
 
 export function BoxTable({ lines }: { lines: string[] }) {
   if (looksLikeTable(lines)) {
@@ -194,6 +143,26 @@ function FormulaBox({ formula, lines, plain }: { formula: FormulaPart[][]; lines
 }
 
 /**
+ * 법제처 원본 산식 이미지. 이미지 속 글자는 분수선이 빠지고 순서가 바뀌어 오므로(법인세법 시행규칙 제45조 등) 글로 풀지 않고 이미지를 그대로 보여 준다.
+ * API 는 http://www.law.go.kr/flDownload.do 를 주지만 https …/LSW/flDownload.do 가 리다이렉트 없이 바로 온다
+ * (2026-12 노트북 확인: GIF, 다른 사이트에서 불러도 200, 차단 헤더 없음).
+ */
+function FigureImage({ seq, lines }: { seq: string; lines: string[] }) {
+  const alt = lines.join(" ").trim() || "산식";
+  return (
+    <figure className="my-3 rounded-xl border border-brand-100 bg-brand-50/60 px-3 py-3 sm:px-4">
+      <figcaption className="mb-2 text-[11px] font-semibold tracking-wide text-brand-700">계산식</figcaption>
+      <div className="overflow-x-auto rounded-md bg-white p-2 ring-1 ring-gray-200">
+        {/* 법제처 원본 이미지 크기 그대로(작은 GIF)라 next/image 최적화가 필요 없다. 폰에서는 폭에 맞춰 줄인다. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`https://www.law.go.kr/LSW/flDownload.do?flSeq=${encodeURIComponent(seq)}`} alt={alt} loading="lazy" className="mx-auto h-auto max-w-full" />
+      </div>
+      <p className="mt-1.5 text-[11px] text-gray-400">국가법령정보센터 원문 이미지</p>
+    </figure>
+  );
+}
+
+/**
  * 원문 칸 맞춤 그대로. 원문은 한글·선 문자를 2칸, 숫자·공백을 1칸으로 맞춰져 있어서
  * 글자마다 1em / 0.5em 폭 상자에 넣어 어떤 글꼴에서도 세로줄이 맞게 한다.
  */
@@ -221,12 +190,15 @@ export default function LawLineText({
   text,
   className,
   renderText,
+  figs,
 }: {
   text: string;
   className: string;
   renderText?: (text: string, offset: number) => ReactNode;
+  /** 법제처 산식 이미지 자리 (LawLine.figs) */
+  figs?: LawFig[];
 }) {
-  const segs = splitBoxTables(text);
+  const segs = splitBoxTables(text, figs);
   if (segs.length === 1 && segs[0].kind === "text") {
     return <p className={className}>{renderText ? renderText(text, 0) : text}</p>;
   }
@@ -237,6 +209,8 @@ export default function LawLineText({
           <p key={i}>{renderText ? renderText(s.text, s.offset) : s.text}</p>
         ) : s.kind === "formula" ? (
           <FormulaBox key={i} formula={[s.parts]} lines={s.lines} plain />
+        ) : s.kind === "image" ? (
+          <FigureImage key={i} seq={s.seq} lines={s.lines} />
         ) : (
           <BoxTable key={i} lines={s.lines} />
         ),

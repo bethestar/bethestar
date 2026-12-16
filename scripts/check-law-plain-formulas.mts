@@ -1,15 +1,16 @@
-// 상자(┌─┐) 없이 줄바꿈만으로 적힌 계산식 전수 점검.
-// 사이트에 나오는 모든 법령의 모든 줄에서 "×" "+" "=" 같은 연산자 한 글자뿐인 줄을 찾아,
-// 화면 규칙(lib/lawBox findPlainFormulas)으로 계산식 카드가 되는지 본다. 안 되는 곳은 화면에 세로로 흩어져 보인다.
-// 선 문자 없이 "────" 만 있는 줄(분수 선)도 따로 센다.
+// 법령 본문 산식 이미지 전수 점검.
+// 법제처 원문의 산식은 이미지(flSeq)이고 API 는 이미지 속 글자를 줄마다 준다(lib/lawGoKr lawTextFigs).
+// 화면 규칙(lib/lawBox splitBoxTables)으로 이미지 자리마다 무엇으로 보이는지 센다:
+//   상자 = 선 문자 상자라 표·계산식 카드, 카드 = 한 문장 항목·연산자 식이라 카드, 이미지 = 법제처 원본 이미지.
+// 이미지 자리 밖에 연산자 한 글자뿐인 줄이 남아 있으면(세로로 흩어져 보임) 따로 보여 준다.
 //
 // 실행: npm run formulas:check   (law.go.kr 에 닿는 PC에서, .env.local 의 LAW_GO_KR_OC 필요)
-// 결과: data/law-plain-formulas.json  [{ name, jo, converted, parts?, lines }]  (OC 값은 넣지 않는다)
+// 결과: data/law-plain-formulas.json  [{ name, jo, kind, seq?, lines }]  (OC 값은 넣지 않는다)
 // 받은 법령 원문은 data/.law-cache/ 를 links:check 와 같이 쓴다.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseLawDocument, TAX_LAW_IDS, withBodyFallback, type LawArticle, type LawDocument } from "../src/lib/lawGoKr.ts";
 import { OTHER_LAW_DOCS } from "../src/lib/otherLawIds.ts";
-import { findPlainFormulas } from "../src/lib/lawBox.ts";
+import { splitBoxTables } from "../src/lib/lawBox.ts";
 
 const OC = process.env.LAW_GO_KR_OC?.trim();
 if (!OC) {
@@ -62,10 +63,8 @@ for (const list of Object.values(OTHER_LAW_DOCS)) for (const d of list) if (!ids
 console.log(`법령 ${ids.size}개`);
 
 const OP_ONLY = /^[×xX÷+＋\-−－=＝]$/;
-const RULE_ONLY = /^[─━_]{3,}$/;
-const BOX = /^\s*[┌├└│┃┏┣┗]/;
-const out: { name: string; jo: string; converted: boolean; parts?: unknown; lines: string[] }[] = [];
-let rules = 0;
+const out: { name: string; jo: string; kind: string; seq?: string; lines: string[] }[] = [];
+const count: Record<string, number> = {};
 for (const [id, name] of ids) {
   const doc = await getDoc(id);
   if (!doc) {
@@ -74,20 +73,27 @@ for (const [id, name] of ids) {
   }
   for (const a of doc.items.filter((i): i is LawArticle => i.kind === "article")) {
     for (const l of a.lines) {
-      const lines = l.text.split("\n").filter((x) => !BOX.test(x));
-      if (lines.some((x) => RULE_ONLY.test(x.trim()))) {
-        rules++;
-        out.push({ name, jo: a.label, converted: false, lines: l.text.split("\n") });
-        continue;
+      const all = l.text.split("\n");
+      const segs = splitBoxTables(l.text, l.figs);
+      const figs = l.figs ?? [];
+      for (const f of figs) {
+        const end = all.length - f.tail;
+        const inner = all.slice(end - f.size, end);
+        const seg = segs.find((s) => (s.kind === "image" && s.seq === f.seq) || (s.kind === "formula" && s.lines.join("\n") === inner.join("\n")));
+        const kind = seg?.kind === "image" ? (inner.length ? "이미지" : "이미지(글자 없음)") : seg?.kind === "formula" ? "카드" : "상자";
+        count[kind] = (count[kind] ?? 0) + 1;
+        if (kind !== "상자") out.push({ name, jo: a.label, kind, seq: f.seq, lines: inner });
       }
-      if (!lines.some((x) => OP_ONLY.test(x.trim()))) continue;
-      const found = findPlainFormulas(l.text.split("\n"));
-      out.push({ name, jo: a.label, converted: found.length > 0, parts: found.map((f) => f.parts), lines: l.text.split("\n") });
+      for (const s of segs) {
+        if (s.kind === "text" && s.text.split("\n").some((x) => OP_ONLY.test(x.trim()))) {
+          count["이미지 밖 연산자 줄"] = (count["이미지 밖 연산자 줄"] ?? 0) + 1;
+          out.push({ name, jo: a.label, kind: "이미지 밖 연산자 줄", lines: s.text.split("\n") });
+        }
+      }
     }
   }
 }
 mkdirSync("data", { recursive: true });
 writeFileSync("data/law-plain-formulas.json", JSON.stringify(out, null, 1));
-const ok = out.filter((o) => o.converted);
-console.log(`연산자만 있는 줄이 든 조문 줄 ${out.length - rules}개 중 카드로 바뀜 ${ok.length}, 분수 선(─)만 있는 줄 ${rules}개`);
-for (const o of out) console.log(`${o.converted ? "카드" : "그대로"}  ${o.name} ${o.jo}`);
+console.log("산식 이미지 자리", count);
+for (const o of out) console.log(`${o.kind}  ${o.name} ${o.jo}${o.seq ? ` (flSeq ${o.seq})` : ""}`);

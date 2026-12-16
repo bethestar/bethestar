@@ -103,7 +103,7 @@ export default async function BookmarkPrintPage({ searchParams }: { searchParams
                   </h2>
                   <div className="space-y-1.5 text-[15px] leading-relaxed text-gray-700 [overflow-wrap:anywhere]">
                     {it.article.lines.map((line, i) => (
-                      <LawLineText key={i} text={displayLineText(line, i)} className={`whitespace-pre-line ${LINE_INDENT[line.depth] ?? ""}`} />
+                      <LawLineText key={i} text={displayLineText(line, i)} figs={line.figs} className={`whitespace-pre-line ${LINE_INDENT[line.depth] ?? ""}`} />
                     ))}
                   </div>
                   {it.article.note && <p className="mt-2 text-xs text-gray-400">{it.article.note}</p>}

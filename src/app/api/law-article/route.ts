@@ -152,6 +152,7 @@ export async function GET(req: NextRequest) {
           depth: line.depth - (Number.isFinite(minDepth) ? minDepth : 0),
           text: displayLineText(line, index),
           links: lineLinks?.[index]?.length ? lineLinks[index] : undefined,
+          figs: line.figs,
         })),
       })),
       nest,

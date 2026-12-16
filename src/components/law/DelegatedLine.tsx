@@ -6,6 +6,7 @@ import type { AdmRuleTarget, DelegateLevel, DelegationTarget, LawArticleResponse
 import { findArticleRefs } from "@/lib/lawRefs";
 import { resolveRef, type ResolvedRef } from "@/lib/lawRefResolve";
 import { LAW_REF_SKIP } from "@/data/lawRefSkip";
+import type { LawFig } from "@/lib/lawBox";
 
 const SKIP = { names: new Set(LAW_REF_SKIP.names), missing: new Set(LAW_REF_SKIP.missing) };
 import { LawRefCtx, LawRefProvider } from "./LawRefContext";
@@ -27,6 +28,7 @@ const MAX_DEPTH = 10;
  */
 export default function DelegatedLine({
   text,
+  figs,
   className,
   links = [],
   hrefs,
@@ -39,6 +41,8 @@ export default function DelegatedLine({
   /** 이 줄이 바깥 상자의 맨 끝이면 true: 여기서 펼친 상자의 아래 테두리를 바깥 상자 테두리에 겹쳐 꼬리가 계단처럼 쌓이지 않게 한다. */
   flush?: boolean;
   text: string;
+  /** 법제처 산식 이미지 자리 (LawLine.figs) */
+  figs?: LawFig[];
   className: string;
   links?: PhraseLink[];
   /** 레벨별 하위 법령 탭 주소 (#a38 을 붙여 이동) */
@@ -74,7 +78,7 @@ export default function DelegatedLine({
     return all.filter((it, i) => i === 0 || all.slice(0, i).every((p) => p.end <= it.start));
   }, [links, ctx, text]);
 
-  if (!items.length) return <LawLineText text={text} className={className} />;
+  if (!items.length) return <LawLineText text={text} figs={figs} className={className} />;
 
   // 일반 글 조각(원래 줄의 offset 부터)에 들어 있는 링크만 버튼으로 바꾼다. 표 안의 글은 링크하지 않는다.
   const renderText = (seg: string, offset: number) => {
@@ -115,7 +119,7 @@ export default function DelegatedLine({
   // 상자는 항·호 들여쓰기와 상관없이 본문 폭 그대로 펼친다.
   const indent = "";
   // 상자는 항·호 끝이 아니라 링크가 든 문장이 끝나는 곳("…한다.") 바로 아래에 연다. 표가 섞인 줄은 줄 끝에 연다.
-  const cut = active ? sentenceEnd(text, active.end) : -1;
+  const cut = active ? sentenceEnd(text, active.end, figs) : -1;
   // 문장 중간에서 열면 상자 뒤에 글이 이어지므로 바깥 상자와 아래 테두리를 같이 쓰지 않는다.
   const flushBox = flush && cut < 0;
   const box = active && (
@@ -143,7 +147,7 @@ export default function DelegatedLine({
   }
   return (
     <>
-      <LawLineText text={text} className={className} renderText={renderText} />
+      <LawLineText text={text} figs={figs} className={className} renderText={renderText} />
       {box}
     </>
   );
@@ -153,8 +157,8 @@ export default function DelegatedLine({
  * 링크(끝 위치 from) 뒤에서 문장이 끝나는 위치. 법령 문장은 "…다." 로 끝난다.
  * 그 뒤에 붙은 <개정 …>·[본조신설 …] 같은 꼬리표는 문장에 붙인다. 줄 끝까지 더 쓸 글이 없거나 표가 섞인 줄이면 -1 (줄 끝에 연다).
  */
-function sentenceEnd(text: string, from: number): number {
-  const segs = splitBoxTables(text);
+function sentenceEnd(text: string, from: number, figs?: LawFig[]): number {
+  const segs = splitBoxTables(text, figs);
   if (segs.length !== 1 || segs[0].kind !== "text") return -1;
   const re = /다\.(?:\s*(?:<[^>]*>|\[[^\]]*\]))*/g;
   re.lastIndex = from;
@@ -203,6 +207,7 @@ function BoxLines({ data, depth, label, flush = false }: { data: LawArticleRespo
         <DelegatedLine
           key={`${ui}-${li}`}
           text={l.text}
+          figs={l.figs}
           className={cls}
           links={l.links}
           hrefs={data.nest.hrefs}
@@ -211,7 +216,7 @@ function BoxLines({ data, depth, label, flush = false }: { data: LawArticleRespo
           flush={flush && ui === lastU && li === u.lines.length - 1}
         />
       ) : (
-        <LawLineText key={`${ui}-${li}`} text={l.text} className={cls} />
+        <LawLineText key={`${ui}-${li}`} text={l.text} figs={l.figs} className={cls} />
       );
     }),
   );

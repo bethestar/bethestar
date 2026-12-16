@@ -443,10 +443,17 @@ function wrappedSentence(lines: string[]): boolean {
   return lines.slice(0, -1).every((l) => WRAP_END.test(l.trim()));
 }
 
+/** 줄 안의 법제처 산식 이미지 (flSeq). 글 끝에서 tail 줄 앞에서 끝나고 size 줄을 차지한다(이미지 속 글자). size 0 이면 글자 없는 이미지. */
+export interface LawFig {
+  seq: string;
+  tail: number;
+  size: number;
+}
+
 export type PlainFormula = { start: number; end: number; parts: FormulaPart[] };
 
-/** 줄 목록에서 상자 없는 계산식 구간을 찾는다. end 는 마지막 줄 다음 위치. */
-export function findPlainFormulas(lines: string[]): PlainFormula[] {
+/** 줄 목록에서 상자 없는 계산식 구간을 찾는다. end 는 마지막 줄 다음 위치. anyContext: 앞 글의 "산식" 언급을 따지지 않는다(산식 이미지 속 글자). */
+export function findPlainFormulas(lines: string[], anyContext = false): PlainFormula[] {
   const out: PlainFormula[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -458,7 +465,7 @@ export function findPlainFormulas(lines: string[]): PlainFormula[] {
     let start = i;
     while (start > 0 && plainItemLine(lines[start - 1]) && i - (start - 1) <= 8) start--;
     const prevEnd = out.length ? out[out.length - 1].end : 0;
-    if (start === i || start < prevEnd || !PLAIN_MENTION.test(lines.slice(0, start).join("\n"))) {
+    if (start === i || start < prevEnd || (!anyContext && !PLAIN_MENTION.test(lines.slice(0, start).join("\n")))) {
       i++;
       continue;
     }
@@ -486,3 +493,76 @@ export function findPlainFormulas(lines: string[]): PlainFormula[] {
   }
   return out;
 }
+
+// ───────────────────────── 한 줄 나누기 (화면 LawLineText 용) ─────────────────────────
+
+const BOX_LINE = /^[┌┬┐├┼┤└┴┘│─━┃┏┓┗┛┣┫┳┻╋\s]*[┌├└│┃┏┣┗]/;
+
+export type LawSegment =
+  | { kind: "text"; text: string; offset: number }
+  | { kind: "table"; lines: string[] }
+  | { kind: "formula"; parts: FormulaPart[]; lines: string[] }
+  | { kind: "image"; seq: string; lines: string[] };
+
+/**
+ * 줄 단위로 나눠 선 문자 표 덩어리와 일반 글을 가른다. offset 은 원래 문자열에서의 시작 위치.
+ * figs(법제처 산식 이미지 자리, lib/lawGoKr lawTextFigs)를 주면 이미지 속 글자가 선 문자 상자가 아닌 곳은
+ * 한 문장짜리 항목·연산자로만 된 식이면 카드로, 아니면 원본 이미지로 바꾼다. 이미지 속 글자는 분수선이 빠지고 순서가 원문과 다를 수 있어서다.
+ */
+export function splitBoxTables(text: string, figs?: LawFig[]): LawSegment[] {
+  const out: LawSegment[] = [];
+  const all = text.split("\n");
+  // 이미지 자리: 줄 번호 → 이미지 (글 끝에서 센 자리를 앞에서 센 자리로)
+  const figAt = new Map<number, { seq: string; end: number }[]>();
+  for (const f of figs ?? []) {
+    const end = all.length - f.tail;
+    const start = end - f.size;
+    if (start < 0 || end > all.length) continue;
+    const inner = all.slice(start, end);
+    if (inner.some((l) => BOX_LINE.test(l))) continue; // 선 문자 상자는 지금처럼 표·계산식 카드로
+    figAt.set(start, [...(figAt.get(start) ?? []), { seq: f.seq, end }]);
+  }
+  let pos = 0;
+  let buf: { start: number; lines: string[] } | null = null;
+  let table: string[] | null = null;
+  const flushText = () => {
+    if (buf && buf.lines.length) out.push({ kind: "text", text: buf.lines.join("\n"), offset: buf.start });
+    buf = null;
+  };
+  const flushTable = () => {
+    if (table && table.length) out.push({ kind: "table", lines: table });
+    table = null;
+  };
+  for (let i = 0; i < all.length || figAt.has(i); ) {
+    const here = figAt.get(i);
+    if (here) {
+      figAt.delete(i);
+      flushText();
+      flushTable();
+      let end = i;
+      for (const f of here) {
+        const inner = all.slice(i, f.end);
+        const found = inner.length ? findPlainFormulas(inner, true) : [];
+        const whole = found.length === 1 && found[0].start === 0 && found[0].end === inner.length;
+        out.push(whole ? { kind: "formula", parts: found[0].parts, lines: inner } : { kind: "image", seq: f.seq, lines: inner });
+        end = Math.max(end, f.end);
+      }
+      for (; i < end; i++) pos += all[i].length + 1;
+      continue;
+    }
+    const line = all[i];
+    if (BOX_LINE.test(line)) {
+      flushText();
+      (table ??= []).push(line);
+    } else {
+      flushTable();
+      (buf ??= { start: pos, lines: [] }).lines.push(line);
+    }
+    pos += line.length + 1;
+    i++;
+  }
+  flushText();
+  flushTable();
+  return out;
+}
+
