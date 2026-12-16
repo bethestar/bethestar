@@ -310,7 +310,7 @@ function SidePanel({
     setFailed(false);
     const ctrl = new AbortController();
     const kind = shownTab === "rules" ? "bsc" : "exe";
-    fetch(`/api/rule-items?menu=${encodeURIComponent(menuId)}&kind=${kind}&ids=${shownRefs.map((r) => encodeURIComponent(r.anchor)).join(",")}`, {
+    fetch(`/api/rule-items?menu=${encodeURIComponent(menuId)}&kind=${kind}&ids=${shownRefs.slice(0, 150).map((r) => encodeURIComponent(r.anchor)).join(",")}`, {
       signal: ctrl.signal,
     })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
