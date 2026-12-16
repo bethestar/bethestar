@@ -54,32 +54,46 @@ async function fetchPage(url: string): Promise<Row> {
 
 const PAGE_ROWS = 100;
 const MAX_PAGES = 10;
+/** 층별개요는 최대 10,000줄 */
+const FLOOR_MAX_PAGES = 100;
+const PARALLEL = 6;
 
-/** 필지 하나에 대한 오퍼레이션 호출 (하루 캐시). 100줄이 넘으면 totalCount 까지 다음 쪽을 이어 받는다(최대 1,000줄). */
-async function call(op: string, pnu: string): Promise<Row[]> {
+/** 필지 하나, 한 쪽 요청 */
+async function callPage(op: string, pnu: string, page: number): Promise<{ rows: Row[]; total: number }> {
   const p = parsePnu(pnu);
-  const out: Row[] = [];
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const sp = new URLSearchParams({
-      serviceKey: KEY,
-      sigunguCd: p.sigunguCd,
-      bjdongCd: p.bjdongCd,
-      platGbCd: p.mountain ? "1" : "0",
-      bun: String(p.bun).padStart(4, "0"),
-      ji: String(p.ji).padStart(4, "0"),
-      _type: "json",
-      numOfRows: String(PAGE_ROWS),
-      pageNo: String(page),
-    });
-    const json = await fetchPage(`${BASE}/${op}?${sp}`);
-    const header = (json.response as Row | undefined)?.header as Row | undefined;
-    if (header && s(header.resultCode) !== "" && s(header.resultCode) !== "00") throw new Error(`건축물대장 오류 ${s(header.resultCode)} ${s(header.resultMsg)}`.trim());
-    const body = (json.response as Row | undefined)?.body as Row | undefined;
-    const raw = (body?.items as Row | undefined)?.item;
-    const rows = Array.isArray(raw) ? (raw as Row[]) : raw ? [raw as Row] : [];
-    out.push(...rows);
-    const total = n(body?.totalCount) ?? 0;
-    if (rows.length < PAGE_ROWS || out.length >= total) break;
+  const sp = new URLSearchParams({
+    serviceKey: KEY,
+    sigunguCd: p.sigunguCd,
+    bjdongCd: p.bjdongCd,
+    platGbCd: p.mountain ? "1" : "0",
+    bun: String(p.bun).padStart(4, "0"),
+    ji: String(p.ji).padStart(4, "0"),
+    _type: "json",
+    numOfRows: String(PAGE_ROWS),
+    pageNo: String(page),
+  });
+  const json = await fetchPage(`${BASE}/${op}?${sp}`);
+  const header = (json.response as Row | undefined)?.header as Row | undefined;
+  if (header && s(header.resultCode) !== "" && s(header.resultCode) !== "00") throw new Error(`건축물대장 오류 ${s(header.resultCode)} ${s(header.resultMsg)}`.trim());
+  const body = (json.response as Row | undefined)?.body as Row | undefined;
+  const raw = (body?.items as Row | undefined)?.item;
+  const rows = Array.isArray(raw) ? (raw as Row[]) : raw ? [raw as Row] : [];
+  return { rows, total: n(body?.totalCount) ?? 0 };
+}
+
+/**
+ * 필지 하나에 대한 오퍼레이션 호출 (하루 캐시). 첫 쪽의 totalCount 를 보고 나머지 쪽을 몇 개씩 나란히 받는다.
+ * maxPages 쪽(×100줄)까지만 받는다. 층별개요는 큰 단지(헬리오시티 등)가 1,000줄을 넘어 더 많이 받는다.
+ */
+async function call(op: string, pnu: string, maxPages = MAX_PAGES): Promise<Row[]> {
+  const first = await callPage(op, pnu, 1);
+  const out = [...first.rows];
+  if (first.rows.length < PAGE_ROWS) return out;
+  const pages = Math.min(Math.ceil(first.total / PAGE_ROWS), maxPages);
+  for (let start = 2; start <= pages; start += PARALLEL) {
+    const batch = [];
+    for (let pg = start; pg < start + PARALLEL && pg <= pages; pg++) batch.push(callPage(op, pnu, pg));
+    for (const r of await Promise.all(batch)) out.push(...r.rows);
   }
   return out;
 }
@@ -178,7 +192,7 @@ export async function getAttachedLots(pnu: string, ldName: string): Promise<Fetc
 export async function getFloors(pnu: string): Promise<Fetched<FloorInfo[]>> {
   if (!buildingHubConfigured) return { data: demo.floors(pnu), source: "demo" };
   try {
-    const rows = await call("getBrFlrOulnInfo", pnu);
+    const rows = await call("getBrFlrOulnInfo", pnu, FLOOR_MAX_PAGES);
     return {
       data: rows.map((r) => ({
         pk: s(r.mgmBldrgstPk),
