@@ -66,7 +66,7 @@ function groupFloors(rows: FloorInfo[]) {
   for (const g of groups) {
     if (g.count === 1) g.label = floorLabel(g.first);
     else if (kind(g.first) === "지하") g.label = `지${g.first.floorNo}~지${g.last.floorNo}층`;
-    else if (kind(g.first) === "옥탑") g.label = `옥탑${g.first.floorNo}~${g.last.floorNo}층`;
+    else if (kind(g.first) === "옥탑") g.label = `${floorLabel(g.first)}~${floorLabel(g.last)}`; // 대장 원문 이름 그대로(옥탑층~옥탑2층)
     else g.label = `${g.first.floorNo}~${g.last.floorNo}층`;
   }
   return groups;
