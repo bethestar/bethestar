@@ -82,6 +82,8 @@ function MapPanel({ address, onClose }: { address: string; onClose: () => void }
   const [pos, setPos] = useState<Pos | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "fail">(KEY ? "loading" : "fail");
   const [view, setView] = useState<View>("road");
+  /** 실패 이유(키 없음·SDK 못 불러옴·주소 못 찾음): 설정 문제를 바로 알 수 있게 화면에 작게 보여 준다 */
+  const [why, setWhy] = useState(KEY ? "" : "지도 키 미설정");
 
   useEffect(() => {
     if (!KEY) return;
@@ -90,7 +92,10 @@ function MapPanel({ address, onClose }: { address: string; onClose: () => void }
       .then((kakao) => {
         new kakao.maps.services.Geocoder().addressSearch(address, (res: any[], status: string) => {
           if (!alive || !box.current) return;
-          if (status !== kakao.maps.services.Status.OK || !res.length) return setState("fail");
+          if (status !== kakao.maps.services.Status.OK || !res.length) {
+            setWhy(`주소 좌표 찾기 실패(${status})`);
+            return setState("fail");
+          }
           const p = { lat: Number(res[0].y), lng: Number(res[0].x) };
           const center = new kakao.maps.LatLng(p.lat, p.lng);
           const m = new kakao.maps.Map(box.current, { center, level: 3 });
@@ -101,7 +106,11 @@ function MapPanel({ address, onClose }: { address: string; onClose: () => void }
           setState("ok");
         });
       })
-      .catch(() => alive && setState("fail"));
+      .catch(() => {
+        if (!alive) return;
+        setWhy("카카오 지도 SDK를 불러오지 못함(키·도메인·카카오맵 사용 설정 확인)");
+        setState("fail");
+      });
     return () => {
       alive = false;
     };
@@ -155,7 +164,14 @@ function MapPanel({ address, onClose }: { address: string; onClose: () => void }
         <div ref={box} className="absolute inset-0" />
         {state !== "ok" && (
           <div className="absolute inset-0 flex items-center justify-center px-4 text-center text-sm text-gray-500">
-            {state === "loading" ? "지도를 불러오는 중…" : "이 화면에서 지도를 띄우지 못했어요. 아래 링크로 열어 보세요."}
+            {state === "loading" ? (
+              "지도를 불러오는 중…"
+            ) : (
+              <span>
+                이 화면에서 지도를 띄우지 못했어요. 아래 링크로 열어 보세요.
+                {why && <span className="mt-1 block text-xs text-gray-400">({why})</span>}
+              </span>
+            )}
           </div>
         )}
       </div>
