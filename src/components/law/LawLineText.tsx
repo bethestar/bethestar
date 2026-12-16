@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { boxCells, looksLikeTable, parseFormula, parseTableGrid, type BoxTableCell, type FormulaPart } from "@/lib/lawBox";
+import FigureImage from "./FigureImage";
+import { boxCells, looksLikeTable, parseFormula, parseTableGrid, splitBoxTables, type BoxTableCell, type FormulaPart, type LawFig } from "@/lib/lawBox";
 
 // 법령 본문에는 세율표 등이 ┌─┬─┐ │ ├─┼─┤ └─┴─┘ 선 문자로 그려진 표로 들어 있다.
 // 그대로 두면 ─ 가 줄바꿈 없이 길게 이어져 폰 화면이 옆으로 넓어지고, 칸 맞춤용 공백도 사라져 읽기 어렵다.
@@ -7,38 +8,7 @@ import { boxCells, looksLikeTable, parseFormula, parseTableGrid, type BoxTableCe
 // 칸을 합친 표(rowSpan·colSpan)와 칸 안 계산식도 읽는다. 안쪽 세로줄이 없는 상자(계산식)는 항목·연산자·분수 카드로,
 // 둘 다 못 읽으면 글자마다 1칸/2칸 폭을 지켜 원문 칸 맞춤 그대로 보여 준다. 읽는 규칙은 lib/lawBox.ts.
 
-const BOX_LINE = /^[┌┬┐├┼┤└┴┘│─━┃┏┓┗┛┣┫┳┻╋\s]*[┌├└│┃┏┣┗]/;
-
-type Segment = { kind: "text"; text: string; offset: number } | { kind: "table"; lines: string[] };
-
-/** 줄 단위로 나눠 선 문자 표 덩어리와 일반 글을 가른다. offset 은 원래 문자열에서의 시작 위치. */
-export function splitBoxTables(text: string): Segment[] {
-  const out: Segment[] = [];
-  let pos = 0;
-  let buf: { start: number; lines: string[] } | null = null;
-  let table: string[] | null = null;
-  const flushText = () => {
-    if (buf && buf.lines.length) out.push({ kind: "text", text: buf.lines.join("\n"), offset: buf.start });
-    buf = null;
-  };
-  const flushTable = () => {
-    if (table && table.length) out.push({ kind: "table", lines: table });
-    table = null;
-  };
-  for (const line of text.split("\n")) {
-    if (BOX_LINE.test(line)) {
-      flushText();
-      (table ??= []).push(line);
-    } else {
-      flushTable();
-      (buf ??= { start: pos, lines: [] }).lines.push(line);
-    }
-    pos += line.length + 1;
-  }
-  flushText();
-  flushTable();
-  return out;
-}
+export { splitBoxTables };
 
 export function BoxTable({ lines }: { lines: string[] }) {
   if (looksLikeTable(lines)) {
@@ -131,17 +101,65 @@ function FormulaLines({ formula, compact }: { formula: FormulaPart[][]; compact?
   );
 }
 
-/** 계산식 상자 → 항목·연산자·분수를 가로로 늘어놓은 카드. 좁은 화면에서는 줄을 바꿔 쌓인다. */
-function FormulaBox({ formula, lines }: { formula: FormulaPart[][]; lines: string[] }) {
+/**
+ * 한 줄짜리 식이고 분수 없이 긴 문장 항목(30자 넘음)과 연산자만 있으면 항목을 같은 폭으로 나란히 둔다.
+ * 그냥 이어 놓으면 PC 에서도 첫 항목 뒤에 연산자가 매달리고 둘째 항목이 다음 줄로 내려간다(법인세법 시행령 제2조제7항).
+ */
+function evenRow(formula: FormulaPart[][]): boolean {
+  if (formula.length !== 1) return false;
+  const parts = formula[0];
+  return (
+    parts.length >= 3 &&
+    parts.length % 2 === 1 &&
+    // 글·연산자가 번갈아 오고 괄호가 없을 때만
+    parts.every((p, i) => (i % 2 === 0 ? p.kind === "text" : p.kind === "op" && !/^[(){}[\]（）]$/.test(p.text))) &&
+    parts.some((p) => p.kind === "text" && p.text.length > 30)
+  );
+}
+
+/**
+ * 상자 없는 계산식. 항목이 긴 문장이라 PC 에서는 항목을 같은 폭으로 나란히(가운데 연산자), 폰에서는 위아래로 쌓는다.
+ * 그냥 이어 놓으면 첫 항목이 한 줄을 다 차지해 연산자가 줄 끝에 매달린다.
+ */
+const isEq = (p?: FormulaPart) => p?.kind === "op" && /^[=＝]$/.test(p.text);
+
+function EvenParts({ parts }: { parts: FormulaPart[] }) {
+  return (
+    <div className="flex flex-col items-stretch gap-2 leading-snug [word-break:keep-all] sm:flex-row sm:items-center sm:gap-3">
+      {parts.map((p, i) =>
+        p.kind === "op" ? (
+          <span key={i} className="self-center px-0.5 text-lg font-bold text-brand-600">
+            {OP_LABEL[p.text] ?? p.text}
+          </span>
+        ) : (
+          <span
+            key={i}
+            // "A = …" 의 왼쪽(구하는 값)은 짧으므로 제 폭만, 나머지 항목은 같은 폭으로 나눈다.
+            className={`min-w-0 rounded-md bg-white px-2.5 py-1.5 ring-1 ring-gray-200 ${i === 0 && isEq(parts[1]) ? "sm:max-w-[30%] sm:flex-none" : "sm:flex-1 sm:basis-0"}`}
+          >
+            {p.kind === "text" ? p.text : null}
+          </span>
+        ),
+      )}
+    </div>
+  );
+}
+
+/** 계산식 상자 → 항목·연산자·분수를 가로로 늘어놓은 카드. 좁은 화면에서는 줄을 바꿔 쌓인다. plain: 상자 없는 원문(줄 그대로 보여 준다). */
+function FormulaBox({ formula, lines, plain }: { formula: FormulaPart[][]; lines: string[]; plain?: boolean }) {
   return (
     <figure className="my-3 rounded-xl border border-brand-100 bg-brand-50/60 px-3 py-3 sm:px-4">
       <figcaption className="mb-2 text-[11px] font-semibold tracking-wide text-brand-700">계산식</figcaption>
       <div className="text-[15px] text-gray-900">
-        <FormulaLines formula={formula} />
+        {plain || evenRow(formula) ? <EvenParts parts={formula[0]} /> : <FormulaLines formula={formula} />}
       </div>
       <details className="mt-2 text-xs text-gray-500 print:hidden">
         <summary className="cursor-pointer select-none hover:text-gray-700">원문 모양 보기</summary>
-        <AlignedBox lines={lines} />
+        {plain ? (
+          <div className="my-2 whitespace-pre-line rounded-lg border border-gray-200 bg-gray-50 p-3 text-[13px] leading-[1.5] text-gray-800">{lines.join("\n")}</div>
+        ) : (
+          <AlignedBox lines={lines} />
+        )}
       </details>
     </figure>
   );
@@ -175,12 +193,15 @@ export default function LawLineText({
   text,
   className,
   renderText,
+  figs,
 }: {
   text: string;
   className: string;
   renderText?: (text: string, offset: number) => ReactNode;
+  /** 법제처 산식 이미지 자리 (LawLine.figs) */
+  figs?: LawFig[];
 }) {
-  const segs = splitBoxTables(text);
+  const segs = splitBoxTables(text, figs);
   if (segs.length === 1 && segs[0].kind === "text") {
     return <p className={className}>{renderText ? renderText(text, 0) : text}</p>;
   }
@@ -189,6 +210,10 @@ export default function LawLineText({
       {segs.map((s, i) =>
         s.kind === "text" ? (
           <p key={i}>{renderText ? renderText(s.text, s.offset) : s.text}</p>
+        ) : s.kind === "formula" ? (
+          <FormulaBox key={i} formula={[s.parts]} lines={s.lines} plain />
+        ) : s.kind === "image" ? (
+          <FigureImage key={i} seq={s.seq} alt={s.lines.join(" ").trim() || "산식"} />
         ) : (
           <BoxTable key={i} lines={s.lines} />
         ),

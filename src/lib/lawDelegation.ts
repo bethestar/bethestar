@@ -66,7 +66,7 @@ export interface LawArticleResponse {
   deleted?: boolean;
   /** 이 사이트에서 그 법령을 보는 주소 (메뉴에 있는 법령만) */
   sitePath?: string;
-  units: { hang?: number; lines: { depth: number; text: string; links?: PhraseLink[] }[] }[];
+  units: { hang?: number; lines: { depth: number; text: string; links?: PhraseLink[]; figs?: LawLine["figs"] }[] }[];
   /** 펼친 상자 안에서 한 번 더 펼치기 위한 정보 (조문 인용·위임 문구 링크) */
   nest?: {
     level: "law" | "decree" | "rule";
@@ -102,7 +102,7 @@ export function articleUnits(article: LawArticle): { hang?: number; lines: { lin
     else last.lines.push({ line, index });
   });
   return units
-    .map((u) => ({ ...u, lines: u.lines.filter(({ line, index }) => displayLineText(line, index).trim() !== "") }))
+    .map((u) => ({ ...u, lines: u.lines.filter(({ line, index }) => displayLineText(line, index).trim() !== "" || line.figs?.length) }))
     .filter((u) => u.lines.length > 0);
 }
 

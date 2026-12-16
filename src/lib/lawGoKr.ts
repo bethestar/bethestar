@@ -2,6 +2,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { later, lawStoreConfigured, readStored, writeStored } from "./lawStore";
+import type { LawFig } from "./lawBox";
+export type { LawFig };
 
 // 국가법령정보센터 Open API (법제처) — https://open.law.go.kr
 // 인증값 OC 는 서버 환경변수 LAW_GO_KR_OC 에서만 읽고, 화면·링크에 노출하지 않는다.
@@ -190,8 +192,24 @@ const ENTITIES: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">"
 
 /** 문자열·중첩 배열을 하나의 텍스트로. <br> 은 줄바꿈, 다른 태그는 제거, 엔티티 해석. */
 export function lawText(v: unknown): string {
+  return lawTextFigs(v).text;
+}
+
+const FIG_OPEN = "\u0001FIG:";
+const FIG_CLOSE = "\u0001/FIG\u0001";
+
+/**
+ * lawText 와 같은 글 + 글 안의 산식 이미지 자리.
+ * 법제처 원문의 산식·표 일부는 이미지다. API 는 <img src="…flDownload.do?flSeq=N" alt="imgN">이미지 속 글자</img> 로 주는데
+ * 이미지 속 글자는 분수선 없이 칸마다 한 줄씩이라(법인세법 시행규칙 제34조·제45조 등, 2026-12 노트북 전수 점검: 187개 법령 img 786개,
+ * 선 문자 상자 739·줄글 39·빈 것 8) 화면은 이 자리를 알아야 원본 이미지를 보여 줄 수 있다.
+ * 목내용 등은 줄 배열로 와서 <img>·</img> 가 다른 칸에 있을 수 있어 배열을 먼저 이어 붙인 뒤 찾는다.
+ */
+export function lawTextFigs(v: unknown): { text: string; figs?: LawFig[] } {
   const raw = Array.isArray(v) ? (v as unknown[]).flat(Infinity).map(String).join("\n") : String(v ?? "");
-  return raw
+  const lines = raw
+    .replace(/<img\b[^>]*?flSeq=(\d+)[^>]*>/gi, (_m, seq: string) => `\n${FIG_OPEN}${seq}\u0001\n`)
+    .replace(/<\/img\s*>/gi, `\n${FIG_CLOSE}\n`)
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/?[A-Za-z][^>]*>/g, "")
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
@@ -204,8 +222,24 @@ export function lawText(v: unknown): string {
     .split("\n")
     // 선 문자 표·계산식 상자 줄은 칸 맞춤 공백을 남긴다 (LawLineText 가 칸 위치로 표·계산식을 읽는다).
     .map((l) => (/^\s*[┌├└│┃┏┣┗]/.test(l) ? l.replace(/\t/g, " ").trim() : l.replace(/[ \t　]+/g, " ").trim()))
-    .filter(Boolean)
-    .join("\n");
+    .filter(Boolean);
+  const out: string[] = [];
+  const open: { seq: string; start: number }[] = [];
+  const spans: { seq: string; start: number; end: number }[] = [];
+  for (const l of lines) {
+    if (l.startsWith(FIG_OPEN)) open.push({ seq: l.slice(FIG_OPEN.length).replace(/\u0001$/, ""), start: out.length });
+    else if (l === FIG_CLOSE) {
+      const o = open.pop();
+      if (o) spans.push({ ...o, end: out.length });
+    } else out.push(l);
+  }
+  // 닫는 태그가 없으면 글 끝까지 (2026-12 전수 점검에서는 없었다).
+  for (const o of open) spans.push({ ...o, end: out.length });
+  const text = out.join("\n");
+  if (!spans.length) return { text };
+  // 자리는 글 끝에서 센다: 화면은 첫 줄의 "제n조(제목)" 머리말을 떼고 보여 주는데, 뒤에서 세면 그래도 맞다.
+  spans.sort((a, b) => a.start - b.start);
+  return { text, figs: spans.map((f) => ({ seq: f.seq, tail: out.length - f.end, size: f.end - f.start })) };
 }
 
 // ───────────────────────── 법령 본문 ─────────────────────────
@@ -228,6 +262,7 @@ export interface LawLine {
   depth: number; // 0 조문/항, 1 호, 2 목
   text: string;
   loc?: LawLoc;
+  figs?: LawFig[];
 }
 
 export interface LawArticle {
@@ -320,19 +355,20 @@ function parseArticle(u: Raw): LawArticle {
   const branch = String(u["조문가지번호"] ?? "").replace(/^0+/, "");
   const label = `제${no}조${branch ? `의${branch}` : ""}`;
   const lines: LawLine[] = [];
-  const head = lawText(u["조문내용"]);
-  if (head) lines.push({ depth: 0, text: head, loc: {} });
+  const add = (depth: number, v: unknown, loc: LawLoc) => {
+    const { text, figs } = lawTextFigs(v);
+    if (text || figs) lines.push({ depth, text, loc, ...(figs ? { figs } : {}) });
+    return text;
+  };
+  const head = add(0, u["조문내용"], {});
   for (const hang of asArray(u["항"] as Raw | Raw[])) {
     const h = hangNo(hang["항번호"]);
-    const t = lawText(hang["항내용"]);
-    if (t) lines.push({ depth: 0, text: t, loc: { hang: h } });
+    add(0, hang["항내용"], { hang: h });
     for (const ho of asArray(hang["호"] as Raw | Raw[])) {
       const hn = hoNo(ho["호번호"], ho["호가지번호"]);
-      const ht = lawText(ho["호내용"]);
-      if (ht) lines.push({ depth: 1, text: ht, loc: { hang: h, ho: hn } });
+      add(1, ho["호내용"], { hang: h, ho: hn });
       for (const mok of asArray(ho["목"] as Raw | Raw[])) {
-        const mt = lawText(mok["목내용"]);
-        if (mt) lines.push({ depth: 2, text: mt, loc: { hang: h, ho: hn, mok: mokNo(mok["목번호"]) } });
+        add(2, mok["목내용"], { hang: h, ho: hn, mok: mokNo(mok["목번호"]) });
       }
     }
   }
@@ -418,7 +454,7 @@ const PART_CHARS = 500_000;
  */
 function loadLawDocument(lawId: string): Promise<LawDocument> {
   return cached(`law-raw:${lawId}`, DAY, () =>
-    lawStoreConfigured() ? storedOrFetch(`law-${lawId}`, () => fetchLawDocument(lawId)) : fetchLawDocument(lawId),
+    lawStoreConfigured() ? storedOrFetch(`law-v2-${lawId}`, () => fetchLawDocument(lawId)) : fetchLawDocument(lawId),
   );
 }
 
@@ -467,7 +503,7 @@ const lawIndexCache = unstable_cache(
     const { json, version } = await loadLawJson(lawId);
     return { version, parts: Math.ceil(json.length / PART_CHARS) };
   },
-  ["law-go-kr", "law-index", "v5"],
+  ["law-go-kr", "law-index", "v6"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -478,7 +514,7 @@ const lawPartCache = unstable_cache(
     if (loaded.version !== version) throw new Error("law version changed");
     return loaded.json.slice(part * PART_CHARS, (part + 1) * PART_CHARS);
   },
-  ["law-go-kr", "law-part", "v5"],
+  ["law-go-kr", "law-part", "v6"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 

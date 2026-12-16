@@ -411,3 +411,158 @@ function splitText(parts: FormulaPart[]): FormulaPart[] {
   }
   return out;
 }
+
+// ───────────────────────── 상자 없는 계산식 ─────────────────────────
+//
+// 선 문자 상자 없이 줄바꿈만으로 적힌 계산식이 있다. 원문 화면은 항목을 좌우로 놓고 가운데 연산자를 두지만
+// API 글에는 칸 위치가 없어 항목 줄·연산자 줄이 위에서 아래로 이어져 온다. 예: 법인세법 시행규칙 제10조의2제2항제2호
+//   "해당 외국법인이 / 소유하고 있는 주주법인의 / … 차지하는 비율 / × / 주주법인이 소유하고 있는 / … / 차지하는 비율"
+// 연산자 한 글자뿐인 줄을 찾아 그 앞뒤로 이어진 짧은 줄을 항목으로 묶는다. 잘못 묶지 않게
+//   ① 앞 글에 "산식"·"계산식"·"계산한" 이 있고 ② 항목 줄은 짧고(40자 이하) 문장 끝("…다.")·번호("1." "가." "①")로 시작하지 않으며
+//   ③ 연산자 줄이 맨 앞·맨 끝이 아니고 항목마다 줄이 8개 이하이며
+//   ④ 여러 줄 항목은 마지막 줄 말고는 모두 조사·어미("…이" "…의" "…있는" "…에서")로 끝나 한 문장이 줄바꿈된 것일 때만 계산식으로 본다.
+//      API 글에는 분수 선이 없어 "총공사비누적액 / 총공사예정비" 같은 분수(법인세법 시행규칙 제34조·제44조·제45조·제66조, 2026-12 노트북 전수 점검)를
+//      한 문장으로 붙여 버리면 식이 틀려지므로, 그런 곳은 하나라도 있으면 그 식 전체를 바꾸지 않고 원래 줄 그대로 둔다.
+
+const PLAIN_OP = /^[×xX÷+＋\-−－=＝]$/;
+const PLAIN_MENTION = /산식|계산식|계산한|계산하/;
+
+function plainItemLine(l: string): boolean {
+  const t = l.trim();
+  if (!t || t.length > 40) return false;
+  if (PLAIN_OP.test(t)) return false;
+  if (/다\.(?:\s*(?:<[^>]*>|\[[^\]]*\]))*$/.test(t)) return false;
+  if (/^(?:\d+(?:의\d+)?\.|[가-힣]\.|[①-⑳㉑-㉟]|\(\d+\)|[※<[]|제\d+(?:조|항|호))/.test(t)) return false;
+  if (/^[┌├└│┃┏┣┗─━]/.test(t)) return false;
+  return true;
+}
+
+/** 여러 줄 항목이 한 문장을 줄바꿈한 것인가 (마지막 줄 말고는 조사·어미로 끝남). */
+const WRAP_END = /(?:[이가의은는을를에와과로도며고서]|있는|하는|되는|및|또는)$/;
+function wrappedSentence(lines: string[]): boolean {
+  return lines.slice(0, -1).every((l) => WRAP_END.test(l.trim()));
+}
+
+/** 줄 안의 법제처 산식 이미지 (flSeq). 글 끝에서 tail 줄 앞에서 끝나고 size 줄을 차지한다(이미지 속 글자). size 0 이면 글자 없는 이미지. */
+export interface LawFig {
+  seq: string;
+  tail: number;
+  size: number;
+}
+
+export type PlainFormula = { start: number; end: number; parts: FormulaPart[] };
+
+/** 줄 목록에서 상자 없는 계산식 구간을 찾는다. end 는 마지막 줄 다음 위치. anyContext: 앞 글의 "산식" 언급을 따지지 않는다(산식 이미지 속 글자). */
+export function findPlainFormulas(lines: string[], anyContext = false): PlainFormula[] {
+  const out: PlainFormula[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (!PLAIN_OP.test(lines[i].trim())) {
+      i++;
+      continue;
+    }
+    // 연산자 줄 앞의 항목 줄
+    let start = i;
+    while (start > 0 && plainItemLine(lines[start - 1]) && i - (start - 1) <= 8) start--;
+    const prevEnd = out.length ? out[out.length - 1].end : 0;
+    if (start === i || start < prevEnd || (!anyContext && !PLAIN_MENTION.test(lines.slice(0, start).join("\n")))) {
+      i++;
+      continue;
+    }
+    // 연산자·항목을 번갈아 읽는다.
+    let ok = wrappedSentence(lines.slice(start, i));
+    const parts: FormulaPart[] = [{ kind: "text", text: lines.slice(start, i).map((l) => l.trim()).join(" ") }];
+    let j = i;
+    while (j < lines.length && PLAIN_OP.test(lines[j].trim())) {
+      parts.push({ kind: "op", text: lines[j].trim() });
+      let k = j + 1;
+      while (k < lines.length && plainItemLine(lines[k]) && k - j <= 8) k++;
+      if (k === j + 1 || !wrappedSentence(lines.slice(j + 1, k))) ok = false;
+      if (k === j + 1) break;
+      parts.push({ kind: "text", text: lines.slice(j + 1, k).map((l) => l.trim()).join(" ") });
+      j = k;
+    }
+    if (!ok) {
+      // 못 읽는 식은 이어진 항목·연산자 줄을 통째로 건너뛴다 (식 일부만 카드로 만들지 않게).
+      while (j < lines.length && (plainItemLine(lines[j]) || PLAIN_OP.test(lines[j].trim()))) j++;
+      i = Math.max(j, i + 1);
+      continue;
+    }
+    out.push({ start, end: j, parts });
+    i = j;
+  }
+  return out;
+}
+
+// ───────────────────────── 한 줄 나누기 (화면 LawLineText 용) ─────────────────────────
+
+const BOX_LINE = /^[┌┬┐├┼┤└┴┘│─━┃┏┓┗┛┣┫┳┻╋\s]*[┌├└│┃┏┣┗]/;
+
+export type LawSegment =
+  | { kind: "text"; text: string; offset: number }
+  | { kind: "table"; lines: string[] }
+  | { kind: "formula"; parts: FormulaPart[]; lines: string[] }
+  | { kind: "image"; seq: string; lines: string[] };
+
+/**
+ * 줄 단위로 나눠 선 문자 표 덩어리와 일반 글을 가른다. offset 은 원래 문자열에서의 시작 위치.
+ * figs(법제처 산식 이미지 자리, lib/lawGoKr lawTextFigs)를 주면 이미지 속 글자가 선 문자 상자가 아닌 곳은
+ * 한 문장짜리 항목·연산자로만 된 식이면 카드로, 아니면 원본 이미지로 바꾼다. 이미지 속 글자는 분수선이 빠지고 순서가 원문과 다를 수 있어서다.
+ */
+export function splitBoxTables(text: string, figs?: LawFig[]): LawSegment[] {
+  const out: LawSegment[] = [];
+  const all = text.split("\n");
+  // 이미지 자리: 줄 번호 → 이미지 (글 끝에서 센 자리를 앞에서 센 자리로)
+  const figAt = new Map<number, { seq: string; end: number }[]>();
+  for (const f of figs ?? []) {
+    const end = all.length - f.tail;
+    const start = end - f.size;
+    if (start < 0 || end > all.length) continue;
+    const inner = all.slice(start, end);
+    if (inner.some((l) => BOX_LINE.test(l))) continue; // 선 문자 상자는 지금처럼 표·계산식 카드로
+    figAt.set(start, [...(figAt.get(start) ?? []), { seq: f.seq, end }]);
+  }
+  let pos = 0;
+  let buf: { start: number; lines: string[] } | null = null;
+  let table: string[] | null = null;
+  const flushText = () => {
+    if (buf && buf.lines.length) out.push({ kind: "text", text: buf.lines.join("\n"), offset: buf.start });
+    buf = null;
+  };
+  const flushTable = () => {
+    if (table && table.length) out.push({ kind: "table", lines: table });
+    table = null;
+  };
+  for (let i = 0; i < all.length || figAt.has(i); ) {
+    const here = figAt.get(i);
+    if (here) {
+      figAt.delete(i);
+      flushText();
+      flushTable();
+      let end = i;
+      for (const f of here) {
+        const inner = all.slice(i, f.end);
+        const found = inner.length ? findPlainFormulas(inner, true) : [];
+        const whole = found.length === 1 && found[0].start === 0 && found[0].end === inner.length;
+        out.push(whole ? { kind: "formula", parts: found[0].parts, lines: inner } : { kind: "image", seq: f.seq, lines: inner });
+        end = Math.max(end, f.end);
+      }
+      for (; i < end; i++) pos += all[i].length + 1;
+      continue;
+    }
+    const line = all[i];
+    if (BOX_LINE.test(line)) {
+      flushText();
+      (table ??= []).push(line);
+    } else {
+      flushTable();
+      (buf ??= { start: pos, lines: [] }).lines.push(line);
+    }
+    pos += line.length + 1;
+    i++;
+  }
+  flushText();
+  flushTable();
+  return out;
+}
+
