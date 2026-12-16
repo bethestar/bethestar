@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import LotsLandTable from "@/components/realty/LotsLandTable";
-import { floorLabel, floorsOf, isAreaExcluded, sortFloors } from "@/lib/realty/floors";
+import { floorLabel, floorsOf, isAreaExcluded, isUnderFloor, sortFloors } from "@/lib/realty/floors";
 import { getFloorsData } from "@/lib/realty/remote";
 import type { AttachedLot, BuildingInfo, BuildingRecap, FloorInfo } from "@/lib/realty/types";
 
@@ -44,6 +44,34 @@ function platAreaOf(recap: BuildingRecap | null | undefined, buildings: Building
 
 type FloorsState = { status: "idle" | "loading" | "done"; data: FloorInfo[]; message: string };
 
+const structureText = (f: FloorInfo) => f.etcStructure || f.structure || "-";
+const purposeText = (f: FloorInfo) => f.etcPurpose || f.purpose || "-";
+
+/**
+ * 같은 층 구분(지하·지상·옥탑)에서 번호가 이어지고 구조·용도·면적·연면적 제외가 모두 같은 층을 한 줄로 묶는다
+ * (예: 2~31층 · 공동주택 · 각 410.5㎡). 내용이 같은 층만 묶어서 빠지는 정보는 없다. 같은 층 번호가 둘 이상 적힌 층은 묶지 않는다.
+ */
+function groupFloors(rows: FloorInfo[]) {
+  const kind = (f: FloorInfo) => (isUnderFloor(f) ? "지하" : /옥탑/.test(`${f.floorKind}${f.floorName}`) ? "옥탑" : "지상");
+  const key = (f: FloorInfo) => [kind(f), structureText(f), purposeText(f), f.area ?? "", isAreaExcluded(f)].join("|");
+  const groups: { first: FloorInfo; last: FloorInfo; count: number; label: string }[] = [];
+  for (const f of rows) {
+    const g = groups[groups.length - 1];
+    const step = kind(f) === "지하" ? -1 : 1;
+    if (g && key(g.first) === key(f) && g.last.floorNo !== null && f.floorNo !== null && f.floorNo === g.last.floorNo + step) {
+      g.last = f;
+      g.count++;
+    } else groups.push({ first: f, last: f, count: 1, label: "" });
+  }
+  for (const g of groups) {
+    if (g.count === 1) g.label = floorLabel(g.first);
+    else if (kind(g.first) === "지하") g.label = `지${g.first.floorNo}~지${g.last.floorNo}층`;
+    else if (kind(g.first) === "옥탑") g.label = `옥탑${g.first.floorNo}~${g.last.floorNo}층`;
+    else g.label = `${g.first.floorNo}~${g.last.floorNo}층`;
+  }
+  return groups;
+}
+
 /** 건물 한 동의 층별 현황(건축물대장 층별개요). 대장과 같은 순서·글자(구조·용도는 대장에 적힌 그대로). */
 function FloorTable({ building, state, count }: { building: BuildingInfo; state: FloorsState; count: number }) {
   if (state.status !== "done") return <p className="py-1 text-center text-[13px] text-gray-500">층별 현황을 불러오는 중…</p>;
@@ -64,17 +92,18 @@ function FloorTable({ building, state, count }: { building: BuildingInfo; state:
           </tr>
         </thead>
         <tbody>
-          {rows.map((f, i) => {
+          {groupFloors(rows).map((g, i) => {
+            const f = g.first;
             const ex = isAreaExcluded(f);
             return (
               <tr key={i} className={`border-b border-gray-100 last:border-0 ${ex ? "text-gray-400" : "text-gray-900"}`}>
-                <td className="whitespace-nowrap px-2 py-1.5 text-center">{floorLabel(f)}</td>
-                <td className="hidden px-2 py-1.5 text-center sm:table-cell">{f.etcStructure || f.structure || "-"}</td>
+                <td className="whitespace-nowrap px-2 py-1.5 text-center">{g.label}</td>
+                <td className="hidden px-2 py-1.5 text-center sm:table-cell">{structureText(f)}</td>
                 <td className="px-2 py-1.5 text-center">
-                  {f.etcPurpose || f.purpose || "-"}
+                  {purposeText(f)}
                   {ex && !/연면적\s*제외/.test(f.etcPurpose) && <span className="ml-1 text-[12px]">(연면적 제외)</span>}
                 </td>
-                <td className="whitespace-nowrap px-2 py-1.5 text-center tabular-nums">{num(f.area)}</td>
+                <td className="whitespace-nowrap px-2 py-1.5 text-center tabular-nums">{g.count > 1 ? `각 ${num(f.area)}` : num(f.area)}</td>
               </tr>
             );
           })}
