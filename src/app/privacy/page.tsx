@@ -6,7 +6,7 @@ export const metadata = { title: "개인정보 처리방침 | 세무인" };
 
 /** 개인정보 보호책임자 (법 제30조제1항제6호) */
 const OFFICER = { name: "최은희", contact: "semuin.help@gmail.com" };
-const EFFECTIVE = "2026년 12월 15일";
+const EFFECTIVE = "2026년 12월 16일";
 
 export default function PrivacyPage() {
   return (
@@ -40,6 +40,7 @@ export default function PrivacyPage() {
             <li>기한 알림 메일을 신청한 경우(선택): 알림 받을 이메일 주소, 받을 항목, 알림 시점, 동의 일시, 발송 기록</li>
             <li>사업자 상태 일괄조회를 이용하는 경우: 조회하려고 입력한 사업자등록번호(조회에만 쓰고 저장하지 않음)</li>
             <li>서비스 이용 중 생성되는 정보: 이용약관 동의 일시, 작성한 글·댓글·추천 기록, 즐겨찾기 목록, 조문 메모, 접속 기록(IP 주소, 접속 일시, 브라우저 정보), 로그인 유지용 쿠키</li>
+            <li>방문 통계(누구인지 알 수 없는 합계용): 본 페이지 주소(? 뒤 검색어 등은 빼고 보냄), 들어온 경로, 나라·지역, 기기 종류, 운영체제·브라우저 종류</li>
           </ul>
         </section>
 
@@ -87,8 +88,8 @@ export default function PrivacyPage() {
                 <tr>
                   <td>Vercel Inc. (privacy@vercel.com)</td>
                   <td>미국 등 Vercel 서버 소재국</td>
-                  <td>웹사이트 호스팅과 서버 운영</td>
-                  <td>접속 기록, 서비스 이용 중 주고받는 정보</td>
+                  <td>웹사이트 호스팅과 서버 운영, 방문 통계</td>
+                  <td>접속 기록, 서비스 이용 중 주고받는 정보, 방문 통계 항목</td>
                   <td>위탁 계약 종료 또는 회원 탈퇴 시까지(접속 기록은 업체 보관 정책에 따름)</td>
                 </tr>
                 <tr>
@@ -131,7 +132,7 @@ export default function PrivacyPage() {
         <section>
           <h2>9. 쿠키 등 자동 수집 장치</h2>
           <p>
-            세무인은 로그인 상태를 유지하기 위해 쿠키를 사용합니다. 광고·행태 분석용 쿠키는 쓰지 않습니다. 브라우저 설정에서 쿠키 저장을 거부할 수 있으나,
+            세무인은 로그인 상태를 유지하기 위해 쿠키를 사용합니다. 광고·행태 분석용 쿠키는 쓰지 않습니다. 방문 통계(Vercel Web Analytics)는 쿠키를 쓰지 않고, 방문자를 구분하는 값은 24시간 뒤 버려지며 합계로만 봅니다. 브라우저 설정에서 쿠키 저장을 거부할 수 있으나,
             거부하면 로그인이 필요한 기능을 이용할 수 없습니다.
           </p>
         </section>
