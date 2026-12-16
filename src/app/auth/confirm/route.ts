@@ -14,8 +14,8 @@ export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const tokenHash = url.searchParams.get("token_hash");
   const typeRaw = url.searchParams.get("type") as EmailOtpType | null;
-  const nextRaw = url.searchParams.get("next") ?? "/community";
-  const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/community";
+  const nextRaw = url.searchParams.get("next") ?? "/";
+  const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/";
 
   const supabase = await createClient();
   if (supabase && tokenHash && typeRaw && TYPES.includes(typeRaw)) {

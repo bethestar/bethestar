@@ -15,7 +15,7 @@ export default function KakaoButton({
 }) {
   return (
     <form action={signInWithKakao}>
-      <input type="hidden" name="next" value={next ?? "/community"} />
+      <input type="hidden" name="next" value={next ?? "/"} />
       {agreed && <input type="hidden" name="agreed" value="1" />}
       <button
         type="submit"

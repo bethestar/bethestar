@@ -23,7 +23,7 @@ export interface AuthState {
 /** 로그인 뒤 돌아갈 주소. 사이트 안의 경로만 허용 */
 function safeNext(v: FormDataEntryValue | null): string {
   const s = String(v ?? "");
-  return s.startsWith("/") && !s.startsWith("//") ? s : "/community";
+  return s.startsWith("/") && !s.startsWith("//") ? s : "/";
 }
 
 async function origin() {
@@ -66,14 +66,14 @@ export async function signUpWithEmail(_prev: AuthState, form: FormData): Promise
     password,
     options: {
       data: { nickname, role, terms_agreed_at: new Date().toISOString() },
-      emailRedirectTo: `${await origin()}/auth/callback?next=/community`,
+      emailRedirectTo: `${await origin()}/auth/callback?next=/`,
     },
   });
   if (error) {
     if (error.message.toLowerCase().includes("registered")) return { error: "이미 가입된 이메일이에요." };
     return { error: "가입하지 못했어요. 이메일 주소를 확인해 주세요." };
   }
-  if (data.session) redirect("/community");
+  if (data.session) redirect("/");
   return { done: `${email} 로 인증 메일을 보냈어요. 메일의 링크를 누르면 가입이 끝나요.` };
 }
 

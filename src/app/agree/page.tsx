@@ -7,8 +7,8 @@ export const metadata = { title: "약관 동의 | 세무인", robots: { index: f
 
 /** 약관 동의 기록이 없는 회원(약관 시행 전 가입, 로그인 화면에서 카카오로 처음 들어온 경우)에게 한 번 받는다 */
 export default async function AgreePage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
-  const { next: nextRaw = "/community", error } = await searchParams;
-  const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/community";
+  const { next: nextRaw = "/", error } = await searchParams;
+  const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/";
   const supabase = await createClient();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
   if (!user) redirect(`/login?next=${encodeURIComponent(next)}`);

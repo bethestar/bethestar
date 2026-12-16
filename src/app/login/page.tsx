@@ -16,8 +16,8 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ next?: string; error?: string; notice?: string }>;
 }) {
-  const { next: nextRaw = "/community", error, notice } = await searchParams;
-  const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/community";
+  const { next: nextRaw = "/", error, notice } = await searchParams;
+  const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/";
   if (await getMe()) redirect(next);
   const keepInitial = (await cookies()).has(KEEP_COOKIE);
 

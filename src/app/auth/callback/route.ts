@@ -5,8 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
-  const nextRaw = url.searchParams.get("next") ?? "/community";
-  const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/community";
+  const nextRaw = url.searchParams.get("next") ?? "/";
+  const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/";
 
   // auth-js 는 redirectTo 에 sb_flow_id 를 붙이고, 그 값으로 이 로그인의 code-verifier 쿠키를 찾는다
   const flowId = url.searchParams.get("sb_flow_id") ?? undefined;
