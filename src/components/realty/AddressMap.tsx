@@ -11,6 +11,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
  * - 바깥 링크 형식: 카카오맵 지도 URL(https://apis.map.kakao.com/web/guide/ "지도 URL" 표, 2026-12-16 확인)
  *   /link/map/이름,위도,경도 · /link/roadview/위도,경도 · /link/search/검색어.
  * 닫기: 같은 버튼, 패널의 ✕, Esc.
+ * 설정: 카카오디벨로퍼스 앱 > 플랫폼 키 > JavaScript 키의 "JavaScript SDK 도메인"에 사이트 주소(운영·미리보기)를 넣고,
+ *       Vercel 환경변수 NEXT_PUBLIC_KAKAO_MAP_KEY(Production·Preview)에 그 키를 넣은 뒤 다시 배포해야 반영된다.
  */
 
 const KEY = (process.env.NEXT_PUBLIC_KAKAO_MAP_KEY ?? "").trim();
