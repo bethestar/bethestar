@@ -52,11 +52,9 @@ export default function TaxRuleText({
       />
       <aside className="hidden lg:block">
         <nav aria-label={`${unit} 목차`} className="hidden lg:block sticky top-[calc(var(--law-sticky-bottom,8rem)+1rem)] max-h-[calc(100vh-var(--law-sticky-bottom,8rem)-2rem)] overflow-y-auto pr-2">
-          <p className="text-xs font-semibold text-gray-400 mb-2">
-            목차 · {live.length}개 {unit}
-          </p>
           {/* 법령 본문과 같은 목차: 본문을 스크롤하면 지금 읽는 항목을 주황 음영으로 따라 표시 */}
           <PcToc
+            caption={`목차 · ${live.length}개 ${unit}`}
             items={items.map((i, k) =>
               i.kind === "heading"
                 ? { kind: "heading" as const, key: `h${k}`, level: i.level, text: i.text }
