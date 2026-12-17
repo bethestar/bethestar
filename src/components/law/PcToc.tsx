@@ -23,17 +23,19 @@ function isGroup(n: Group | ArticleItem): n is Group {
 function buildTree(items: PcTocItem[]): Group {
   const root: Group = { key: "root", level: -1, text: "", nodes: [], count: 0 };
   const stack: Group[] = [root];
-  for (const it of items) {
+  items.forEach((it, i) => {
     if (it.kind === "heading") {
       while (stack.length > 1 && stack[stack.length - 1].level >= it.level) stack.pop();
-      const g: Group = { key: it.key, level: it.level, text: it.text, nodes: [], count: 0 };
+      // 법제처는 장·절·관 제목에 바로 다음 조문과 같은 조문키를 붙여, 연이은 제목(제2장·제1절·제1관)이 같은 키를 가진다.
+      // 키가 같으면 함께 펼쳐지고 접히므로 순번을 붙여 따로 구분한다.
+      const g: Group = { key: `${it.key}#${i}`, level: it.level, text: it.text, nodes: [], count: 0 };
       stack[stack.length - 1].nodes.push(g);
       stack.push(g);
     } else {
       stack[stack.length - 1].nodes.push(it);
       for (const g of stack) g.count++;
     }
-  }
+  });
   return root;
 }
 

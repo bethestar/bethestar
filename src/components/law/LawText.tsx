@@ -125,9 +125,10 @@ export default function LawText({
           <SideViewToggle />
           <MemoOnlyToggle />
         </div>
-        {doc.items.map((item) =>
+        {doc.items.map((item, idx) =>
           item.kind === "heading" ? (
-            <MemoGate key={item.key}>
+            // 장·절·관 제목은 조문키가 서로 같을 수 있어(다음 조문 키를 함께 씀) 순번을 붙인다
+            <MemoGate key={`${item.key}#${idx}`}>
               <Heading item={item} />
             </MemoGate>
           ) : (
