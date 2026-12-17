@@ -1,18 +1,97 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 export type PcTocItem =
   | { kind: "heading"; key: string; level: number; text: string }
   | { kind: "article"; key: string; anchor: string; label: string; title: string };
 
+type ArticleItem = Extract<PcTocItem, { kind: "article" }>;
+interface Group {
+  key: string;
+  level: number;
+  text: string;
+  nodes: (Group | ArticleItem)[];
+  count: number; // 안에 든 조문 수 (아래 묶음 포함)
+}
+
+function isGroup(n: Group | ArticleItem): n is Group {
+  return "nodes" in n;
+}
+
+/** 편·장·절·관 제목으로 나무를 만든다. 첫 제목 앞에 나오는 조문은 맨 위(이름 없음)에 둔다. */
+function buildTree(items: PcTocItem[]): Group {
+  const root: Group = { key: "root", level: -1, text: "", nodes: [], count: 0 };
+  const stack: Group[] = [root];
+  for (const it of items) {
+    if (it.kind === "heading") {
+      while (stack.length > 1 && stack[stack.length - 1].level >= it.level) stack.pop();
+      const g: Group = { key: it.key, level: it.level, text: it.text, nodes: [], count: 0 };
+      stack[stack.length - 1].nodes.push(g);
+      stack.push(g);
+    } else {
+      stack[stack.length - 1].nodes.push(it);
+      for (const g of stack) g.count++;
+    }
+  }
+  return root;
+}
+
+/** 조문 앵커 → 그 조문을 담은 묶음 key 들 (바깥부터) */
+function pathIndex(root: Group): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const walk = (g: Group, path: string[]) => {
+    for (const n of g.nodes) {
+      if (isGroup(n)) walk(n, [...path, n.key]);
+      else out.set(n.anchor, path);
+    }
+  };
+  walk(root, []);
+  return out;
+}
+
+/** 편(아래에 장을 둔 맨 위 묶음)은 늘 펼쳐 두어 장 이름이 보이게 한다. */
+function alwaysOpen(g: Group): boolean {
+  return g.level === 0 && g.nodes.some(isGroup);
+}
+
 /**
- * PC 왼쪽 조문 목차. 본문을 스크롤하면 지금 읽는 조문을 연한 주황 음영으로 표시하고,
- * 목차 상자 안에서도 그 항목이 보이도록 따라 스크롤한다(폰 목차 줄과 같은 기준).
+ * PC 왼쪽 조문 목차.
+ * - 장 이름만 보이고 절·조는 접혀 있다. 본문을 스크롤하면 지금 읽는 조문이 든 장·절만 펼쳐진다.
+ * - 장·절 이름을 누르면 펼치고, 다시 누르면 접는다(자동으로 펼쳐진 것도 접힌다).
+ * - 지금 읽는 조문은 연한 주황 음영으로 표시하고, 목차 상자 안에서도 그 항목이 보이도록 따라 스크롤한다.
  */
 export default function PcToc({ items }: { items: PcTocItem[] }) {
   const [current, setCurrent] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const tree = useMemo(() => buildTree(items), [items]);
+  const paths = useMemo(() => pathIndex(tree), [tree]);
+  // 누른 장·절의 열림 상태 (자동 펼침보다 우선)
+  const [manual, setManual] = useState<Map<string, boolean>>(() => new Map());
+  const currentPath = useMemo(() => (current ? (paths.get(current) ?? []) : []), [current, paths]);
+  const auto = useMemo(() => new Set(currentPath), [currentPath]);
+
+  // 다른 장·절로 읽는 위치가 옮겨 가면 새로 들어간 묶음은 다시 자동으로 펼친다(전에 접어 둔 것이라도).
+  const prevPath = useRef<string[]>([]);
+  useEffect(() => {
+    const entered = currentPath.filter((k) => !prevPath.current.includes(k));
+    prevPath.current = currentPath;
+    if (!entered.length) return;
+    setManual((m) => {
+      if (!entered.some((k) => m.has(k))) return m;
+      const next = new Map(m);
+      for (const k of entered) next.delete(k);
+      return next;
+    });
+  }, [currentPath]);
+
+  const isOpen = (g: Group) => alwaysOpen(g) || (manual.get(g.key) ?? auto.has(g.key));
+  const toggle = (g: Group) =>
+    setManual((m) => {
+      const next = new Map(m);
+      next.set(g.key, !isOpen(g));
+      return next;
+    });
 
   useEffect(() => {
     const anchors = items.filter((i) => i.kind === "article").map((i) => (i as { anchor: string }).anchor);
@@ -60,37 +139,64 @@ export default function PcToc({ items }: { items: PcTocItem[] }) {
     }
   }, [current]);
 
-  return (
-    <ul ref={listRef} className="text-[13px] leading-snug">
-      {items.map((item) =>
-        item.kind === "heading" ? (
-          <li
-            key={item.key}
-            title={item.text}
-            className={
-              item.level >= 2
-                ? "line-clamp-2 px-2 pb-1 pt-2.5 text-xs font-medium text-gray-500"
-                : "line-clamp-2 border-t border-gray-100 px-2 pb-1.5 pt-3.5 text-[13px] font-semibold text-gray-900 first:border-t-0 first:pt-1"
-            }
-          >
-            {item.text}
-          </li>
-        ) : (
-          <li key={item.key}>
+  const renderNodes = (nodes: Group["nodes"]): ReactNode =>
+    nodes.map((n) => {
+      if (!isGroup(n)) {
+        const on = current === n.anchor;
+        return (
+          <li key={n.key}>
             <a
-              href={`#${item.anchor}`}
-              data-anchor={item.anchor}
-              aria-current={current === item.anchor ? "location" : undefined}
+              href={`#${n.anchor}`}
+              data-anchor={n.anchor}
+              aria-current={on ? "location" : undefined}
               className={`block truncate rounded-md px-2 py-[5px] transition-colors ${
-                current === item.anchor ? "bg-brand-50 font-semibold text-brand-700" : "text-gray-700 hover:bg-gray-50 hover:text-gray-900"
+                on ? "bg-brand-50 font-semibold text-brand-700" : "text-gray-700 hover:bg-gray-50 hover:text-gray-900"
               }`}
             >
-              <span className={`mr-1.5 tabular-nums ${current === item.anchor ? "text-brand-600" : "text-gray-400"}`}>{item.label}</span>
-              {item.title}
+              <span className={`mr-1.5 tabular-nums ${on ? "text-brand-600" : "text-gray-400"}`}>{n.label}</span>
+              {n.title}
             </a>
           </li>
-        ),
-      )}
+        );
+      }
+      const open = isOpen(n);
+      const here = auto.has(n.key);
+      const big = n.level <= 1;
+      const fixed = alwaysOpen(n);
+      return (
+        <li key={n.key} className={big ? "border-t border-gray-100 first:border-t-0" : ""}>
+          {fixed ? (
+            <p title={n.text} className="line-clamp-2 px-2 pb-1 pt-3 text-[13px] font-semibold text-gray-900">
+              {n.text}
+            </p>
+          ) : (
+            <button
+              type="button"
+              onClick={() => toggle(n)}
+              aria-expanded={open}
+              title={n.text}
+              className={`flex w-full items-start gap-1.5 rounded-md px-2 text-left hover:bg-gray-50 ${
+                big ? "py-2 text-[13px] font-semibold" : "py-1.5 text-xs font-medium"
+              } ${here ? "text-brand-700" : big ? "text-gray-900" : "text-gray-500"}`}
+            >
+              <span
+                aria-hidden
+                className={`mt-px shrink-0 text-gray-400 transition-transform ${open ? "rotate-90" : ""}`}
+              >
+                ›
+              </span>
+              <span className="line-clamp-2 min-w-0 flex-1">{n.text}</span>
+              {n.count > 0 && <span className="shrink-0 font-normal tabular-nums text-gray-400">{n.count}</span>}
+            </button>
+          )}
+          {open && <ul className={big ? "pb-1" : "pl-2"}>{renderNodes(n.nodes)}</ul>}
+        </li>
+      );
+    });
+
+  return (
+    <ul ref={listRef} className="text-[13px] leading-snug">
+      {renderNodes(tree.nodes)}
     </ul>
   );
 }
