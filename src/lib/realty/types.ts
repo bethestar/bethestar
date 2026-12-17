@@ -163,6 +163,10 @@ export interface FloorInfo {
   /** 기타용도(예: 노래연습장) */
   etcPurpose: string;
   area: number | null;
+  /** 대장에 적힌 구조 글자(기타구조, 예: 철근콘크리트조). 화면 표시용 */
+  etcStructure?: string;
+  /** 면적제외여부(areaExctYn = 1). 옥탑 등 연면적에서 빠지는 층 */
+  areaExcluded?: boolean;
 }
 
 /** 자료를 어디서 받았는지: live = 공공 API, demo = 키가 없어 예시 자료, error = 호출 실패 */

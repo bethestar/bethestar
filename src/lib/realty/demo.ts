@@ -61,7 +61,7 @@ export function housePrices(pnu: string): HousePrice[] {
 /** 예시 건물 정보 (건축물대장 표제부 모양) */
 export function buildings(pnu: string): BuildingInfo[] {
   if (pnu === APT)
-    return ["101", "102"].map((dong) => ({ name: "예시아파트", dong: `${dong}동`, mainOrSub: "주건축물", purpose: "공동주택", structure: "철근콘크리트구조", platArea: 1000, archArea: 250, totalArea: 1200, floorsUp: 2, floorsDown: 1, approvalDate: "2015-06-30" }));
+    return ["101", "102"].map((dong) => ({ name: "예시아파트", dong: `${dong}동`, mainOrSub: "주건축물", purpose: "공동주택", structure: "철근콘크리트구조", platArea: 1000, archArea: 250, totalArea: 2200, floorsUp: 4, floorsDown: 1, approvalDate: "2015-06-30" }));
   if (pnu === HOUSE) return [{ name: "", dong: "", mainOrSub: "주건축물", purpose: "단독주택", structure: "벽돌구조", platArea: 200, archArea: 90, totalArea: 150, floorsUp: 2, floorsDown: 0, approvalDate: "1998-03-02" }];
   if (pnu === MIXED) return [{ name: "예시빌딩", dong: "", mainOrSub: "주건축물", purpose: "제2종근린생활시설", structure: "철근콘크리트구조", platArea: 126, archArea: 70, totalArea: 299.54, floorsUp: 4, floorsDown: 1, approvalDate: "1993-06-17", pk: "DEMO-1", roof: "(철근)콘크리트" }];
   return [];
@@ -69,6 +69,23 @@ export function buildings(pnu: string): BuildingInfo[] {
 
 /** 예시 층별개요 (예시 근린생활시설 필지만) */
 export function floors(pnu: string): FloorInfo[] {
+  if (pnu === HOUSE)
+    return [
+      { pk: "", dong: "", mainOrSub: "주건축물", floorKind: "지상", floorNo: 1, floorName: "1층", structure: "벽돌구조", purpose: "단독주택", etcPurpose: "단독주택", area: 90, etcStructure: "연와조" },
+      { pk: "", dong: "", mainOrSub: "주건축물", floorKind: "지상", floorNo: 2, floorName: "2층", structure: "벽돌구조", purpose: "단독주택", etcPurpose: "단독주택", area: 60, etcStructure: "연와조" },
+    ];
+  if (pnu === APT)
+    return ["101동", "102동"].flatMap((dong) =>
+      (
+        [
+          ["지하", 1, "지1층", "주차장", 200],
+          ["지상", 1, "1층", "공동주택(아파트)", 500],
+          ["지상", 2, "2층", "공동주택(아파트)", 500],
+          ["지상", 3, "3층", "공동주택(아파트)", 500],
+          ["지상", 4, "4층", "공동주택(아파트)", 500],
+        ] as const
+      ).map(([kind, no, name, etc, area]) => ({ pk: "", dong, mainOrSub: "주건축물", floorKind: kind, floorNo: no, floorName: name, structure: "철근콘크리트구조", purpose: "공동주택", etcPurpose: etc, area, etcStructure: "철근콘크리트구조" })),
+    );
   if (pnu !== MIXED) return [];
   const f = (kind: string, no: number, etc: string, area: number): FloorInfo => ({ pk: "DEMO-1", dong: "", mainOrSub: "주건축물", floorKind: kind, floorNo: no, floorName: kind === "지하" ? `지${no}층` : `${no}층`, structure: "철근콘크리트구조", purpose: "제2종근린생활시설", etcPurpose: etc, area });
   // 실제 대장처럼 위락시설(용도 하나로 안 정해짐)·연면적 제외 옥탑을 넣어 둔다
