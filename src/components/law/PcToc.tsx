@@ -62,8 +62,9 @@ function alwaysOpen(g: Group): boolean {
  * - 장 이름만 보이고 절·조는 접혀 있다. 본문을 스크롤하면 지금 읽는 조문이 든 장·절만 펼쳐진다.
  * - 장·절 이름을 누르면 펼치고, 다시 누르면 접는다(자동으로 펼쳐진 것도 접힌다).
  * - 지금 읽는 조문은 연한 주황 음영으로 표시하고, 목차 상자 안에서도 그 항목이 보이도록 따라 스크롤한다.
+ * - caption("목차 · N개 조문") 줄 오른쪽 끝에 "모두 펼치기 / 모두 접기".
  */
-export default function PcToc({ items }: { items: PcTocItem[] }) {
+export default function PcToc({ items, caption }: { items: PcTocItem[]; caption?: ReactNode }) {
   const [current, setCurrent] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const tree = useMemo(() => buildTree(items), [items]);
@@ -74,20 +75,36 @@ export default function PcToc({ items }: { items: PcTocItem[] }) {
   const auto = useMemo(() => new Set(currentPath), [currentPath]);
 
   // 다른 장·절로 읽는 위치가 옮겨 가면 새로 들어간 묶음은 다시 자동으로 펼친다(전에 접어 둔 것이라도).
+  // 손으로 펼친 것(모두 펼치기 포함)은 그대로 둔다.
   const prevPath = useRef<string[]>([]);
   useEffect(() => {
     const entered = currentPath.filter((k) => !prevPath.current.includes(k));
     prevPath.current = currentPath;
     if (!entered.length) return;
     setManual((m) => {
-      if (!entered.some((k) => m.has(k))) return m;
+      if (!entered.some((k) => m.get(k) === false)) return m;
       const next = new Map(m);
-      for (const k of entered) next.delete(k);
+      for (const k of entered) if (next.get(k) === false) next.delete(k);
       return next;
     });
   }, [currentPath]);
 
+  // 접고 펼 수 있는 모든 장·절·관
+  const groups = useMemo(() => {
+    const out: Group[] = [];
+    const walk = (g: Group) => {
+      for (const n of g.nodes) if (isGroup(n)) {
+        if (!alwaysOpen(n)) out.push(n);
+        walk(n);
+      }
+    };
+    walk(tree);
+    return out;
+  }, [tree]);
+
   const isOpen = (g: Group) => alwaysOpen(g) || (manual.get(g.key) ?? auto.has(g.key));
+  const allOpen = groups.length > 0 && groups.every(isOpen);
+  const setAll = (open: boolean) => setManual(new Map(groups.map((g) => [g.key, open])));
   const toggle = (g: Group) =>
     setManual((m) => {
       const next = new Map(m);
@@ -197,8 +214,25 @@ export default function PcToc({ items }: { items: PcTocItem[] }) {
     });
 
   return (
-    <ul ref={listRef} className="text-[13px] leading-snug">
-      {renderNodes(tree.nodes)}
-    </ul>
+    <>
+      {(caption || groups.length > 0) && (
+        <div className="mb-1 flex items-center gap-2 px-2 text-xs text-gray-400">
+          {/* 나란히 보기 목차 창은 머리에 같은 글이 있어 이 글만 숨긴다(SideView 의 [data-toc-count]) */}
+          {caption && <span data-toc-count>{caption}</span>}
+          {groups.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setAll(!allOpen)}
+              className="ml-auto shrink-0 rounded px-1 py-0.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+            >
+              {allOpen ? "모두 접기" : "모두 펼치기"}
+            </button>
+          )}
+        </div>
+      )}
+      <ul ref={listRef} className="text-[13px] leading-snug">
+        {renderNodes(tree.nodes)}
+      </ul>
+    </>
   );
 }
