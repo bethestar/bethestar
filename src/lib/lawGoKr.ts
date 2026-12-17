@@ -286,6 +286,18 @@ export interface LawAppendix {
   source: string; // 어느 법령(법/시행령/시행규칙)에 속하는지
 }
 
+/**
+ * 부칙 하나. 법제처 법령 본문 응답의 법령.부칙.부칙단위(배열 또는 객체 하나)에서 읽는다.
+ * 부칙내용은 줄 배열(중첩될 수 있음)이고 첫 줄이 "부칙 <제21548호,2026.4.21>" 같은 머리말이라 떼어 낸다.
+ * 2026-12 korean-law 도구로 확인: 소득세법 부칙 115건(5만 자 넘음) → 화면은 현행본 부칙 하나만 펼치고 나머지는 누를 때 받는다.
+ */
+export interface LawAddendum {
+  key: string; // 공포일-공포번호 (같은 것이 또 있으면 -순번)
+  no: string; // 공포번호 (앞 0 제거)
+  date: string; // 공포일 YYYY-MM-DD
+  lines: string[];
+}
+
 export interface LawDocument {
   id: string;
   name: string;
@@ -297,6 +309,8 @@ export interface LawDocument {
   amendType: string;
   items: (LawHeading | LawArticle)[];
   appendices: LawAppendix[];
+  /** 부칙 (최근 공포부터). 옛 저장본에는 없을 수 있다. */
+  addenda?: LawAddendum[];
   sourceUrl: string; // 국가법령정보센터 공개 페이지
   /** 법제처 현행본에 조문이 없어 본문이 있는 마지막 판을 대신 보여 줄 때, 그 현행본의 정보. */
   currentWithoutBody?: { promulgationNo: string; promulgatedAt: string; effectiveAt: string };
@@ -391,6 +405,27 @@ function firstLink(v: unknown): string {
   return m ? `${BASE}${m[0]}` : "";
 }
 
+function parseAddenda(root: Raw): LawAddendum[] {
+  const seen = new Map<string, number>();
+  return asArray((root["부칙"] as Raw | undefined)?.["부칙단위"] as Raw | Raw[])
+    .map((u) => {
+      const no = String(u["부칙공포번호"] ?? "").replace(/\D/g, "").replace(/^0+/, "");
+      const date = ymd(u["부칙공포일자"]);
+      const lines = lawText(u["부칙내용"]).split("\n").filter(Boolean);
+      // 머리말 줄("부칙 <제n호, 날짜>" 또는 "부 칙")은 화면이 번호·날짜로 따로 쓰므로 뺀다.
+      if (lines.length && /^부\s*칙(\s*<[^>]*>)?\s*$/.test(lines[0])) lines.shift();
+      return { no, date, lines };
+    })
+    .filter((a) => a.lines.length > 0)
+    .sort((a, b) => b.date.localeCompare(a.date) || Number(b.no) - Number(a.no))
+    .map((a) => {
+      const base = `${a.date.replace(/-/g, "")}-${a.no || "0"}`;
+      const n = seen.get(base) ?? 0;
+      seen.set(base, n + 1);
+      return { key: n ? `${base}-${n}` : base, ...a };
+    });
+}
+
 function parseAppendix(b: Raw, source: string): LawAppendix {
   const type = String(b["별표구분"]) === "서식" ? "서식" : "별표";
   const no = String(parseInt(String(b["별표번호"] ?? "0"), 10) || "");
@@ -436,6 +471,7 @@ export function parseLawDocument(json: unknown, fallbackId: string): LawDocument
     amendType: String(info["제개정구분"] ?? ""),
     items,
     appendices,
+    addenda: parseAddenda(root),
     sourceUrl: `${BASE}/법령/${encodeURIComponent(name)}`,
   };
 }
@@ -454,7 +490,7 @@ const PART_CHARS = 500_000;
  */
 function loadLawDocument(lawId: string): Promise<LawDocument> {
   return cached(`law-raw:${lawId}`, DAY, () =>
-    lawStoreConfigured() ? storedOrFetch(`law-v2-${lawId}`, () => fetchLawDocument(lawId)) : fetchLawDocument(lawId),
+    lawStoreConfigured() ? storedOrFetch(`law-v3-${lawId}`, () => fetchLawDocument(lawId)) : fetchLawDocument(lawId),
   );
 }
 
@@ -503,7 +539,7 @@ const lawIndexCache = unstable_cache(
     const { json, version } = await loadLawJson(lawId);
     return { version, parts: Math.ceil(json.length / PART_CHARS) };
   },
-  ["law-go-kr", "law-index", "v6"],
+  ["law-go-kr", "law-index", "v7"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 
@@ -514,7 +550,7 @@ const lawPartCache = unstable_cache(
     if (loaded.version !== version) throw new Error("law version changed");
     return loaded.json.slice(part * PART_CHARS, (part + 1) * PART_CHARS);
   },
-  ["law-go-kr", "law-part", "v6"],
+  ["law-go-kr", "law-part", "v7"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
 

@@ -15,6 +15,7 @@ import { HistoryBox, HistoryChip } from "./ArticleHistory";
 import { QnaBox, QnaChip } from "./ArticleQna";
 import { HideWhenSide, SideLayout, SideTocButton, SideViewToggle } from "./SideView";
 import { MemoBox, MemoChip, MemoGate, MemoOnlyToggle, MemoScope } from "@/components/memo/ArticleMemos";
+import LawAddenda, { ADDENDA_ANCHOR } from "./LawAddenda";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900", // 편
@@ -48,6 +49,14 @@ export default function LawText({
 }) {
   const articles = doc.items.filter((i): i is LawArticle => i.kind === "article");
   const live = articles.filter((a) => !a.deleted);
+  // 목차 맨 아래 "부칙" 묶음 (본문 끝 부칙으로 간다)
+  const addendaCount = doc.addenda?.length ?? 0;
+  const tocTail = addendaCount
+    ? [
+        { kind: "heading" as const, key: "addenda-h", level: 0, text: "부칙" },
+        { kind: "article" as const, key: ADDENDA_ANCHOR, anchor: ADDENDA_ANCHOR, label: "전체", title: `${addendaCount}건` },
+      ]
+    : [];
   return (
     <SideLayout
       menuId={related?.menuId}
@@ -59,13 +68,17 @@ export default function LawText({
       execPath={related?.execPath}
       mobileToc={
       <MobileToc
-        entries={doc.items
-          .filter((i) => i.kind === "heading" || !i.deleted)
-          .map((i) =>
-            i.kind === "heading"
-              ? { kind: "heading" as const, level: i.level, text: i.text }
-              : { kind: "article" as const, anchor: i.anchor, label: i.label, title: i.title },
-          )}
+        count={live.length}
+        entries={[
+          ...doc.items
+            .filter((i) => i.kind === "heading" || !i.deleted)
+            .map((i) =>
+              i.kind === "heading"
+                ? { kind: "heading" as const, level: i.level, text: i.text }
+                : { kind: "article" as const, anchor: i.anchor, label: i.label, title: i.title },
+            ),
+          ...tocTail,
+        ]}
       />
       }
       pcToc={
@@ -75,13 +88,16 @@ export default function LawText({
         <nav aria-label="조문 목차" className="thin-scroll min-h-0 flex-1 overflow-y-auto pr-1">
           <p data-toc-count className="mb-1 px-2 text-xs text-gray-400">목차 · {articles.length}개 조문</p>
           <PcToc
-            items={doc.items
-              .filter((i) => i.kind === "heading" || !i.deleted)
-              .map((i) =>
-                i.kind === "heading"
-                  ? { kind: "heading" as const, key: i.key, level: i.level, text: stripAmendNote(i.text) }
-                  : { kind: "article" as const, key: i.key, anchor: i.anchor, label: i.label, title: i.title },
-              )}
+            items={[
+              ...doc.items
+                .filter((i) => i.kind === "heading" || !i.deleted)
+                .map((i) =>
+                  i.kind === "heading"
+                    ? { kind: "heading" as const, key: i.key, level: i.level, text: stripAmendNote(i.text) }
+                    : { kind: "article" as const, key: i.key, anchor: i.anchor, label: i.label, title: i.title },
+                ),
+              ...tocTail,
+            ]}
           />
         </nav>
         </div>
@@ -128,6 +144,9 @@ export default function LawText({
             </MemoGate>
           ),
         )}
+        <MemoGate>
+          <LawAddenda doc={doc} />
+        </MemoGate>
         </MemoScope>
         </BookmarkScope>
         </PrintPickProvider>
