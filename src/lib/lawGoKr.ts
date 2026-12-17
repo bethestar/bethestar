@@ -295,6 +295,8 @@ export interface LawAddendum {
   key: string; // 공포일-공포번호 (같은 것이 또 있으면 -순번)
   no: string; // 공포번호 (앞 0 제거)
   date: string; // 공포일 YYYY-MM-DD
+  /** 다른 법령을 고치며 붙은 부칙이면 그 법령 이름 (머리말 "부칙(정부조직법) <제21065호,2025.10.1>") */
+  via?: string;
   lines: string[];
 }
 
@@ -412,9 +414,12 @@ function parseAddenda(root: Raw): LawAddendum[] {
       const no = String(u["부칙공포번호"] ?? "").replace(/\D/g, "").replace(/^0+/, "");
       const date = ymd(u["부칙공포일자"]);
       const lines = lawText(u["부칙내용"]).split("\n").filter(Boolean);
-      // 머리말 줄("부칙 <제n호, 날짜>" 또는 "부 칙")은 화면이 번호·날짜로 따로 쓰므로 뺀다.
-      if (lines.length && /^부\s*칙(\s*<[^>]*>)?\s*$/.test(lines[0])) lines.shift();
-      return { no, date, lines };
+      // 머리말 줄("부칙 <제n호, 날짜>", "부칙(정부조직법) <…>", "부 칙")은 화면이 번호·날짜로 따로 쓰므로 뺀다.
+      // 괄호 속 법령 이름은 다른 법령 개정으로 붙은 부칙이라는 뜻이라 via 로 남긴다 (2026-12 노트북 실호출 확인).
+      const head = lines[0]?.match(/^부\s*칙\s*(?:\(([^)]*)\))?\s*(?:<[^>]*>)?\s*$/);
+      if (head) lines.shift();
+      const via = head?.[1]?.trim() || undefined;
+      return { no, date, via, lines };
     })
     .filter((a) => a.lines.length > 0)
     .sort((a, b) => b.date.localeCompare(a.date) || Number(b.no) - Number(a.no))

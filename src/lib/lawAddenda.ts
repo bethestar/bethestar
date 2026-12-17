@@ -29,5 +29,12 @@ export interface AddendumRow {
   key: string;
   no: string;
   date: string;
-  other: boolean;
+  /** 목록에 붙일 작은 표시: "정부조직법 개정" 또는 "타법 개정" (없으면 빈 문자열) */
+  tag: string;
+}
+
+/** 다른 법령 개정으로 붙은 부칙 표시. 법령 이름을 알면 이름, 모르면 "타법 개정". */
+export function addendumTag(a: { via?: string; lines: string[] }): string {
+  if (a.via) return `${a.via} 개정`;
+  return isOtherLawAddendum(a.lines) ? "타법 개정" : "";
 }

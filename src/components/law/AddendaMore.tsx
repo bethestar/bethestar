@@ -65,9 +65,11 @@ function Row({ lawId, row }: { lawId: string; row: AddendumRow }) {
         <span className={`text-gray-400 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden>
           ›
         </span>
-        <span className="font-medium text-gray-800">{row.no ? `제${row.no}호` : "부칙"}</span>
-        <span className="tabular-nums text-gray-500">{addendumDate(row.date)}</span>
-        {row.other && <span className="ml-auto rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-500">타법 개정</span>}
+        <span className="shrink-0 font-medium text-gray-800">{row.no ? `제${row.no}호` : "부칙"}</span>
+        <span className="shrink-0 tabular-nums text-gray-500">{addendumDate(row.date)}</span>
+        {row.tag && (
+          <span className="ml-auto min-w-0 truncate rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-500">{row.tag}</span>
+        )}
       </button>
       {open && (
         <div className="border-t border-gray-100 bg-gray-50/60 px-3 py-3">

@@ -1,5 +1,5 @@
 import type { LawDocument } from "@/lib/lawGoKr";
-import { addendumDate, isOtherLawAddendum, type AddendumRow } from "@/lib/lawAddenda";
+import { addendumDate, addendumTag, type AddendumRow } from "@/lib/lawAddenda";
 import AddendumLines from "./AddendumLines";
 import AddendaMore from "./AddendaMore";
 
@@ -23,7 +23,7 @@ export default function LawAddenda({ doc }: { doc: Pick<LawDocument, "id" | "add
   const current = pickCurrentAddendum(doc)!;
   const rows: AddendumRow[] = list
     .filter((a) => a !== current)
-    .map((a) => ({ key: a.key, no: a.no, date: a.date, other: isOtherLawAddendum(a.lines) }));
+    .map((a) => ({ key: a.key, no: a.no, date: a.date, tag: addendumTag(a) }));
   return (
     <section
       id={ADDENDA_ANCHOR}
@@ -36,6 +36,9 @@ export default function LawAddenda({ doc }: { doc: Pick<LawDocument, "id" | "add
           <span className="font-semibold text-gray-900">{current.no ? `제${current.no}호` : "부칙"}</span>
           <span className="tabular-nums text-gray-500">{addendumDate(current.date)}</span>
           <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700">현행 판</span>
+          {addendumTag(current) && (
+            <span className="ml-auto truncate rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-500">{addendumTag(current)}</span>
+          )}
         </p>
         <AddendumLines lines={current.lines} />
       </div>
