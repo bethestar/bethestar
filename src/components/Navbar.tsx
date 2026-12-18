@@ -158,19 +158,11 @@ function OtherLawsMegaMenu() {
 function CalculatorMegaMenu() {
   return (
     <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
-      <Link
-        href="/calculator?mode=simple"
-        className="flex items-center justify-between mx-3 mt-3 mb-1 px-3 py-2.5 rounded-lg bg-brand-50 text-sm font-semibold text-brand-700 hover:bg-brand-100 transition-colors"
-      >
-        간편 계산기
-        <span className="text-xs font-normal text-brand-600">대략적인 세액 바로 확인 &rarr;</span>
-      </Link>
-      <p className="px-5 pt-3 pb-1 text-xs font-semibold text-gray-400">전문가용 계산기</p>
-      <ul className="pb-2">
+      <ul className="py-2">
         {readyCalculators.map((calc) => (
           <li key={calc.id}>
             <Link
-              href={`/calculator/${calc.id}?mode=professional`}
+              href={`/calculator/${calc.id}`}
               className="block px-5 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-brand-700 transition-colors"
             >
               {calc.label}
