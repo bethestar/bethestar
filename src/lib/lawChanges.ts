@@ -31,11 +31,12 @@ import {
 // - 현행본 조회(target=law)는 "오늘 시행 중인 글"이 아니라 공포된 시행예정 개정까지 반영한 글이다
 //   (민간임대주택법 시행령: 기본정보 시행일자 2027-04-28, eflaw 2027-04-28 판과 다른 조문 0 / 법인세법: 2028-01-01 판과 다른 조문 0).
 //   → 비교의 앞쪽은 eflaw 목록에서 오늘까지 시행된 가장 최근 판(오늘 시행 중인 판)으로 받는다.
-// - 시행일 판은 공포본(MST)마다 따로 만들어진 글이라 서로 맞지 않는 곳이 있다. 법인세법은 오늘 시행 중인 판(2025년 공포본)에
-//   2027-01-01 시행 조문(제92조·제93조·제98조) 글이 이미 들어 있고 2027-01-01 판(2020년 공포본)에는 없어, 그대로 견주면
-//   개정 전·후가 거꾸로 나온다. 계산식 표는 판마다 테두리 폭·줄바꿈이 다르다.
-//   → 띄어쓰기·표 선 문자는 견주지 않고, 뒤 판 조문의 개정 표시(<개정 2025. 12. 23.> 등) 중 가장 늦은 날짜가 앞 판보다
-//     이르면(= 뒤 판이 더 옛 글이면) 그 조문은 버린다. 그래서 법인세법 제92조 같은 조문은 목록에 나오지 않는다.
+// - 계산식 표는 판마다 테두리 폭·줄바꿈이 달라 띄어쓰기·표 선 문자는 견주지 않는다.
+// - 조문의 개정 표시(<개정 …>) 날짜로 앞뒤를 가리지 않는다. 시행이 미뤄진 조문은 뒤 판의 표시 날짜가 더 이를 수 있다
+//   (조세특례제한법 제38조의2: 2027-01-01 판 표시는 [전문개정 2024.12.31] 하나, 오늘 판은 <개정 2025.12.23>까지 있음.
+//    부칙 제16835호 제1조가 이 조의 개정규정을 2027-01-01 시행으로 정함).
+// - 확인한 값: 법인세법 2027-01-01 제92조·제93조·제98조(부칙 제17652호), 소득세법 2027-01-01 21개 조문,
+//   민간임대주택법 2027-03-09 7개 조문, 같은 법 시행령 2027-04-28 6개 조문.
 //
 // 2는 법령 전체(소득세법 1MB 남짓)라 한 번 견준 결과(바뀐 조문의 전·후 줄과 부칙)만 영구 저장소에 둔다.
 // 저장 키에 견준 판들(시행일·공포본, 오늘 시행 중인 판)을 넣어 판이 바뀌면 다시 견준다.
@@ -185,23 +186,8 @@ export interface Snapshot {
   doc: LawDocument;
 }
 
-/** 조문에 붙은 개정 표시(<개정 2020. 8. 18., 2021. 12. 8.>, [본조신설 2026. 9. 8.], "삭제 <2026. 9. 8.>") 중 가장 늦은 날짜 YYYYMMDD. */
-function latestMark(a: LawArticle | undefined): string {
-  if (!a) return "";
-  const marks = `${a.lines.map((l) => l.text).join("\n")}\n${a.note}`.match(/[<\[][^<>\[\]]*[>\]]/g) ?? [];
-  let max = "";
-  for (const m of marks) {
-    for (const d of m.matchAll(/(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?/g)) {
-      const ymd = d[1] + d[2].padStart(2, "0") + d[3].padStart(2, "0");
-      if (ymd > max) max = ymd;
-    }
-  }
-  return max;
-}
-
 /**
  * 오늘 시행 중인 판(base)에서 시작해 시행일 판을 차례로 견준다. 시행일마다 그날 바뀌는 조문.
- * 뒤 판 조문의 개정 표시가 앞 판보다 이르면(뒤 판이 더 옛 글: 판끼리 맞지 않는 자료) 버리고 앞 상태를 그대로 둔다.
  */
 export function compareChain(base: LawDocument, snaps: Snapshot[]): Map<string, StoredDate["articles"]> {
   const state = new Map(articleMap(base)); // 조문별 지금까지 받아들인 글
@@ -214,7 +200,6 @@ export function compareChain(base: LawDocument, snaps: Snapshot[]): Map<string, 
       const before = state.get(anchor);
       const after = cur.get(anchor);
       if (norm(before) === norm(after)) continue;
-      if (latestMark(after) < latestMark(before)) continue;
       const bl = linesOf(before);
       const al = linesOf(after);
       if (!bl.length && !al.length) continue;
@@ -270,7 +255,7 @@ async function storedDate(plan: DatePlan, deadline: number): Promise<StoredDate 
     .update(JSON.stringify([plan.all.map((d) => [d.date, d.proms.map((p) => p.mst)]), plan.base]))
     .digest("hex")
     .slice(0, 16);
-  const key = `chg3/${plan.lawId}/${tag}`;
+  const key = `chg4/${plan.lawId}/${tag}`;
   const all = await remember(`chg-doc-set:${key}`, 6 * HOUR, async () => {
     const stored = await readStored<Record<string, StoredDate>>(key);
     if (stored) return stored.value;
