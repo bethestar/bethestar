@@ -21,8 +21,8 @@ export default function LawChangesPage({ searchParams }: { searchParams: Search 
         <Body searchParams={searchParams} />
       </Suspense>
       <p className="mt-8 text-xs leading-relaxed text-gray-400">
-        국가법령정보센터에 공포된 법령 원문과 시행일만 보여 드려요. 국회를 통과했어도 공포 전인 개정은 공포된 뒤 표시돼요. 적용 시기와 경과조치는 근거
-        부칙을 확인하세요.
+        국가법령정보센터에 공포된 법령 원문과 시행일만 보여 드려요. 국회를 통과했어도 공포 전인 개정은 공포된 뒤 표시돼요. 바뀐 조문은 법제처의
+        시행일별 법령을 자동으로 견준 결과라 빠진 조문이 있을 수 있어요. 적용 시기와 경과조치는 근거 부칙과 국가법령정보센터 원문을 확인하세요.
       </p>
     </div>
   );

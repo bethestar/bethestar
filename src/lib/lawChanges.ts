@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { getLawDocument, lawPublicUrl, lawSearch, TAX_LAW_IDS, lawService, parseLawDocument, type LawArticle, type LawDocument } from "./lawGoKr";
+import { lawPublicUrl, lawSearch, TAX_LAW_IDS, lawService, parseLawDocument, type LawArticle, type LawDocument } from "./lawGoKr";
 import { readStored, writeStored } from "./lawStore";
 import { OTHER_LAW_DOCS } from "./otherLawIds";
 import { otherLawCategories } from "./menuData";
@@ -31,14 +31,14 @@ import {
 // - 현행본 조회(target=law)는 "오늘 시행 중인 글"이 아니라 공포된 시행예정 개정까지 반영한 글이다
 //   (민간임대주택법 시행령: 기본정보 시행일자 2027-04-28, eflaw 2027-04-28 판과 다른 조문 0 / 법인세법: 2028-01-01 판과 다른 조문 0).
 //   → 비교의 앞쪽은 eflaw 목록에서 오늘까지 시행된 가장 최근 판(오늘 시행 중인 판)으로 받는다.
-// - 시행일 판은 공포본(MST)마다 따로 있고 서로 맞지 않을 수 있다(법인세법 2027-01-01 판(2020년 공포본)에는 오늘 시행 중인 판에
-//   이미 있는 제92조·제93조·제98조 글이 없고, 계산식 표는 판마다 테두리 폭·줄바꿈이 다르다).
-//   → 시행일 판의 조문이 앞 판과 달라도, 그 조문이 그 날이나 그 뒤 시행일 판에서 현행본(시행예정까지 반영한 글)과 같아질 때만
-//     "바뀜"으로 본다. 현행본과 이미 같은 조문이 다른 글로 돌아가는 차이는 버린다. 띄어쓰기·표 선 문자 차이는 견주지 않는다.
-//   이 기준으로는 오늘 시행 중인 판에 이미 글이 들어 있는 시행예정 조문(법인세법 제92조 등)은 목록에 나오지 않는다.
+// - 시행일 판은 공포본(MST)마다 따로 만들어진 글이라 서로 맞지 않는 곳이 있다. 법인세법은 오늘 시행 중인 판(2025년 공포본)에
+//   2027-01-01 시행 조문(제92조·제93조·제98조) 글이 이미 들어 있고 2027-01-01 판(2020년 공포본)에는 없어, 그대로 견주면
+//   개정 전·후가 거꾸로 나온다. 계산식 표는 판마다 테두리 폭·줄바꿈이 다르다.
+//   → 띄어쓰기·표 선 문자는 견주지 않고, 뒤 판 조문의 개정 표시(<개정 2025. 12. 23.> 등) 중 가장 늦은 날짜가 앞 판보다
+//     이르면(= 뒤 판이 더 옛 글이면) 그 조문은 버린다. 그래서 법인세법 제92조 같은 조문은 목록에 나오지 않는다.
 //
 // 2는 법령 전체(소득세법 1MB 남짓)라 한 번 견준 결과(바뀐 조문의 전·후 줄과 부칙)만 영구 저장소에 둔다.
-// 저장 키에 견준 판들(시행일·공포본, 오늘 시행 중인 판, 현행본 공포번호)을 넣어 판이 바뀌면 다시 견준다.
+// 저장 키에 견준 판들(시행일·공포본, 오늘 시행 중인 판)을 넣어 판이 바뀌면 다시 견준다.
 
 /** 이 날짜까지 시행되는 개정을 본다 (화면 묶음 2027·2028·2029). */
 export const LAST_DAY = "20291231";
@@ -185,29 +185,36 @@ export interface Snapshot {
   doc: LawDocument;
 }
 
+/** 조문에 붙은 개정 표시(<개정 2020. 8. 18., 2021. 12. 8.>, [본조신설 2026. 9. 8.], "삭제 <2026. 9. 8.>") 중 가장 늦은 날짜 YYYYMMDD. */
+function latestMark(a: LawArticle | undefined): string {
+  if (!a) return "";
+  const marks = `${a.lines.map((l) => l.text).join("\n")}\n${a.note}`.match(/[<\[][^<>\[\]]*[>\]]/g) ?? [];
+  let max = "";
+  for (const m of marks) {
+    for (const d of m.matchAll(/(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?/g)) {
+      const ymd = d[1] + d[2].padStart(2, "0") + d[3].padStart(2, "0");
+      if (ymd > max) max = ymd;
+    }
+  }
+  return max;
+}
+
 /**
  * 오늘 시행 중인 판(base)에서 시작해 시행일 판을 차례로 견준다. 시행일마다 그날 바뀌는 조문.
- * 조문이 앞 상태와 달라도, 그날이나 그 뒤 시행일 판에서 현행본(final: 시행예정까지 반영한 글)과 같아지는 조문만 남긴다.
- * 이미 현행본과 같은 조문이 다른 글로 바뀌는 차이(판끼리 맞지 않는 자료)는 버린다.
+ * 뒤 판 조문의 개정 표시가 앞 판보다 이르면(뒤 판이 더 옛 글: 판끼리 맞지 않는 자료) 버리고 앞 상태를 그대로 둔다.
  */
-export function compareChain(base: LawDocument, snaps: Snapshot[], final: LawDocument): Map<string, StoredDate["articles"]> {
-  const fin = articleMap(final);
-  const maps = snaps.map((s) => articleMap(s.doc));
+export function compareChain(base: LawDocument, snaps: Snapshot[]): Map<string, StoredDate["articles"]> {
   const state = new Map(articleMap(base)); // 조문별 지금까지 받아들인 글
   const out = new Map<string, StoredDate["articles"]>();
-  snaps.forEach((snap, i) => {
-    const cur = maps[i];
+  for (const snap of snaps) {
+    const cur = articleMap(snap.doc);
     const order = [...cur.keys(), ...[...state.keys()].filter((k) => !cur.has(k))];
     const list: StoredDate["articles"] = [];
     for (const anchor of order) {
       const before = state.get(anchor);
       const after = cur.get(anchor);
-      const nb = norm(before);
-      const na = norm(after);
-      const nf = norm(fin.get(anchor));
-      if (nb === na) continue;
-      if (nb === nf) continue; // 이미 최종 글인 조문이 다른 글로: 버린다
-      if (na !== nf && !maps.slice(i + 1).some((m) => norm(m.get(anchor)) === nf)) continue; // 최종 글로 이어지지 않는 차이
+      if (norm(before) === norm(after)) continue;
+      if (latestMark(after) < latestMark(before)) continue;
       const bl = linesOf(before);
       const al = linesOf(after);
       if (!bl.length && !al.length) continue;
@@ -218,7 +225,7 @@ export function compareChain(base: LawDocument, snaps: Snapshot[], final: LawDoc
       else state.delete(anchor);
     }
     out.set(snap.date, list);
-  });
+  }
   return out;
 }
 
@@ -241,12 +248,11 @@ const lastMst = (proms: ChangePromulgation[]) => proms[proms.length - 1].mst;
 
 async function computeDoc(plan: DatePlan): Promise<Record<string, StoredDate>> {
   if (!plan.base) throw new Error("오늘 시행 중인 판을 찾지 못했어요");
-  const [base, final, ...docs] = await Promise.all([
+  const [base, ...docs] = await Promise.all([
     docAt(plan.base.mst, plan.base.date),
-    getLawDocument(plan.lawId),
     ...plan.all.map((d) => docAt(lastMst(d.proms), d.date)),
   ]);
-  const changed = compareChain(base, plan.all.map((d, i) => ({ date: d.date, doc: docs[i] })), final);
+  const changed = compareChain(base, plan.all.map((d, i) => ({ date: d.date, doc: docs[i] })));
   const out: Record<string, StoredDate> = {};
   plan.all.forEach((d, i) => {
     const keys = new Set(d.proms.map((p) => `${p.promulgatedAt}-${p.no}`));
@@ -260,12 +266,11 @@ async function computeDoc(plan: DatePlan): Promise<Record<string, StoredDate>> {
 
 /** 저장된 비교 → 없으면 시간이 남을 때만 새로 견준다 (deadline 이 지났으면 null: 화면에 "준비 중"). 법령 하나의 시행일 전부가 한 묶음. */
 async function storedDate(plan: DatePlan, deadline: number): Promise<StoredDate | null> {
-  const cur = await getLawDocument(plan.lawId);
   const tag = createHash("sha1")
-    .update(JSON.stringify([plan.all.map((d) => [d.date, d.proms.map((p) => p.mst)]), plan.base, cur.promulgationNo, cur.effectiveAt]))
+    .update(JSON.stringify([plan.all.map((d) => [d.date, d.proms.map((p) => p.mst)]), plan.base]))
     .digest("hex")
     .slice(0, 16);
-  const key = `chg2/${plan.lawId}/${tag}`;
+  const key = `chg3/${plan.lawId}/${tag}`;
   const all = await remember(`chg-doc-set:${key}`, 6 * HOUR, async () => {
     const stored = await readStored<Record<string, StoredDate>>(key);
     if (stored) return stored.value;
