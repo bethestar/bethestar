@@ -55,6 +55,8 @@ const INITIAL = {
   growth: 0 as number | null,
   resYears: null as number | null,
   ratio27: 70 as number | null,
+  /** 2027년 재산세 1세대 1주택 비율 43~45% 유지로 볼지 */
+  prop27: false,
 };
 
 const STATUS: { value: Status; label: string; sub: string }[] = [
@@ -116,9 +118,10 @@ export default function ComprehensiveRealEstateTaxCalc() {
         resident: houses.map((h, k) => resOf(h, k)),
         resYears: s.resYears,
         ratio: s.ratio27 ?? 0,
+        propSpecial: s.prop27,
       },
     );
-  }, [s.cmp, s.growth, s.resYears, s.ratio27, s.who, status, houses, s.birth, s.acquired]);
+  }, [s.cmp, s.growth, s.resYears, s.ratio27, s.prop27, s.who, status, houses, s.birth, s.acquired]);
 
   const shown = hr.ok ? (pick !== null && pick < hr.results.length ? pick : hr.best) : 0;
   const d: Detail | null = hr.ok ? hr.results[shown] : null;
@@ -293,10 +296,23 @@ export default function ComprehensiveRealEstateTaxCalc() {
               <Field label="2027년 공시가격 변동" hint="모든 주택에 같은 비율">
                 <NumberInput ariaLabel="2027년 공시가격 변동률" value={s.growth} onChange={(v) => set({ growth: v })} unit="%" min={-50} max={100} step={0.1} />
               </Field>
-              <Field label="공정시장가액비율" hint="법정 70~100%, 시행령 미정">
+              <Field label="공정시장가액비율" hint="정부 발표 70% · 시행령 미정">
                 <NumberInput ariaLabel="2027년 공정시장가액비율" value={s.ratio27} onChange={(v) => set({ ratio27: v })} unit="%" min={70} max={100} step={1} />
               </Field>
             </div>
+            {s.who === "person" && houses.some((h) => h.propOne) && (
+              <Field label="재산세 1주택 공정시장가액비율 (2027년)" hint={s.prop27 ? "2026년처럼 43~45%가 이어진다고 보고 계산" : "아직 안 정해져 현행 시행령 본문 60%로 계산"}>
+                <Segmented
+                  ariaLabel="2027년 재산세 1주택 공정시장가액비율"
+                  value={s.prop27 ? "keep" : "base"}
+                  onChange={(v) => set({ prop27: v === "keep" })}
+                  options={[
+                    { value: "base", label: "60% (현행 본문)" },
+                    { value: "keep", label: "43~45% 유지" },
+                  ]}
+                />
+              </Field>
+            )}
             {s.who === "person" && status !== "other" && (
               <div className="grid grid-cols-2 items-end gap-3">
                 <Field label={status === "couple" ? "공동명의 주택에" : "주된 주택에"}>
@@ -528,7 +544,7 @@ export default function ComprehensiveRealEstateTaxCalc() {
           ...(s.cmp
             ? [
                 {
-                  text: "2027년 비교: 종합부동산세법 일부개정법률안(대안) 제2223417호 — 2026.12.2. 국회 통과, 공포 전(공제 14억·12억·9억·6억·4억+5억×거주비율, 2027년 세율표, 거주·보유 세액공제, 공제 한도 800만원)",
+                  text: "2027년 비교: 종합부동산세법 일부개정법률안(대안) 제2223417호 — 2026.12.2. 국회 통과, 공포 전(공제 14억·12억·9억·6억·4억+5억×거주비율, 2027년 세율표, 거주·보유 세액공제, 공제 한도 800만원). 공정시장가액비율 기본 70%는 2026.8.3. 정부 세제개편안 발표(시행령 미개정)",
                   href: "https://opinion.lawmaking.go.kr/gcom/nsmLmSts/out/2223417/detailRP",
                 },
               ]
@@ -848,7 +864,7 @@ function Compare27({ d26, r27 }: { d26: Detail; r27: ReturnType<typeof calcHouse
         </table>
       </div>
       <p className="mt-2 text-xs leading-relaxed text-gray-400">
-        참고: 재산세(자동 계산) 2026년 {won(d26.propTotal)}원 → 2027년 {won(d.propTotal)}원. 2027년 재산세 1세대 1주택 공정시장가액비율(2026년 43~45%)은 아직 정해지지 않아 60%로 계산했습니다.
+        참고: 재산세(자동 계산) 2026년 {won(d26.propTotal)}원 → 2027년 {won(d.propTotal)}원. 2027년 재산세 1세대 1주택 공정시장가액비율은 매년 시행령으로 정하며(2023~2026년 43~45%) 2027년분은 아직 정해지지 않았습니다.
       </p>
       <div className="mt-3 space-y-2">
         <Notice tone="warn">개정안은 2026.12.2. 국회를 통과해 12.11. 정부로 넘어갔고 아직 공포되지 않았습니다. 공정시장가액비율·거주 판정 기준 등은 시행령으로 정해질 예정이라 결과가 바뀔 수 있습니다.</Notice>

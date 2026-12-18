@@ -45,8 +45,9 @@
  * - 안 제9조⑤ 세액공제 합계 80% 한도, 공제액 600만원(2027년 800만원) 초과분은 없는 것으로 봄.
  *   ⑧ 거주기간 5·10·15년 20·40·50%. ⑨ 2027년만 보유 5·10·15년 10·20·25%와 비교해 큰 금액. ⑩ 부득이 기간 4년 이내 포함.
  * - 안 제10조의2 공동명의 1주택: 1세대 1주택자로 보아 계산, ② 세무서장이 각자 합산액과 1인 계산액 중 적은 금액으로 결정.
- * - 시행령 미개정(2026.12.19. 현재): 종부세 공정시장가액비율(현행 영 제2조의4① 60%는 새 하한보다 낮음 → 사용자가 넣음, 기본 70%),
- *   재산세 1세대 1주택 43~45%(지방세법 시행령 제109조①2호 단서)는 2026년분만 정해져 2027년은 본문 60%로 계산.
+ * - 시행령 미개정(2026.12.19. 현재): 종부세 공정시장가액비율(현행 영 제2조의4① 60%는 새 하한보다 낮음 → 사용자가 넣음,
+ *   기본 70%: 2026.8.3. 정부 세제개편안 "내년 70%로 일괄 상향" 보도). 재산세 1세대 1주택 43~45%(지방세법 시행령 제109조①2호 단서)는
+ *   2026년분만 정해져 있어 기본은 본문 60%, 사용자가 '43~45% 유지'를 고르면 그 비율(2023~2026년 매년 연장된 비율).
  */
 
 export type Who = "person" | "corp";
@@ -298,7 +299,7 @@ const RULES_2026: YearRules = {
   propSpecial: true,
 };
 const RULES_2025: YearRules = { ...RULES_2026, year: 2025, day: "2025-06-01" };
-const rules2027 = (ratio: number): YearRules => ({
+const rules2027 = (ratio: number, propSpecial: boolean): YearRules => ({
   year: 2027,
   day: "2027-06-01",
   ratio,
@@ -308,7 +309,7 @@ const rules2027 = (ratio: number): YearRules => ({
   ge3Label: "2027년 3주택 이상 누진세율(0.5~5.0%)",
   corpLe2: 35,
   corpGe3: 50,
-  propSpecial: false,
+  propSpecial,
 });
 /** 세액공제 한도액 — 개정안 제9조⑤ 단서(2027년 800만원). 2026년은 한도액 없음 */
 const CREDIT_CAP: Partial<Record<TaxYear, number>> = { 2027: 8_000_000 };
@@ -600,8 +601,10 @@ export type Ext2027 = {
   resident: boolean[];
   /** 1세대 1주택자 거주기간(년, 부득이 사유 기간 4년 이내 포함) */
   resYears: number | null;
-  /** 2027년 종부세 공정시장가액비율(%) — 법정 범위 70~100, 시행령 미정 */
+  /** 2027년 종부세 공정시장가액비율(%) — 법정 범위 70~100, 시행령 미정(정부 발표 70%) */
   ratio: number;
+  /** 2027년 재산세 1세대 1주택 공정시장가액비율 43~45%가 이어진다고 볼지(지방세법 시행령 미정, 기본 false = 현행 본문 60%) */
+  propSpecial?: boolean;
 };
 
 export function calcHouseTax(i: HouseTaxIn): HouseTaxOut {
@@ -612,7 +615,7 @@ export function calcHouseTax(i: HouseTaxIn): HouseTaxOut {
 export function calcHouseTax2027(i: HouseTaxIn, e: Ext2027): HouseTaxOut {
   if (!(e.ratio >= 70 && e.ratio <= 100)) return { ok: false, message: "2027년 공정시장가액비율은 70%~100% 사이로 넣어 주세요(개정안 제8조①)." };
   const houses = i.houses.map((h, k) => ({ ...h, prevPrice: h.price > 0 ? h.price : null, price: e.prices[k] ?? h.price, propTax: null }));
-  return houseTax({ ...i, houses, prevTotal: null }, rules2027(e.ratio), e);
+  return houseTax({ ...i, houses, prevTotal: null }, rules2027(e.ratio, e.propSpecial ?? false), e);
 }
 
 function houseTax(i: HouseTaxIn, r: YearRules, e: Ext2027 | null): HouseTaxOut {
@@ -724,7 +727,7 @@ function houseTax(i: HouseTaxIn, r: YearRules, e: Ext2027 | null): HouseTaxOut {
   const units = hs.map((h, k) => unitOf(h, k));
   const oneHouse = i.who === "person" && (status === "one" || status === "onePlus");
   if (status === "onePlus") {
-    for (const h of hs) if (h.special !== "none" && h.special !== "land") warnings.push(`${SPECIAL_LABEL[h.special]}: 9월 16일~30일에 관할 세무서에 1세대 1주택자 적용 신청을 해야 합니다(법 제8조⑤).`);
+    for (const h of hs) if (h.special !== "none" && h.special !== "land") warnings.push(`${SPECIAL_LABEL[h.special]}: 9월 16일~30일에 관할 세무서에 1세대 1주택자 적용 신청을 해야 합니다(${r.year === 2027 ? "개정안 제8조⑥" : "법 제8조⑤"}).`);
   }
   const mainK = Math.max(0, units.findIndex((u) => u.special === "none"));
   if (r.year === 2027 && i.who === "person" && !oneHouse)

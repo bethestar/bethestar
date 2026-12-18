@@ -308,9 +308,15 @@ const e = (n: number, res: boolean[], resYears: number | null = null) => ({ pric
   assert.deepEqual(r.map((x) => x.total), [365_040, 479_520]);
 }
 {
+  // 재산세 1주택 43~45% 유지로 고르면: 재산세 9억 과표 297만, 공제 4.2억 × 45% × 0.4% = 756,000
+  //   → 2,340,000 − 756,000 = 1,584,000 × (1 − 70%) = 475,200
+  const [d] = crtOne(calcHouseTax2027({ who: "person", status: "one", houses: [crtH(2e9, { propOne: true })], birth: "1958-03-02", acquired: "2012-07-01", prevTotal: null }, { ...e(1, [true], 14), propSpecial: true }));
+  assert.deepEqual([d.propTotal, d.propCredit, d.credit, d.crt], [2_970_000, 756_000, 1_108_800, 475_200]);
+}
+{
   // 공정시장가액비율 범위 밖이면 계산하지 않음
   const r = calcHouseTax2027({ who: "person", status: "one", houses: [crtH(2e9)], birth: "", acquired: "", prevTotal: null }, { prices: [null], resident: [true], resYears: null, ratio: 60 });
   assert.equal(r.ok, false);
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 7건`);
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건`);
