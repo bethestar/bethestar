@@ -295,8 +295,10 @@ import { calcWithholding, type WhInput } from "../src/lib/calc/withholding.ts";
     assert.equal(r.net, 1_193_837);
     assert.equal(r.oldTotal, null);
   }
-  // 3) 연말정산 대상 사업소득은 2027년에도 3%
+  // 3) 보험모집·방문판매·음료배달, 의료보건 용역은 2027년에도 3%(개정안 제129조①3호 가목·나목)
   assert.equal(w({ kind: "biz-yearend" }).incomeTax, 30_000);
+  assert.equal(w({ kind: "biz-medical" }).incomeTax, 30_000);
+  assert.equal(w({ kind: "biz-medical" }).pending, false);
   // 4) 인적용역 기타소득 50만원: 필요경비 30만, 소득금액 20만 × 20% = 40,000, 지방 4,000
   {
     const r = w({ kind: "other", payDate: "2027-03-15", amount: 500_000 });

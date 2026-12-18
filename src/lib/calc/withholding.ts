@@ -15,11 +15,14 @@
  *   2027.1.1~2027.12.31(반기납부자는 2028.12.31) 지급 상용 근로소득은 반기 마지막 달의 다음 달 말일까지 내면 가산세 없음(같은 조 ③1호).
  * - 기한이 토·일요일·공휴일이면 다음 날(국세기본법 제5조①) — holidays.ts shiftDeadline.
  *
- * 국회 통과·공포 전(확실하지 않음):
- * - 인적용역 사업소득 원천징수세율 3%→2%, 2027.1.1 이후 지급분부터(지급일 기준). 연말정산 대상 사업소득(간편장부대상 보험모집인·
- *   방문판매원·음료품 배달원)은 3% 유지. 2026.12.2 국회 본회의 통과 보도(이코노미스트 2026.12.9), 적용 시기·예외는
- *   민간 해설(taxmedicenter 2026.12.11, 택스넷) 기준. 2026.12.18 국가법령정보센터 현행 소득세법(2025.12.23 공포본)에는 아직 없다.
- *   공포되면 RATE_2PCT_PROMULGATED를 true로 바꾸고 근거를 조문으로 고친다.
+ * 국회 통과·공포 전:
+ * - 소득세법 일부개정법률안(대안, 재정경제기획위원장 제2223414호, 2026.12.2. 원안가결) 의안원문으로 확인(2026.12.19.):
+ *   안 제129조①3호 원천징수대상 사업소득 100분의 2. 다만 가. 대통령령으로 정하는 의료보건 용역 100분의 3,
+ *   나. 보험모집인·방문판매원(후원방문판매 포함)·계약배달 음료품 판매원 100분의 3, 다. 외국인 직업운동가 100분의 20.
+ *   부칙 제1조 2027.1.1. 시행, 제16조 시행 이후 원천징수의무자가 소득을 지급하는 경우부터 적용.
+ * - 확실하지 않음: 3%가 남는 "의료보건 용역"의 범위는 대통령령으로 정한다(시행령 미개정).
+ * - 같은 대안에 간이지급명세서(제164조의3) 개정은 없고, 반기 제출 유지안(제2222064호)은 조세소위 계류 → 현행대로 매월 제출.
+ *   공포되면 RATE_2PCT_PROMULGATED를 true로 바꾸고 근거를 공포 법률번호로 고친다.
  */
 
 import { shiftDeadline } from "../../data/tax-tables/holidays.ts";
@@ -27,18 +30,20 @@ import { shiftDeadline } from "../../data/tax-tables/holidays.ts";
 export const RATE_2PCT_PROMULGATED = false;
 export const RATE_2PCT_FROM = "2027-01-01";
 
-export type Kind = "biz" | "biz-yearend" | "other" | "wage";
+export type Kind = "biz" | "biz-yearend" | "biz-medical" | "other" | "wage";
 
 export const KIND_LABEL: Record<Kind, string> = {
   biz: "사업소득(인적용역)",
-  "biz-yearend": "사업소득 중 연말정산 대상",
+  "biz-yearend": "사업소득 중 보험모집·방문판매·음료배달",
+  "biz-medical": "사업소득 중 의료보건 용역",
   other: "인적용역 기타소득",
   wage: "상용 근로소득",
 };
 
 export const KIND_HINT: Record<Kind, string> = {
   biz: "프리랜서·강사·배달 라이더 등 고용관계 없이 계속·반복해서 하는 용역",
-  "biz-yearend": "간편장부대상 보험모집인·방문판매원·음료품 배달원 (2027년 이후에도 3% 유지 예정)",
+  "biz-yearend": "보험모집인·방문판매원(후원방문판매 포함)·계약배달 음료품 판매원 — 2027년 이후에도 3% (개정안 제129조①3호나목)",
+  "biz-medical": "의사·치과의사·수의사 등 의료보건 용역 — 2027년 이후에도 3%. 범위는 시행령으로 정할 예정 (개정안 제129조①3호가목)",
   other: "강의료·심사료 등 일시적으로 받은 인적용역 대가 (필요경비 60%)",
   wage: "일용직이 아닌 직원 급여 — 세액은 간이세액표로 계산",
 };
@@ -125,7 +130,7 @@ export function calcWithholding(i: WhInput): WhResult {
   let incomeTax = 0;
   let oldTotal: number | null = null;
   let belowThreshold = false;
-  if (i.kind === "biz" || i.kind === "biz-yearend") {
+  if (i.kind === "biz" || i.kind === "biz-yearend" || i.kind === "biz-medical") {
     ratePct = i.kind === "biz" && after ? 2 : 3;
     pending = i.kind === "biz" && after && !RATE_2PCT_PROMULGATED;
     incomeTax = floor10((amount * ratePct) / 100);
