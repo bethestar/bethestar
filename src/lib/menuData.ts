@@ -258,7 +258,7 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "local-income-tax-calc", label: "지방소득세 계산기", description: "지방소득세 산출세액 계산" },
   { id: "acquisition-tax-calc", label: "취득세 계산기", description: "매매·상속·증여·신축 부동산 취득세", ready: true },
   { id: "registration-tax-calc", label: "등록면허세 계산기", description: "등기·등록 시 등록면허세 계산" },
-  { id: "withholding-tax-calc", label: "원천징수세액 계산기", description: "각종 원천징수세액 계산" },
+  { id: "withholding-tax-calc", label: "원천징수세액 계산기", description: "사업소득·기타소득 원천세, 간이지급명세서 기한·가산세 (2027년 2%·매월 제출 반영)", ready: true },
   { id: "depreciation-calc", label: "감가상각비 계산기", description: "정액법·정률법 감가상각비 계산" },
   { id: "interest-calc", label: "가산세·가산금 계산기", description: "각종 가산세 및 가산금 계산" },
   { id: "tax-refund-calc", label: "환급세액 계산기", description: "부가세·소득세 환급세액 계산" },
