@@ -41,6 +41,11 @@ const OTHER_TAX_LAWS = OTHER_TAX_CATS.flatMap((cid) =>
 
 /** 세법 메뉴 맨 위 "예규·판례 검색" 줄이 가는 곳: 검색 화면의 판례 탭. */
 const RULINGS_SEARCH_HREF = "/search?type=case";
+/** 세법 메뉴 둘째 줄 "개정 법령 시행 일정": 공포됐고 아직 시행 전인 개정을 시행일별로 모은 화면. */
+const LAW_CHANGES_HREF = "/tax/changes";
+const CALENDAR_ICON = (
+  <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 3v3m8-3v3M4 9h16M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z" /></svg>
+);
 
 const DROPDOWN_CLASS =
   "absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]";
@@ -114,6 +119,13 @@ function TaxMegaMenu() {
           >
             <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" /></svg>
             예규·판례 검색
+          </Link>
+          <Link
+            href={LAW_CHANGES_HREF}
+            className="flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-brand-700 hover:bg-gray-50 transition-colors"
+          >
+            {CALENDAR_ICON}
+            개정 법령 시행 일정
           </Link>
         </li>
         {MAIN_TAX_LAWS.map((law) => (
@@ -421,6 +433,14 @@ function MobileMenu({
                   >
                     <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" /></svg>
                     예규·판례 검색
+                  </Link>
+                  <Link
+                    href={LAW_CHANGES_HREF}
+                    onClick={onClose}
+                    className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-brand-700"
+                  >
+                    {CALENDAR_ICON}
+                    개정 법령 시행 일정
                   </Link>
                   {MAIN_TAX_LAWS.map((law) => (
                     <Link
