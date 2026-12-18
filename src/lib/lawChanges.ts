@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { getLawDocument, lawPublicUrl, lawSearch, TAX_LAW_IDS, lawService, parseLawDocument, type LawArticle, type LawDocument } from "./lawGoKr";
 import { readStored, writeStored } from "./lawStore";
 import { OTHER_LAW_DOCS } from "./otherLawIds";
@@ -24,14 +25,20 @@ import {
 // 1. 시행예정 판 목록: lawSearch.do?target=eflaw&query=<법령명>&efYd=<내일>~<마지막 날> (공포본×시행일 한 줄씩).
 //    홈 "곧 시행"(src/lib/taxNews.ts)이 쓰는 목록과 같은 자료이고, 여기서는 법령명으로 좁혀 부른다.
 // 2. 그 시행일의 조문 전체: lawService.do?target=eflaw&MST=<법령일련번호>&efYd=<시행일>.
-//    eflaw 는 어느 공포본으로 부르든 그 날짜에 시행 중인 조문을 준다(src/lib/lawHistory.ts 2026-12-14 실호출 기록).
-//    그래서 한 법령의 시행일을 차례로 놓고 "바로 앞 시행일(첫 시행일은 지금 현행본)"과 조문을 견주면
-//    그 시행일에 실제로 바뀌는 조문이 나온다. 한 공포본이 여러 날짜에 나눠 시행되는 경우(소득세법 시행령 2025-02-28 공포분:
-//    2026-07-01·2027-01-01·2028-01-01, korean-law 2026-12-18 확인)도 날짜별로 나뉜다.
 // 3. 근거 부칙: 2의 응답에 든 부칙 중 그 시행일의 공포본(공포일·공포번호)과 같은 부칙.
 //
+// 견주는 기준 (2026-12-19 사용자 노트북 실호출로 확인한 사실에 맞춤):
+// - 현행본 조회(target=law)는 "오늘 시행 중인 글"이 아니라 공포된 시행예정 개정까지 반영한 글이다
+//   (민간임대주택법 시행령: 기본정보 시행일자 2027-04-28, eflaw 2027-04-28 판과 다른 조문 0 / 법인세법: 2028-01-01 판과 다른 조문 0).
+//   → 비교의 앞쪽은 eflaw 목록에서 오늘까지 시행된 가장 최근 판(오늘 시행 중인 판)으로 받는다.
+// - 시행일 판은 공포본(MST)마다 따로 있고 서로 맞지 않을 수 있다(법인세법 2027-01-01 판(2020년 공포본)에는 오늘 시행 중인 판에
+//   이미 있는 제92조·제93조·제98조 글이 없고, 계산식 표는 판마다 테두리 폭·줄바꿈이 다르다).
+//   → 시행일 판의 조문이 앞 판과 달라도, 그 조문이 그 날이나 그 뒤 시행일 판에서 현행본(시행예정까지 반영한 글)과 같아질 때만
+//     "바뀜"으로 본다. 현행본과 이미 같은 조문이 다른 글로 돌아가는 차이는 버린다. 띄어쓰기·표 선 문자 차이는 견주지 않는다.
+//   이 기준으로는 오늘 시행 중인 판에 이미 글이 들어 있는 시행예정 조문(법인세법 제92조 등)은 목록에 나오지 않는다.
+//
 // 2는 법령 전체(소득세법 1MB 남짓)라 한 번 견준 결과(바뀐 조문의 전·후 줄과 부칙)만 영구 저장소에 둔다.
-// 공포된 판의 본문은 바뀌지 않으므로 저장 키에 견준 두 판(시행일·현행본 공포번호)을 넣고 다시 받지 않는다.
+// 저장 키에 견준 판들(시행일·공포본, 오늘 시행 중인 판, 현행본 공포번호)을 넣어 판이 바뀌면 다시 견준다.
 
 /** 이 날짜까지 시행되는 개정을 본다 (화면 묶음 2027·2028·2029). */
 export const LAST_DAY = "20291231";
@@ -70,6 +77,26 @@ const QUERY: Record<string, string> = { "small-housing-renewal": "소규모주�
 
 /** 법령ID → 시행일 → 그날 시행되는 공포본들 (+ 시행일 기준 법령명) */
 type Upcoming = Map<string, Map<string, { names: string[]; proms: ChangePromulgation[] }>>;
+/** 법령ID → 오늘 시행 중인 판 (오늘까지 시행된 판 중 시행일이 가장 늦은 것, 같으면 늦게 공포된 것) */
+type InForce = Map<string, { mst: string; date: string }>;
+
+async function searchInForce(lawKey: string, name: string, ids: Set<string>, today: string): Promise<InForce> {
+  const json = (await lawSearch({ target: "eflaw", query: QUERY[lawKey] ?? name, efYd: `19480101~${today}`, sort: "efdes", display: 100 })) as Raw;
+  const rows = asArray(((json?.["LawSearch"] ?? {}) as Raw)["law"] as Raw | Raw[]);
+  const best = new Map<string, { mst: string; date: string; prom: string }>();
+  for (const r of rows) {
+    const id = str(r["법령ID"]);
+    const date = str(r["시행일자"]);
+    const mst = str(r["법령일련번호"]);
+    const prom = str(r["공포일자"]);
+    if (!ids.has(id) || !/^\d{8}$/.test(date) || date > today || !mst) continue;
+    const cur = best.get(id);
+    if (!cur || date > cur.date || (date === cur.date && (prom > cur.prom || (prom === cur.prom && Number(mst) > Number(cur.mst))))) {
+      best.set(id, { mst, date, prom });
+    }
+  }
+  return new Map([...best].map(([id, v]) => [id, { mst: v.mst, date: v.date }]));
+}
 
 async function searchUpcoming(lawKey: string, name: string, ids: Set<string>, today: string): Promise<Upcoming> {
   const out: Upcoming = new Map();
@@ -112,9 +139,15 @@ async function searchUpcoming(lawKey: string, name: string, ids: Set<string>, to
   return out;
 }
 
-function upcomingFor(lawKey: string, today: string): Promise<Upcoming> {
+function upcomingFor(lawKey: string, today: string): Promise<{ upcoming: Upcoming; inForce: InForce }> {
   const law = CHANGE_LAWS.find((l) => l.key === lawKey)!;
-  return remember(`chg-search:${lawKey}:${today}`, 6 * HOUR, () => searchUpcoming(lawKey, law.name, new Set(Object.values(law.ids)), today));
+  const ids = new Set(Object.values(law.ids));
+  return remember(`chg-search:${lawKey}:${today}`, 6 * HOUR, async () => {
+    const upcoming = await searchUpcoming(lawKey, law.name, ids, today);
+    // 시행예정 판이 없는 법은 오늘 시행 중인 판을 찾을 필요가 없다
+    const inForce = upcoming.size ? await searchInForce(lawKey, law.name, ids, today) : new Map();
+    return { upcoming, inForce };
+  });
 }
 
 // ───────────────────────── 2. 시행일별 조문 비교 ─────────────────────────
@@ -141,24 +174,51 @@ function linesOf(a: LawArticle | undefined): Line[] {
 const articleMap = (doc: LawDocument) =>
   new Map(doc.items.filter((i): i is LawArticle => i.kind === "article").map((a) => [a.anchor, a]));
 
-/** 두 판의 조문을 견줘 바뀐 조문만. 순서는 뒤 판(없으면 앞 판)의 조문 순서. */
-export function compareDocs(before: LawDocument, after: LawDocument): StoredDate["articles"] {
-  const b = articleMap(before);
-  const a = articleMap(after);
-  const order = [...a.keys(), ...[...b.keys()].filter((k) => !a.has(k))];
-  const out: StoredDate["articles"] = [];
-  for (const anchor of order) {
-    const pa = b.get(anchor);
-    const na = a.get(anchor);
-    const bl = linesOf(pa);
-    const al = linesOf(na);
-    const bt = pa && !pa.deleted ? pa.title : "";
-    const at = na && !na.deleted ? na.title : "";
-    if (!bl.length && !al.length) continue;
-    if (bt === at && bl.length === al.length && bl.every((l, i) => l.text === al[i].text && l.depth === al[i].depth)) continue;
-    const kind = !bl.length ? "add" : !al.length ? "del" : "mod";
-    out.push({ anchor, label: (na ?? pa)!.label, title: at || bt, beforeTitle: bt, kind, before: bl, after: al });
-  }
+/** 견줄 때 쓰는 글: 조문 제목과 줄을 이어 붙이고 띄어쓰기·표 선 문자를 뺀다(판마다 표 테두리 폭·줄바꿈이 달라서). */
+function norm(a: LawArticle | undefined): string {
+  if (!a || a.deleted) return "";
+  return `${a.title}|${linesOf(a).map((l) => l.text).join("")}`.replace(/[\s\u2500-\u257F]/g, "");
+}
+
+export interface Snapshot {
+  date: string;
+  doc: LawDocument;
+}
+
+/**
+ * 오늘 시행 중인 판(base)에서 시작해 시행일 판을 차례로 견준다. 시행일마다 그날 바뀌는 조문.
+ * 조문이 앞 상태와 달라도, 그날이나 그 뒤 시행일 판에서 현행본(final: 시행예정까지 반영한 글)과 같아지는 조문만 남긴다.
+ * 이미 현행본과 같은 조문이 다른 글로 바뀌는 차이(판끼리 맞지 않는 자료)는 버린다.
+ */
+export function compareChain(base: LawDocument, snaps: Snapshot[], final: LawDocument): Map<string, StoredDate["articles"]> {
+  const fin = articleMap(final);
+  const maps = snaps.map((s) => articleMap(s.doc));
+  const state = new Map(articleMap(base)); // 조문별 지금까지 받아들인 글
+  const out = new Map<string, StoredDate["articles"]>();
+  snaps.forEach((snap, i) => {
+    const cur = maps[i];
+    const order = [...cur.keys(), ...[...state.keys()].filter((k) => !cur.has(k))];
+    const list: StoredDate["articles"] = [];
+    for (const anchor of order) {
+      const before = state.get(anchor);
+      const after = cur.get(anchor);
+      const nb = norm(before);
+      const na = norm(after);
+      const nf = norm(fin.get(anchor));
+      if (nb === na) continue;
+      if (nb === nf) continue; // 이미 최종 글인 조문이 다른 글로: 버린다
+      if (na !== nf && !maps.slice(i + 1).some((m) => norm(m.get(anchor)) === nf)) continue; // 최종 글로 이어지지 않는 차이
+      const bl = linesOf(before);
+      const al = linesOf(after);
+      if (!bl.length && !al.length) continue;
+      const bt = before && !before.deleted ? before.title : "";
+      const at = after && !after.deleted ? after.title : "";
+      list.push({ anchor, label: (after ?? before)!.label, title: at || bt, beforeTitle: bt, kind: !bl.length ? "add" : !al.length ? "del" : "mod", before: bl, after: al });
+      if (after) state.set(anchor, after);
+      else state.delete(anchor);
+    }
+    out.set(snap.date, list);
+  });
   return out;
 }
 
@@ -171,42 +231,51 @@ interface DatePlan {
   lawId: string;
   date: string;
   proms: ChangePromulgation[];
-  /** 바로 앞 시행일 판 (없으면 현행본과 견준다) */
-  prev?: { date: string; mst: string };
+  /** 이 법령의 시행예정 판 전부 (시행일 순) */
+  all: { date: string; proms: ChangePromulgation[] }[];
+  /** 오늘 시행 중인 판 */
+  base?: { mst: string; date: string };
 }
 
-async function computeDate(plan: DatePlan): Promise<StoredDate> {
-  const mst = plan.proms[plan.proms.length - 1].mst;
-  const [before, after] = await Promise.all([plan.prev ? docAt(plan.prev.mst, plan.prev.date) : getLawDocument(plan.lawId), docAt(mst, plan.date)]);
-  const keys = new Set(plan.proms.map((p) => `${p.promulgatedAt}-${p.no}`));
-  const addenda = (after.addenda ?? [])
-    .filter((ad) => keys.has(`${ad.date.replace(/-/g, "")}-${ad.no}`))
-    .map((ad) => ({ no: ad.no, date: ad.date.replace(/-/g, ""), lines: ad.lines }));
-  return { name: after.name, articles: compareDocs(before, after), addenda };
+const lastMst = (proms: ChangePromulgation[]) => proms[proms.length - 1].mst;
+
+async function computeDoc(plan: DatePlan): Promise<Record<string, StoredDate>> {
+  if (!plan.base) throw new Error("오늘 시행 중인 판을 찾지 못했어요");
+  const [base, final, ...docs] = await Promise.all([
+    docAt(plan.base.mst, plan.base.date),
+    getLawDocument(plan.lawId),
+    ...plan.all.map((d) => docAt(lastMst(d.proms), d.date)),
+  ]);
+  const changed = compareChain(base, plan.all.map((d, i) => ({ date: d.date, doc: docs[i] })), final);
+  const out: Record<string, StoredDate> = {};
+  plan.all.forEach((d, i) => {
+    const keys = new Set(d.proms.map((p) => `${p.promulgatedAt}-${p.no}`));
+    const addenda = (docs[i].addenda ?? [])
+      .filter((ad) => keys.has(`${ad.date.replace(/-/g, "")}-${ad.no}`))
+      .map((ad) => ({ no: ad.no, date: ad.date.replace(/-/g, ""), lines: ad.lines }));
+    out[d.date] = { name: docs[i].name, articles: changed.get(d.date) ?? [], addenda };
+  });
+  return out;
 }
 
-/** 앞 판(현행본)이 바뀌면 다시 견주도록 저장 키에 넣는다. */
-async function baseTag(plan: DatePlan): Promise<string> {
-  if (plan.prev) return `${plan.prev.date}`;
-  const cur = await getLawDocument(plan.lawId);
-  return `cur-${cur.promulgationNo || "0"}-${cur.effectiveAt.replace(/-/g, "")}`;
-}
-
-/** 저장된 비교 → 없으면 시간이 남을 때만 새로 견준다 (deadline 이 지났으면 null: 화면에 "준비 중"). */
+/** 저장된 비교 → 없으면 시간이 남을 때만 새로 견준다 (deadline 이 지났으면 null: 화면에 "준비 중"). 법령 하나의 시행일 전부가 한 묶음. */
 async function storedDate(plan: DatePlan, deadline: number): Promise<StoredDate | null> {
-  const msts = plan.proms.map((p) => p.mst).join("_");
-  const key = `chg1/${plan.lawId}/${plan.date}/${msts}/${await baseTag(plan)}`;
-  return remember(`chg-date:${key}`, 6 * HOUR, async () => {
-    const stored = await readStored<StoredDate>(key);
+  const cur = await getLawDocument(plan.lawId);
+  const tag = createHash("sha1")
+    .update(JSON.stringify([plan.all.map((d) => [d.date, d.proms.map((p) => p.mst)]), plan.base, cur.promulgationNo, cur.effectiveAt]))
+    .digest("hex")
+    .slice(0, 16);
+  const key = `chg2/${plan.lawId}/${tag}`;
+  const all = await remember(`chg-doc-set:${key}`, 6 * HOUR, async () => {
+    const stored = await readStored<Record<string, StoredDate>>(key);
     if (stored) return stored.value;
     if (Date.now() > deadline) return null;
-    const value = await computeDate(plan);
+    const value = await computeDoc(plan);
     await writeStored(key, value);
     return value;
-  }).then((v) => {
-    if (v === null) memo.delete(`chg-date:${key}`); // 다음 요청 때 다시 시도
-    return v;
   });
+  if (all === null) memo.delete(`chg-doc-set:${key}`); // 다음 요청 때 다시 시도
+  return all?.[plan.date] ?? null;
 }
 
 // ───────────────────────── 3. 묶기 ─────────────────────────
@@ -222,22 +291,20 @@ interface DocPlan {
 
 async function docPlans(lawKey: string, today: string): Promise<DocPlan[]> {
   const law = CHANGE_LAWS.find((l) => l.key === lawKey)!;
-  const upcoming = await upcomingFor(lawKey, today);
+  const { upcoming, inForce } = await upcomingFor(lawKey, today);
   return LEVELS.map((level) => {
     const lawId = law.ids[level];
     const byDate = upcoming.get(lawId);
     const dates = [...(byDate?.keys() ?? [])].sort();
-    const plans = dates.map((date, i) => {
-      const prevDate = dates[i - 1];
-      const prevProms = prevDate ? byDate!.get(prevDate)!.proms : undefined;
-      return {
-        lawId,
-        date,
-        proms: byDate!.get(date)!.proms,
-        names: byDate!.get(date)!.names,
-        prev: prevDate && prevProms ? { date: prevDate, mst: prevProms[prevProms.length - 1].mst } : undefined,
-      };
-    });
+    const all = dates.map((date) => ({ date, proms: byDate!.get(date)!.proms }));
+    const plans = dates.map((date) => ({
+      lawId,
+      date,
+      proms: byDate!.get(date)!.proms,
+      names: byDate!.get(date)!.names,
+      all,
+      base: inForce.get(lawId),
+    }));
     return { lawId, level, currentName: `${law.name}${LEVEL_SUFFIX[level]}`, plans };
   });
 }
