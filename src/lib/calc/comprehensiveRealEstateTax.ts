@@ -31,6 +31,23 @@
  * - 끝수: 국고금 관리법 제47조① 10원 미만 버림(납부세액·농특세·재산세). 그 사이 금액은 원 미만 버림.
  *
  * 2025·2026년 계산 규정은 같다(종부세법 제8·9조 2023 개정 이후 동일, 지방세법 시행령 제109조 2025·2026 같은 비율).
+ *
+ * ── 2027년 귀속(공포 전) ───────────────────────────────
+ * 근거: 종합부동산세법 일부개정법률안(대안, 재정경제기획위원장 제2223417호) — 2026.12.2. 본회의 원안가결,
+ *   12.11. 정부 이송, 2026.12.19. 현재 공포 전. 부칙 제1조 2027.1.1. 시행(제14조 토지 세율표만 2028.1.1.),
+ *   제2조 시행 이후 납세의무 성립분부터. 의안원문(국민참여입법센터)으로 확인.
+ * - 안 제8조① 공정시장가액비율 하한 100분의 70. 공제: 1세대 1주택자 거주 14억·비거주 12억(1호),
+ *   공동명의 1주택 거주 9억·비거주 6억(2호), 법인 9억(제9조②1·2호)·0원(3호),
+ *   그 밖의 자 4억원 + 5억원 × 거주주택가액 ÷ 주택가액합계액(4호). ② 부득이한 사유는 거주로 봄(4회 한도).
+ *   ⑦ 거주 판정·공제금액 계산방법은 대통령령(미정).
+ * - 안 제9조①1호 2027년: 2주택 이하 0.5·0.7·1.3·1.5·2.0·2.7·3.5%, 3주택 이상은 2호 표(0.5·0.7·1.3·2.0·3.0·4.0·5.0%).
+ *   ②3호 법인 2027년 2주택 이하 3.5%, 3주택 이상 5%.
+ * - 안 제9조⑤ 세액공제 합계 80% 한도, 공제액 600만원(2027년 800만원) 초과분은 없는 것으로 봄.
+ *   ⑧ 거주기간 5·10·15년 20·40·50%. ⑨ 2027년만 보유 5·10·15년 10·20·25%와 비교해 큰 금액. ⑩ 부득이 기간 4년 이내 포함.
+ * - 안 제10조의2 공동명의 1주택: 1세대 1주택자로 보아 계산, ② 세무서장이 각자 합산액과 1인 계산액 중 적은 금액으로 결정.
+ * - 시행령 미개정(2026.12.19. 현재): 종부세 공정시장가액비율(현행 영 제2조의4① 60%는 새 하한보다 낮음 → 사용자가 넣음,
+ *   기본 70%: 2026.8.3. 정부 세제개편안 "내년 70%로 일괄 상향" 보도). 재산세 1세대 1주택 43~45%(지방세법 시행령 제109조①2호 단서)는
+ *   2026년분만 정해져 있어 기본은 본문 60%, 사용자가 '43~45% 유지'를 고르면 그 비율(2023~2026년 매년 연장된 비율).
  */
 
 export type Who = "person" | "corp";
@@ -82,6 +99,8 @@ export type Detail = {
   afterProp: number;
   ageRate: number;
   holdRate: number;
+  /** 2027년 거주기간별 공제율 */
+  resRate: number;
   creditRate: number;
   credit: number;
   tax: number;
@@ -188,17 +207,18 @@ const PROP_LAND_SEP: Brackets = [
 
 export const crtRate = (base: number, heavy: boolean) => prog(heavy ? CRT_GE3 : CRT_LE2, base);
 
-/** 재산세 공정시장가액비율(%) — 지방세법 시행령 제109조①2호(2025·2026년 같음) */
-export function propRatio(price: number, one: boolean): number {
-  if (!one) return 60;
+/** 재산세 공정시장가액비율(%) — 지방세법 시행령 제109조①2호(2025·2026년 같음).
+ *  special=false: 1세대 1주택 특례비율을 쓰지 않는 해(2027년 — 단서가 2026년분까지만 정함) */
+export function propRatio(price: number, one: boolean, special = true): number {
+  if (!one || !special) return 60;
   if (price <= 300_000_000) return 43;
   if (price <= 600_000_000) return 44;
   return 45;
 }
 
 /** 주택 한 채 재산세(내 지분, 10원 미만 버림). 시가표준액은 주택 전체 기준 */
-export function housePropTax(price: number, shareBp: number, one: boolean): number {
-  const r = propRatio(price, one);
+export function housePropTax(price: number, shareBp: number, one: boolean, ratioSpecial = true): number {
+  const r = propRatio(price, one, ratioSpecial);
   const special = one && price <= 900_000_000;
   // 과세표준 = price × r / 100, 세액 = 누진(과세표준) × 지분
   const num = progNum(special ? PROP_HOUSE_ONE : PROP_HOUSE, B(price) * B(r), B(100)); // ÷ (100 × 10000)
@@ -224,7 +244,76 @@ export function yearsHeld(acq: string, on: string): number | null {
 export const ageRateOf = (age: number) => (age >= 70 ? 40 : age >= 65 ? 30 : age >= 60 ? 20 : 0);
 export const holdRateOf = (y: number) => (y >= 15 ? 50 : y >= 10 ? 40 : y >= 5 ? 20 : 0);
 
-const TAX_DAY = { 2026: "2026-06-01", 2025: "2025-06-01" } as const;
+/** 2027년 거주기간별 공제율 — 개정안 제9조⑧ */
+export const resRateOf = (y: number) => (y >= 15 ? 50 : y >= 10 ? 40 : y >= 5 ? 20 : 0);
+/** 2027년 한시 보유기간별 공제율 — 개정안 제9조⑨2호 */
+export const holdRate2027Of = (y: number) => (y >= 15 ? 25 : y >= 10 ? 20 : y >= 5 ? 10 : 0);
+
+/** 종부세법 개정안 제9조①1호가목(2027년 2주택 이하) */
+export const CRT_LE2_2027: Brackets = [
+  [300_000_000, 50],
+  [600_000_000, 70],
+  [1_200_000_000, 130],
+  [2_500_000_000, 150],
+  [5_000_000_000, 200],
+  [9_400_000_000, 270],
+  [Infinity, 350],
+];
+/** 종부세법 개정안 제9조①2호(2027년 3주택 이상, 2028년 이후 단일 세율) */
+export const CRT_ALL_2028: Brackets = [
+  [300_000_000, 50],
+  [600_000_000, 70],
+  [1_200_000_000, 130],
+  [2_500_000_000, 200],
+  [5_000_000_000, 300],
+  [9_400_000_000, 400],
+  [Infinity, 500],
+];
+
+export type TaxYear = 2025 | 2026 | 2027;
+type YearRules = {
+  year: TaxYear;
+  day: string;
+  /** 종부세 주택 공정시장가액비율(%) */
+  ratio: number;
+  le2: Brackets;
+  ge3: Brackets;
+  le2Label: string;
+  ge3Label: string;
+  /** 법인 세율(천분율) */
+  corpLe2: number;
+  corpGe3: number;
+  /** 재산세 1세대 1주택 특례비율(43~45%) 적용 여부 */
+  propSpecial: boolean;
+};
+const RULES_2026: YearRules = {
+  year: 2026,
+  day: "2026-06-01",
+  ratio: 60,
+  le2: CRT_LE2,
+  ge3: CRT_GE3,
+  le2Label: "2주택 이하 누진세율(0.5~2.7%)",
+  ge3Label: "3주택 이상 누진세율(0.5~5.0%)",
+  corpLe2: 27,
+  corpGe3: 50,
+  propSpecial: true,
+};
+const RULES_2025: YearRules = { ...RULES_2026, year: 2025, day: "2025-06-01" };
+const rules2027 = (ratio: number, propSpecial: boolean): YearRules => ({
+  year: 2027,
+  day: "2027-06-01",
+  ratio,
+  le2: CRT_LE2_2027,
+  ge3: CRT_ALL_2028,
+  le2Label: "2027년 2주택 이하 누진세율(0.5~3.5%)",
+  ge3Label: "2027년 3주택 이상 누진세율(0.5~5.0%)",
+  corpLe2: 35,
+  corpGe3: 50,
+  propSpecial,
+});
+/** 세액공제 한도액 — 개정안 제9조⑤ 단서(2027년 800만원). 2026년은 한도액 없음 */
+const CREDIT_CAP: Partial<Record<TaxYear, number>> = { 2027: 8_000_000 };
+
 
 const SPECIAL_LABEL: Record<Special, string> = {
   none: "",
@@ -244,6 +333,7 @@ type Unit = {
   propTax: number | null; // 고지액(내 지분)
   counts: boolean; // 세율용 주택 수에 넣음
   special: Special; // 1세대 1주택 세액공제에서 빼는 특례주택
+  resident: boolean; // 2027년: 거주 주택(공제 계산)
 };
 
 type Core = {
@@ -259,40 +349,59 @@ type Core = {
   afterProp: number;
   ageRate: number;
   holdRate: number;
+  resRate: number;
   creditRate: number;
   creditBase: number;
   credit: number;
+  creditCapped: boolean;
   tax: number;
   capped: boolean; // 재산세 공제가 부과액을 넘어 부과액으로 막았는지
   mixedRatio: boolean;
 };
 
+/** 공제 종류: one 1세대 1주택자 · coupleEach 공동명의 1주택 각자 · other 그 밖 */
+type DeductKind = "one" | "coupleEach" | "other";
+
+/** 주택분 공제금액 — 현행 제8조①(2026), 개정안 제8조①(2027) */
+function deductOf(r: YearRules, who: Who, kind: DeductKind, units: Unit[], resident: boolean): { amt: number; label: string } {
+  if (who === "corp") return { amt: 0, label: "(법인)" };
+  if (r.year !== 2027) return kind === "one" ? { amt: 1_200_000_000, label: "(1세대 1주택자)" } : { amt: 900_000_000, label: "" };
+  if (kind === "one") return resident ? { amt: 1_400_000_000, label: "(1세대 1주택자 · 거주)" } : { amt: 1_200_000_000, label: "(1세대 1주택자 · 비거주)" };
+  if (kind === "coupleEach") return resident ? { amt: 900_000_000, label: "(공동명의 1주택 · 거주)" } : { amt: 600_000_000, label: "(공동명의 1주택 · 비거주)" };
+  // 4억 + 5억 × 거주주택가액 ÷ 주택가액합계액 (거주주택가액은 지분 공시가격으로 계산 — 시행령 미정, 확실하지 않음)
+  const sum = units.reduce((a, u) => a + u.shared, 0);
+  const res = units.filter((u) => u.resident).reduce((a, u) => a + u.shared, 0);
+  const extra = sum > 0 ? Math.floor((500_000_000 * res) / sum) : 0;
+  return { amt: 400_000_000 + extra, label: res > 0 ? "(4억 + 5억 × 거주주택 비율)" : "(4억 · 거주주택 없음)" };
+}
+
 function core(
   units: Unit[],
-  opt: { who: Who; oneHouse: boolean; age: number | null; held: number | null; useGivenProp: boolean },
+  opt: { who: Who; oneHouse: boolean; age: number | null; held: number | null; resYears?: number | null; useGivenProp: boolean; r?: YearRules; deduct?: number },
 ): Core {
+  const r = opt.r ?? RULES_2026;
   const sum = units.reduce((a, u) => a + u.shared, 0);
-  const deduct = opt.who === "corp" ? 0 : opt.oneHouse ? 1_200_000_000 : 900_000_000;
-  const base = Math.max(0, Math.floor(((sum - deduct) * 60) / 100));
+  const deduct = opt.deduct ?? (opt.who === "corp" ? 0 : opt.oneHouse ? 1_200_000_000 : 900_000_000);
+  const base = Math.max(0, Math.floor(((sum - deduct) * r.ratio) / 100));
   const houseCount = units.filter((u) => u.counts).length;
   const heavy = houseCount >= 3;
   let gross: number;
-  if (opt.who === "corp") gross = Math.floor((base * (heavy ? 50 : 27)) / 1000);
-  else gross = crtRate(base, heavy);
+  if (opt.who === "corp") gross = Math.floor((base * (heavy ? r.corpGe3 : r.corpLe2)) / 1000);
+  else gross = prog(heavy ? r.ge3 : r.le2, base);
 
   // 재산세 부과액
   let propAuto = false;
   const props = units.map((u) => {
     if (opt.useGivenProp && u.propTax !== null) return u.propTax;
     propAuto = true;
-    return housePropTax(u.price, u.shareBp, u.propOne);
+    return housePropTax(u.price, u.shareBp, u.propOne, r.propSpecial);
   });
   const propTotal = props.reduce((a, b) => a + b, 0);
 
   // 재산세 공제(시행령 제4조의3①). 분자 = 과세표준 × 비율 × 4/1000, 분모 = 누진(Σ 지분공시가 × 비율)
   // 비율이 주택마다 다르면(1주택 특례 + 일반) 분자 비율은 재산세 과세표준 비율로 가중 평균(확실하지 않음)
-  const S = units.reduce((a, u) => a + B(u.shared) * B(propRatio(u.price, u.propOne)), B(0)); // Σ shared×r (÷100 = 재산세 과표 합계)
-  const ratios = new Set(units.map((u) => propRatio(u.price, u.propOne)));
+  const S = units.reduce((a, u) => a + B(u.shared) * B(propRatio(u.price, u.propOne, r.propSpecial)), B(0)); // Σ shared×r (÷100 = 재산세 과표 합계)
+  const ratios = new Set(units.map((u) => propRatio(u.price, u.propOne, r.propSpecial)));
   const mixedRatio = ratios.size > 1;
   let propCredit = 0;
   let capped = false;
@@ -321,38 +430,63 @@ function core(
   // 1세대 1주택자 세액공제
   let ageRate = 0;
   let holdRate = 0;
+  let resRate = 0;
   let creditRate = 0;
   let creditBase = 0;
   let credit = 0;
+  let creditCapped = false;
   if (opt.who === "person" && opt.oneHouse && afterProp > 0) {
     ageRate = opt.age === null ? 0 : ageRateOf(opt.age);
-    holdRate = opt.held === null ? 0 : holdRateOf(opt.held);
-    creditRate = Math.min(80, ageRate + holdRate);
+    if (r.year === 2027) {
+      // 개정안 제9조⑧·⑨: 거주기간별 공제율과 (2027년 한시) 보유기간별 공제율 중 큰 쪽
+      resRate = opt.resYears == null ? 0 : resRateOf(opt.resYears);
+      holdRate = opt.held === null ? 0 : holdRate2027Of(opt.held);
+      creditRate = Math.min(80, ageRate + Math.max(resRate, holdRate));
+    } else {
+      holdRate = opt.held === null ? 0 : holdRateOf(opt.held);
+      creditRate = Math.min(80, ageRate + holdRate);
+    }
     const specialSum = units.filter((u) => u.special !== "none").reduce((a, u) => a + u.shared, 0);
     creditBase = specialSum > 0 ? Math.floor((afterProp * (sum - specialSum)) / sum) : afterProp;
     credit = Math.floor((creditBase * creditRate) / 100);
+    const cap = CREDIT_CAP[r.year];
+    if (cap !== undefined && credit > cap) {
+      credit = cap;
+      creditCapped = true;
+    }
   }
   const tax = afterProp - credit;
-  return { sum, deduct, base, houseCount, heavy, gross, propTotal, propAuto, propCredit, afterProp, ageRate, holdRate, creditRate, creditBase, credit, tax, capped, mixedRatio };
+  return { sum, deduct, base, houseCount, heavy, gross, propTotal, propAuto, propCredit, afterProp, ageRate, holdRate, resRate, creditRate, creditBase, credit, creditCapped, tax, capped, mixedRatio };
 }
 
-function finish(label: string, c: Core, opt: { who: Who; oneHouse: boolean; age: number | null; held: number | null; capMode: Detail["capMode"]; prevTotal: number | null; extraSteps?: string[]; warnings: string[] }): Detail {
+function finish(
+  label: string,
+  c: Core,
+  opt: { who: Who; oneHouse: boolean; age: number | null; held: number | null; capMode: Detail["capMode"]; prevTotal: number | null; extraSteps?: string[]; warnings: string[]; r?: YearRules; deductLabel?: string },
+): Detail {
+  const r = opt.r ?? RULES_2026;
   const steps: string[] = [];
   const warnings = [...opt.warnings];
-  const rateName = opt.who === "corp" ? (c.heavy ? "법인 3주택 이상 5%" : "법인 2주택 이하 2.7%") : c.heavy ? "3주택 이상 누진세율(0.5~5.0%)" : "2주택 이하 누진세율(0.5~2.7%)";
-  steps.push(`공시가격 합계(지분 반영) ${won(c.sum)}원 − 공제 ${eok(c.deduct)}${opt.who === "corp" ? "(법인)" : opt.oneHouse ? "(1세대 1주택자)" : ""} = ${won(Math.max(0, c.sum - c.deduct))}원`);
-  steps.push(`과세표준 = ${won(Math.max(0, c.sum - c.deduct))}원 × 공정시장가액비율 60% = ${won(c.base)}원`);
+  const rateName = opt.who === "corp" ? `법인 ${c.heavy ? "3주택 이상" : "2주택 이하"} ${(c.heavy ? r.corpGe3 : r.corpLe2) / 10}%` : c.heavy ? r.ge3Label : r.le2Label;
+  const dLabel = opt.deductLabel ?? (opt.who === "corp" ? "(법인)" : opt.oneHouse ? "(1세대 1주택자)" : "");
+  steps.push(`공시가격 합계(지분 반영) ${won(c.sum)}원 − 공제 ${eok(c.deduct)}${dLabel} = ${won(Math.max(0, c.sum - c.deduct))}원`);
+  steps.push(`과세표준 = ${won(Math.max(0, c.sum - c.deduct))}원 × 공정시장가액비율 ${r.ratio}% = ${won(c.base)}원`);
   if (c.base === 0) steps.push("과세표준이 0원이라 종합부동산세가 없습니다.");
   else {
     steps.push(`세율용 주택 수 ${c.houseCount}채 → ${rateName}, 산출세액 ${won(c.gross)}원`);
     steps.push(`재산세 공제 = 재산세 ${won(c.propTotal)}원${c.propAuto ? "(자동 계산)" : ""} × (과세표준 × 재산세 비율 × 0.4%) ÷ (공시가격 합계 기준 재산세 상당액) = ${won(c.propCredit)}원`);
     steps.push(`재산세 공제 후 산출세액 ${won(c.gross)} − ${won(c.propCredit)} = ${won(c.afterProp)}원`);
     if (opt.oneHouse && opt.who === "person") {
-      if (c.creditRate > 0)
+      if (c.creditRate > 0 && r.year === 2027) {
+        const pick = Math.max(c.resRate, c.holdRate);
+        steps.push(
+          `1세대 1주택자 세액공제: 연령 ${c.ageRate}% + max(거주 ${c.resRate}%, 보유 ${c.holdRate}%) = ${c.creditRate}%${c.ageRate + pick > 80 ? "(한도 80%)" : ""}${c.creditBase !== c.afterProp ? `, 특례주택분 뺀 ${won(c.creditBase)}원` : ""} × ${c.creditRate}% = ${won(c.credit)}원${c.creditCapped ? "(공제 한도 800만원)" : ""}`,
+        );
+      } else if (c.creditRate > 0)
         steps.push(
           `1세대 1주택자 세액공제: 연령 ${c.ageRate}% + 보유 ${c.holdRate}% = ${c.creditRate}%${c.ageRate + c.holdRate > 80 ? "(한도 80%)" : ""}${c.creditBase !== c.afterProp ? `, 특례주택분 뺀 ${won(c.creditBase)}원` : ""} × ${c.creditRate}% = ${won(c.credit)}원`,
         );
-      else steps.push("1세대 1주택자 세액공제: 만 60세 미만 · 보유 5년 미만이라 없음");
+      else steps.push(r.year === 2027 ? "1세대 1주택자 세액공제: 만 60세 미만 · 거주·보유 5년 미만이라 없음" : "1세대 1주택자 세액공제: 만 60세 미만 · 보유 5년 미만이라 없음");
     }
   }
   let capLimit: number | null = null;
@@ -372,7 +506,7 @@ function finish(label: string, c: Core, opt: { who: Who; oneHouse: boolean; age:
   if (c.tax > 0) steps.push(`납부할 종합부동산세 ${won(crt)}원(10원 미만 버림), 농어촌특별세 ${won(crt)} × 20% = ${won(farm)}원`);
   const installment = crt > 5_000_000 ? Math.floor(crt / 2) : crt > 2_500_000 ? crt - 2_500_000 : 0;
   if (c.capped) warnings.push("재산세 공제 산식 결과가 재산세 부과액보다 커서 부과액만큼만 뺐습니다(확실하지 않음: 시행령 제4조의3①은 상한을 따로 정하지 않음).");
-  if (c.mixedRatio && c.base > 0) warnings.push("재산세 공정시장가액비율이 다른 주택(1세대 1주택 특례 43~45%와 일반 60%)이 섞여 있어, 재산세 공제 분자의 비율은 재산세 과세표준 비율로 가중 평균했습니다(확실하지 않음).");
+  if (c.mixedRatio && c.base > 0 && r.propSpecial) warnings.push("재산세 공정시장가액비율이 다른 주택(1세대 1주택 특례 43~45%와 일반 60%)이 섞여 있어, 재산세 공제 분자의 비율은 재산세 과세표준 비율로 가중 평균했습니다(확실하지 않음).");
   return {
     label,
     sum: c.sum,
@@ -387,6 +521,7 @@ function finish(label: string, c: Core, opt: { who: Who; oneHouse: boolean; age:
     afterProp: c.afterProp,
     ageRate: c.ageRate,
     holdRate: c.holdRate,
+    resRate: c.resRate,
     creditRate: c.creditRate,
     credit: c.credit,
     tax: c.tax,
@@ -408,12 +543,28 @@ const shareBpOf = (pct: number) => Math.round(pct * 100);
 function person(
   label: string,
   units: Unit[],
-  opt: { who: Who; oneHouse: boolean; birth: string; acquired: string; prevPrices: (number | null)[]; prevTotal: number | null; warnings: string[] },
+  opt: {
+    who: Who;
+    oneHouse: boolean;
+    birth: string;
+    acquired: string;
+    prevPrices: (number | null)[];
+    prevTotal: number | null;
+    warnings: string[];
+    r?: YearRules;
+    kind?: DeductKind;
+    resident?: boolean;
+    resYears?: number | null;
+  },
 ): Detail {
+  const r = opt.r ?? RULES_2026;
+  const prevR = r.year === 2027 ? RULES_2026 : RULES_2025;
+  const kind: DeductKind = opt.kind ?? (opt.oneHouse ? "one" : "other");
   const isOne = opt.who === "person" && opt.oneHouse;
-  const age = isOne ? ageAt(opt.birth, TAX_DAY[2026]) : null;
-  const held = isOne ? yearsHeld(opt.acquired, TAX_DAY[2026]) : null;
-  const c = core(units, { who: opt.who, oneHouse: opt.oneHouse, age, held, useGivenProp: true });
+  const age = isOne ? ageAt(opt.birth, r.day) : null;
+  const held = isOne ? yearsHeld(opt.acquired, r.day) : null;
+  const ded = deductOf(r, opt.who, kind, units, opt.resident ?? false);
+  const c = core(units, { who: opt.who, oneHouse: opt.oneHouse, age, held, resYears: opt.resYears ?? null, useGivenProp: true, r, deduct: ded.amt });
 
   let capMode: Detail["capMode"] = "na";
   let prevTotal: number | null = null;
@@ -425,12 +576,13 @@ function person(
         const p = opt.prevPrices[i] as number;
         return { ...u, price: p, shared: Math.floor((p * u.shareBp) / 10000), propTax: null };
       });
-      const pAge = isOne ? ageAt(opt.birth, TAX_DAY[2025]) : null;
-      const pHeld = isOne ? yearsHeld(opt.acquired, TAX_DAY[2025]) : null;
-      const pc = core(prevUnits, { who: opt.who, oneHouse: opt.oneHouse, age: pAge, held: pHeld, useGivenProp: false });
+      const pAge = isOne ? ageAt(opt.birth, prevR.day) : null;
+      const pHeld = isOne ? yearsHeld(opt.acquired, prevR.day) : null;
+      const pDed = deductOf(prevR, opt.who, kind, prevUnits, opt.resident ?? false);
+      const pc = core(prevUnits, { who: opt.who, oneHouse: opt.oneHouse, age: pAge, held: pHeld, useGivenProp: false, r: prevR, deduct: pDed.amt });
       prevTotal = pc.propTotal + pc.tax;
       capMode = "auto";
-      extraSteps.push(`(직전 연도 세액상당액) 작년 공시가격 ${won(pc.sum)}원 기준 재산세 ${won(pc.propTotal)}원 + 종부세 ${won(pc.tax)}원 = ${won(prevTotal)}원`);
+      extraSteps.push(`(직전 연도 세액상당액) ${r.year === 2027 ? "2026년 공시가격·2026년 법령" : "작년 공시가격"} ${won(pc.sum)}원 기준 재산세 ${won(pc.propTotal)}원 + 종부세 ${won(pc.tax)}원 = ${won(prevTotal)}원`);
     } else if (opt.prevTotal !== null && opt.prevTotal > 0) {
       prevTotal = opt.prevTotal;
       capMode = "manual";
@@ -438,11 +590,39 @@ function person(
   }
   const warnings = [...opt.warnings];
   if (isOne && (age === null || held === null)) warnings.push("생년월일·취득일을 넣으면 1세대 1주택자 세액공제(연령·보유)를 계산합니다.");
-  return finish(label, c, { who: opt.who, oneHouse: opt.oneHouse, age, held, capMode, prevTotal, extraSteps, warnings });
+  return finish(label, c, { who: opt.who, oneHouse: opt.oneHouse, age, held, capMode, prevTotal, extraSteps, warnings, r, deductLabel: ded.label });
 }
 
+/** 2027년 비교 계산에 더 넣는 값 */
+export type Ext2027 = {
+  /** 주택별 2027.6.1. 공시가격(주택 전체). null이면 2026년과 같다고 봄 */
+  prices: (number | null)[];
+  /** 주택별 거주 여부(개정안 제8조①·②, 거주 판정은 시행령 미정) */
+  resident: boolean[];
+  /** 1세대 1주택자 거주기간(년, 부득이 사유 기간 4년 이내 포함) */
+  resYears: number | null;
+  /** 2027년 종부세 공정시장가액비율(%) — 법정 범위 70~100, 시행령 미정(정부 발표 70%) */
+  ratio: number;
+  /** 2027년 재산세 1세대 1주택 공정시장가액비율 43~45%가 이어진다고 볼지(지방세법 시행령 미정, 기본 false = 현행 본문 60%) */
+  propSpecial?: boolean;
+};
+
 export function calcHouseTax(i: HouseTaxIn): HouseTaxOut {
-  const hs = i.houses.filter((h) => h.price > 0);
+  return houseTax(i, RULES_2026, null);
+}
+
+/** 2027년 귀속(개정안, 공포 전). 세부담 상한은 2026년 공시가격·2026년 법령으로 직전 연도 세액상당액을 다시 계산 */
+export function calcHouseTax2027(i: HouseTaxIn, e: Ext2027): HouseTaxOut {
+  if (!(e.ratio >= 70 && e.ratio <= 100)) return { ok: false, message: "2027년 공정시장가액비율은 70%~100% 사이로 넣어 주세요(개정안 제8조①)." };
+  const houses = i.houses.map((h, k) => ({ ...h, prevPrice: h.price > 0 ? h.price : null, price: e.prices[k] ?? h.price, propTax: null }));
+  return houseTax({ ...i, houses, prevTotal: null }, rules2027(e.ratio, e.propSpecial ?? false), e);
+}
+
+function houseTax(i: HouseTaxIn, r: YearRules, e: Ext2027 | null): HouseTaxOut {
+  const resOf = (k: number) => (e ? (e.resident[k] ?? false) : false);
+  const idx = i.houses.map((h, k) => (h.price > 0 ? k : -1)).filter((k) => k >= 0);
+  const hs = idx.map((k) => i.houses[k]);
+  const resAt = idx.map(resOf);
   if (hs.length === 0) return { ok: false, message: "주택 공시가격을 넣어 주세요." };
   for (const h of hs) if (!(h.sharePct > 0 && h.sharePct <= 100)) return { ok: false, message: "지분은 0%보다 크고 100% 이하로 넣어 주세요." };
   const status: Status = i.who === "corp" ? "other" : i.status;
@@ -456,13 +636,14 @@ export function calcHouseTax(i: HouseTaxIn): HouseTaxOut {
   }
 
   const warnings: string[] = [];
-  const unitOf = (h: HouseIn): Unit => {
+  const unitOf = (h: HouseIn, k: number): Unit => {
     const shareBp = shareBpOf(h.sharePct);
     const special: Special = status === "onePlus" ? h.special : "none";
     // 시행령 제4조의3③3호: 상속주택 등(나), 일시적 2주택 신규주택(라), 지방 저가주택(마)은 주택 수에서 뺌
     const counts = !(h.excluded || special === "temp" || special === "local" || special === "inherit");
-    return { price: h.price, shareBp, shared: Math.floor((h.price * shareBp) / 10000), propOne: i.who === "person" && h.propOne, propTax: h.propTax, counts, special };
+    return { price: h.price, shareBp, shared: Math.floor((h.price * shareBp) / 10000), propOne: i.who === "person" && h.propOne, propTax: h.propTax, counts, special, resident: resAt[k] };
   };
+  const yr = { r, resYears: e ? e.resYears : null };
 
   if (status === "couple") {
     const h = hs[0];
@@ -477,6 +658,7 @@ export function calcHouseTax(i: HouseTaxIn): HouseTaxOut {
       propTax: propWhole === null ? null : floor10((propWhole * bp) / 10000),
       counts: true,
       special: "none",
+      resident: resAt[0],
     });
     if (bShare <= 0) return { ok: false, message: "부부 공동명의는 신청자 지분을 100% 미만으로 넣어 주세요." };
     const prevA = h.prevPrice;
@@ -489,6 +671,9 @@ export function calcHouseTax(i: HouseTaxIn): HouseTaxOut {
         prevPrices: [prevA],
         prevTotal: null,
         warnings: [],
+        ...yr,
+        kind: "coupleEach",
+        resident: resAt[0],
       }),
     );
     const sumEach = each.reduce((s, d) => s + d.total, 0);
@@ -499,11 +684,18 @@ export function calcHouseTax(i: HouseTaxIn): HouseTaxOut {
       acquired: i.acquired,
       prevPrices: [prevA],
       prevTotal: i.prevTotal,
-      warnings: ["특례를 받으려면 9월 16일~30일에 관할 세무서에 공동명의 1주택자 신청을 해야 합니다(법 제10조의2②)."],
+      warnings: [
+        r.year === 2027
+          ? "개정안 제10조의2②: 관할 세무서장이 부부 각자 합산액과 1인 계산액 중 적은 금액으로 결정할 수 있습니다. 세액공제는 9월 16일~30일 신청(개정안 제9조⑫)."
+          : "특례를 받으려면 9월 16일~30일에 관할 세무서에 공동명의 1주택자 신청을 해야 합니다(법 제10조의2②).",
+      ],
+      ...yr,
+      kind: "one",
+      resident: resAt[0],
     });
     const separate: Detail = {
       ...each[0],
-      label: "부부 각자 과세(각 9억원 공제)",
+      label: `부부 각자 과세(각 ${eok(each[0].deduct)} 공제)`,
       sum: each[0].sum + each[1].sum,
       base: each[0].base + each[1].base,
       gross: each[0].gross + each[1].gross,
@@ -518,7 +710,7 @@ export function calcHouseTax(i: HouseTaxIn): HouseTaxOut {
       farm: each[0].farm + each[1].farm,
       total: sumEach,
       installment: each[0].installment + each[1].installment,
-      deduct: 1_800_000_000,
+      deduct: each[0].deduct + each[1].deduct,
       steps: [
         ...each[0].steps.map((s) => `[신청자] ${s}`),
         ...each[1].steps.map((s) => `[배우자] ${s}`),
@@ -532,11 +724,14 @@ export function calcHouseTax(i: HouseTaxIn): HouseTaxOut {
     return { ok: true, results, best };
   }
 
-  const units = hs.map(unitOf);
+  const units = hs.map((h, k) => unitOf(h, k));
   const oneHouse = i.who === "person" && (status === "one" || status === "onePlus");
   if (status === "onePlus") {
-    for (const h of hs) if (h.special !== "none" && h.special !== "land") warnings.push(`${SPECIAL_LABEL[h.special]}: 9월 16일~30일에 관할 세무서에 1세대 1주택자 적용 신청을 해야 합니다(법 제8조⑤).`);
+    for (const h of hs) if (h.special !== "none" && h.special !== "land") warnings.push(`${SPECIAL_LABEL[h.special]}: 9월 16일~30일에 관할 세무서에 1세대 1주택자 적용 신청을 해야 합니다(${r.year === 2027 ? "개정안 제8조⑥" : "법 제8조⑤"}).`);
   }
+  const mainK = Math.max(0, units.findIndex((u) => u.special === "none"));
+  if (r.year === 2027 && i.who === "person" && !oneHouse)
+    warnings.push("거주주택 가액은 거주 주택의 공시가격(지분 반영)으로 넣었습니다. 계산 방법은 시행령으로 정할 예정이라 확실하지 않습니다(개정안 제8조⑦).");
   const d = person(i.who === "corp" ? "법인" : oneHouse ? "1세대 1주택자" : "개인", units, {
     who: i.who,
     oneHouse,
@@ -545,8 +740,15 @@ export function calcHouseTax(i: HouseTaxIn): HouseTaxOut {
     prevPrices: hs.map((h) => h.prevPrice),
     prevTotal: i.prevTotal,
     warnings,
+    ...yr,
+    resident: oneHouse ? resAt[mainK] : false,
   });
-  if (i.who === "corp" && d.tax > 0) d.warnings.push("법인(2.7%·5% 세율)은 기본공제와 세부담 상한이 없습니다(법 제8조①2호, 제10조 단서). 공익법인 등 일반 누진세율 법인은 반영하지 않았습니다.");
+  if (i.who === "corp" && d.tax > 0)
+    d.warnings.push(
+      r.year === 2027
+        ? "법인(3.5%·5% 세율)은 기본공제와 세부담 상한이 없습니다(개정안 제8조①3호나목, 법 제10조 단서). 공익법인 등(9억원 공제)은 반영하지 않았습니다."
+        : "법인(2.7%·5% 세율)은 기본공제와 세부담 상한이 없습니다(법 제8조①2호, 제10조 단서). 공익법인 등 일반 누진세율 법인은 반영하지 않았습니다.",
+    );
   return { ok: true, results: [d], best: 0 };
 }
 
