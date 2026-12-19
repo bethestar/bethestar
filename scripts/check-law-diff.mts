@@ -1,0 +1,50 @@
+// 조문 비교(연혁 상자·개정 법령 시행 일정)에서 선 문자 표·계산식 상자가 글자 비교로 새어 나가지 않는지 본다.
+// data/law-boxes.json(npm run boxes 결과, 사이트 모든 법령의 실제 상자)을 모두 써서
+//   ① 같은 판끼리 비교  ② 표 내용이 바뀐 판과 비교  ③ 표가 새로 생긴 판과 비교  ④ 표가 없어진 판과 비교
+// 를 돌리고, 글 조각(빨강·초록 글자로 그려지는 부분)에 선 문자 줄이 하나라도 남으면 실패로 끝낸다.
+// 실행: npm run diff:check   (Node 22 이상, 인터넷 필요 없음)
+import { readFileSync } from "node:fs";
+import { diffLawLines, sameLawLines, type DiffLine } from "../src/lib/textDiff.ts";
+
+const BOX = /[\u2500-\u257F]/;
+const boxes: { name: string; jo: string; lines: string[] }[] = JSON.parse(readFileSync("data/law-boxes.json", "utf8"));
+
+const leaks: string[] = [];
+const counts = { cases: 0, same: 0, changed: 0 };
+function check(label: string, out: DiffLine[], expect: "same" | "changed") {
+  counts.cases++;
+  for (const l of out) {
+    if (l.block) continue;
+    if (l.parts.some((p) => p.s.split("\n").some((s) => BOX.test(s)))) {
+      leaks.push(`${label}: 글 조각에 선 문자 → ${l.parts.map((p) => p.s).join("").slice(0, 60)}`);
+      return;
+    }
+  }
+  const blocks = out.filter((l) => l.block);
+  if (expect === "same" && blocks.some((b) => b.kind !== "same")) leaks.push(`${label}: 같은 상자가 바뀐 것으로 나옴`);
+  if (expect === "changed" && !blocks.some((b) => b.kind !== "same")) leaks.push(`${label}: 바뀐 상자가 같은 것으로 나옴`);
+  counts[expect]++;
+}
+
+for (const b of boxes) {
+  const label = `${b.name} ${b.jo}`;
+  const body = b.lines.join("\n");
+  const text = `① 다음 표에 따른다.\n${body}\n② 그 밖의 사항은 대통령령으로 정한다.`;
+  const line = (t: string) => [{ depth: 0, text: t }];
+  // 표 안 글자 하나를 바꾼 판: 첫 번째 숫자·한글 글자를 다른 글자로
+  const changedBody = body.replace(/[0-9가-힣]/, (c) => (/\d/.test(c) ? String((+c + 1) % 10) : c === "가" ? "나" : "가"));
+  check(`${label} 같은 판`, diffLawLines(line(text), line(text)), "same");
+  check(`${label} 한 판만`, sameLawLines(line(text)), "same");
+  if (changedBody !== body) check(`${label} 표 내용 바뀜`, diffLawLines(line(text), line(text.replace(body, changedBody))), "changed");
+  check(`${label} 표 새로 생김`, diffLawLines(line("① 다음 표에 따른다.\n② 그 밖의 사항은 대통령령으로 정한다."), line(text)), "changed");
+  check(`${label} 표 없어짐`, diffLawLines(line(text), line("① 다음 표에 따른다.\n② 그 밖의 사항은 대통령령으로 정한다.")), "changed");
+  // 테두리 폭·칸 맞춤 공백만 다른 판은 같은 표로 본다
+  check(`${label} 공백만 다름`, diffLawLines(line(text), line(text.replace(/ {2}/g, " "))), "same");
+}
+
+console.log(`상자 ${boxes.length}개 · 비교 ${counts.cases}건 (같음 ${counts.same} · 바뀜 ${counts.changed})`);
+if (leaks.length) {
+  console.log(`실패 ${leaks.length}건:\n  ` + leaks.slice(0, 40).join("\n  "));
+  process.exit(1);
+}
+console.log("실패 0건: 표·계산식 상자가 글자 비교로 새지 않음");

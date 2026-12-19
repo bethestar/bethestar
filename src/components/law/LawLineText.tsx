@@ -146,7 +146,7 @@ function EvenParts({ parts }: { parts: FormulaPart[] }) {
 }
 
 /** 계산식 상자 → 항목·연산자·분수를 가로로 늘어놓은 카드. 좁은 화면에서는 줄을 바꿔 쌓인다. plain: 상자 없는 원문(줄 그대로 보여 준다). */
-function FormulaBox({ formula, lines, plain }: { formula: FormulaPart[][]; lines: string[]; plain?: boolean }) {
+export function FormulaBox({ formula, lines, plain }: { formula: FormulaPart[][]; lines: string[]; plain?: boolean }) {
   return (
     <figure className="my-3 rounded-xl border border-brand-100 bg-brand-50/60 px-3 py-3 sm:px-4">
       <figcaption className="mb-2 text-[11px] font-semibold tracking-wide text-brand-700">계산식</figcaption>

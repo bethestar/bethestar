@@ -1,10 +1,49 @@
-// 조문 두 판을 비교해 바뀐 부분을 표시한다 (조문 연혁 상자에서만 쓰고, 누를 때 불러오는 조각에 들어간다).
+// 조문 두 판을 비교해 바뀐 부분을 표시한다 (조문 연혁 상자·개정 법령 시행 일정 비교).
 // 줄(항·호·목) 단위로 먼저 맞추고, 짝이 된 줄 안에서 낱말 단위로 다시 맞춘다.
+// 선 문자 표·계산식 상자·산식 이미지는 글자 단위로 비교하지 않는다(줄마다 쪼개져 표가 깨진다).
+// 한 덩어리(block)로 보고, 같으면 그대로, 다르면 개정 전 덩어리(삭제)와 개정 후 덩어리(추가)를 통째로 보인다.
+
+import { splitBoxTables, type LawFig, type LawSegment } from "./lawBox";
 
 export type DiffPart = { t: "same" | "add" | "del"; s: string };
-export type DiffLine = { depth: number; parts: DiffPart[]; kind: "same" | "add" | "del" | "mod" };
+/** 표·계산식·산식 이미지 덩어리. 화면은 법령 본문과 같은 부품(BoxTable·FormulaBox·FigureImage)으로 그린다. */
+export type DiffBlock = Exclude<LawSegment, { kind: "text" }>;
+export type DiffLine = { depth: number; parts: DiffPart[]; kind: "same" | "add" | "del" | "mod"; block?: DiffBlock };
 
-type Line = { depth: number; text: string };
+type Line = { depth: number; text: string; block?: DiffBlock };
+
+/** "<개정 2020. 8. 18., 2021. 12. 8.>" 같은 개정 표시. 판마다 달라 비교에서는 뺀다. */
+export const AMEND_NOTE = /\s*<(?:개정|신설|전문개정|본조신설|제목개정|삭제|타법개정)[^>]*>/g;
+
+/** 비교할 조문 줄: 화면에 보이는 글(조 머리말을 뗀 글)과 산식 이미지 자리. */
+export type LawDiffInput = { depth: number; text: string; figs?: LawFig[] };
+
+/** 덩어리를 견줄 열쇠. 판마다 표 테두리 폭·칸 맞춤 공백이 달라서 띄어쓰기·선 문자는 뺀다. */
+const blockKey = (b: DiffBlock) => `\u0000${b.kind}|${b.lines.join("").replace(/[\s\u2500-\u257F]/g, "")}`;
+
+/** 줄을 글 조각·덩어리 조각으로 편다. 개정 표시는 글 조각에서만 뺀다(산식 이미지 자리가 글 끝에서 센 줄 수라서). */
+export function expandLawLines(lines: LawDiffInput[], stripNotes = true): Line[] {
+  const out: Line[] = [];
+  for (const l of lines) {
+    for (const seg of splitBoxTables(l.text, l.figs)) {
+      if (seg.kind === "text") {
+        const text = (stripNotes ? seg.text.replace(AMEND_NOTE, "") : seg.text).trim();
+        if (text) out.push({ depth: l.depth, text });
+      } else out.push({ depth: l.depth, text: blockKey(seg), block: seg });
+    }
+  }
+  return out;
+}
+
+/** 비교 없이 한 판만 보일 때(직전 판이 없을 때). */
+export function sameLawLines(lines: LawDiffInput[]): DiffLine[] {
+  return expandLawLines(lines, false).map((l) => ({ depth: l.depth, kind: "same" as const, parts: l.block ? [] : [{ t: "same" as const, s: l.text }], block: l.block }));
+}
+
+/** 이전 판 → 이 판. 표·계산식·산식 이미지는 덩어리로 견준다. */
+export function diffLawLines(before: LawDiffInput[], after: LawDiffInput[]): DiffLine[] {
+  return diffLines(expandLawLines(before), expandLawLines(after));
+}
 
 /** 가장 긴 공통 부분열로 a·b 를 맞춘 짝 목록. [i, j] 는 a[i] === b[j]. */
 function lcsPairs<T>(a: T[], b: T[], eq: (x: T, y: T) => boolean): [number, number][] {
@@ -142,24 +181,34 @@ export function diffLines(before: Line[], after: Line[]): DiffLine[] {
   const flushGap = (bi: number, bj: number) => {
     const dels = before.slice(i, bi);
     const adds = after.slice(j, bj);
-    // 같은 자리의 바뀐 줄끼리는 닮았으면 한 줄로 묶어 낱말 단위로 보여 준다.
+    const pushDel = (x: Line) => out.push({ depth: x.depth, kind: "del", parts: x.block ? [] : [{ t: "del", s: x.text }], block: x.block });
     let d = 0;
     for (const add of adds) {
+      if (add.block) {
+        // 덩어리는 낱말 비교를 하지 않는다. 같은 자리의 개정 전 덩어리를 먼저(삭제), 개정 후 덩어리를 뒤에(추가) 둔다.
+        let k = d;
+        while (k < dels.length && !dels[k].block) k++;
+        if (k < dels.length) for (; d <= k; d++) pushDel(dels[d]);
+        out.push({ depth: add.depth, kind: "add", parts: [], block: add.block });
+        continue;
+      }
+      // 같은 자리의 바뀐 줄끼리는 닮았으면 한 줄로 묶어 낱말 단위로 보여 준다.
       let k = d;
-      while (k < dels.length && similar(dels[k].text, add.text) < 0.4) k++;
+      while (k < dels.length && (dels[k].block || similar(dels[k].text, add.text) < 0.4)) k++;
       if (k < dels.length) {
-        for (; d < k; d++) out.push({ depth: dels[d].depth, kind: "del", parts: [{ t: "del", s: dels[d].text }] });
+        for (; d < k; d++) pushDel(dels[d]);
         out.push({ depth: add.depth, kind: "mod", parts: diffWords(dels[d].text, add.text) });
         d++;
       } else {
         out.push({ depth: add.depth, kind: "add", parts: [{ t: "add", s: add.text }] });
       }
     }
-    for (; d < dels.length; d++) out.push({ depth: dels[d].depth, kind: "del", parts: [{ t: "del", s: dels[d].text }] });
+    for (; d < dels.length; d++) pushDel(dels[d]);
   };
   for (const [pi, pj] of pairs) {
     flushGap(pi, pj);
-    out.push({ depth: after[pj].depth, kind: "same", parts: [{ t: "same", s: after[pj].text }] });
+    const a = after[pj];
+    out.push({ depth: a.depth, kind: "same", parts: a.block ? [] : [{ t: "same", s: a.text }], block: a.block });
     i = pi + 1;
     j = pj + 1;
   }

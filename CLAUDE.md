@@ -15,7 +15,18 @@
 
 ## 실행
 - 사용자 PC는 Windows, 경로 `C:\dev\bethestar`. PowerShell에서는 `npm` 대신 `npm.cmd`를 쓴다.
-- 변경 후 `npm ci`, `npx tsc --noEmit`, `npm run lint`, `npm run build`가 통과해야 한다.
+- 변경 후 `npm ci`, `npx tsc --noEmit`, `npm run lint`, `npm run build`가 통과해야 한다. 법령 표시를 건드렸으면 `npm run boxes:check`·`npm run diff:check`도 돌린다.
+
+## 화면 재발 오류 점검표 (처음 만들 때부터 반영)
+같은 깨짐을 여러 번 고쳤다. 화면을 새로 만들거나 고칠 때 처음부터 지키고, 보고에 점검 결과 숫자를 넣는다.
+1. 법령·행정규칙·부칙 원문을 화면에 찍을 때는 `LawLineText`(`splitBoxTables`·`figs`)를 거친다. 원문 글자를 그대로 찍지 않는다. 선 문자 표·칸 맞춤 공백·산식 이미지가 깨진다. (#33·#34·#193)
+2. 두 판 비교(연혁·개정)는 `diffLawLines` + `DiffLines`를 쓴다. 표·계산식·산식 이미지를 글자 단위로 비교하지 않고, 바뀌었으면 개정 전·후를 통째로 보인다. (`npm run diff:check`)
+3. 폰 360px·PC 1024px에서 가로 넘침·두 줄 깨짐·좌우 흔들림이 없다. (24e2afd·#88·#161)
+4. API 실패·인증 오류를 "0건"으로 보이지 않는다. (#171)
+5. dev 콘솔에 React key 중복 경고가 없다.
+6. 기존 기능·보이던 정보·들어오고 나가는 링크·기준일 같은 선택값이 그대로다.
+7. 검증은 모의 데이터가 아니라 실제 자료 전수 점검(`npm run boxes:check`·`diff:check`·`formulas:check`, 새 화면이면 그 화면 점검 추가)으로 하고 숫자를 보고한다. 사용자에게 오류를 찾아 달라고 하지 않는다.
+8. 새 유형의 화면 오류를 고치면 이 표에 한 줄 더한다.
 
 ## 비밀 값
 - `.env.local` 키: `DATA_GO_KR_API_KEY`, `BIZINFO_API_KEY`, `LAW_GO_KR_OC`. 절대 커밋하지 않는다. 코드·로그·PR에도 값을 적지 않는다.

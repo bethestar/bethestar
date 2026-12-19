@@ -11,6 +11,7 @@
     "boxes": "node --env-file=.env.local scripts/scan-law-boxes.mjs",
     "formulas:check": "node --env-file=.env.local --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-law-plain-formulas.mts",
     "boxes:check": "node --experimental-strip-types --no-warnings scripts/check-law-boxes.mts",
+    "diff:check": "node --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-law-diff.mts",
     "nts:fetch": "node --env-file=.env.local scripts/fetch-nts-rules.mjs",
     "nts:pdf": "node scripts/pdf-pages.mjs",
     "nts:office": "node scripts/fetch-nts-office-rules.mjs",
