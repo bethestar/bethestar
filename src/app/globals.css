@@ -148,6 +148,8 @@ body {
   .realty-print table {
     min-width: 0 !important;
     font-size: 9pt !important;
+    /* 긴 표(연도별 가격·건물 목록)는 쪽 사이에서 나눈다. 통째로 다음 쪽으로 밀리면 앞 쪽이 비었다. 줄(tr)은 쪼개지 않고 머리글 줄은 쪽마다 다시 나온다 */
+    break-inside: auto !important;
   }
   .realty-print th,
   .realty-print td {
