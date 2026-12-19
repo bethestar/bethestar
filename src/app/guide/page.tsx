@@ -7,7 +7,7 @@ export default function GuidePage() {
   return (
     <div className="mx-auto max-w-xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
       <h1 className="text-2xl font-bold text-gray-900">세무인 사용법</h1>
-      <p className="mt-1 text-sm text-gray-500">자주 쓰는 기능 네 가지를 30초 시연으로 보여 드려요.</p>
+      <p className="mt-1 text-sm text-gray-500">법령 읽기·계산·조회·묻고 답하기·놓치지 않기, 주요 기능을 시연으로 보여 드려요.</p>
       <div className="mt-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
         <DemoPlayer keyboard />
       </div>
