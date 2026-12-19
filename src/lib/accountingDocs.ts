@@ -1,0 +1,122 @@
+// 회계 메뉴(/accounting)에 원문을 싣는 회계기준·회계 법령.
+// 원문은 국가법령정보센터 Open API 로 서버가 받아 하루 캐시한다(현행본 자동 반영, 파일 저장 없음).
+//
+// 원문 게재 근거: 저작권법 제7조 — 법령(제1호), 국가의 고시(제2호)는 보호받지 않는다.
+// K-IFRS·일반기업회계기준·비영리조직회계기준·질의회신은 한국회계기준원(민간 사단법인)·IFRS 재단 저작물이라 여기 넣지 않는다.
+//
+// 법령ID·행정규칙ID와 근거 조문은 2026-12-20 korean-law 도구(국가법령정보센터 현행본)로 확인했다.
+//   - 중소기업회계기준: 상법 시행령 제15조제3호(외부감사 대상·공공기관이 아닌 회사), 법무부고시, 행정규칙ID 41522
+//   - 공익법인회계기준: 상속세 및 증여세법 제50조의4, 기획재정부고시, 행정규칙ID 61007
+//   - 공동주택 회계처리기준: 공동주택관리법 시행령 제27조제2항, 국토교통부고시, 행정규칙ID 54853
+//   - 공기업ㆍ준정부기관 회계사무규칙: 공공기관의 운영에 관한 법률 제39조제3항(규칙 제1조), 법령ID 010470
+//   - 의료기관 회계기준 규칙: 의료법 제62조(규칙 제1조), 법령ID 009552
+//   - 사회복지법인 및 사회복지시설 재무ㆍ회계 규칙: 사회복지사업법 제23조제4항 등(규칙 제1조), 법령ID 007338
+//   - 사학기관 재무ㆍ회계 규칙: 사립학교법 제32조ㆍ제33조ㆍ제51조(규칙 제1조), 법령ID 007332
+// 법인세법 시행령 제79조는 이 중 공기업ㆍ준정부기관 회계규칙(제3호)·상법 시행령 제15조제3호 기준(제4호)을 기업회계기준으로 본다.
+
+export type AccountingDocKind = "admrul" | "law";
+
+export interface AccountingDoc {
+  /** 주소에 쓰는 이름 (/accounting/<slug>) */
+  slug: string;
+  kind: AccountingDocKind;
+  /** 고시는 행정규칙ID(개정해도 같은 계보 번호), 부령은 법령ID */
+  id: string;
+  name: string;
+  /** 목록에 쓰는 짧은 이름 */
+  short: string;
+  /** 누가 쓰는지 한 줄 */
+  who: string;
+  /** 근거 조문 */
+  basis: string;
+}
+
+export interface AccountingGroup {
+  id: string;
+  label: string;
+  docs: AccountingDoc[];
+}
+
+export const ACCOUNTING_GROUPS: AccountingGroup[] = [
+  {
+    id: "standards",
+    label: "회계기준(고시)",
+    docs: [
+      {
+        slug: "sme",
+        kind: "admrul",
+        id: "41522",
+        name: "중소기업회계기준",
+        short: "중소기업회계기준",
+        who: "외부감사를 받지 않는 주식회사",
+        basis: "상법 시행령 제15조제3호",
+      },
+      {
+        slug: "public-interest",
+        kind: "admrul",
+        id: "61007",
+        name: "공익법인회계기준",
+        short: "공익법인회계기준",
+        who: "회계감사·결산서류 공시를 하는 공익법인",
+        basis: "상속세 및 증여세법 제50조의4",
+      },
+      {
+        slug: "apartment",
+        kind: "admrul",
+        id: "54853",
+        name: "공동주택 회계처리기준",
+        short: "공동주택 회계처리기준",
+        who: "회계감사를 받는 공동주택 관리주체",
+        basis: "공동주택관리법 시행령 제27조제2항",
+      },
+    ],
+  },
+  {
+    id: "rules",
+    label: "기관별 회계 규칙(법령)",
+    docs: [
+      {
+        slug: "public-corp",
+        kind: "law",
+        id: "010470",
+        name: "공기업ㆍ준정부기관 회계사무규칙",
+        short: "공기업·준정부기관 회계사무규칙",
+        who: "공기업·준정부기관",
+        basis: "공공기관의 운영에 관한 법률 제39조제3항",
+      },
+      {
+        slug: "medical",
+        kind: "law",
+        id: "009552",
+        name: "의료기관 회계기준 규칙",
+        short: "의료기관 회계기준 규칙",
+        who: "의료기관 개설자",
+        basis: "의료법 제62조",
+      },
+      {
+        slug: "social-welfare",
+        kind: "law",
+        id: "007338",
+        name: "사회복지법인 및 사회복지시설 재무ㆍ회계 규칙",
+        short: "사회복지법인·시설 재무·회계 규칙",
+        who: "사회복지법인·사회복지시설",
+        basis: "사회복지사업법 제23조제4항 등",
+      },
+      {
+        slug: "private-school",
+        kind: "law",
+        id: "007332",
+        name: "사학기관 재무ㆍ회계 규칙",
+        short: "사학기관 재무·회계 규칙",
+        who: "학교법인·사립학교",
+        basis: "사립학교법 제32조·제33조·제51조",
+      },
+    ],
+  },
+];
+
+export const ACCOUNTING_DOCS: AccountingDoc[] = ACCOUNTING_GROUPS.flatMap((g) => g.docs);
+
+export function findAccountingDoc(slug: string): AccountingDoc | undefined {
+  return ACCOUNTING_DOCS.find((d) => d.slug === slug);
+}

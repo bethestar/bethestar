@@ -158,6 +158,14 @@ export default function LawText({
   );
 }
 
+/**
+ * 법령ID(숫자 6자리)일 때만 조문 연혁·시행 예정 칩을 단다. 행정규칙(고시)은 "admrul-…" id 라
+ * 법령 연혁 API 로 조회할 수 없다 (회계 메뉴의 중소기업회계기준 등).
+ */
+function isLawId(id: string): boolean {
+  return /^\d+$/.test(id);
+}
+
 function Heading({ item }: { item: LawHeading }) {
   return <h2 className={`${HEADING_CLS[item.level] ?? HEADING_CLS[1]} mt-10 mb-4 first:mt-0`}>{item.text}</h2>;
 }
@@ -194,7 +202,7 @@ function Article({
           {item.label}
           {item.title && <span className="ml-1">({item.title})</span>}
         </a>
-        {doc.id && <UpcomingChip lawId={doc.id} anchor={item.anchor} />}
+        {isLawId(doc.id) && <UpcomingChip lawId={doc.id} anchor={item.anchor} />}
         <BookmarkStar
           item={{
             kind: "article",
@@ -205,7 +213,7 @@ function Article({
         />
         <MemoChip refKey={`${doc.id}:${item.anchor}`} label={item.label} />
         {precs && <PrecChip />}
-        {doc.id && <HistoryChip lawId={doc.id} anchor={item.anchor} />}
+        {isLawId(doc.id) && <HistoryChip lawId={doc.id} anchor={item.anchor} />}
         {doc.id && <QnaChip docId={doc.id} anchor={item.anchor} />}
       </h3>
       <MemoBox
@@ -213,7 +221,7 @@ function Article({
         title={`${doc.name} ${item.label}${item.title ? `(${item.title})` : ""}`}
         hash={item.anchor}
       />
-      {doc.id && <HistoryBox lawId={doc.id} anchor={item.anchor} label={item.label} />}
+      {isLawId(doc.id) && <HistoryBox lawId={doc.id} anchor={item.anchor} label={item.label} />}
       {doc.id && <QnaBox docId={doc.id} anchor={item.anchor} />}
       {/* 칩 바로 아래에 펼쳐 긴 조문에서도 누른 자리에서 바로 보이게 한다 */}
       {precs && <PrecBox target={precs.target} anchor={item.anchor} articleLabel={item.label} />}
