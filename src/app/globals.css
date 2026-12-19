@@ -156,6 +156,10 @@ body {
     padding-left: 0.35rem !important;
     padding-right: 0.35rem !important;
   }
+  /* 표 안에 표가 든 줄(건물 표의 층별 현황 펼침)은 길어서 통째로 넘기면 앞 쪽이 빈다: 그 줄만 쪼개도록 둔다 */
+  .realty-print tr:has(table) {
+    break-inside: auto !important;
+  }
   /* 지역 판정 상자는 쪽 사이에서 쪼개지지 않게 */
   .realty-print details {
     break-inside: avoid;
