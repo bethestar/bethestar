@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { calcCar, type CarInput } from "../src/lib/calc/carExpense.ts";
 import { calcSettle, defaultWorkMonths } from "../src/lib/calc/retireSettle.ts";
 import { calcAcq, houseRateBp, type AcqInput } from "../src/lib/calc/acquisitionTax.ts";
+import { calcCapitalGains, fullYears, type CgInput } from "../src/lib/calc/capitalGains.ts";
 import { calcHouseTax, calcLandTax, housePropTax, ageAt, yearsHeld, type HouseIn } from "../src/lib/calc/comprehensiveRealEstateTax.ts";
 
 const base: CarInput = { biz: "corp", car: "passenger", special: false, months: 12, insured: true, nth: 1, plate: "na", logPct: null, buy: null, lease: null, rent: null };
@@ -266,4 +267,80 @@ assert.equal(yearsHeld("2021-06-02", "2026-06-01"), 4);
   }
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건`);
+// ── 양도소득세 양도 시점 비교 (현행 §95 / 개정안 2223414 §95·§103·§104) ──
+const cg = (p: Partial<CgInput>): CgInput => ({ asset: "house1", price: 0, cost: 0, expense: 0, acq: "2016-01-01", resFrom: null, resTo: null, sharePct: 100, spouseCo: false, ...p });
+const cgRow = (i: CgInput, sale: string) => {
+  const r = calcCapitalGains(i, sale);
+  assert.ok(r.ok, r.error);
+  return [r.holdYears, r.resYears, r.gain, r.ratePct, r.ded, r.basic, r.base, r.tax, r.local];
+};
+{
+  // 만 연수: 2020-03-15 취득 → 2023-03-14 2년, 2023-03-15 3년. 2012-02-29 → 2015-02-28 3년
+  assert.equal(fullYears("2020-03-15", "2023-03-14"), 2);
+  assert.equal(fullYears("2020-03-15", "2023-03-15"), 3);
+  assert.equal(fullYears("2012-02-29", "2015-02-28"), 3);
+  // 2025-02-28 취득 → 기산일 3-1 → 3년 만료 2028-02-29(윤년), 2028-02-28은 2년
+  assert.equal(fullYears("2025-02-28", "2028-02-28"), 2);
+  assert.equal(fullYears("2025-02-28", "2028-02-29"), 3);
+}
+{
+  // 1세대 1주택 25억, 취득 9억, 경비 3천만, 2016.6.1 취득, 2020.6.1부터 거주
+  // 차익 15.7억 × (25억 − 12억)/25억 = 8.164억
+  // 2027.12.31: 보유 11년 40% + 거주 7년 28% = 68% → 15.7억 × 68% × 0.52 = 555,152,000
+  //   소득 261,248,000 − 250만 = 258,748,000 → 3,706만 + (258,748,000 − 1.5억) × 38% = 78,384,240, 지방 7,838,424
+  // 2028.12.31: 보유 12년 20% + 거주 8년 48% = 68% (같은 세액)
+  // 2029.12.31: 거주 9년 72% → 15.7억 × 72% = 11.304억 > 한도 10억(개정안 §95⑤, 안분 전 적용) → 10억 × 0.52 = 5.2억
+  //   과세표준 816,400,000 − 520,000,000 − 2,500,000 = 293,900,000 → 3,706만 + 143,900,000 × 38% = 91,742,000
+  const i = cg({ price: 2_500_000_000, cost: 900_000_000, expense: 30_000_000, acq: "2016-06-01", resFrom: "2020-06-01" });
+  assert.deepEqual(cgRow(i, "2027-12-31"), [11, 7, 816_400_000, 68, 555_152_000, 2_500_000, 258_748_000, 78_384_240, 7_838_424]);
+  assert.deepEqual(cgRow(i, "2028-12-31"), [12, 8, 816_400_000, 68, 555_152_000, 2_500_000, 258_748_000, 78_384_240, 7_838_424]);
+  assert.deepEqual(cgRow(i, "2029-12-31"), [13, 9, 816_400_000, 72, 520_000_000, 2_500_000, 293_900_000, 91_742_000, 9_174_200]);
+}
+{
+  // 1세대 1주택 20억인데 거주 1년: 2027 표 1 보유 9년 18%, 2028 보유 10년 10%(거주 0 vs 보유 10% 중 높은 것), 2029 0%
+  // 차익 12억 × 8억/20억 = 4.8억 → 2029 과세표준 4.775억 → 9,406만 + 1.775억 × 40% = 165,060,000
+  const i = cg({ price: 2_000_000_000, cost: 800_000_000, acq: "2018-01-10", resFrom: "2018-01-10", resTo: "2019-05-01" });
+  assert.deepEqual(cgRow(i, "2027-12-31").slice(3, 5), [18, 86_400_000]);
+  assert.deepEqual(cgRow(i, "2028-12-31").slice(3, 5), [10, 48_000_000]);
+  assert.deepEqual(cgRow(i, "2029-12-31").slice(3, 8), [0, 0, 2_500_000, 477_500_000, 165_060_000]);
+}
+{
+  // 1세대 1주택 15억, 거주 12년 이상: 공제 80%·장기거주주택 기본공제 2,500만(개정안 §103①단서)
+  // 차익 9.8억 × 0.2 = 1.96억, 공제 1.568억 → 소득 3,920만 − 2,500만 = 1,420만 → 84만 + 20만 × 15% = 870,000
+  const i = cg({ price: 1_500_000_000, cost: 500_000_000, expense: 20_000_000, acq: "2015-03-15", resFrom: "2015-03-15" });
+  for (const d of ["2027-12-31", "2028-12-31", "2029-12-31"]) assert.deepEqual(cgRow(i, d).slice(3), [80, 156_800_000, 25_000_000, 14_200_000, 870_000, 87_000]);
+  // 공동 50%(배우자 아님) 18억: 기본공제 2,500만 × 50% = 1,250만(개정안 §103④)
+  const j = cg({ price: 1_800_000_000, cost: 400_000_000, acq: "2013-01-01", resFrom: "2013-01-01", sharePct: 50 });
+  assert.equal(calcCapitalGains(j, "2029-12-31").basic, 12_500_000);
+  assert.equal(calcCapitalGains({ ...j, sharePct: 5 }, "2029-12-31").basic, 2_500_000); // 2,500만 × 5% = 125만 < 250만 → 250만
+  assert.equal(calcCapitalGains({ ...j, spouseCo: true }, "2029-12-31").basic, 25_000_000);
+  // 12억 이하는 비과세
+  assert.equal(calcCapitalGains(cg({ price: 1_100_000_000, cost: 300_000_000 }), "2028-06-30").exempt, true);
+}
+{
+  // 그 밖의 주택 100억, 2005년 취득·계속 거주: 2028 한도 20억, 2029 한도 10억 (개정안 §95⑤)
+  // 차익 90억: 2027 30% = 27억, 2028 max(거주 23년 30%, 보유 15%) = 27억 → 20억, 2029 거주 30% = 27억 → 10억
+  const i = cg({ asset: "house", price: 10_000_000_000, cost: 1_000_000_000, acq: "2005-01-01", resFrom: "2005-01-01" });
+  assert.equal(calcCapitalGains(i, "2027-12-31").ded, 2_700_000_000);
+  assert.equal(calcCapitalGains(i, "2028-12-31").ded, 2_000_000_000);
+  assert.equal(calcCapitalGains(i, "2029-12-31").ded, 1_000_000_000);
+}
+{
+  // 비사업용 토지 5억, 취득 2억, 2015.7.1 취득 (지방소득세는 2028년에도 현행 지방세법 8호 표: 520.6만 + 1.475억 × 4.8% = 12,286,000)
+  // 2027: 보유 12년 24% → 7,200만, 과세표준 2.255억 → 5,206만 + 7,550만 × 48% = 88,300,000
+  // 2028: 공제 없음, 과세표준 2.975억 → 6,706만 + 1.475억 × 58% = 152,610,000
+  const i = cg({ asset: "landNb", price: 500_000_000, cost: 200_000_000, acq: "2015-07-01" });
+  assert.deepEqual(cgRow(i, "2027-12-31").slice(3, 8), [24, 72_000_000, 2_500_000, 225_500_000, 88_300_000]);
+  assert.deepEqual(cgRow(i, "2028-12-31").slice(3, 9), [0, 0, 2_500_000, 297_500_000, 152_610_000, 12_286_000]);
+}
+{
+  // 단기 보유 주택: 2026.6.15 취득, 2027.3.1 양도(1년 미만) → 7억 − 6억 = 1억 − 250만 = 9,750만 × 70% = 68,250,000
+  // 2028.3.1(1년 이상 2년 미만) 60% = 58,500,000
+  const i = cg({ asset: "house", price: 700_000_000, cost: 600_000_000, acq: "2026-06-15" });
+  assert.equal(calcCapitalGains(i, "2027-03-01").tax, 68_250_000);
+  assert.equal(calcCapitalGains(i, "2028-03-01").tax, 58_500_000);
+  // 상속받은 주택: 피상속인이 2010년 취득 → 단기 세율 없음(§104②1호). 1억 − 250만 = 9,750만 → 1,536만 + 950만 × 35% = 18,685,000
+  assert.equal(calcCapitalGains({ ...i, inheritAcq: "2010-01-01" }, "2027-03-01").tax, 18_685_000);
+}
+
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 양도세 시점 비교 7건`);
