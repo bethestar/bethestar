@@ -141,4 +141,21 @@ body {
   figure, table, tr {
     break-inside: avoid;
   }
+  /* 부동산 정보(RealtyShell): 화면용 표 최소 너비(가로 스크롤)를 풀어 A4 폭에 맞추고, 칸이 잘리지 않게 한다 */
+  .realty-print .overflow-x-auto {
+    overflow: visible !important;
+  }
+  .realty-print table {
+    min-width: 0 !important;
+    font-size: 9pt !important;
+  }
+  .realty-print th,
+  .realty-print td {
+    padding-left: 0.35rem !important;
+    padding-right: 0.35rem !important;
+  }
+  /* 지역 판정 상자는 쪽 사이에서 쪼개지지 않게 */
+  .realty-print details {
+    break-inside: avoid;
+  }
 }
