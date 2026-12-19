@@ -9,6 +9,7 @@ const SEEN_KEY = "semuin-guide-seen-v1";
 
 /**
  * 홈 맨 위 한 줄 안내 — 처음 온 브라우저에서만 보인다.
+ * 끈 뒤에는 그 자리 오른쪽에 작은 "시연 다시 보기" 글자 버튼만 남는다(메뉴에는 넣지 않음, 사용자 요청 2026-12-19).
  * [시연 보기]를 누르면 PC는 가운데 창, 폰은 아래에서 올라오는 시트로 시연(장 4개)을 띄운다.
  */
 const SEEN_EVENT = "semuin-guide-seen";
@@ -68,33 +69,48 @@ export default function FirstVisitGuide() {
     };
   }, [open]);
 
-  if (!show) return null;
-
   return (
     <>
-      <div className="mb-5 flex items-center gap-3 rounded-2xl border border-brand-100 bg-brand-50/60 px-4 py-3">
-        <p className="min-w-0 flex-1 text-sm text-gray-800">
-          <span className="font-semibold text-gray-900">세무인 처음이세요?</span>{" "}
-          <span className="hidden sm:inline">법령 읽기부터 계산·질문·개정 알림까지 </span>주요 기능을 시연으로 보여 드려요.
-        </p>
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="min-h-9 shrink-0 rounded-xl bg-brand-600 px-3.5 text-sm font-semibold text-white hover:bg-brand-700"
-        >
-          시연 보기
-        </button>
-        <button
-          type="button"
-          onClick={dismiss}
-          aria-label="안내 닫기"
-          className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-white hover:text-gray-700"
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
-      </div>
+      {show ? (
+        <div className="mb-5 flex items-center gap-3 rounded-2xl border border-brand-100 bg-brand-50/60 px-4 py-3">
+          <p className="min-w-0 flex-1 text-sm text-gray-800">
+            <span className="font-semibold text-gray-900">세무인 처음이세요?</span>{" "}
+            <span className="hidden sm:inline">법령 읽기부터 계산·질문·개정 알림까지 </span>주요 기능을 시연으로 보여 드려요.
+          </p>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="min-h-9 shrink-0 rounded-xl bg-brand-600 px-3.5 text-sm font-semibold text-white hover:bg-brand-700"
+          >
+            시연 보기
+          </button>
+          <button
+            type="button"
+            onClick={dismiss}
+            aria-label="안내 닫기"
+            className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-white hover:text-gray-700"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+      ) : (
+        // 안내를 끈 뒤(또는 다시 오는 사람): 메뉴 대신 홈 오른쪽 위 작은 글자 버튼으로 같은 시연을 다시 연다
+        <div className="-mt-1 mb-2 flex justify-end sm:-mt-3">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-gray-500 hover:bg-gray-50 hover:text-brand-700"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M10 8.5v7l5.5-3.5z" fill="currentColor" stroke="none" />
+            </svg>
+            시연 다시 보기
+          </button>
+        </div>
+      )}
 
       {open &&
         createPortal(
