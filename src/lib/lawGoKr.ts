@@ -1487,17 +1487,18 @@ async function resolveAdmRuleNow(serial: string, title: string): Promise<AdmRule
  * 행정규칙 현행본 본문을 법령 화면(LawText)이 그리는 꼴로 (회계 메뉴의 중소기업회계기준 등).
  * 행정규칙ID(LID)로 조회하면 개정·재고시가 있어도 현행본이 온다(2026-12-20 노트북 실호출: 41522·61007·54853 현행여부 Y).
  * 메모리 → 데이터 캐시(하루) → 영구 저장소 → 법제처 순서는 getLawDocument 와 같다.
+ * 저장하는 것은 원문이 아니라 읽은 결과라, lib/admRuleDoc 의 나누는 규칙을 바꾸면 세 키의 버전(v2)을 함께 올린다.
  */
 export type { AdmRuleDocument };
 export function getAdmRuleDocument(admRuleId: string): Promise<AdmRuleDocument> {
-  return cached(`admrul-doc:${admRuleId}`, DAY, () => admRuleDocShared(admRuleId));
+  return cached(`admrul-doc-v2:${admRuleId}`, DAY, () => admRuleDocShared(admRuleId));
 }
 
 const admRuleDocShared = unstable_cache(
   async (admRuleId: string): Promise<AdmRuleDocument> => {
     const load = async () => parseAdmRuleDocument(await drf("lawService.do", { target: "admrul", LID: admRuleId }), admRulePublicUrl);
-    return lawStoreConfigured() ? storedOrFetch(`admrul-doc-v1-${admRuleId}`, load) : load();
+    return lawStoreConfigured() ? storedOrFetch(`admrul-doc-v2-${admRuleId}`, load) : load();
   },
-  ["law-go-kr", "admrul-doc", "v1"],
+  ["law-go-kr", "admrul-doc", "v2"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );
