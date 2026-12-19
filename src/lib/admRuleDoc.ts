@@ -67,7 +67,8 @@ interface Mark {
  * - 항: 다음 차례 원문자(처음은 ①)
  * - 호: 다음 차례 "n." (처음은 "1."). 앞이 숫자이거나 "2018. 1." 같은 날짜면 호가 아니다. 뒤에 글자나 공백이 와야 한다.
  *   첫 "1."은 문장 끝(".", ":", ")", 공백) 뒤에서만 시작한다.
- * - 목: 지금 호 안에서 다음 차례 "가." (처음은 "가."). 뒤에 공백이 와야 한다. 첫 "가."는 문장 끝·공백 뒤에서만 시작한다.
+ * - 목: 지금 호 안에서 다음 차례 "가." (처음은 "가."). 뒤에 공백이 와야 한다. 첫 "가."는 문장 끝·공백 뒤이거나,
+ *   앞 낱말에 붙어 있으면 같은 호 안에 "나. "가 이어 나올 때만 시작한다.
  *   "가. 사업수익나. 사업비용"처럼 앞 글자가 한글이어도 차례가 맞으면 나눈다.
  */
 export function findMarks(text: string): Mark[] {
@@ -76,6 +77,14 @@ export function findMarks(text: string): Mark[] {
   let ho = 0;
   let mok = 0;
   const startOk = (i: number) => i === 0 || /[.:)\]\s」』]/.test(text[i - 1]);
+  // 공동주택 회계처리기준처럼 "1. 지출결의서가. 지출결의서의 …나. 참고란에는 …" — 첫 "가."가 앞 낱말에 붙어 있으면
+  // 같은 호 안(다음 호·항 번호 전)에 "나. "가 이어 나올 때만 목으로 본다 ("평가. " 같은 낱말 끝과 구별).
+  const mokFollows = (i: number) => {
+    const rest = text.slice(i + 2);
+    const stops = [rest.indexOf(`${ho + 1}.`), CIRCLED[hang] ? rest.indexOf(CIRCLED[hang]) : -1].filter((x) => x >= 0);
+    const scope = stops.length ? rest.slice(0, Math.min(...stops)) : rest;
+    return /나\.\s/.test(scope);
+  };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     // 항
@@ -104,7 +113,7 @@ export function findMarks(text: string): Mark[] {
     }
     // 목
     const nextMok = MOK[mok];
-    if (ho > 0 && nextMok && ch === nextMok && text[i + 1] === "." && /\s/.test(text[i + 2] ?? "") && (mok > 0 || startOk(i))) {
+    if (ho > 0 && nextMok && ch === nextMok && text[i + 1] === "." && /\s/.test(text[i + 2] ?? "") && (mok > 0 || startOk(i) || mokFollows(i))) {
       mok += 1;
       marks.push({ at: i, depth: 2, hang: hang || undefined, ho, mok });
       i += 1;
