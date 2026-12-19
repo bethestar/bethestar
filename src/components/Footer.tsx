@@ -47,6 +47,11 @@ export default function Footer() {
             <ul className="space-y-2 text-sm">
               {/* 공지사항·자주 묻는 질문은 내용이 생기면 페이지와 함께 다시 넣는다(없는 주소라 404였음) */}
               <li>
+                <Link href="/guide" className="hover:text-brand-700 transition-colors">
+                  사용법
+                </Link>
+              </li>
+              <li>
                 <a href="mailto:semuin.help@gmail.com" className="hover:text-brand-700 transition-colors">
                   문의하기
                 </a>
