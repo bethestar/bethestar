@@ -261,6 +261,11 @@ export default function CapitalGainsCalc() {
           })}
         </div>
         <p className="mt-2 text-xs text-gray-400">양도소득세 + 지방소득세. 칸을 누르면 아래에 계산 과정이 나옵니다.</p>
+        {isHouse && (
+          <p className="mt-1 text-xs leading-relaxed text-gray-400">
+            2028년부터 공제 한도(2028년 20억원, 2029년부터 10억원)는 한 사람이 한 해에 받는 합계 기준입니다. 같은 해에 주택을 두 채 이상 팔면 공제가 이 결과보다 줄 수 있습니다(개정안 §95⑤).
+          </p>
+        )}
 
         {okCols.some((c) => !c.exempt) && (
           <div className="mt-4 -mx-1 overflow-x-auto">
