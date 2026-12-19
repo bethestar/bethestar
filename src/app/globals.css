@@ -160,6 +160,17 @@ body {
   .realty-print tr:has(table) {
     break-inside: auto !important;
   }
+  /* 합계 줄(tfoot)은 쪽마다 반복되면 첫 쪽의 한 필지 값이 합계처럼 읽힌다: 표 끝에 한 번만 */
+  .realty-print tfoot {
+    display: table-row-group;
+  }
+  /* 화면용 아래 여백·화면 높이 채우기가 남으면 끝에 머리글만 있는 빈 쪽이 붙는다 */
+  .realty-print {
+    padding-bottom: 0 !important;
+  }
+  html:has(.realty-print) body {
+    min-height: 0 !important;
+  }
   /* 지역 판정 상자는 쪽 사이에서 쪼개지지 않게 */
   .realty-print details {
     break-inside: avoid;
