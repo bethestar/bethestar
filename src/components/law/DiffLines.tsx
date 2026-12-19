@@ -6,6 +6,8 @@ import { BoxTable, FormulaBox } from "./LawLineText";
 // 글은 지운 글 빨강 취소선·넣은 글 초록, 표·계산식·산식 이미지는 법령 본문과 같은 부품으로 통째로 그린다.
 
 const INDENT = ["", "pl-5", "pl-10"];
+// 표·계산식은 폰에서 들여 쓰지 않는다. 연혁 상자 안은 본문보다 좁아 들여 쓰면 표 오른쪽이 잘린다.
+const BLOCK_INDENT = ["", "sm:pl-5", "sm:pl-10"];
 
 function Block({ b }: { b: DiffBlock }) {
   if (b.kind === "table") return <BoxTable lines={b.lines} />;
@@ -19,11 +21,12 @@ export default function DiffLines({ lines }: { lines: DiffLine[] }) {
       {lines.map((l, i) => {
         const indent = INDENT[l.depth] ?? "";
         if (l.block) {
-          if (l.kind === "same") return <div key={i} className={indent}><Block b={l.block} /></div>;
+          const bIndent = BLOCK_INDENT[l.depth] ?? "";
+          if (l.kind === "same") return <div key={i} className={bIndent}><Block b={l.block} /></div>;
           const del = l.kind === "del";
           return (
-            <div key={i} className={indent}>
-              <div className={`rounded-lg border-l-4 pl-2 ${del ? "border-rose-300 opacity-70" : "border-emerald-400"}`}>
+            <div key={i} className={bIndent}>
+              <div className={`rounded-lg border-l-2 pl-1.5 sm:border-l-4 sm:pl-2 ${del ? "border-rose-300 opacity-70" : "border-emerald-400"}`}>
                 <p className={`text-[11px] font-semibold ${del ? "text-rose-600" : "text-emerald-700"}`}>{del ? "개정 전 (삭제)" : "개정 후 (추가)"}</p>
                 <Block b={l.block} />
               </div>

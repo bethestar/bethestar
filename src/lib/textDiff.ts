@@ -3,7 +3,7 @@
 // 선 문자 표·계산식 상자·산식 이미지는 글자 단위로 비교하지 않는다(줄마다 쪼개져 표가 깨진다).
 // 한 덩어리(block)로 보고, 같으면 그대로, 다르면 개정 전 덩어리(삭제)와 개정 후 덩어리(추가)를 통째로 보인다.
 
-import { splitBoxTables, type LawFig, type LawSegment } from "./lawBox";
+import { looksLikeTable, parseTableGrid, splitBoxTables, type LawFig, type LawSegment } from "./lawBox";
 
 export type DiffPart = { t: "same" | "add" | "del"; s: string };
 /** 표·계산식·산식 이미지 덩어리. 화면은 법령 본문과 같은 부품(BoxTable·FormulaBox·FigureImage)으로 그린다. */
@@ -18,8 +18,19 @@ export const AMEND_NOTE = /\s*<(?:개정|신설|전문개정|본조신설|제목
 /** 비교할 조문 줄: 화면에 보이는 글(조 머리말을 뗀 글)과 산식 이미지 자리. */
 export type LawDiffInput = { depth: number; text: string; figs?: LawFig[] };
 
-/** 덩어리를 견줄 열쇠. 판마다 표 테두리 폭·칸 맞춤 공백이 달라서 띄어쓰기·선 문자는 뺀다. */
-const blockKey = (b: DiffBlock) => `\u0000${b.kind}|${b.lines.join("").replace(/[\s\u2500-\u257F]/g, "")}`;
+/**
+ * 덩어리를 견줄 열쇠. 판마다 표 테두리 폭·칸 맞춤 공백이 달라서 띄어쓰기·선 문자는 뺀다.
+ * 표는 칸을 읽어 칸 글자끼리 견준다. 원문 상자는 칸 안 줄바꿈 자리가 판마다 달라
+ * 줄을 그대로 이어 붙이면 같은 표도 다른 글이 된다(소득세법 시행령 제167조의3 "분 당구"/"분당구").
+ */
+const squash = (s: string) => s.replace(/[\s\u2500-\u257F]/g, "");
+function blockKey(b: DiffBlock): string {
+  if (b.kind === "table" && looksLikeTable(b.lines)) {
+    const rows = parseTableGrid(b.lines);
+    if (rows) return `\u0000grid|${rows.map((r) => r.map((c) => `${c.rowSpan}x${c.colSpan}:${squash(c.text)}`).join("|")).join("/")}`;
+  }
+  return `\u0000${b.kind}|${squash(b.lines.join(""))}`;
+}
 
 /** 줄을 글 조각·덩어리 조각으로 편다. 개정 표시는 글 조각에서만 뺀다(산식 이미지 자리가 글 끝에서 센 줄 수라서). */
 export function expandLawLines(lines: LawDiffInput[], stripNotes = true): Line[] {
@@ -188,7 +199,12 @@ export function diffLines(before: Line[], after: Line[]): DiffLine[] {
         // 덩어리는 낱말 비교를 하지 않는다. 같은 자리의 개정 전 덩어리를 먼저(삭제), 개정 후 덩어리를 뒤에(추가) 둔다.
         let k = d;
         while (k < dels.length && !dels[k].block) k++;
-        if (k < dels.length) for (; d <= k; d++) pushDel(dels[d]);
+        if (k < dels.length) {
+          for (; d < k; d++) pushDel(dels[d]);
+          // 개정 전·후 덩어리는 같은 들여쓰기로 나란히 둔다(판마다 줄 깊이가 달라 왼쪽이 어긋나지 않게).
+          pushDel({ ...dels[d], depth: add.depth });
+          d++;
+        }
         out.push({ depth: add.depth, kind: "add", parts: [], block: add.block });
         continue;
       }
