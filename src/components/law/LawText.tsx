@@ -13,7 +13,6 @@ import { BookmarkScope, BookmarkStar } from "@/components/bookmark/Bookmarks";
 import { PrintPickBox, PrintPickProvider } from "./PrintPick";
 import { HistoryBox, HistoryChip } from "./ArticleHistory";
 import { QnaBox, QnaChip } from "./ArticleQna";
-import UpcomingChip from "./changes/UpcomingChip";
 import { HideWhenSide, SideLayout, SideTocButton, SideViewToggle } from "./SideView";
 import { MemoBox, MemoChip, MemoGate, MemoOnlyToggle, MemoScope } from "@/components/memo/ArticleMemos";
 import LawAddenda, { ADDENDA_ANCHOR } from "./LawAddenda";
@@ -194,7 +193,6 @@ function Article({
           {item.label}
           {item.title && <span className="ml-1">({item.title})</span>}
         </a>
-        {doc.id && <UpcomingChip lawId={doc.id} anchor={item.anchor} />}
         <BookmarkStar
           item={{
             kind: "article",

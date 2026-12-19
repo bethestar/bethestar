@@ -208,12 +208,7 @@ export function LawChangeItems({ today, recent, upcoming }: { today: string; rec
   return (
     <div className="lg:grid lg:grid-cols-2 lg:gap-x-10">
       <div className="pt-3">
-        <div className="flex items-baseline justify-between">
-          <Label>곧 시행</Label>
-          <Link href="/tax/changes" className="text-xs text-gray-500 hover:text-brand-700">
-            시행 일정 전체 →
-          </Link>
-        </div>
+        <Label>곧 시행</Label>
         {groups.length === 0 ? (
           <Empty>앞으로 {UPCOMING_DAYS}일 안에 시행되는 개정이 없어요.</Empty>
         ) : (
