@@ -6,7 +6,7 @@
 // 실행: npm run diff:check   (Node 22 이상, 인터넷 필요 없음)
 import { readFileSync } from "node:fs";
 import { diffLawLines, sameLawLines, type DiffLine } from "../src/lib/textDiff.ts";
-import { isWide } from "../src/lib/lawBox.ts";
+import { isWide, parseTableGrid } from "../src/lib/lawBox.ts";
 
 const BOX = /[\u2500-\u257F]/;
 const boxes: { name: string; jo: string; lines: string[] }[] = JSON.parse(readFileSync("data/law-boxes.json", "utf8"));
@@ -64,6 +64,25 @@ function box(widths: number[], rows: string[][][]): string {
   const t = (b: string) => [{ depth: 0, text: `① 다음 표에 따른다.\n${b}` }];
   check("줄바꿈 자리만 다른 지역 표", diffLawLines(t(before), t(after)), "same");
   check("지역이 실제로 바뀐 표", diffLawLines(t(before), t(after.replace("과천시", "광명시"))), "changed");
+}
+
+// 실제 원문(소득세법 시행령 제167조의3 2026. 2. 27. 판, MST 283631): "분" 뒤가 4칸 빈 줄. 칸 글자가 "분당구"로 붙어야 한다.
+{
+  const old = [
+    "┌───────┬──────────────────────────────┐",
+    "│1. 서울특별시 │성동구, 마포구, 강동구, 영등포구, 양천구, 동작구, 광진구, 중│",
+    "│              │구, 종로구, 서대문구, 강서구, 노원구, 성북구, 구로구, 동대문│",
+    "│              │구, 관악구, 은평구, 중랑구, 금천구, 강북구, 도봉구          │",
+    "├───────┼──────────────────────────────┤",
+    "│2. 경기도     │수원시 장안구ㆍ팔달구ㆍ영통구, 성남시 수정구ㆍ중원구ㆍ분    │",
+    "│              │당구, 안양시 동안구, 과천시, 용인시 수지구, 광명시, 하남시, │",
+    "│              │의왕시                                                      │",
+    "└───────┴──────────────────────────────┘",
+  ];
+  const cells = (parseTableGrid(old) ?? []).flat().map((c) => c.text);
+  counts.cases++;
+  if (!cells.some((t) => t.includes("분당구")) || cells.some((t) => t.includes("분 당구")) || !cells.some((t) => t.includes("중구, 종로구")))
+    leaks.push(`제167조의3 2026.2.27. 지역 표 칸 글자: ${cells.join(" / ").slice(0, 120)}`);
 }
 
 console.log(`상자 ${boxes.length}개 · 비교 ${counts.cases}건 (같음 ${counts.same} · 바뀜 ${counts.changed})`);
