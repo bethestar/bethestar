@@ -141,4 +141,38 @@ body {
   figure, table, tr {
     break-inside: avoid;
   }
+  /* 부동산 정보(RealtyShell): 화면용 표 최소 너비(가로 스크롤)를 풀어 A4 폭에 맞추고, 칸이 잘리지 않게 한다 */
+  .realty-print .overflow-x-auto {
+    overflow: visible !important;
+  }
+  .realty-print table {
+    min-width: 0 !important;
+    font-size: 9pt !important;
+    /* 긴 표(연도별 가격·건물 목록)는 쪽 사이에서 나눈다. 통째로 다음 쪽으로 밀리면 앞 쪽이 비었다. 줄(tr)은 쪼개지 않고 머리글 줄은 쪽마다 다시 나온다 */
+    break-inside: auto !important;
+  }
+  .realty-print th,
+  .realty-print td {
+    padding-left: 0.35rem !important;
+    padding-right: 0.35rem !important;
+  }
+  /* 표 안에 표가 든 줄(건물 표의 층별 현황 펼침)은 길어서 통째로 넘기면 앞 쪽이 빈다: 그 줄만 쪼개도록 둔다 */
+  .realty-print tr:has(table) {
+    break-inside: auto !important;
+  }
+  /* 합계 줄(tfoot)은 쪽마다 반복되면 첫 쪽의 한 필지 값이 합계처럼 읽힌다: 표 끝에 한 번만 */
+  .realty-print tfoot {
+    display: table-row-group;
+  }
+  /* 화면용 아래 여백·화면 높이 채우기가 남으면 끝에 머리글만 있는 빈 쪽이 붙는다 */
+  .realty-print {
+    padding-bottom: 0 !important;
+  }
+  html:has(.realty-print) body {
+    min-height: 0 !important;
+  }
+  /* 지역 판정 상자는 쪽 사이에서 쪼개지지 않게 */
+  .realty-print details {
+    break-inside: avoid;
+  }
 }

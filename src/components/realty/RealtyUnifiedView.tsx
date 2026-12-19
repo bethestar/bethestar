@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { useSearchParams } from "next/navigation";
+import PrintButton, { PrintNote } from "@/components/PrintButton";
 import RealtyShell, { Empty, Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import BuildingSection from "@/components/realty/BuildingSection";
 import DateField from "@/components/realty/DateField";
@@ -17,6 +18,9 @@ import { growthManagementArea, natureConservationArea } from "@/lib/realty/capit
 import { transferRateView } from "@/lib/realty/transferRates";
 import { speculationArea } from "@/lib/realty/speculation";
 import { overheatArea } from "@/lib/realty/overheat";
+
+/** 인쇄물 머리글 출처(화면 맨 아래 출처 문단과 같은 기관) */
+const PRINT_SOURCE = "국토교통부 공시가격·토지대장·건축물대장, 국세청 기준시가";
 
 /** /realty?pnu=…&date=2024-05-01&dong=101&ho=1203&cdong=&cfloor=3&cho=301 */
 export default function RealtyUnifiedView() {
@@ -66,6 +70,7 @@ export default function RealtyUnifiedView() {
     <RealtyShell current="all" pnu={pnu} address={land.address} date={asOf}>
       <SourceNote source={land.source} message={land.message} />
 
+      <PrintNote source={PRINT_SOURCE} />
       <section className="mt-5 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
@@ -74,7 +79,8 @@ export default function RealtyUnifiedView() {
               {land.address} <span className="ml-1">{map.button}</span>
             </h2>
           </div>
-          <div className="print:hidden">
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <PrintButton fileName={`부동산정보_${land.address}`.replace(/\s+/g, "_")} className="py-1.5" />
             <form method="get" className="flex flex-wrap items-center gap-2 text-sm">
               {[...keep].map(([k, v]) => (k !== "date" ? <input key={k} type="hidden" name={k} value={v} /> : null))}
               <span className="flex items-center gap-2 text-gray-600">
@@ -227,7 +233,8 @@ function TransferRatesCard({ keep, sale, today, acq, asset, live }: { keep: URLS
   const v = acq ? transferRateView({ acq, sale, housing, liveYears: housing ? live : undefined }) : null;
   const pct = (n: number | null | undefined) => (n === null || n === undefined ? "-" : `${n}%`);
   return (
-    <Card title="양도소득세율·장기보유특별공제율">
+    // 취득일을 넣지 않았으면 계산 결과가 없으니 인쇄물에서 뺀다(안내 문구만 남는 빈 카드)
+    <Card title="양도소득세율·장기보유특별공제율" className={v ? "" : "print:hidden"}>
       <form method="get" className="flex flex-wrap items-center gap-2 text-sm print:hidden">
         {[...keep].map(([k, val]) => (!["acq", "asset", "live"].includes(k) ? <input key={k} type="hidden" name={k} value={val} /> : null))}
         <span className="flex items-center gap-2 text-gray-600">
@@ -249,6 +256,13 @@ function TransferRatesCard({ keep, sale, today, acq, asset, live }: { keep: URLS
           계산
         </button>
       </form>
+      {/* 입력 칸은 종이에서 빠지므로 넣은 값을 한 줄로 남긴다 */}
+      {v && (
+        <p className="hidden text-[9pt] text-gray-600 print:block">
+          취득일 {fmt(acq)} · {housing ? "주택(딸린 토지 포함)" : "주택 외 토지·건물"}
+          {housing && live !== undefined ? ` · 거주 ${live}년` : ""}
+        </p>
+      )}
       {!acq ? (
         <p className="mt-3 text-sm text-gray-600">취득일을 넣으면 양도일({fmt(sale)}{sale === today ? ", 오늘" : ", 기준일"}) 기준 보유기간과 적용 세율·공제율을 보여 줍니다.</p>
       ) : !v ? (
@@ -279,9 +293,9 @@ function TransferRatesCard({ keep, sale, today, acq, asset, live }: { keep: URLS
   );
 }
 
-function Card({ title, href, children }: { title: string; href?: string; children: React.ReactNode }) {
+function Card({ title, href, className = "", children }: { title: string; href?: string; className?: string; children: React.ReactNode }) {
   return (
-    <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+    <section className={`mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 ${className}`}>
       <div className="mb-2 flex items-center justify-between gap-3">
         <h3 className="text-base font-bold text-gray-900">{title}</h3>
         {href && (
