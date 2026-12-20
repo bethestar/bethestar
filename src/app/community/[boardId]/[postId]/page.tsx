@@ -15,7 +15,8 @@ import { checkRuleRefs, getRefFinder } from "@/lib/communityLawCatalog";
 export async function generateMetadata({ params }: { params: Promise<{ postId: string }> }) {
   const { postId } = await params;
   const post = await getPost(postId);
-  return { title: post ? `${post.title} | 세무인 커뮤니티` : "커뮤니티 | 세무인" };
+  // 글 화면은 본문이 회원 전용이라 검색에 올리지 않는다 (게시판 목록만 올린다).
+  return { title: post ? `${post.title} | 세무인 커뮤니티` : "커뮤니티 | 세무인", robots: { index: false } };
 }
 
 export default async function PostPage({ params }: { params: Promise<{ boardId: string; postId: string }> }) {
@@ -73,7 +74,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
         </p>
         <h1 className="mt-1 text-2xl font-extrabold leading-snug text-gray-900">{post.title}</h1>
         <p className="mt-2 text-sm text-gray-500">
-          {post.authorName} · {post.authorRole} · {post.createdAt}
+          {post.authorName}{post.authorRole && <> · {post.authorRole}</>} · {post.createdAt}
           {post.edited && <span className="ml-1 text-gray-400">(수정됨)</span>}
         </p>
         {membersOnly ? (

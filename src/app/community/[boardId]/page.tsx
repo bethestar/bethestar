@@ -16,7 +16,10 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ boardId: string }> }) {
   const { boardId } = await params;
   const board = communityCategories.find((c) => c.id === boardId);
-  return { title: board ? `${board.label} | 세무인 커뮤니티` : "커뮤니티 | 세무인" };
+  const title = board ? `${board.label} | 세무인 커뮤니티` : "커뮤니티 | 세무인";
+  // 로그아웃 방문자에게 목록이 안 보이는 게시판(구인·구직, 세무사 전용)은 검색에 올리지 않는다.
+  const closed = !board || isMembersOnlyBoard(board.id) || !canSeeBoard(board.id);
+  return closed ? { title, robots: { index: false } } : { title };
 }
 
 /** 세무 Q&A 게시판의 거르기 칩. 글 저장소가 붙으면 ?f= 값으로 목록을 거른다. */

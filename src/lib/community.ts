@@ -11,7 +11,7 @@ export * from "@/lib/communityShared";
 // posts→profiles 경로가 author_id 말고 post_likes(다대다)로도 이어져 PostgREST가 모호하다고 거절한다(PGRST201).
 // 그래서 외래키 이름으로 관계를 지정한다.
 const POST_COLUMNS =
-  "id, board_id, tag, title, answer_state, comment_count, like_count, created_at, author:profiles!posts_author_id_fkey(nickname, role)";
+  "id, board_id, tag, title, answer_state, comment_count, like_count, created_at, author:profiles!posts_author_id_fkey(nickname)";
 
 /** "3분 전", "2시간 전", "12.3" 처럼 짧게. 한국 시간 기준 */
 export function timeAgo(iso: string, now = Date.now()): string {
@@ -36,7 +36,7 @@ type Row = {
   created_at: string;
   body?: string;
   author_id?: string;
-  author: { nickname: string; role: string } | { nickname: string; role: string }[] | null;
+  author: { nickname: string } | { nickname: string }[] | null;
 };
 
 type One<T> = T | T[] | null;
@@ -45,6 +45,11 @@ function one<T>(v: One<T>): T | null {
   return Array.isArray(v) ? (v[0] ?? null) : v;
 }
 
+/**
+ * 글쓴이의 "하시는 일"은 다른 사람에게 보이지 않는다 (2026-12-21 결정, 로그인한 회원에게도).
+ * 하시는 일은 세무사 전용 게시판 접근 권한을 정하는 데만 쓴다 (communityShared canSeeBoard, DB is_semusa()).
+ * 그래서 글·댓글 목록을 읽을 때 role 을 아예 가져오지 않는다. authorRole 은 세무사 전용 회색 목록의 가림 표시("***")에만 쓴다.
+ */
 function toPost(r: Row): Post {
   const a = one(r.author);
   return {
@@ -52,7 +57,7 @@ function toPost(r: Row): Post {
     boardId: r.board_id,
     tag: r.tag ?? undefined,
     title: r.title,
-    authorRole: a?.role ?? "",
+    authorRole: "",
     authorName: a?.nickname ?? "",
     createdAt: timeAgo(r.created_at),
     comments: r.comment_count,
@@ -147,7 +152,7 @@ export async function getPost(id: string): Promise<PostDetail | null> {
   };
 }
 
-const COMMENT_COLUMNS = "id, body, author_id, created_at, author:profiles!comments_author_id_fkey(nickname, role)";
+const COMMENT_COLUMNS = "id, body, author_id, created_at, author:profiles!comments_author_id_fkey(nickname)";
 
 export async function getComments(postId: string): Promise<Comment[]> {
   const supabase = await createClient();
@@ -183,7 +188,7 @@ export async function getComments(postId: string): Promise<Comment[]> {
       body: c.body,
       authorId: c.author_id,
       authorName: a?.nickname ?? "",
-      authorRole: a?.role ?? "",
+      authorRole: "",
       createdAt: timeAgo(c.created_at),
       parentId: c.parent_id ? String(c.parent_id) : undefined,
       deleted: Boolean(c.deleted),

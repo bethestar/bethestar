@@ -57,7 +57,7 @@ export default function PostList({
               {!compact && (
                 <span className="mt-0.5 block text-xs text-gray-400">
                   {p.answer && <>{ANSWER_LABEL[p.answer]} · </>}
-                  {p.authorName && <>{p.authorName} · </>}{p.authorRole} · {p.createdAt} · 추천 {p.likes}
+                  {p.authorName && <>{p.authorName} · </>}{p.authorRole && <>{p.authorRole} · </>}{p.createdAt} · 추천 {p.likes}
                 </span>
               )}
             </span>

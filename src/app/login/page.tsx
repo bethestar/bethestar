@@ -9,7 +9,8 @@ import NotReady from "@/components/auth/NotReady";
 import KeepSignedIn from "@/components/auth/KeepSignedIn";
 import LoginForm from "./LoginForm";
 
-export const metadata = { title: "로그인 | 세무인" };
+// 로그인·가입 화면은 검색에 올리지 않는다 (링크는 따라간다).
+export const metadata = { title: "로그인 | 세무인", robots: { index: false } };
 
 export default async function LoginPage({
   searchParams,
