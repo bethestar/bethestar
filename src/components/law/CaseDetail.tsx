@@ -69,7 +69,8 @@ export default async function CaseDetailView({ caseId, basePath = "/search/case"
         .map(([title, text]) => (
           <section key={title} className="mb-8">
             <h2 className="mb-2 text-lg font-semibold text-gray-900">{title}</h2>
-            <div className="whitespace-pre-line text-[15px] leading-relaxed text-gray-700">{text}</div>
+            {/* 빈칸 없이 긴 글자(계좌·번호·선 문자)가 폰에서 화면 밖으로 밀리지 않게 어디서든 줄을 바꾼다 (619287 전문, 폭 360 에서 99px 넘침) */}
+            <div className="whitespace-pre-line text-[15px] leading-relaxed text-gray-700 [overflow-wrap:anywhere]">{text}</div>
           </section>
         ))}
       <a href={detail.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-brand-700 hover:underline print:hidden">
