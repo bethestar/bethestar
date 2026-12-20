@@ -13,7 +13,7 @@ import {
 
 export const metadata = {
   title: "정부지원사업 | 세무인",
-  description: "기업마당·K-Startup·보조금24의 정부지원사업과 보조금 정보를 한 곳에서 조회하세요.",
+  description: "기업마당·K-Startup·판판대로·보조금24의 정부지원사업과 보조금 정보를 한 곳에서 조회하세요.",
 };
 
 const REGIONS = [
@@ -71,7 +71,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Sear
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-gray-900 mb-2">정부지원사업</h1>
         <p className="text-gray-500 text-lg">
-          기업마당·K-Startup·보조금24의 지원사업과 보조금 정보를 한 번에 조회하세요.
+          기업마당·K-Startup·판판대로·보조금24의 지원사업과 보조금 정보를 한 번에 조회하세요.
         </p>
       </div>
 
@@ -271,7 +271,7 @@ function SetupNotice() {
       <p className="text-sm text-amber-800 mb-4">
         서버 환경변수에 API 키를 설정하면 공고가 표시돼요. 그 전에는 아래 포털에서 직접 확인할 수 있어요.
       </p>
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {SUPPORT_SOURCES.map((s) => (
           <li key={s}>
             <a
@@ -294,7 +294,7 @@ function SetupNotice() {
 function Disclaimer() {
   return (
     <p className="mt-10 text-xs text-gray-400 leading-relaxed">
-      이 정보는 각 기관의 공개 API에서 가져온 목록이며 최대 1시간 늦게 반영될 수 있어요. 지원 자격·마감일·제외 조건은
+      이 정보는 각 기관의 공개 API에서 가져온 목록이며 출처에 따라 최대 6시간 늦게 반영될 수 있어요. 지원 자격·마감일·제외 조건은
       반드시 공식 공고문에서 확인하세요. 세무인은 신청을 대행하지 않아요.
     </p>
   );

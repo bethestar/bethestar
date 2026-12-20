@@ -15,7 +15,7 @@ export default function SupportHighlights() {
           <div>
             <h2 className="text-3xl font-bold text-gray-900 mb-3">정부지원사업</h2>
             <p className="text-gray-500 text-lg">
-              기업마당·K-Startup·보조금24의 지원사업 중 마감이 가까운 공고예요.
+              기업마당·K-Startup·판판대로의 지원사업 중 마감이 가까운 공고예요.
             </p>
           </div>
           <Link
@@ -66,7 +66,7 @@ async function Highlights() {
 /** 키가 없거나 조회에 실패했을 때: 섹션을 깨뜨리지 않고 바로가기만 보여 준다. */
 function PortalLinks() {
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {SUPPORT_SOURCES.map((s) => (
         <Link
           key={s}

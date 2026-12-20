@@ -5,8 +5,9 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { searchAll as searchAllRaw, SOURCES as SOURCES_RAW } from "../../connectors/gov-support-mcp/src/search.mjs";
 import { fetchBizinfoItems } from "../../connectors/gov-support-mcp/src/sources/bizinfo.mjs";
+import { fetchPanpanItems } from "../../connectors/gov-support-mcp/src/sources/panpan.mjs";
 
-export type SupportSource = "bizinfo" | "kstartup" | "gov24";
+export type SupportSource = "bizinfo" | "kstartup" | "panpan" | "gov24";
 
 export interface SupportItem {
   source: SupportSource;
@@ -71,6 +72,12 @@ export const SOURCE_INFO: Record<SupportSource, { label: string; description: st
     portal: "https://www.k-startup.go.kr",
     envName: "DATA_GO_KR_API_KEY",
   },
+  panpan: {
+    label: "판판대로",
+    description: "중소기업유통원 · 판로·마케팅 지원사업",
+    portal: "https://fanfandaero.kr",
+    envName: "DATA_GO_KR_API_KEY",
+  },
   gov24: {
     label: "보조금24",
     description: "행정안전부 · 중앙부처·지자체 혜택",
@@ -85,6 +92,7 @@ export function configuredSources(env: NodeJS.ProcessEnv = process.env): Record<
   return {
     bizinfo: Boolean(env.BIZINFO_API_KEY?.trim()),
     kstartup: dataGoKr || Boolean(env.KSTARTUP_API_KEY?.trim()),
+    panpan: dataGoKr || Boolean(env.PANPAN_API_KEY?.trim()),
     gov24: dataGoKr || Boolean(env.GOV24_API_KEY?.trim()),
   };
 }
@@ -117,16 +125,44 @@ async function bizinfoAll(): Promise<unknown[] | undefined> {
   }
 }
 
+/**
+ * 판판대로 올해 지원사업 전체를 6시간 동안 보관한다.
+ * 판판대로 API(data.go.kr 15163956)는 검색어·지역 변수가 없고(활용명세 요청변수는 serviceKey·pageNo·numOfRows·sprtBizYr뿐)
+ * 개발계정 호출 한도가 하루 100회라서, 한 번 받아 두고 그 안에서 검색한다. 원천 자료는 하루 1회 갱신된다.
+ */
+const PANPAN_TTL_MS = 6 * 3600 * 1000;
+let panpanMemory: { at: number; items: unknown[] } | null = null;
+const panpanShared = unstable_cache(
+  async () => (await fetchPanpanItems({}, process.env, ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: "no-store" })) as typeof fetch)).items as unknown[],
+  ["gov-support-panpan-all-v2"],
+  { revalidate: 6 * 3600 },
+);
+async function panpanAll(): Promise<unknown[] | undefined> {
+  if (panpanMemory && Date.now() - panpanMemory.at < PANPAN_TTL_MS) return panpanMemory.items;
+  try {
+    const items = await panpanShared();
+    panpanMemory = { at: Date.now(), items };
+    return items;
+  } catch {
+    // 실패하면 searchAll 이 직접 불러서 오류를 출처 표시에 담는다("0건"으로 보이지 않게).
+    return undefined;
+  }
+}
+
 export async function searchSupportPrograms(query: SupportQuery): Promise<SupportSearchResult> {
   const configured = configuredSources();
   const wanted = (query.sources?.length ? query.sources : SUPPORT_SOURCES).filter((s) => configured[s]);
   if (wanted.length === 0) {
     return { complete: false, sources: {}, count: 0, items: [] };
   }
-  const bizinfoItems = wanted.includes("bizinfo") ? await bizinfoAll() : undefined;
+  const [bizinfoItems, panpanItems] = await Promise.all([
+    wanted.includes("bizinfo") ? bizinfoAll() : undefined,
+    wanted.includes("panpan") ? panpanAll() : undefined,
+  ]);
   const result = (await searchAllRaw(
     {
       bizinfoItems,
+      panpanItems,
       keyword: query.keyword,
       region: query.region,
       target: query.target,
