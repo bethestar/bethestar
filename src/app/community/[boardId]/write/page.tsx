@@ -29,7 +29,7 @@ async function askText(ask: string): Promise<string | undefined> {
   return `${doc.name} ${kind === "bsc" ? "기본통칙" : "집행기준"} ${ruleNoFromAnchor(anchor)} `;
 }
 
-export const metadata = { title: "글쓰기 | 세무인 커뮤니티" };
+export const metadata = { title: "글쓰기 | 세무인 커뮤니티", robots: { index: false } };
 
 export default async function WritePage({
   params,

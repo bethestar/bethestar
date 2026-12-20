@@ -85,7 +85,7 @@ export default function CommentList({
     return (
       <>
         <p className="text-xs text-gray-500">
-          <span className="font-semibold text-gray-800">{c.authorName}</span> · {c.authorRole} · {c.createdAt}
+          <span className="font-semibold text-gray-800">{c.authorName}</span>{c.authorRole && <> · {c.authorRole}</>} · {c.createdAt}
           {c.edited && <span className="ml-1 text-gray-400">(수정됨)</span>}
           {c.authorId === postAuthorId && <span className="ml-1 text-brand-700">글쓴이</span>}
         </p>

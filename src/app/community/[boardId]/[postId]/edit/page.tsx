@@ -5,7 +5,7 @@ import { getPost } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
 import WriteForm from "../../write/WriteForm";
 
-export const metadata = { title: "글 고치기 | 세무인 커뮤니티" };
+export const metadata = { title: "글 고치기 | 세무인 커뮤니티", robots: { index: false } };
 
 export default async function EditPostPage({ params }: { params: Promise<{ boardId: string; postId: string }> }) {
   const { boardId, postId } = await params;
