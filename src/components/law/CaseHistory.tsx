@@ -28,7 +28,8 @@ async function Resolved({ detail, basePath }: { detail: CaseDetail; basePath: st
 }
 
 function Box({ rows, basePath, upperFailed = false, pending = false }: { rows: ChainRow[]; basePath: string; upperFailed?: boolean; pending?: boolean }) {
-  const box = "mb-8 rounded-lg border border-gray-200 text-sm";
+  // 위 단추 줄(mb-8)과 아래 본문 사이가 넓어 보여 위 20px·아래 20px 로 좁힌다 (상자가 없을 때 간격은 그대로)
+  const box = "-mt-3 mb-5 rounded-lg border border-gray-200 text-sm";
   const body = <Rows rows={rows} basePath={basePath} upperFailed={upperFailed} pending={pending} />;
   return (
     <section aria-label="심급" aria-busy={pending || undefined}>
