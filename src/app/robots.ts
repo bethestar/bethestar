@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { siteIndexable } from "@/lib/siteIndexing";
+import { SITE_ORIGIN, siteIndexable } from "@/lib/siteIndexing";
 
 // 오픈 전(SITE_INDEXING 이 on 이 아님): src/lib/siteIndexing.ts 참고.
 // - 구글(Googlebot)은 2026-12-09 기준 이미 첫 화면을 색인했다. robots.txt 로 막으면 noindex 를 읽지 못해
@@ -19,6 +19,13 @@ const ICON_PATHS = [
   "/icons/",
 ];
 
+// 오픈 뒤에도 로봇이 수집하지 않게 두는 주소. 열 때마다 법제처 API 를 부르는 화면이라
+// 로봇이 한꺼번에 훑으면 API 호출과 전송량이 크게 는다. (화면 자체는 그대로 열린다.)
+//  - /search/ : 판례·심판례 상세 (이미 화면마다 noindex)
+//  - /tax/{세법}/rulings : 세법별 예규·판례 목록과 상세
+//  - /api/cron/ : 예약 작업 주소
+const CRAWL_BLOCKED = ["/search/", "/tax/*/rulings", "/api/cron/"];
+
 export default function robots(): MetadataRoute.Robots {
   if (!siteIndexable) {
     return {
@@ -28,5 +35,9 @@ export default function robots(): MetadataRoute.Robots {
       ],
     };
   }
-  return { rules: { userAgent: "*", allow: "/" } };
+  return {
+    rules: { userAgent: "*", allow: "/", disallow: CRAWL_BLOCKED },
+    sitemap: `${SITE_ORIGIN}/sitemap.xml`,
+    host: SITE_ORIGIN,
+  };
 }
