@@ -21,7 +21,9 @@ const TABS: Tab[] = [
   {
     label: "법령",
     href: "/tax",
-    match: (p) => p.startsWith("/tax") || p.startsWith("/other-laws"),
+    // 회계 기준·규칙(/accounting)도 법령 묶음이라 이 탭이 켜진다. 계정과목 사전은 실무 도구 탭.
+    match: (p) =>
+      p.startsWith("/tax") || p.startsWith("/other-laws") || (p.startsWith("/accounting") && !p.startsWith("/accounting/accounts")),
     icon: "M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h6",
   },
   {
