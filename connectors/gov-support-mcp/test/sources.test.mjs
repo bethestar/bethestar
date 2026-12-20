@@ -273,6 +273,9 @@ test("panpan: 올해 전체 받기(쪽 넘김), 평평한 JSON·XML 모두 읽�
   assert.equal(r.fetched, 3);
   assert.deepEqual(r.items.map((i) => i.id), ["S1"]); // 부산 공고·마감 공고 빠짐
   assert.equal(r.items[0].category, "판로 > 온라인");
+  const { normalizePanpan } = await import("../src/sources/panpan.mjs");
+  const dup = normalizePanpan(row(5, { sprtBizNm: "「2026 콘텐츠 제작 지원사업」", sprtBizCg1Nm: "소상공인지원사업", sprtBizCg2Nm: "실전단계 사업", sprtBizCgDtlNm: "「2026 콘텐츠 제작 지원사업」" }));
+  assert.equal(dup.category, "소상공인지원사업 > 실전단계 사업");
   assert.equal(r.items[0].applyEnd, "2099-12-31");
   const x = parsePanpanBody("<response><header><resultCode>00</resultCode></header><body><items><item><sprtBizNm>A</sprtBizNm></item></items><totalCount>1</totalCount></body></response>");
   assert.equal(x.total, 1);

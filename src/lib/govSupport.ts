@@ -134,7 +134,7 @@ const PANPAN_TTL_MS = 6 * 3600 * 1000;
 let panpanMemory: { at: number; items: unknown[] } | null = null;
 const panpanShared = unstable_cache(
   async () => (await fetchPanpanItems({}, process.env, ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: "no-store" })) as typeof fetch)).items as unknown[],
-  ["gov-support-panpan-all-v1"],
+  ["gov-support-panpan-all-v2"],
   { revalidate: 6 * 3600 },
 );
 async function panpanAll(): Promise<unknown[] | undefined> {

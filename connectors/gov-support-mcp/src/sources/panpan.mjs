@@ -19,15 +19,20 @@ const BASE = "https://apis.data.go.kr/B555280/sprtBizInfos1";
 
 export function normalizePanpan(row) {
   const id = pick(row, "sprtBizCd");
+  const title = cleanText(pick(row, "sprtBizNm"), 200);
+  // 세부분류는 사업명과 거의 같은 경우가 많아(미리보기 실자료) 사업명과 겹치면 뺀다.
+  const squash = (v) => v.replace(/[\s「」『』'"()]/g, "");
+  const sameAsTitle = (v) => squash(v).length >= 6 && (squash(title).includes(squash(v)) || squash(v).includes(squash(title)));
   const category = [pick(row, "sprtBizCg1Nm"), pick(row, "sprtBizCg2Nm"), pick(row, "sprtBizCg3Nm"), pick(row, "sprtBizCgDtlNm")]
     .filter(Boolean)
     .filter((v, i, a) => a.indexOf(v) === i)
+    .filter((v, i) => i < 2 || !sameAsTitle(v))
     .join(" > ");
   const item = {
     source: SOURCE,
     sourceName: "판판대로",
     id,
-    title: cleanText(pick(row, "sprtBizNm"), 200),
+    title,
     summary: cleanText(pick(row, "sprtBizPurpose"), 300),
     category,
     supportType: pick(row, "sprtBizTyNm"),
