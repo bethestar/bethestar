@@ -25,7 +25,40 @@ export interface ArticleRef {
   ho?: string;
   /** "나" */
   mok?: string;
+  /** "제2항 및 제3항"·"제2항부터 제4항까지"처럼 같은 조의 항이 이어지면 그 항들 (이때 hang 은 비운다) */
+  hangs?: number[];
+  /** "제1호 및 제2호"처럼 같은 항(조)의 호가 이어지면 그 호들 (이때 ho 는 비운다) */
+  hos?: string[];
   target: RefTarget;
+}
+
+/**
+ * 인용 바로 뒤에 같은 단계 번호가 "및·또는·,·ㆍ·와·과 제n항" 또는 "부터 제n항까지"로 이어지면 그 번호들과 이어진 글자 길이.
+ * 가지번호(제2호의2)가 섞인 범위는 번호를 셀 수 없어 이어지는 데까지만 본다.
+ */
+function siblingRun(after: string, unit: "항" | "호", first: string): { nums: string[]; len: number } | null {
+  const nums = [first];
+  let pos = 0;
+  // 가지번호는 "제2호의2"처럼 호 뒤에 붙는다
+  const list = new RegExp(`^\\s*(?:,|ㆍ|·|및|또는|와|과|이나)\\s*제(\\d+)${unit}(?:의(\\d+))?`);
+  const range = new RegExp(`^\\s*부터\\s*제(\\d+)${unit}(의\\d+)?\\s*까지`);
+  for (;;) {
+    const rest = after.slice(pos);
+    const r = rest.match(range);
+    if (r) {
+      const from = Number(nums[nums.length - 1]);
+      const to = Number(r[1]);
+      if (r[2] || !Number.isInteger(from) || !Number.isInteger(to) || to <= from || to - from > 30) break;
+      for (let k = from + 1; k <= to; k++) nums.push(String(k));
+      pos += r[0].length;
+      continue;
+    }
+    const l = rest.match(list);
+    if (!l) break;
+    nums.push(l[2] ? `${l[1]}-${l[2]}` : l[1]);
+    pos += l[0].length;
+  }
+  return nums.length > 1 ? { nums, len: pos } : null;
 }
 
 const TOKEN = /제(\d+)조(?:의\s?(\d+))?(?:\s?제(\d+)항)?(?:\s?제(\d+)호(?:의(\d+))?)?(?:\s?([가-하])목)?/g;
@@ -59,6 +92,17 @@ export function findArticleRefs(text: string, pageLevel: RefLevel): ArticleRef[]
     let hang = m[3] ? Number(m[3]) : undefined;
     let ho = m[4] ? (m[5] ? `${m[4]}-${m[5]}` : m[4]) : undefined;
     let mok = m[6] || undefined;
+    // 같은 조의 항(또는 같은 항의 호)이 이어지면 한 링크로 묶어 그 항(호)들을 같이 펼친다 (2026-12-20 사용자 요청 "2항 및 3항이니까 묶어 같이")
+    if (!mok && (ho || hang !== undefined)) {
+      const run = ho ? siblingRun(text.slice(end), "호", ho) : siblingRun(text.slice(end), "항", String(hang));
+      if (run) {
+        const refEnd = end + run.len;
+        if (ho) out.push({ start, end: refEnd, jo: m[2] ? `${m[1]}-${m[2]}` : m[1], hang, hos: run.nums, target });
+        else out.push({ start, end: refEnd, jo: m[2] ? `${m[1]}-${m[2]}` : m[1], hangs: run.nums.map(Number), target });
+        prev = { end: refEnd, target };
+        continue;
+      }
+    }
     const after = text.slice(end).replace(SIB, (g) => (g ? "\u0000" : g));
     const sib = after.startsWith("\u0000") ? after.slice(1) : "";
     if (sib) {

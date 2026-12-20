@@ -31,6 +31,17 @@ export interface AccountingDoc {
   who: string;
   /** 근거 조문 */
   basis: string;
+  /**
+   * 본문의 "법 제n조"·"영 제n조"가 가리키는 상위 법령. 각 문서의 정의 조문(이하 "법"·"영"이라 한다)으로 확인한 것만 넣는다.
+   * href 는 사이트에 그 법령 화면이 있을 때만 (없으면 펼친 상자만 보인다).
+   */
+  parent?: { law: AccountingParentLaw; decree?: AccountingParentLaw };
+}
+
+export interface AccountingParentLaw {
+  id: string;
+  name: string;
+  href?: string;
 }
 
 /** 원문 게재 허락을 받기 전이라 내용 없이 목록에만 "검토 중"으로 보이는 항목 */
@@ -83,6 +94,8 @@ export const ACCOUNTING_GROUPS: AccountingGroup[] = [
         short: "공기업·준정부기관 회계사무규칙",
         who: "공기업·준정부기관",
         basis: "공공기관의 운영에 관한 법률 제39조제3항",
+        // 규칙 제2조①: 「공공기관의 운영에 관한 법률」(이하 "법"이라 한다)
+        parent: { law: { id: "010375", name: "공공기관의 운영에 관한 법률" } },
       },
     ],
   },
@@ -99,6 +112,11 @@ export const ACCOUNTING_GROUPS: AccountingGroup[] = [
         short: "외부감사 및 회계 등에 관한 규정",
         who: "외부감사 대상 회사·감사인",
         basis: "주식회사 등의 외부감사에 관한 법률·시행령 위임",
+        // 규정 제2조: 「주식회사 등의 외부감사에 관한 법률」(이하 "법"), 같은 법 시행령(이하 "영")
+        parent: {
+          law: { id: "001701", name: "주식회사 등의 외부감사에 관한 법률", href: "/other-laws/commercial-law/external-audit" },
+          decree: { id: "004940", name: "주식회사 등의 외부감사에 관한 법률 시행령", href: "/other-laws/commercial-law/external-audit?tab=decree" },
+        },
       },
     ],
   },
@@ -124,6 +142,8 @@ export const ACCOUNTING_GROUPS: AccountingGroup[] = [
         short: "공동주택 회계처리기준",
         who: "회계감사를 받는 공동주택 관리주체",
         basis: "공동주택관리법 시행령 제27조제2항",
+        // 기준 제2조: 「공동주택관리법」(이하 "법"), 같은 법 시행령(이하 "영")
+        parent: { law: { id: "012345", name: "공동주택관리법" }, decree: { id: "012644", name: "공동주택관리법 시행령" } },
       },
       {
         slug: "private-school",
@@ -133,6 +153,8 @@ export const ACCOUNTING_GROUPS: AccountingGroup[] = [
         short: "사학기관 재무·회계 규칙",
         who: "학교법인·사립학교",
         basis: "사립학교법 제32조·제33조·제51조",
+        // 규칙 제1조: 「사립학교법」(이하 "법"이라 한다)
+        parent: { law: { id: "000888", name: "사립학교법" } },
       },
       {
         slug: "social-welfare",

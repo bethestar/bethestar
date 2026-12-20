@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { ACCOUNTING_DOCS, findAccountingDoc, type AccountingDoc } from "@/lib/accountingDocs";
 import { getAdmRuleDocument, getLawDocument, lawApiConfigured, type AdmRuleDocument, type LawDocument } from "@/lib/lawGoKr";
+import { getAdmRuleMap } from "@/lib/lawDelegationData";
+import type { DelegationMap } from "@/lib/lawDelegation";
 import LawText from "@/components/law/LawText";
 import LawPageHeader from "@/components/law/LawPageHeader";
 import AppendixList from "@/components/law/AppendixList";
@@ -76,8 +78,12 @@ async function TabContent({ doc, tab }: { doc: AccountingDoc; tab: string }) {
   if (!lawApiConfigured()) return <SetupNotice />;
 
   let law: LawDocument;
+  let delegations: DelegationMap | undefined;
   try {
     law = doc.kind === "admrul" ? await getAdmRuleDocument(doc.id) : await getLawDocument(doc.id);
+    // 부령의 "○○장관이 정하는" → 위임 행정규칙(고시) 펼침. 법령조회 화면과 같은 lsDelegated 연결이고, 실패하면 링크 없이 본문만 보인다.
+    // 고시(행정규칙)는 이 API 대상이 아니다.
+    if (tab === "text" && doc.kind === "law") delegations = await getAdmRuleMap(law);
   } catch (err) {
     return <ErrorNotice message={err instanceof Error ? err.message : String(err)} name={doc.name} />;
   }
@@ -123,7 +129,16 @@ async function TabContent({ doc, tab }: { doc: AccountingDoc; tab: string }) {
   return (
     <>
       <Meta law={law} doc={doc} />
-      <LawText doc={law} refs={{ level: "law", family: {} }} />
+      <LawText
+        doc={law}
+        delegations={delegations}
+        // 상위 법령을 아는 문서는 "법 제n조"·"영 제n조"를 그 법령 조문으로 잇는다 (단계를 "rule"로 둬야 lawRefs 가 법·영을 상위 법령으로 본다).
+        refs={
+          doc.parent
+            ? { level: "rule", family: { law: doc.parent.law, ...(doc.parent.decree ? { decree: doc.parent.decree } : {}) } }
+            : { level: "law", family: {} }
+        }
+      />
     </>
   );
 }
