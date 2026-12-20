@@ -108,10 +108,10 @@ export default function YearendBoard({ today }: { today: string }) {
   const allReminders = useMemo(
     () =>
       employees
-        .map((e) => reminderText(e, pay))
+        .map((e) => reminderText(e, pay, today))
         .filter((t): t is string => !!t)
         .join("\n\n"),
-    [employees, pay],
+    [employees, pay, today],
   );
 
   return (
@@ -199,7 +199,7 @@ export default function YearendBoard({ today }: { today: string }) {
                   </tr>
                 )}
                 {shown.map((e) => {
-                  const text = reminderText(e, pay);
+                  const text = reminderText(e, pay, today);
                   const isOpen = open === e.id;
                   return (
                     <Row
@@ -366,7 +366,7 @@ function Timeline({ today, payday }: { today: string; payday: string | null }) {
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-baseline gap-x-2">
                   <span className={`text-[15px] ${state === "past" ? "text-gray-500 line-through" : "font-semibold text-gray-900"}`}>{s.title}</span>
-                  {state !== "past" && left !== null && left <= 30 && (
+                  {state !== "past" && left !== null && left >= 0 && left <= 30 && (
                     <span className={`rounded px-1.5 text-xs font-semibold ${left <= 7 ? "bg-red-50 text-red-600" : "bg-gray-100 text-gray-600"}`}>{left === 0 ? "오늘" : `D-${left}`}</span>
                   )}
                   <span className="text-xs text-gray-500">{s.who}</span>

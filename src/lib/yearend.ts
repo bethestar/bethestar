@@ -6,7 +6,9 @@ import { shiftDeadline } from "@/data/tax-tables/holidays";
  * 근거(2026-12-20 확인):
  * - 일괄제공 동의(2026.12.1~2027.1.19)·근로자 명단 등록(~2027.1.14)·국세청→회사 자료 제공(2027.1.20 예정, 1~2일 더 걸릴 수 있음):
  *   국세청 2026.12.2 안내 https://www.nts.go.kr/nts/na/ntt/selectNttInfo.do?nttSn=1356610 (법정 기한이 아닌 국세청 일정이라 공휴일 미루기 안 함)
- * - 간소화 서비스 개통: 정부 발표는 "2027년 1월 개통 예정"뿐. 날짜는 넣지 않는다.
+ * - 간소화 서비스 개통 2027.1.15, 조회되지 않는 의료비 신고센터 1.15~1.17, 지급명세서 홈택스 제출시스템 개통 2.1:
+ *   국세청 2026.12.16 보도자료 https://www.nts.go.kr/nts/na/ntt/selectNttInfo.do?nttSn=1356780
+ *   (환급금 지급 법정기한 4.9는 보도자료에 근거 조문이 없어 넣지 않음)
  * - 공제신고서: 해당 과세기간의 다음 연도 2월분 근로소득을 받기 전에 원천징수의무자에게 제출(소득세법 제140조 제1항).
  *   내지 않으면 본인 기본공제와 표준세액공제만 적용(같은 법 제137조 제3항).
  * - 연말정산: 다음 연도 2월분 근로소득을 지급할 때(제137조 제1항). 추가 납부세액 10만원 초과면 2~4월분에서 나눠 징수 가능(같은 조 제4항).
@@ -29,6 +31,8 @@ export interface YearendStep {
   month?: string;
   /** 기한이 아니라 그날 일어나는 일(앞에 ~를 붙이지 않음) */
   event?: true;
+  /** 이 날이 지나야 지난 단계로 본다(늦어질 수 있는 일정). 없으면 end 다음 날부터 */
+  pastAfter?: string;
   title: string;
   /** 가로 타임라인 점 아래 짧은 이름 */
   short: string;
@@ -58,7 +62,7 @@ export const YEAREND_STEPS: YearendStep[] = [
     title: "간소화 서비스 개통",
     short: "개통",
     who: "국세청",
-    note: "근로자가 홈택스에서 공제 증빙을 조회·내려받을 수 있어요(개통 예정일).",
+    note: "근로자가 홈택스에서 공제 증빙을 조회·내려받을 수 있어요(개통 예정일). 조회되지 않는 의료비는 1월 15일~17일 의료비 신고센터에 신고할 수 있어요.",
     basis: "국세청 2026.12.16 보도자료",
     basisUrl: NTS_OPEN_URL,
   },
@@ -80,6 +84,7 @@ export const YEAREND_STEPS: YearendStep[] = [
     title: "국세청이 회사에 간소화 자료 제공",
     short: "자료",
     who: "국세청 → 회사",
+    pastAfter: `${YEAREND_YEAR + 1}-01-22`,
     note: "파일 생성에 시간이 걸리면 1~2일 더 걸릴 수 있어요.",
     basis: "국세청 2026.12.2 안내",
     basisUrl: NTS_NOTICE_URL,
@@ -108,7 +113,7 @@ export const YEAREND_STEPS: YearendStep[] = [
     title: "원천세 납부·근로소득 지급명세서 제출",
     short: "제출",
     who: "회사",
-    note: "2월 급여에서 걷은 세금 납부와 지급명세서 제출",
+    note: "2월 급여에서 걷은 세금 납부와 지급명세서 제출. 지급명세서는 2월 1일부터 홈택스로 낼 수 있어요.",
     basis: "소득세법 제128조 제1항, 제164조 제1항",
   },
 ];
@@ -147,11 +152,15 @@ export function stepEnd(s: YearendStep, payday: string | null): string | null {
 }
 
 /** 직원에게 보낼 안내 문구. 회사 할 일(명단 등록)은 넣지 않는다. 빠진 게 없으면 null. */
-export function reminderText(e: Employee, payday: string | null): string | null {
+export function reminderText(e: Employee, payday: string | null, today?: string): string | null {
   const lines: string[] = [];
   if (!e.done.consent) lines.push(`- 간소화 자료 일괄제공 동의: ${md(`${YEAREND_YEAR + 1}-01-19`)}까지 홈택스에서 동의해 주세요. 부양가족 자료도 받으려면 부양가족도 동의해야 해요.`);
   if (!e.done.form) lines.push(`- 소득·세액 공제신고서: ${payday ? `${md(payday)}(2월 급여일) 전까지` : "2월 급여일 전까지"} 회사에 내 주세요. 안 내면 본인 기본공제·표준세액공제만 적용돼요.`);
-  if (!e.done.docs) lines.push("- 추가 서류: 간소화 자료에 없는 영수증 등이 있으면 공제신고서와 함께 내 주세요. 올해 회사를 옮겼다면 전 근무지 근로소득원천징수영수증도 내 주세요.");
+  if (!e.done.docs) {
+    lines.push("- 추가 서류: 간소화 자료에 없는 영수증 등이 있으면 공제신고서와 함께 내 주세요. 올해 회사를 옮겼다면 전 근무지 근로소득원천징수영수증도 내 주세요.");
+    const medDue = `${YEAREND_YEAR + 1}-01-17`;
+    if (!today || daysLeft(medDue, today) >= 0) lines.push(`- 의료비: 간소화 자료에서 조회되지 않으면 ${md(medDue)}까지 의료비 신고센터에 신고해 주세요.`);
+  }
   if (lines.length === 0) return null;
   return [`[${YEAREND_YEAR}년 귀속 연말정산 안내] ${e.name}님, 아래 항목을 확인해 주세요.`, ...lines].join("\n");
 }
@@ -174,6 +183,7 @@ export type StepState = "past" | "now" | "next";
 /** 지난 단계인지(마지막 날이 지났거나, 날짜 미정 단계는 그 달이 지났으면) */
 function isPast(s: YearendStep, today: string, payday: string | null): boolean {
   if (s.end === "month" && s.month) return today.slice(0, 7) > s.month;
+  if (s.pastAfter) return daysLeft(s.pastAfter, today) < 0;
   const end = stepEnd(s, payday);
   // 2월 급여일을 안 넣었으면 3월이 지나면 지난 것으로 본다.
   if (!end && s.end === "payday") return today > `${YEAREND_YEAR + 1}-03-31`;
