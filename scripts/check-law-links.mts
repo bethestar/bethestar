@@ -1,5 +1,5 @@
 // 법령 본문 조문 인용 링크 전수 점검.
-// 사이트에 나오는 모든 법령(세법 9개 × 법·령·규칙 + 기타법)의 모든 줄에서 화면과 같은 규칙(lawRefs + lawRefResolve)으로
+// 사이트에 나오는 모든 법령(세법 9개 × 법·령·규칙 + 기타법 + 회계 메뉴 고시·부령)의 모든 줄에서 화면과 같은 규칙(lawRefs + lawRefResolve)으로
 // 링크를 찾고, 누르면 실제로 조문이 펼쳐지는지(/api/law-article 과 같은 조건) 확인한다.
 //
 // 실행: npm run links:check   (law.go.kr 에 닿는 PC에서, .env.local 의 LAW_GO_KR_OC 필요)
@@ -12,6 +12,8 @@ import { findArticleRefs, type RefLevel } from "../src/lib/lawRefs.ts";
 import { resolveRef, type RefDocInfo } from "../src/lib/lawRefResolve.ts";
 import { displayLineText } from "../src/lib/lawDelegation.ts";
 import { otherLawCategories } from "../src/lib/menuData.ts";
+import { ACCOUNTING_DOCS } from "../src/lib/accountingDocs.ts";
+import { parseAdmRuleDocument } from "../src/lib/admRuleDoc.ts";
 
 const OC = process.env.LAW_GO_KR_OC?.trim();
 if (!OC) {
@@ -43,13 +45,16 @@ function getDoc(id: string): Promise<LawDocument | null> {
     docCache.set(
       id,
       (async () => {
-        const f = `${CACHE}/${id}.json`;
+        const f = `${CACHE}/${id.replace(":", "-")}.json`;
         let json: unknown;
+        // 회계 메뉴 고시는 "admrul:<행정규칙ID>" 로 받는다 (admrul API)
+        const adm = id.startsWith("admrul:") ? id.slice(7) : "";
         if (existsSync(f)) json = JSON.parse(readFileSync(f, "utf8"));
         else {
-          json = await drf("lawService.do", { target: "law", ID: id });
+          json = adm ? await drf("lawService.do", { target: "admrul", LID: adm }) : await drf("lawService.do", { target: "law", ID: id });
           writeFileSync(f, JSON.stringify(json));
         }
+        if (adm) return parseAdmRuleDocument(json, (s) => s);
         try {
           const doc = parseLawDocument(json, id);
           // lawGoKr.loadLawDocument 와 같이: 현행본에 조문이 없으면 본문이 있는 마지막 판으로.
@@ -90,6 +95,12 @@ for (const cat of otherLawCategories) {
       if (!docs.some((x) => x.id === d.id)) docs.push({ id: d.id, name: d.name, level: d.key, family, path: `${base}?tab=${d.key}` });
     }
   }
+}
+
+// 회계 메뉴(/accounting/[docId]): 화면과 같이 상위 법령을 아는 문서는 단계 "rule" + 상위 법령 family
+for (const a of ACCOUNTING_DOCS) {
+  const family = a.parent ? { law: a.parent.law, ...(a.parent.decree ? { decree: a.parent.decree } : {}) } : {};
+  docs.push({ id: a.kind === "admrul" ? `admrul:${a.id}` : a.id, name: a.name, level: a.parent ? "rule" : "law", family, path: `/accounting/${a.slug}` });
 }
 
 const nameCache = new Map<string, Promise<string | null>>();
@@ -146,7 +157,8 @@ for (const [i, d] of docs.entries()) {
             continue;
           }
         }
-        const target = await getDoc(id);
+        // 같은 문서 인용은 이미 읽은 본문으로 본다 (회계 고시는 admrul 이라 법령ID 로 다시 받을 수 없다)
+        const target = id === doc.id ? doc : await getDoc(id);
         const ta = target?.items.find((x): x is LawArticle => x.kind === "article" && x.anchor === ref.anchor);
         const label = `${target?.name ?? ref.name ?? id} ${ref.anchor}`;
         if (!target) p("대상 법령 본문을 못 읽음", label);
@@ -158,6 +170,10 @@ for (const [i, d] of docs.entries()) {
           if (ref.hang !== undefined && !inHang.length && ta.lines.some((l) => l.loc?.hang !== undefined)) p("항 없음 (조 전체를 보여 줌)", `${label} 제${ref.hang}항`);
           const pool = inHang.length ? inHang : ta.lines;
           if (ref.ho && !pool.some((l) => l.loc?.ho === ref.ho)) p("호 없음 (항·조를 보여 줌)", `${label} 제${ref.ho}호`);
+          // "제2항 및 제3항"처럼 묶은 항·호: 하나라도 조문에 없으면 표시 (/api/law-article 은 있는 것만 보여 준다)
+          const hasHangs = ta.lines.some((l) => l.loc?.hang !== undefined);
+          for (const h of ref.hangs ?? []) if (hasHangs && !ta.lines.some((l) => l.loc?.hang === h)) p("묶은 항 중 없는 항", `${label} 제${h}항`);
+          for (const h of ref.hos ?? []) if (!pool.some((l) => l.loc?.ho === h)) p("묶은 호 중 없는 호", `${label} 제${h}호`);
         }
       }
     }

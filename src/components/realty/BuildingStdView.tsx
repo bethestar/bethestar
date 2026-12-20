@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
 import RealtyShell, { Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import DateField from "@/components/realty/DateField";
+import { useRoadAddress } from "@/components/realty/RoadAddress";
 import { useAddressMap } from "@/components/realty/AddressMap";
 import SearchSelect from "@/components/realty/SearchSelect";
 import { loadOne } from "@/components/realty/LotsLandTable";
@@ -104,6 +105,7 @@ export default function BuildingStdView() {
     };
   }, [ok, pnu, date, key]);
   const map = useAddressMap(state.key === key ? (state.data?.address ?? "") : "");
+  const road = useRoadAddress(isPnu(pnu) ? pnu : "", state.key === key ? (state.data?.address ?? "") : "");
 
   if (!ok) {
     return (
@@ -131,13 +133,16 @@ export default function BuildingStdView() {
     <RealtyShell current="std" pnu={pnu} address={d.address} date={rawDate && date !== today ? date : undefined}>
       <SourceNote source={d.source} message={d.message} />
       <section className="mt-5">
-        <PrintNote source={source} />
+        {/* 머리글은 쪽 위 한 줄이라 짧게(전체 출처는 화면 맨 아래 문단) */}
+        <PrintNote source={`국세청 건물 기준시가(${h ? `${h.year}.1.1. 시행` : "고시 제2025-39호"}) · 건축물대장 · 개별공시지가`} />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-sm text-gray-500">건물 기준시가</p>
             <h2 className="text-xl font-bold text-gray-900">
               {d.address} <span className="ml-1">{map.button}</span>
+              {road.inline}
             </h2>
+            {road.below}
           </div>
           <div className="print:hidden">
             <PrintButton fileName={`건물기준시가_${d.address}`.replace(/\s+/g, "_")} className="py-1.5" />
@@ -329,8 +334,9 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
 
   return (
     <div className="mt-3 space-y-5">
-      {/* 부분별 입력: 한 줄에 한 부분(층). 상속·증여면 둘째 줄에 위치·개축·대수선 */}
-      <div className="rounded-xl border border-gray-200 bg-white">
+      {/* 부분별 입력: 한 줄에 한 부분(층). 상속·증여면 둘째 줄에 위치·개축·대수선.
+          결과가 나오면 인쇄물에서는 뺀다(구조·용도·위치·잔가율·조정률·면적이 아래 결과 표에 모두 나온다) */}
+      <div className={`rounded-xl border border-gray-200 bg-white ${result ? "print:hidden" : ""}`}>
         <div className="hidden grid-cols-[5.5rem_1fr_1.3fr_6.5rem_5rem_2.5rem] gap-2 border-b border-gray-100 px-4 py-2 text-[12px] font-semibold text-gray-500 sm:grid">
           <span>{parts.length > 1 ? "층·부분" : ""}</span>
           <span>구조</span>
@@ -431,7 +437,9 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
       <div className="rounded-xl border border-gray-200 bg-white p-4">
         <label className="block text-[13px] text-gray-600">
           부속토지 ㎡당 개별공시지가(원)
-          <input inputMode="numeric" value={landText ? won(Number(landText.replace(/,/g, "")) || 0) : ""} onChange={(e) => setLandText(e.target.value.replace(/\D/g, ""))} className={`${field} mt-1 max-w-[14rem] tabular-nums`} />
+          <input inputMode="numeric" value={landText ? won(Number(landText.replace(/,/g, "")) || 0) : ""} onChange={(e) => setLandText(e.target.value.replace(/\D/g, ""))} className={`${field} mt-1 max-w-[14rem] tabular-nums print:hidden`} />
+          {/* 인쇄물에는 입력 상자 대신 값만 */}
+          <span className="ml-2 hidden font-semibold tabular-nums text-gray-900 print:inline">{landText ? `${won(Number(landText.replace(/,/g, "")) || 0)}원` : "-"}</span>
         </label>
         <p className="mt-2 text-[13px] text-gray-500">
           {usedLots.length > 1
@@ -445,7 +453,7 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
 
       {/* 상속·증여 조정률 중 건물 전체에 걸리는 것 */}
       {gift && (
-        <details className="rounded-xl border border-gray-200 bg-white p-4 [&_summary::-webkit-details-marker]:hidden" open={needRoof}>
+        <details className={`rounded-xl border border-gray-200 bg-white p-4 [&_summary::-webkit-details-marker]:hidden ${result ? "print:hidden" : ""}`} open={needRoof}>
           <summary className="cursor-pointer text-sm font-semibold text-gray-900">
             조정률 항목 <span className="font-normal text-gray-500">층수·연면적은 대장 값, 나머지는 해당할 때만</span>
           </summary>

@@ -21,7 +21,7 @@ export default function RealtyShell({
 }) {
   const me = REALTY_MENU.find((m) => m.id === current)!;
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+    <div className="realty-print mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
       {/* 커뮤니티·법령과 같은 칩 줄(StickyChips): 내려도 상단 메뉴 바로 아래에 고정 */}
       <div className="print:hidden">
         <StickyChips
