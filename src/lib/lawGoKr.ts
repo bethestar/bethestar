@@ -1114,6 +1114,32 @@ const searchCasesByCourtShared = unstable_cache(
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
 
+// ───────────────────────── 판례 심급 잇기 (전심·상급심 찾기) ─────────────────────────
+
+/**
+ * 사건번호로 판례를 찾는다 (심급 줄에서 전심·상급심 판결을 사이트 안 판례와 잇는 데 쓴다).
+ * - body: 본문검색(search=2). 그 사건번호의 판결(두 출처 모두)과, 본문에서 그 번호를 전심으로 적은 상급심이 함께 나온다
+ *   (2026-12-20 실호출: "2023누12751" → 대구고법 판결 2건(법원·국세청 출처) + 대법원 2025두32946).
+ *   국세법령정보시스템 출처 판결의 본문은 검색되지 않아 그 출처의 상급심은 나오지 않는다.
+ * - no: 사건번호 검색(nb). "2023누12751" 꼴만 맞는다 ("서울고등법원-2024-누-52986" 꼴은 0건).
+ * 같은 번호를 다른 법원도 쓰므로 부르는 쪽에서 선고일·법원을 다시 견줘야 한다.
+ */
+export function findCasesByNo(caseNo: string, by: "body" | "no"): Promise<CaseSummary[]> {
+  return cached(`prec-byno:${by}:${caseNo}`, 6 * 60 * 60 * 1000, () => findCasesByNoShared(caseNo, by));
+}
+
+const findCasesByNoShared = unstable_cache(
+  async (caseNo: string, by: "body" | "no"): Promise<CaseSummary[]> => {
+    const params: Record<string, string | number> =
+      by === "body" ? { target: "prec", query: caseNo, search: 2, display: 50 } : { target: "prec", nb: caseNo, display: 50 };
+    const json = (await drf("lawSearch.do", params)) as Raw;
+    const root = (json["PrecSearch"] ?? {}) as Raw;
+    return asArray(root["prec"] as Raw | Raw[]).map(parseCaseSummary);
+  },
+  ["law-go-kr", "prec-byno", "v1"],
+  { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
+);
+
 /** 응답 최상위 키 이름이 문서에 없어(조세심판원) 첫 번째 객체 값을 쓴다. */
 function firstObject(json: unknown): Raw {
   if (!json || typeof json !== "object") return {};
