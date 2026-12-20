@@ -449,7 +449,7 @@ function MobileMenu({
                   aria-expanded={expandedMenu === item.id}
                   aria-label={`${item.label} 하위 메뉴 ${expandedMenu === item.id ? "접기" : "펼치기"}`}
                   onClick={() => setExpandedMenu(expandedMenu === item.id ? null : item.id)}
-                  className="flex min-h-11 w-14 shrink-0 items-center justify-center rounded-lg border-l border-gray-100 text-gray-400 hover:bg-gray-50"
+                  className="relative flex min-h-11 w-14 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-50 before:absolute before:inset-y-3 before:left-0 before:w-px before:bg-gray-200 before:content-['']"
                 >
                   <svg
                     className={`w-4 h-4 transition-transform ${expandedMenu === item.id ? "rotate-180" : ""}`}
