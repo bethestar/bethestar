@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Form from "next/form";
 import Link from "next/link";
 import SupportCard, { type CardBadge } from "@/components/SupportCard";
+import SupportTabs from "@/components/SupportTabs";
 import {
   configuredSources,
   ELIGIBLE_REGIONS,
@@ -75,14 +76,10 @@ export default async function SupportMatchPage({ searchParams }: { searchParams:
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
+      <SupportTabs active="match" />
       <div className="mb-6">
         <h1 className="mb-2 text-2xl font-bold text-gray-900 sm:text-3xl">받을 수 있는 지원사업 찾기</h1>
-        <p className="text-gray-500">
-          사업장 조건을 넣으면 조건이 안 맞는 공고를 빼고 보여 드려요.{" "}
-          <Link href="/support" className="whitespace-nowrap font-medium text-brand-700 hover:underline">
-            전체 검색
-          </Link>
-        </p>
+        <p className="text-gray-500">사업장 조건을 넣으면 조건이 안 맞는 공고를 빼고 보여 드려요.</p>
       </div>
 
       <ProfileForm view={view} />
