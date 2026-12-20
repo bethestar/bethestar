@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
 import RealtyShell, { Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import DateField from "@/components/realty/DateField";
+import { useRoadAddress } from "@/components/realty/RoadAddress";
 import { useAddressMap } from "@/components/realty/AddressMap";
 import SearchSelect from "@/components/realty/SearchSelect";
 import { loadOne } from "@/components/realty/LotsLandTable";
@@ -104,6 +105,7 @@ export default function BuildingStdView() {
     };
   }, [ok, pnu, date, key]);
   const map = useAddressMap(state.key === key ? (state.data?.address ?? "") : "");
+  const road = useRoadAddress(isPnu(pnu) ? pnu : "", state.key === key ? (state.data?.address ?? "") : "");
 
   if (!ok) {
     return (
@@ -138,7 +140,9 @@ export default function BuildingStdView() {
             <p className="text-sm text-gray-500">건물 기준시가</p>
             <h2 className="text-xl font-bold text-gray-900">
               {d.address} <span className="ml-1">{map.button}</span>
+              {road.inline}
             </h2>
+            {road.below}
           </div>
           <div className="print:hidden">
             <PrintButton fileName={`건물기준시가_${d.address}`.replace(/\s+/g, "_")} className="py-1.5" />

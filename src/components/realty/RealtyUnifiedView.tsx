@@ -6,6 +6,7 @@ import PrintButton, { PrintNote } from "@/components/PrintButton";
 import RealtyShell, { Empty, Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import BuildingSection from "@/components/realty/BuildingSection";
 import DateField from "@/components/realty/DateField";
+import { useRoadAddress } from "@/components/realty/RoadAddress";
 import { useAddressMap } from "@/components/realty/AddressMap";
 import { pickYears } from "@/lib/realty/pickYears";
 import UnitPicker from "@/components/realty/UnitPicker";
@@ -32,6 +33,7 @@ export default function RealtyUnifiedView() {
   const house = useDetail("house", pnu);
   const commercial = useDetail("commercial", pnu, { unit: readDetailParams(sp, "commercial").unit });
   const map = useAddressMap(land?.address ?? "");
+  const road = useRoadAddress(isPnu(pnu) ? pnu : "", land?.address ?? "");
   if (!isPnu(pnu)) {
     return (
       <RealtyShell current="all">
@@ -76,7 +78,9 @@ export default function RealtyUnifiedView() {
             <p className="text-sm text-gray-500">소재지</p>
             <h2 className="text-xl font-bold text-gray-900">
               {land.address} <span className="ml-1">{map.button}</span>
+              {road.inline}
             </h2>
+            {road.below}
           </div>
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <PrintButton fileName={`부동산정보_${land.address}`.replace(/\s+/g, "_")} className="py-1.5" />
