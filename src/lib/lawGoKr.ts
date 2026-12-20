@@ -260,7 +260,7 @@ export interface LawLoc {
 }
 
 export interface LawLine {
-  depth: number; // 0 조문/항, 1 호, 2 목
+  depth: number; // 0 조문/항, 1 호, 2 목, 3 목 아래 1)·2)(행정규칙)
   text: string;
   loc?: LawLoc;
   figs?: LawFig[];
@@ -1491,14 +1491,14 @@ async function resolveAdmRuleNow(serial: string, title: string): Promise<AdmRule
  */
 export type { AdmRuleDocument };
 export function getAdmRuleDocument(admRuleId: string): Promise<AdmRuleDocument> {
-  return cached(`admrul-doc-v2:${admRuleId}`, DAY, () => admRuleDocShared(admRuleId));
+  return cached(`admrul-doc-v3:${admRuleId}`, DAY, () => admRuleDocShared(admRuleId));
 }
 
 const admRuleDocShared = unstable_cache(
   async (admRuleId: string): Promise<AdmRuleDocument> => {
     const load = async () => parseAdmRuleDocument(await drf("lawService.do", { target: "admrul", LID: admRuleId }), admRulePublicUrl);
-    return lawStoreConfigured() ? storedOrFetch(`admrul-doc-v2-${admRuleId}`, load) : load();
+    return lawStoreConfigured() ? storedOrFetch(`admrul-doc-v3-${admRuleId}`, load) : load();
   },
-  ["law-go-kr", "admrul-doc", "v2"],
+  ["law-go-kr", "admrul-doc", "v3"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );

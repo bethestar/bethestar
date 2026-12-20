@@ -25,7 +25,7 @@ const HEADING_CLS = [
   "text-sm font-semibold text-gray-700", // 관
 ];
 
-const LINE_INDENT = ["", "pl-5", "pl-10"];
+const LINE_INDENT = ["", "pl-5", "pl-10", "pl-14"];
 
 /** 법령 본문: 왼쪽 목차(장·조), 오른쪽 조문. 조문마다 #a{번호} 앵커가 있다. */
 export default function LawText({

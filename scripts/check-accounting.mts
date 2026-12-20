@@ -54,11 +54,12 @@ for (const d of ACCOUNTING_DOCS) {
       doc.items.map((i) => (i.kind === "heading" ? i.text : i.lines.map((l) => l.text).join(""))).join(""),
     );
     const lost = rawAll === shownAll ? 0 : 1;
-    const depth = [0, 0, 0];
+    const depth = [0, 0, 0, 0];
     const shortLines: string[] = [];
     const orderErr: string[] = [];
     const mokLeft: string[] = [];
     const hangLeft: string[] = [];
+    const subLeft: string[] = [];
     for (const a of arts) {
       let hang = 0;
       for (const [k, l] of a.lines.entries()) {
@@ -66,6 +67,8 @@ for (const d of ACCOUNTING_DOCS) {
         if (k > 0 && squash(l.text).length < 4) shortLines.push(`${a.label} "${l.text}"`);
         // 목 기호 차례("가. … 나. ")가 목 줄로 안 나뉘고 한 줄 안에 남은 곳 (2026-12-20 공동주택 "지출결의서가. …나. " 사례)
         if (l.depth < 2 && /가\.\s.*나\.\s/.test(l.text)) mokLeft.push(`${a.label} "${l.text.slice(0, 30)}…"`);
+        // 목 아래 "1) … 2)"가 나뉘지 않고 한 줄에 남은 곳 (2026-12-20 외부감사규정 제3조④2호나목 사례). "(1)"은 제외
+        if (l.depth < 3 && /(^|[^\d(（])1\).*[^\d(（]2\)/.test(l.text)) subLeft.push(`${a.label} "${l.text.slice(0, 30)}…"`);
         // 항 기호가 줄 가운데 남은 곳
         if (/.[①-⑳]/.test(l.text.replace(/^[①-⑳]/, ""))) hangLeft.push(`${a.label} "${l.text.slice(0, 30)}…"`);
         if (l.loc?.hang && l.loc.hang !== hang && l.loc.hang !== hang + 1) orderErr.push(`${a.label} 항 ${hang}→${l.loc.hang}`);
@@ -75,7 +78,7 @@ for (const d of ACCOUNTING_DOCS) {
     const boxLines = arts.flatMap((a) => a.lines.filter((l) => BOX.test(l.text)).map(() => a.label));
     const emptyLinks = doc.appendices.filter((x) => !x.pdfUrl && !x.fileUrl).map((x) => x.label);
     const addLines = (doc.addenda ?? []).reduce((n, x) => n + x.lines.length, 0);
-    const p = lost + shortLines.length + orderErr.length + emptyLinks.length + mokLeft.length + hangLeft.length;
+    const p = lost + shortLines.length + orderErr.length + emptyLinks.length + mokLeft.length + hangLeft.length + subLeft.length;
     problems += p;
     reports.push({
       slug: d.slug,
@@ -84,12 +87,13 @@ for (const d of ACCOUNTING_DOCS) {
       항목: raw.length,
       장: heads,
       조문: arts.length,
-      줄: { 항_또는_머리: depth[0], 호: depth[1], 목: depth[2] },
+      줄: { 항_또는_머리: depth[0], 호: depth[1], 목: depth[2], 목아래: depth[3] },
       원문글자일치: lost === 0,
       짧은줄: shortLines,
       항차례오류: orderErr,
       목남은줄: mokLeft,
       항기호남은줄: hangLeft,
+      숫자괄호남은줄: subLeft,
       본문선문자줄: boxLines.length,
       부칙: doc.addenda?.length ?? 0,
       부칙줄: addLines,
@@ -98,7 +102,7 @@ for (const d of ACCOUNTING_DOCS) {
       첨부파일: doc.attachments.length,
     });
     console.log(
-      `${doc.name}: 장 ${heads}·조문 ${arts.length}·줄(항 ${depth[0]}/호 ${depth[1]}/목 ${depth[2]})·원문 글자 ${lost ? "불일치" : "일치"}·짧은 줄 ${shortLines.length}·항 차례 오류 ${orderErr.length}·목 남은 줄 ${mokLeft.length}·항 기호 남은 줄 ${hangLeft.length}·부칙 ${doc.addenda?.length ?? 0}·별표 ${doc.appendices.length}(링크 없음 ${emptyLinks.length})·첨부 ${doc.attachments.length}`,
+      `${doc.name}: 장 ${heads}·조문 ${arts.length}·줄(항 ${depth[0]}/호 ${depth[1]}/목 ${depth[2]}/목 아래 ${depth[3]})·원문 글자 ${lost ? "불일치" : "일치"}·짧은 줄 ${shortLines.length}·항 차례 오류 ${orderErr.length}·목 남은 줄 ${mokLeft.length}·항 기호 남은 줄 ${hangLeft.length}·1)·2) 남은 줄 ${subLeft.length}·부칙 ${doc.addenda?.length ?? 0}·별표 ${doc.appendices.length}(링크 없음 ${emptyLinks.length})·첨부 ${doc.attachments.length}`,
     );
   } else {
     const doc: LawDocument = parseLawDocument(await drf({ target: "law", ID: d.id }), d.id);

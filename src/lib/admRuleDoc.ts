@@ -56,10 +56,11 @@ function absUrl(v: unknown): string {
 
 interface Mark {
   at: number;
-  depth: 0 | 1 | 2;
+  depth: 0 | 1 | 2 | 3;
   hang?: number;
   ho?: number;
   mok?: number;
+  sub?: number;
 }
 
 /**
@@ -70,13 +71,16 @@ interface Mark {
  * - 목: 지금 호 안에서 다음 차례 "가." (처음은 "가."). 뒤에 공백이 와야 한다. 첫 "가."는 문장 끝·공백 뒤이거나,
  *   앞 낱말에 붙어 있으면 같은 호 안에 "나. "가 이어 나올 때만 시작한다.
  *   "가. 사업수익나. 사업비용"처럼 앞 글자가 한글이어도 차례가 맞으면 나눈다.
+ * - 목 아래: 지금 목 안에서 다음 차례 "1)" (처음은 "1)"). 첫 "1)"은 문장 끝·공백 뒤이거나, 같은 목 안에 "2)"가 이어 나올 때만.
+ * 문장 끝에는 개정 표시 "<개정 2022. 5. 3.>"의 ">"도 든다(외부감사 및 회계 등에 관한 규정 제14조⑨ "…있다.<개정 …>1. …").
  */
 export function findMarks(text: string): Mark[] {
   const marks: Mark[] = [];
   let hang = 0;
   let ho = 0;
   let mok = 0;
-  const startOk = (i: number) => i === 0 || /[.:)\]\s」』]/.test(text[i - 1]);
+  let sub = 0;
+  const startOk = (i: number) => i === 0 || /[.:)\]\s」』>〉]/.test(text[i - 1]);
   // 공동주택 회계처리기준처럼 "1. 지출결의서가. 지출결의서의 …나. 참고란에는 …" — 첫 "가."가 앞 낱말에 붙어 있으면
   // 같은 호 안(다음 호·항 번호 전)에 "나. "가 이어 나올 때만 목으로 본다 ("평가. " 같은 낱말 끝과 구별).
   const mokFollows = (i: number) => {
@@ -84,6 +88,13 @@ export function findMarks(text: string): Mark[] {
     const stops = [rest.indexOf(`${ho + 1}.`), CIRCLED[hang] ? rest.indexOf(CIRCLED[hang]) : -1].filter((x) => x >= 0);
     const scope = stops.length ? rest.slice(0, Math.min(...stops)) : rest;
     return /나\.\s/.test(scope);
+  };
+  // 목 아래 "1)"이 앞 낱말에 붙어 있으면("…사람1) 재무…사람2) 「고등교육법」…") 같은 목 안에 "2)"가 이어 나올 때만 나눈다.
+  const subFollows = (i: number) => {
+    const rest = text.slice(i + 2);
+    const stops = [rest.indexOf(`${MOK[mok]}.`), rest.indexOf(`${ho + 1}.`), CIRCLED[hang] ? rest.indexOf(CIRCLED[hang]) : -1].filter((x) => x >= 0);
+    const scope = stops.length ? rest.slice(0, Math.min(...stops)) : rest;
+    return /(^|\D)2\)/.test(scope);
   };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
@@ -93,6 +104,7 @@ export function findMarks(text: string): Mark[] {
       hang += 1;
       ho = 0;
       mok = 0;
+      sub = 0;
       marks.push({ at: i, depth: 0, hang });
       continue;
     }
@@ -106,6 +118,7 @@ export function findMarks(text: string): Mark[] {
       if (okAfter && !dateLike && (ho > 0 || startOk(i))) {
         ho += 1;
         mok = 0;
+        sub = 0;
         marks.push({ at: i, depth: 1, hang: hang || undefined, ho });
         i += hoStr.length - 1;
         continue;
@@ -115,8 +128,17 @@ export function findMarks(text: string): Mark[] {
     const nextMok = MOK[mok];
     if (ho > 0 && nextMok && ch === nextMok && text[i + 1] === "." && /\s/.test(text[i + 2] ?? "") && (mok > 0 || startOk(i) || mokFollows(i))) {
       mok += 1;
+      sub = 0;
       marks.push({ at: i, depth: 2, hang: hang || undefined, ho, mok });
       i += 1;
+      continue;
+    }
+    // 목 아래 1) 2)
+    const subStr = `${sub + 1})`;
+    if (mok > 0 && text.startsWith(subStr, i) && (i === 0 || !/[\d(（]/.test(text[i - 1])) && (sub > 0 || startOk(i) || subFollows(i))) {
+      sub += 1;
+      marks.push({ at: i, depth: 3, hang: hang || undefined, ho, mok, sub });
+      i += subStr.length - 1;
       continue;
     }
   }
