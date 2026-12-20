@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   ArticleQnaScene,
   AskScene,
@@ -26,13 +26,14 @@ import {
 
 const TICK_MS = 380;
 
-type Scene = {
+export type Scene = {
   id: string;
   label: string;
   title: string;
   desc: string;
-  href: string;
-  cta: string;
+  /** 직접 해 보기 링크(없으면 링크를 그리지 않음) */
+  href?: string;
+  cta?: string;
   /** 한 번 도는 데 걸리는 tick 수(끝나면 잠깐 멈췄다가 처음부터) */
   ticks: number;
   /** PC에서만 되는 기능 */
@@ -40,7 +41,7 @@ type Scene = {
   render: (t: number) => ReactNode;
 };
 
-type Chapter = { id: string; label: string; scenes: Scene[] };
+export type Chapter = { id: string; label: string; scenes: Scene[] };
 
 const LAW = "/tax/income-tax";
 
@@ -202,7 +203,7 @@ export const DEMO_CHAPTERS: Chapter[] = [
   },
 ];
 
-const FLAT = DEMO_CHAPTERS.flatMap((c, ci) => c.scenes.map((s, si) => ({ ...s, ci, si })));
+const flatten = (chapters: Chapter[]) => chapters.flatMap((c, ci) => c.scenes.map((s, si) => ({ ...s, ci, si })));
 
 const REDUCE_QUERY = "(prefers-reduced-motion: reduce)";
 
@@ -225,26 +226,29 @@ type Props = {
   onFinish?: () => void;
   /** 키보드 ←/→로 단계 이동 */
   keyboard?: boolean;
+  /** 보여 줄 장(없으면 홈 첫 방문 시연) */
+  chapters?: Chapter[];
 };
 
-export default function DemoPlayer({ onFinish, keyboard = false }: Props) {
+export default function DemoPlayer({ onFinish, keyboard = false, chapters = DEMO_CHAPTERS }: Props) {
+  const flat = useMemo(() => flatten(chapters), [chapters]);
   const [i, setI] = useState(0);
   const [t, setT] = useState(0);
   const reduced = useReducedMotion();
-  const step = FLAT[i];
-  const chapter = DEMO_CHAPTERS[step.ci];
+  const step = flat[i];
+  const chapter = chapters[step.ci];
 
   const go = useCallback((n: number) => {
-    setI(Math.max(0, Math.min(FLAT.length - 1, n)));
+    setI(Math.max(0, Math.min(flat.length - 1, n)));
     setT(0);
-  }, []);
-  const goChapter = (ci: number) => go(FLAT.findIndex((s) => s.ci === ci));
+  }, [flat.length]);
+  const goChapter = (ci: number) => go(flat.findIndex((s) => s.ci === ci));
 
   useEffect(() => {
     if (reduced) return;
-    const id = window.setInterval(() => setT((x) => (x + 1) % (FLAT[i].ticks + HOLD_TICKS)), TICK_MS);
+    const id = window.setInterval(() => setT((x) => (x + 1) % (flat[i].ticks + HOLD_TICKS)), TICK_MS);
     return () => window.clearInterval(id);
-  }, [i, reduced]);
+  }, [i, reduced, flat]);
 
   useEffect(() => {
     if (!keyboard) return;
@@ -257,14 +261,14 @@ export default function DemoPlayer({ onFinish, keyboard = false }: Props) {
   }, [keyboard, i, go]);
 
   const shownT = reduced ? step.ticks : t;
-  const last = i === FLAT.length - 1;
+  const last = i === flat.length - 1;
   const sceneShare = Math.min(1, shownT / step.ticks);
 
   return (
     <div>
       {/* 장 탭: 누르면 그 장의 첫 장면으로. 아래 막대는 장 안에서 어디쯤인지 */}
       <div className="flex gap-1" role="tablist" aria-label="시연 장">
-        {DEMO_CHAPTERS.map((c, ci) => {
+        {chapters.map((c, ci) => {
           const on = ci === step.ci;
           const pct = ci < step.ci ? 100 : on ? ((step.si + sceneShare) / c.scenes.length) * 100 : 0;
           return (
@@ -292,7 +296,7 @@ export default function DemoPlayer({ onFinish, keyboard = false }: Props) {
             <button
               key={sc.id}
               type="button"
-              onClick={() => go(FLAT.findIndex((x) => x.ci === step.ci && x.si === si))}
+              onClick={() => go(flat.findIndex((x) => x.ci === step.ci && x.si === si))}
               aria-label={`${si + 1}. ${sc.label}`}
               aria-current={si === step.si ? "step" : undefined}
               className="flex h-6 items-center px-0.5"
@@ -315,9 +319,11 @@ export default function DemoPlayer({ onFinish, keyboard = false }: Props) {
       </div>
 
       <div className="mt-4 flex items-center gap-2">
-        <Link href={step.href} onClick={onFinish} className="min-w-0 truncate text-sm font-medium text-brand-700 hover:underline">
-          {step.cta} &rarr;
-        </Link>
+        {step.href && step.cta && (
+          <Link href={step.href} onClick={onFinish} className="min-w-0 truncate text-sm font-medium text-brand-700 hover:underline">
+            {step.cta} &rarr;
+          </Link>
+        )}
         <div className="ml-auto flex shrink-0 gap-2">
           {i > 0 && (
             <button type="button" onClick={() => go(i - 1)} className="min-h-10 rounded-xl border border-gray-300 px-3.5 text-sm text-gray-700 hover:bg-gray-50">
