@@ -272,10 +272,10 @@ function AccountingMegaMenu() {
               {g.docs.map((d) => (
                 <li key={d.slug}>
                   {isPendingDoc(d) ? (
-                    <span className="flex items-center gap-2 py-1 text-sm text-gray-400">
+                    <a href={d.href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 py-1 text-sm text-gray-500 transition-colors hover:text-brand-700">
                       {d.short}
                       <span className="rounded-full bg-gray-100 px-1.5 py-px text-[11px] text-gray-500">검토 중</span>
-                    </span>
+                    </a>
                   ) : (
                     <Link href={`/accounting/${d.slug}`} className="block py-1 text-sm text-gray-600 transition-colors hover:text-brand-700">
                       {d.short}
@@ -643,10 +643,10 @@ function MobileMenu({
                   </Link>
                   {ACCOUNTING_GROUPS.flatMap((g) => g.docs).map((d) =>
                     isPendingDoc(d) ? (
-                      <span key={d.slug} className="flex items-center gap-2 px-4 py-2 text-sm text-gray-400">
+                      <a key={d.slug} href={d.href} target="_blank" rel="noopener noreferrer" onClick={onClose} className="flex items-center gap-2 px-4 py-2 text-sm text-gray-500 hover:text-brand-700">
                         {d.short}
                         <span className="rounded-full bg-gray-100 px-1.5 py-px text-[11px] text-gray-500">검토 중</span>
-                      </span>
+                      </a>
                     ) : (
                       <Link key={d.slug} href={`/accounting/${d.slug}`} onClick={onClose} className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700">
                         {d.short}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ACCOUNTING_GROUPS, isPendingDoc } from "@/lib/accountingDocs";
+import { ACCOUNTING_GROUPS, KASB_STANDARD_URL, isPendingDoc } from "@/lib/accountingDocs";
 
 export const metadata = {
   title: "회계 | 세무인",
@@ -28,12 +28,15 @@ export default function AccountingPage() {
               <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
                 {g.docs.map((d) =>
                   isPendingDoc(d) ? (
-                    <li key={d.slug} className="flex items-center gap-3 px-4 py-3.5">
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-gray-400">{d.short}</div>
-                        <div className="mt-0.5 text-xs text-gray-400">{d.basis}</div>
-                      </div>
-                      <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">검토 중</span>
+                    <li key={d.slug}>
+                      <a href={d.href} target="_blank" rel="noopener noreferrer" className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-gray-50">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold text-gray-500 group-hover:text-brand-700">{d.short}</div>
+                          <div className="mt-0.5 text-xs text-gray-400">{d.basis} <span className="text-gray-300">·</span> 한국회계기준원에서 보기</div>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">검토 중</span>
+                        <span aria-hidden className="shrink-0 text-gray-300 group-hover:text-brand-600">&#8599;</span>
+                      </a>
                     </li>
                   ) : (
                   <li key={d.slug}>
@@ -57,11 +60,10 @@ export default function AccountingPage() {
         </div>
 
         <p className="mt-8 text-xs leading-relaxed text-gray-400">
-          원문은 국가법령정보센터에서 받아 보여 드려요. K-IFRS·일반기업회계기준은 원문 게재를 검토 중이며, 지금은{" "}
-          <a href="https://db.kasb.or.kr/standard/" target="_blank" rel="noopener noreferrer" className="underline hover:text-gray-600">
-            한국회계기준원 회계기준열람
+          원문은 국가법령정보센터에서 받아 보여 드려요. K-IFRS·일반기업회계기준은 원문 게재를 검토 중이에요.{" "}
+          <a href={KASB_STANDARD_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-gray-500 underline hover:text-brand-700">
+            한국회계기준원 원문 페이지로 가기 &#8599;
           </a>
-          에서 볼 수 있어요.
         </p>
       </div>
     </div>

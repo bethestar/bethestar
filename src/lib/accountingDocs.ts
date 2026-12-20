@@ -39,6 +39,8 @@ export interface PendingAccountingDoc {
   pending: true;
   short: string;
   basis: string;
+  /** 지금 원문을 볼 수 있는 공식 사이트(링크만 건다: 대법원 2015. 3. 12. 선고 2012도13748 판결, 링크는 복제·전송 아님) */
+  href: string;
 }
 
 export type AccountingEntry = AccountingDoc | PendingAccountingDoc;
@@ -52,6 +54,9 @@ export interface AccountingGroup {
   label: string;
   docs: AccountingEntry[];
 }
+
+/** 한국회계기준원 회계기준열람 */
+export const KASB_STANDARD_URL = "https://db.kasb.or.kr/standard/";
 
 export const ACCOUNTING_GROUPS: AccountingGroup[] = [
   // 법인세법 시행령 제79조가 기업회계기준으로 정한 것, 중소기업회계기준(4호)을 맨 앞에 둔다(사용자 결정 2026-12-20), 그다음 1호 K-IFRS·1의2호 일반기업회계기준(원문 게재 허락 전이라 "검토 중"으로 목록에만, 사용자 결정 2026-12-20), 3호 공기업ㆍ준정부기관 회계규칙
@@ -68,8 +73,8 @@ export const ACCOUNTING_GROUPS: AccountingGroup[] = [
         who: "외부감사를 받지 않는 주식회사",
         basis: "상법 시행령 제15조제3호",
       },
-      { slug: "k-ifrs", pending: true, short: "한국채택국제회계기준(K-IFRS)", basis: "법인세법 시행령 제79조제1호" },
-      { slug: "k-gaap", pending: true, short: "일반기업회계기준", basis: "법인세법 시행령 제79조제1호의2" },
+      { slug: "k-ifrs", pending: true, short: "한국채택국제회계기준(K-IFRS)", basis: "법인세법 시행령 제79조제1호", href: KASB_STANDARD_URL },
+      { slug: "k-gaap", pending: true, short: "일반기업회계기준", basis: "법인세법 시행령 제79조제1호의2", href: KASB_STANDARD_URL },
       {
         slug: "public-corp",
         kind: "law",
