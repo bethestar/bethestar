@@ -40,20 +40,11 @@ export interface AccountingGroup {
 }
 
 export const ACCOUNTING_GROUPS: AccountingGroup[] = [
-  // 법인세법 시행령 제79조가 기업회계기준으로 정한 것, 같은 조 호 순서(3호 공기업ㆍ준정부기관 회계규칙 → 4호 상법 시행령 제15조제3호 기준). 1호 K-IFRS·1의2호 일반기업회계기준은 원문 게재 허락 전이라 없음
+  // 법인세법 시행령 제79조가 기업회계기준으로 정한 것, 중소기업회계기준(4호)을 맨 앞에 둔다(사용자 결정 2026-12-20), 그다음 3호 공기업ㆍ준정부기관 회계규칙. 1호 K-IFRS·1의2호 일반기업회계기준은 원문 게재 허락 전이라 없음
   {
     id: "corporate",
     label: "기업회계기준",
     docs: [
-      {
-        slug: "public-corp",
-        kind: "law",
-        id: "010470",
-        name: "공기업ㆍ준정부기관 회계사무규칙",
-        short: "공기업·준정부기관 회계사무규칙",
-        who: "공기업·준정부기관",
-        basis: "공공기관의 운영에 관한 법률 제39조제3항",
-      },
       {
         slug: "sme",
         kind: "admrul",
@@ -62,6 +53,15 @@ export const ACCOUNTING_GROUPS: AccountingGroup[] = [
         short: "중소기업회계기준",
         who: "외부감사를 받지 않는 주식회사",
         basis: "상법 시행령 제15조제3호",
+      },
+      {
+        slug: "public-corp",
+        kind: "law",
+        id: "010470",
+        name: "공기업ㆍ준정부기관 회계사무규칙",
+        short: "공기업·준정부기관 회계사무규칙",
+        who: "공기업·준정부기관",
+        basis: "공공기관의 운영에 관한 법률 제39조제3항",
       },
     ],
   },
