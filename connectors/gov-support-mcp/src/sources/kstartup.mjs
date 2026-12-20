@@ -98,7 +98,8 @@ export async function searchKstartup(opts = {}, env = process.env, fetchImpl) {
       (!opts.businessAge || i.businessAge.includes(opts.businessAge)) &&
       (!opts.category || i.category.includes(opts.category)) &&
       (!openOnly || i.status !== "closed"),
-  ), opts);
+    // K-Startup 은 기관 모집 공고도 숨기지 않고 다 보인다(사용자 결정 2026-12-20). 분야 칩만 적용.
+  ), { ...opts, includeInstitutional: true });
   return {
     source: SOURCE,
     hidden,
