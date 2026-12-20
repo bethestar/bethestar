@@ -1,0 +1,31 @@
+{
+ "mode": "site sample 300",
+ "checked": 300,
+ "noBody": [],
+ "withRefs": 298,
+ "withoutRefs": [
+  {
+   "id": "97571",
+   "no": "82누92"
+  },
+  {
+   "id": "157697",
+   "no": "2009아79"
+  }
+ ],
+ "refs": 298,
+ "refsRead": 297,
+ "byLabel": {
+  "원심": 295,
+  "환송판결": 3
+ },
+ "unread": [
+  {
+   "id": "86242",
+   "no": "4289형상190",
+   "label": "원심",
+   "text": "제1심 춘천지방법원, 강릉지원 제2심 서울고등법원"
+  }
+ ],
+ "unknownLabels": []
+}
