@@ -101,7 +101,7 @@ async function worker() {
     for (const m of head.matchAll(/【([^【】]{1,20})】/g)) {
       const k = m[1].replace(/\s+/g, "");
       // 당사자 줄(원고·피고·피고인 …)이 아닌데 "…심…"·"환송"이 든 이름표를 읽지 못했으면 적는다
-      if (/심|환송|원판결/.test(k) && !/원고|피고|청구인|신청인|항고인|재심대상판결/.test(k) && !parseLowerRefs(`【${k}】x`).length) {
+      if (/심|환송|원판결/.test(k) && !/원고|피고|청구인|신청인|항고인|상대방|위헌|재심대상판결/.test(k) && !parseLowerRefs(`【${k}】x`).length) {
         report.unknownLabels.push({ id, no: c.no, label: k });
       }
     }
