@@ -39,6 +39,11 @@ export type ResolvedRef = {
   hangs?: number[];
   /** 이어진 호들 ("제1호 및 제2호") */
   hos?: string[];
+  /**
+   * 같은 문서 안 인용("제n조")으로 읽은 것. 상위법을 가리키는데 자기 문서로 읽힌 경우가 있어
+   * (근로기준법 시행령의 "제52조제1항" 등) 없는 항·호 안내는 하지 않는다.
+   */
+  self?: boolean;
 };
 
 const NORM = (s: string) => s.replace(/\s+/g, "");
@@ -71,7 +76,7 @@ function resolveRaw(r: ArticleRef, ctx: RefContextInfo): ResolvedRef | undefined
   }
   // 본문에서 같은 문서면 이 페이지 안 이동(""), 펼친 상자 안이면 그 문서 주소
   const selfHref = ctx.nested ? ctx.selfHref : "";
-  if (t.kind === "self") return ctx.anchors.has(anchor) ? { docId: ctx.self.id, href: selfHref, anchor, ...pos } : undefined;
+  if (t.kind === "self") return ctx.anchors.has(anchor) ? { docId: ctx.self.id, href: selfHref, anchor, ...pos, self: true } : undefined;
   if (t.kind === "family") {
     const d = ctx.family[t.level];
     if (!d) return undefined;

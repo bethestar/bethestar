@@ -62,6 +62,8 @@ export interface LawArticleResponse {
   title: string;
   /** 조 안의 일부만 보일 때 그 위치 ("제1항제2호나목") */
   part?: string;
+  /** 인용했지만 현행 조문에 없는 항·호 ("제3호", "제2항·제3항") */
+  missing?: string;
   /** 삭제된 조문 */
   deleted?: boolean;
   /** 이 사이트에서 그 법령을 보는 주소 (메뉴에 있는 법령만) */
@@ -104,6 +106,79 @@ export function articleUnits(article: LawArticle): { hang?: number; lines: { lin
   return units
     .map((u) => ({ ...u, lines: u.lines.filter(({ line, index }) => displayLineText(line, index).trim() !== "" || line.figs?.length) }))
     .filter((u) => u.lines.length > 0);
+}
+
+/** ["2","3"] → "제2항·제3항", ["2","3","4"] → "제2항부터 제4항까지", 가지번호 "2-2" → "제2호의2" */
+function joinNos(nos: string[], unit: "항" | "호"): string {
+  const one = (n: string) => {
+    const [a, b] = n.split("-");
+    return `제${a}${unit}${b ? `의${b}` : ""}`;
+  };
+  const plain = nos.every((n) => /^\d+$/.test(n));
+  const consecutive = plain && nos.every((n, i) => i === 0 || Number(n) === Number(nos[i - 1]) + 1);
+  if (nos.length > 2 && consecutive) return `${one(nos[0])}부터 ${one(nos[nos.length - 1])}까지`;
+  return nos.map(one).join("·");
+}
+
+/**
+ * 호가 표 안에 들어 있는 조문(인지세법 제3조제1항 등)은 호를 줄로 나누지 못한다.
+ * 그때 "없는 호"라고 안내하면 틀리므로, 표(선 문자)나 그림이 있는 범위에서는 호 안내를 하지 않는다.
+ */
+function hasTable(units: ReturnType<typeof articleUnits>): boolean {
+  return units.some((u) => u.lines.some(({ line }) => /[┌┬┐├┼┤└┴┘│─]/.test(line.text) || (line.figs?.length ?? 0) > 0));
+}
+
+/**
+ * 인용 위치(항·호·목)에 맞는 조문 부분을 고른다. /api/law-article 과 링크 점검(links:check)이 같이 쓴다.
+ * missing: 인용했지만 현행 조문에 없는 항·호 (개정으로 번호가 바뀐 경우 등). 화면 상자 아래 안내한다.
+ */
+export function pickArticleParts(
+  art: LawArticle,
+  { want = [], hangs = [], hos = [], mok }: { want?: number[]; hangs?: number[]; hos?: string[]; mok?: string },
+): { picked: ReturnType<typeof articleUnits>; part: string; missing?: string } {
+  const ho = hos.length === 1 ? hos[0] : undefined;
+  const all = articleUnits(art);
+  let picked = want.length ? want.filter((n) => n < all.length).map((n) => all[n]) : all;
+  let part = "";
+  // 인용했지만 현행 조문에 없는 항·호 (개정으로 번호가 바뀐 경우 등). 화면에 안내한다.
+  const missing: string[] = [];
+  if (hangs.length) {
+    const h = all.filter((u) => u.hang !== undefined && hangs.includes(u.hang));
+    const lost = hangs.filter((n) => !h.some((u) => u.hang === n)).map(String);
+    if (lost.length) missing.push(joinNos(lost, "항"));
+    if (h.length) {
+      picked = h;
+      // 원문에 있는 항만 제목에 쓴다 (인용한 항이 삭제·이동된 경우)
+      part = joinNos(hangs.filter((n) => h.some((u) => u.hang === n)).map(String), "항");
+    }
+  }
+  // 호·목까지 인용했으면 그 호(목)만. 못 찾으면 위 단계(항·조) 그대로.
+  if (ho) {
+    const pick = (withMok: boolean) =>
+      picked
+        .map((u) => ({ ...u, lines: u.lines.filter(({ line }) => line.loc?.ho === ho && (!withMok || line.loc?.mok === mok)) }))
+        .filter((u) => u.lines.length);
+    const byMok = mok ? pick(true) : [];
+    const byHo = byMok.length ? byMok : pick(false);
+    if (!byHo.length && !hasTable(picked)) missing.push(joinNos([ho], "호"));
+    if (byHo.length) {
+      picked = byHo;
+      const [n, b] = ho.split("-");
+      part += `제${n}호${b ? `의${b}` : ""}${byMok.length ? `${mok}목` : ""}`;
+    }
+  }
+  if (hos.length > 1) {
+    const byHo = picked
+      .map((u) => ({ ...u, lines: u.lines.filter(({ line }) => line.loc?.ho !== undefined && hos.includes(line.loc.ho)) }))
+      .filter((u) => u.lines.length);
+    const lost = hos.filter((n) => !byHo.some((u) => u.lines.some(({ line }) => line.loc?.ho === n)));
+    if (lost.length && !hasTable(picked)) missing.push(joinNos(lost, "호"));
+    if (byHo.length) {
+      picked = byHo;
+      part += joinNos(hos.filter((n) => byHo.some((u) => u.lines.some(({ line }) => line.loc?.ho === n))), "호");
+    }
+  }
+  return { picked, part, missing: missing.length ? missing.join(", ") : undefined };
 }
 
 /** 조 키 "20", "9-2" (앵커 a20, a9-2 와 같은 꼴) */
