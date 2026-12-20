@@ -190,7 +190,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
         ))}
 
         {kind === "apt" && d.units.length > 0 && (
-          <AptTradesSection pnu={pnu} complex={typeof d.rows[0]?.complex === "string" ? d.rows[0].complex : ""} unitArea={typeof d.rows[0]?.area === "number" ? d.rows[0].area : null} asOf={asOf} />
+          <AptTradesSection pnu={pnu} complex={typeof d.rows[0]?.complex === "string" ? d.rows[0].complex : ""} unitArea={typeof d.rows[0]?.area === "number" ? d.rows[0].area : null} />
         )}
 
         {kind !== "land" && (hasRows || d.lots.length > 0 || d.buildings.length > 0) && (
