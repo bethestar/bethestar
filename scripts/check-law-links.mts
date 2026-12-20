@@ -10,7 +10,7 @@ import { parseLawDocument, TAX_LAW_IDS, withBodyFallback, type LawArticle, type 
 import { OTHER_LAW_DOCS } from "../src/lib/otherLawIds.ts";
 import { findArticleRefs, type RefLevel } from "../src/lib/lawRefs.ts";
 import { resolveRef, type RefDocInfo } from "../src/lib/lawRefResolve.ts";
-import { displayLineText } from "../src/lib/lawDelegation.ts";
+import { displayLineText, pickArticleParts } from "../src/lib/lawDelegation.ts";
 import { otherLawCategories } from "../src/lib/menuData.ts";
 import { ACCOUNTING_DOCS } from "../src/lib/accountingDocs.ts";
 import { parseAdmRuleDocument } from "../src/lib/admRuleDoc.ts";
@@ -174,6 +174,37 @@ for (const [i, d] of docs.entries()) {
           const hasHangs = ta.lines.some((l) => l.loc?.hang !== undefined);
           for (const h of ref.hangs ?? []) if (hasHangs && !ta.lines.some((l) => l.loc?.hang === h)) p("묶은 항 중 없는 항", `${label} 제${h}항`);
           for (const h of ref.hos ?? []) if (!pool.some((l) => l.loc?.ho === h)) p("묶은 호 중 없는 호", `${label} 제${h}호`);
+          // 상자 아래 "인용한 … 부분은 현행 조문에 없어요" 안내: 화면(/api/law-article)과 같은 함수로 계산하고,
+          // 원문 글자(줄 머리 ①·"3." 등)에 그 항·호가 있으면 오안내로 센다.
+          const hangs = ref.hangs ?? (ref.hang !== undefined ? [ref.hang] : []);
+          const hos = ref.hos ?? (ref.ho ? [ref.ho] : []);
+          const { missing } = pickArticleParts(ta, { hangs, hos, mok: ref.mok });
+          if (missing) {
+            p("안내: 인용한 항·호가 현행 조문에 없음", `${label} ${missing}`);
+            const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
+            const texts = ta.lines.map((l, k) => displayLineText(l, k));
+            const hangText = (h: number) => texts.some((t) => t.trimStart().startsWith(CIRCLED[h - 1] ?? "\u0000"));
+            const scope = (() => {
+              const hs = hangs.filter(hangText);
+              if (!hs.length) return texts;
+              // 인용한 항 안의 줄만 (다음 동그라미 숫자 전까지)
+              const out: string[] = [];
+              let on = false;
+              for (const t of texts) {
+                const c = CIRCLED.indexOf(t.trimStart()[0]);
+                if (c >= 0) on = hs.includes(c + 1);
+                if (on) out.push(t);
+              }
+              return out;
+            })();
+            const hoText = (n: string) => {
+              const [a, b] = n.split("-");
+              return scope.some((t) => new RegExp(`^\\s*${a}${b ? `의${b}` : ""}\\.`).test(t));
+            };
+            const wrong = [...hangs.filter((h) => !ta.lines.some((l) => l.loc?.hang === h) && hangText(h)).map((h) => `제${h}항`),
+              ...hos.filter((n) => missing.includes("호") && !ta.lines.some((l) => l.loc?.ho === n && (!hangs.length || hangs.includes(l.loc?.hang ?? -1))) && hoText(n)).map((n) => `제${n}호`)];
+            if (wrong.length) p("오안내 의심 (원문 글자에 있는 항·호)", `${label} ${wrong.join("·")} (안내: ${missing})`);
+          }
         }
       }
     }

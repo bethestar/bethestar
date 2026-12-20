@@ -3,7 +3,7 @@ import { findLawIdByName, getAdmRuleDocument, getLawDocument, lawApiConfigured, 
 import { ACCOUNTING_DOCS } from "@/lib/accountingDocs";
 import { OTHER_LAW_DOCS } from "@/lib/otherLawIds";
 import { otherLawCategories } from "@/lib/menuData";
-import { articleUnits, displayLineText, type LawArticleResponse } from "@/lib/lawDelegation";
+import { articleUnits, displayLineText, pickArticleParts, type LawArticleResponse } from "@/lib/lawDelegation";
 import { getAdmRuleMap, getPageLinks, type LawFamily } from "@/lib/lawDelegationData";
 
 // 위임 문구·조문 인용을 눌렀을 때 펼쳐 보일 조문.
@@ -75,26 +75,6 @@ for (const [id, d] of ACCOUNTING_IDS) {
   FAMILIES.set(id, { level: d.parent ? "rule" : "law", family });
 }
 
-/** ["2","3"] → "제2항·제3항", ["2","3","4"] → "제2항부터 제4항까지", 가지번호 "2-2" → "제2호의2" */
-function joinNos(nos: string[], unit: "항" | "호"): string {
-  const one = (n: string) => {
-    const [a, b] = n.split("-");
-    return `제${a}${unit}${b ? `의${b}` : ""}`;
-  };
-  const plain = nos.every((n) => /^\d+$/.test(n));
-  const consecutive = plain && nos.every((n, i) => i === 0 || Number(n) === Number(nos[i - 1]) + 1);
-  if (nos.length > 2 && consecutive) return `${one(nos[0])}부터 ${one(nos[nos.length - 1])}까지`;
-  return nos.map(one).join("·");
-}
-
-/**
- * 호가 표 안에 들어 있는 조문(인지세법 제3조제1항 등)은 호를 줄로 나누지 못한다.
- * 그때 "없는 호"라고 안내하면 틀리므로, 표(선 문자)나 그림이 있는 범위에서는 호 안내를 하지 않는다.
- */
-function hasTable(units: ReturnType<typeof articleUnits>): boolean {
-  return units.some((u) => u.lines.some(({ line }) => /[┌┬┐├┼┤└┴┘│─]/.test(line.text) || (line.figs?.length ?? 0) > 0));
-}
-
 /** 메뉴 밖 법령은 이름으로 단계만 짐작한다 (같은 묶음 링크 없음). */
 function levelByName(name: string): Level {
   if (/시행령$/.test(name)) return "decree";
@@ -114,7 +94,6 @@ export async function GET(req: NextRequest) {
   // h·ho 는 "2,3"처럼 여러 개일 수 있다 ("제2항 및 제3항"을 한 링크로 묶어 같이 펼침)
   const hangs = /^\d+(?:,\d+){0,30}$/.test(sp.get("h") ?? "") ? sp.get("h")!.split(",").map(Number) : [];
   const hos = /^\d+(?:-\d+)?(?:,\d+(?:-\d+)?){0,30}$/.test(sp.get("ho") ?? "") ? sp.get("ho")!.split(",") : [];
-  const ho = hos.length === 1 ? hos[0] : undefined;
   const mok = /^[가-하]$/.test(sp.get("mok") ?? "") ? sp.get("mok")! : undefined;
   let id = sp.get("id") ?? "";
   if (!/^a\d+(?:-\d+)?$/.test(anchor)) return Response.json({ error: "잘못된 요청" }, { status: 400 });
@@ -136,47 +115,7 @@ export async function GET(req: NextRequest) {
     const doc = adm ? await getAdmRuleDocument(adm) : await getLawDocument(id);
     const art = doc.items.find((i): i is LawArticle => i.kind === "article" && i.anchor === anchor);
     if (!art) return Response.json({ error: `${doc.name}에서 조문을 찾지 못했어요` }, { status: 404 });
-    const all = articleUnits(art);
-    let picked = want.length ? want.filter((n) => n < all.length).map((n) => all[n]) : all;
-    let part = "";
-    // 인용했지만 현행 조문에 없는 항·호 (개정으로 번호가 바뀐 경우 등). 화면에 안내한다.
-    const missing: string[] = [];
-    if (hangs.length) {
-      const h = all.filter((u) => u.hang !== undefined && hangs.includes(u.hang));
-      const lost = hangs.filter((n) => !h.some((u) => u.hang === n)).map(String);
-      if (lost.length) missing.push(joinNos(lost, "항"));
-      if (h.length) {
-        picked = h;
-        // 원문에 있는 항만 제목에 쓴다 (인용한 항이 삭제·이동된 경우)
-        part = joinNos(hangs.filter((n) => h.some((u) => u.hang === n)).map(String), "항");
-      }
-    }
-    // 호·목까지 인용했으면 그 호(목)만. 못 찾으면 위 단계(항·조) 그대로.
-    if (ho) {
-      const pick = (withMok: boolean) =>
-        picked
-          .map((u) => ({ ...u, lines: u.lines.filter(({ line }) => line.loc?.ho === ho && (!withMok || line.loc?.mok === mok)) }))
-          .filter((u) => u.lines.length);
-      const byMok = mok ? pick(true) : [];
-      const byHo = byMok.length ? byMok : pick(false);
-      if (!byHo.length && !hasTable(picked)) missing.push(joinNos([ho], "호"));
-      if (byHo.length) {
-        picked = byHo;
-        const [n, b] = ho.split("-");
-        part += `제${n}호${b ? `의${b}` : ""}${byMok.length ? `${mok}목` : ""}`;
-      }
-    }
-    if (hos.length > 1) {
-      const byHo = picked
-        .map((u) => ({ ...u, lines: u.lines.filter(({ line }) => line.loc?.ho !== undefined && hos.includes(line.loc.ho)) }))
-        .filter((u) => u.lines.length);
-      const lost = hos.filter((n) => !byHo.some((u) => u.lines.some(({ line }) => line.loc?.ho === n)));
-      if (lost.length && !hasTable(picked)) missing.push(joinNos(lost, "호"));
-      if (byHo.length) {
-        picked = byHo;
-        part += joinNos(hos.filter((n) => byHo.some((u) => u.lines.some(({ line }) => line.loc?.ho === n))), "호");
-      }
-    }
+    const { picked, part, missing } = pickArticleParts(art, { want, hangs, hos, mok });
     // 펼친 상자 안에서 한 번 더 펼칠 수 있게 링크 정보를 함께 보낸다 (nest=1 일 때만).
     let nest: LawArticleResponse["nest"];
     let delegations: Awaited<ReturnType<typeof getPageLinks>>;
@@ -201,7 +140,7 @@ export async function GET(req: NextRequest) {
       label: art.label,
       title: art.title,
       part: part || undefined,
-      missing: missing.length ? missing.join(", ") : undefined,
+      missing,
       deleted: art.deleted || undefined,
       sitePath: SITE_PATHS.get(id),
       units: picked.map((u) => ({ hang: u.hang, lines: u.lines.map(({ line, index }) => ({
