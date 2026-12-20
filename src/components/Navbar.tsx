@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, type MouseEvent as ReactMouseEvent } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { ACCOUNTING_DOCS, ACCOUNTING_GROUPS } from "@/lib/accountingDocs";
+import { ACCOUNTING_GROUPS, isPendingDoc } from "@/lib/accountingDocs";
 import Image from "next/image";
 import QuickSearch from "@/components/home/QuickSearch";
 import AuthLinks, { useMeSummary } from "@/components/auth/AuthLinks";
@@ -271,9 +271,16 @@ function AccountingMegaMenu() {
             <ul className="space-y-1">
               {g.docs.map((d) => (
                 <li key={d.slug}>
-                  <Link href={`/accounting/${d.slug}`} className="block py-1 text-sm text-gray-600 transition-colors hover:text-brand-700">
-                    {d.short}
-                  </Link>
+                  {isPendingDoc(d) ? (
+                    <span className="flex items-center gap-2 py-1 text-sm text-gray-400">
+                      {d.short}
+                      <span className="rounded-full bg-gray-100 px-1.5 py-px text-[11px] text-gray-500">검토 중</span>
+                    </span>
+                  ) : (
+                    <Link href={`/accounting/${d.slug}`} className="block py-1 text-sm text-gray-600 transition-colors hover:text-brand-700">
+                      {d.short}
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>
@@ -634,11 +641,18 @@ function MobileMenu({
                   <Link href="/accounting/accounts" onClick={onClose} className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700">
                     계정과목·코드 사전
                   </Link>
-                  {ACCOUNTING_DOCS.map((d) => (
-                    <Link key={d.slug} href={`/accounting/${d.slug}`} onClick={onClose} className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700">
-                      {d.short}
-                    </Link>
-                  ))}
+                  {ACCOUNTING_GROUPS.flatMap((g) => g.docs).map((d) =>
+                    isPendingDoc(d) ? (
+                      <span key={d.slug} className="flex items-center gap-2 px-4 py-2 text-sm text-gray-400">
+                        {d.short}
+                        <span className="rounded-full bg-gray-100 px-1.5 py-px text-[11px] text-gray-500">검토 중</span>
+                      </span>
+                    ) : (
+                      <Link key={d.slug} href={`/accounting/${d.slug}`} onClick={onClose} className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700">
+                        {d.short}
+                      </Link>
+                    ),
+                  )}
                 </div>
               )}
             </div>

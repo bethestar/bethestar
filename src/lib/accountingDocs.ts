@@ -33,14 +33,28 @@ export interface AccountingDoc {
   basis: string;
 }
 
+/** 원문 게재 허락을 받기 전이라 내용 없이 목록에만 "검토 중"으로 보이는 항목 */
+export interface PendingAccountingDoc {
+  slug: string;
+  pending: true;
+  short: string;
+  basis: string;
+}
+
+export type AccountingEntry = AccountingDoc | PendingAccountingDoc;
+
+export function isPendingDoc(d: AccountingEntry): d is PendingAccountingDoc {
+  return "pending" in d;
+}
+
 export interface AccountingGroup {
   id: string;
   label: string;
-  docs: AccountingDoc[];
+  docs: AccountingEntry[];
 }
 
 export const ACCOUNTING_GROUPS: AccountingGroup[] = [
-  // 법인세법 시행령 제79조가 기업회계기준으로 정한 것, 중소기업회계기준(4호)을 맨 앞에 둔다(사용자 결정 2026-12-20), 그다음 3호 공기업ㆍ준정부기관 회계규칙. 1호 K-IFRS·1의2호 일반기업회계기준은 원문 게재 허락 전이라 없음
+  // 법인세법 시행령 제79조가 기업회계기준으로 정한 것, 중소기업회계기준(4호)을 맨 앞에 둔다(사용자 결정 2026-12-20), 그다음 1호 K-IFRS·1의2호 일반기업회계기준(원문 게재 허락 전이라 "검토 중"으로 목록에만, 사용자 결정 2026-12-20), 3호 공기업ㆍ준정부기관 회계규칙
   {
     id: "corporate",
     label: "기업회계기준",
@@ -54,6 +68,8 @@ export const ACCOUNTING_GROUPS: AccountingGroup[] = [
         who: "외부감사를 받지 않는 주식회사",
         basis: "상법 시행령 제15조제3호",
       },
+      { slug: "k-ifrs", pending: true, short: "한국채택국제회계기준(K-IFRS)", basis: "법인세법 시행령 제79조제1호" },
+      { slug: "k-gaap", pending: true, short: "일반기업회계기준", basis: "법인세법 시행령 제79조제1호의2" },
       {
         slug: "public-corp",
         kind: "law",
@@ -135,7 +151,7 @@ export const ACCOUNTING_GROUPS: AccountingGroup[] = [
   },
 ];
 
-export const ACCOUNTING_DOCS: AccountingDoc[] = ACCOUNTING_GROUPS.flatMap((g) => g.docs);
+export const ACCOUNTING_DOCS: AccountingDoc[] = ACCOUNTING_GROUPS.flatMap((g) => g.docs.filter((d): d is AccountingDoc => !isPendingDoc(d)));
 
 export function findAccountingDoc(slug: string): AccountingDoc | undefined {
   return ACCOUNTING_DOCS.find((d) => d.slug === slug);

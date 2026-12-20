@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ACCOUNTING_GROUPS } from "@/lib/accountingDocs";
+import { ACCOUNTING_GROUPS, isPendingDoc } from "@/lib/accountingDocs";
 
 export const metadata = {
   title: "회계 | 세무인",
@@ -26,7 +26,16 @@ export default function AccountingPage() {
             <section key={g.id}>
               <h2 className="mb-3 text-base font-bold text-gray-900">{g.label}</h2>
               <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
-                {g.docs.map((d) => (
+                {g.docs.map((d) =>
+                  isPendingDoc(d) ? (
+                    <li key={d.slug} className="flex items-center gap-3 px-4 py-3.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-gray-400">{d.short}</div>
+                        <div className="mt-0.5 text-xs text-gray-400">{d.basis}</div>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">검토 중</span>
+                    </li>
+                  ) : (
                   <li key={d.slug}>
                     <Link href={`/accounting/${d.slug}`} className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-gray-50">
                       <div className="min-w-0 flex-1">
@@ -40,14 +49,15 @@ export default function AccountingPage() {
                       </span>
                     </Link>
                   </li>
-                ))}
+                  ),
+                )}
               </ul>
             </section>
           ))}
         </div>
 
         <p className="mt-8 text-xs leading-relaxed text-gray-400">
-          원문은 국가법령정보센터에서 받아 보여 드려요. K-IFRS·일반기업회계기준은{" "}
+          원문은 국가법령정보센터에서 받아 보여 드려요. K-IFRS·일반기업회계기준은 원문 게재를 검토 중이며, 지금은{" "}
           <a href="https://db.kasb.or.kr/standard/" target="_blank" rel="noopener noreferrer" className="underline hover:text-gray-600">
             한국회계기준원 회계기준열람
           </a>
