@@ -126,7 +126,7 @@ test("kstartup: 서비스키 인코딩, 지역 클라이언트 필터(전국 포
   assert.equal(r.items[0].title, "2027년 예비창업패키지 예비창업자 모집");
   assert.equal(r.items[0].applyEnd, "2099-03-01");
   assert.match(calls[0], new RegExp(`serviceKey=${encodeURIComponent(KEY).replace(/[+]/g, "\\+")}`));
-  assert.match(calls[0], /rcrt_prgs_yn=Y/);
+  assert.match(decodeURIComponent(calls[0]), /cond\[rcrt_prgs_yn::EQ\]=Y/);
   assert.match(calls[0], /getAnnouncementInformation01/);
 });
 
@@ -206,4 +206,44 @@ test("normalize: 기간 분리·상태·지역", () => {
   assert.equal(deadlineStatus({ applyStart: "", applyEnd: "" }, "2026-02-01"), "unknown");
   assert.ok(matchesRegion("서울,경기", "서울특별시"));
   assert.ok(!matchesRegion("부산", "서울"));
+});
+
+test("bizinfo: 기본은 전체 받기(searchCnt=0, pageUnit 없음), 받아 둔 목록이 있으면 다시 받지 않음", async () => {
+  const calls = [];
+  const r = await searchBizinfo({}, ENV, mockFetch({ "www.bizinfo.go.kr": { body: bizinfoBody } }, calls));
+  assert.match(calls[0], /searchCnt=0/);
+  assert.doesNotMatch(calls[0], /pageUnit/);
+  assert.equal(r.total, 2);
+  const again = [];
+  const r2 = await searchBizinfo({ keyword: "세무", items: r.items.length ? (await searchBizinfo({ openOnly: false }, ENV, mockFetch({ "www.bizinfo.go.kr": { body: bizinfoBody } }))).items : [] }, ENV, mockFetch({}, again));
+  assert.equal(again.length, 0);
+  assert.equal(r2.items.length, 1);
+});
+
+test("kstartup: 여러 쪽 받기(matchCount까지), total 보고", async () => {
+  const calls = [];
+  const row = (n) => ({ pbanc_sn: String(n), biz_pbanc_nm: `공고 ${n}`, supt_regin: "전국", pbanc_rcpt_end_dt: "20991231", rcrt_prgs_yn: "Y" });
+  const fetch = mockFetch({
+    "apis.data.go.kr": (url) => {
+      const page = Number(new URL(url).searchParams.get("page"));
+      const data = page === 1 ? Array.from({ length: 200 }, (_, i) => row(i)) : [row(200), row(201)];
+      return { body: { currentCount: data.length, matchCount: 202, totalCount: 9999, page, perPage: 200, data } };
+    },
+  }, calls);
+  const r = await searchKstartup({ limit: 100 }, ENV, fetch);
+  assert.equal(calls.length, 2);
+  assert.equal(r.fetched, 202);
+  assert.equal(r.total, 202);
+  assert.equal(r.matched, 202);
+});
+
+test("gov24: 검색어 없으면 첫 쪽만, searchAll이 partial 보고", async () => {
+  const calls = [];
+  const fetch = mockFetch({
+    "api.odcloud.kr": () => ({ body: { currentCount: 200, matchCount: 10000, totalCount: 10000, page: 1, perPage: 200, data: Array.from({ length: 200 }, (_, i) => ({ 서비스ID: String(i), 서비스명: `혜택 ${i}` })) } }),
+  }, calls);
+  const res = await searchAll({ sources: ["gov24"], limitPerSource: 20 }, ENV, fetch);
+  assert.equal(calls.length, 1);
+  assert.equal(res.sources.gov24.total, 10000);
+  assert.equal(res.sources.gov24.partial, true);
 });

@@ -54,27 +54,39 @@ export async function searchKstartup(opts = {}, env = process.env, fetchImpl) {
   if (!key) throw new MissingKeyError(SOURCE, "DATA_GO_KR_API_KEY", "공공데이터포털에서 데이터셋 15125364 활용신청");
   const limit = clamp(opts.limit ?? 20, 1, 100);
   const openOnly = opts.openOnly ?? true;
-  // 클라이언트 측 필터 때문에 넉넉히 받아온다.
-  const perPage = clamp(Math.max(limit * 5, 100), 1, 500);
-  const url = buildUrl(
-    `${BASE}/getAnnouncementInformation01`,
-    {
-      page: 1,
-      perPage,
-      returnType: "json",
-      biz_pbanc_nm: opts.keyword && !/\s/.test(opts.keyword) ? opts.keyword : undefined,
-      supt_biz_clsfc: opts.category,
-      rcrt_prgs_yn: openOnly ? "Y" : undefined,
-    },
-    { serviceKey: encodeServiceKey(key) },
-  );
-  const payload = await getJson(SOURCE, url, { secret: key, fetchImpl });
-  if (payload?.resultCode && payload.resultCode !== "00") {
-    throw new SourceError(SOURCE, `API 오류 ${payload.resultCode}: ${payload.resultMsg ?? ""}`);
-  }
-  const rows = payload?.data ?? payload?.items;
-  if (!Array.isArray(rows)) {
-    throw new SourceError(SOURCE, `예상과 다른 응답 형식 (응답 키: ${Object.keys(payload ?? {}).slice(0, 8).join(", ")})`);
+  // 지역·대상·여러 단어 검색어는 서버가 거르지 않으므로(지역은 "전국" 공고를 살리려고 일부러 안 넘긴다)
+  // 서버 조건(한 단어 공고명·모집중)에 맞는 공고를 여러 쪽 받아 와서 거른다.
+  const perPage = 200;
+  const maxPages = clamp(opts.maxPages ?? 5, 1, 10);
+  const rows = [];
+  let totalCount;
+  for (let page = 1; page <= maxPages; page++) {
+    const url = buildUrl(
+      `${BASE}/getAnnouncementInformation01`,
+      {
+        page,
+        perPage,
+        returnType: "json",
+        // 조건 변수는 cond[필드::연산] 형식이다(data.go.kr 15125364 요청변수 표, 2026-12-20 확인).
+        // 예전처럼 biz_pbanc_nm=…로 넘기면 서버가 무시해서 전체(약 3만 건)가 왔다(미리보기 실측).
+        "cond[biz_pbanc_nm::LIKE]": opts.keyword && !/\s/.test(opts.keyword) ? opts.keyword : undefined,
+        "cond[supt_biz_clsfc::LIKE]": opts.category,
+        "cond[rcrt_prgs_yn::EQ]": openOnly ? "Y" : undefined,
+      },
+      { serviceKey: encodeServiceKey(key) },
+    );
+    const payload = await getJson(SOURCE, url, { secret: key, fetchImpl });
+    if (payload?.resultCode && payload.resultCode !== "00") {
+      throw new SourceError(SOURCE, `API 오류 ${payload.resultCode}: ${payload.resultMsg ?? ""}`);
+    }
+    const pageRows = payload?.data ?? payload?.items;
+    if (!Array.isArray(pageRows)) {
+      throw new SourceError(SOURCE, `예상과 다른 응답 형식 (응답 키: ${Object.keys(payload ?? {}).slice(0, 8).join(", ")})`);
+    }
+    rows.push(...pageRows);
+    const t = Number(payload.matchCount ?? payload.totalCount);
+    if (Number.isFinite(t)) totalCount = t;
+    if (pageRows.length < perPage || (totalCount !== undefined && rows.length >= totalCount)) break;
   }
   const all = rows.map(normalizeKstartup).filter((i) => i.title);
   const filtered = all.filter(
@@ -88,7 +100,8 @@ export async function searchKstartup(opts = {}, env = process.env, fetchImpl) {
   );
   return {
     source: SOURCE,
-    totalCount: payload.totalCount,
+    totalCount,
+    total: totalCount ?? all.length,
     fetched: all.length,
     matched: filtered.length,
     items: filtered.slice(0, limit),

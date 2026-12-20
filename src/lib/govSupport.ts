@@ -2,7 +2,9 @@ import "server-only";
 
 // 정부지원사업 조회 — connectors/gov-support-mcp 의 클라이언트 코드를 그대로 재사용한다.
 // API 키는 서버 환경변수에만 있고 브라우저로 전달되지 않는다.
+import { unstable_cache } from "next/cache";
 import { searchAll as searchAllRaw, SOURCES as SOURCES_RAW } from "../../connectors/gov-support-mcp/src/search.mjs";
+import { fetchBizinfoItems } from "../../connectors/gov-support-mcp/src/sources/bizinfo.mjs";
 
 export type SupportSource = "bizinfo" | "kstartup" | "gov24";
 
@@ -28,6 +30,10 @@ export interface SourceReport {
   ok: boolean;
   error?: string;
   fetched?: number;
+  /** 출처 서버에 있는 전체 건수(받은 조건 기준). */
+  total?: number;
+  /** 전체 중 일부만 받아 와서 걸렀는지. */
+  partial?: boolean;
   matched?: number;
   returned?: number;
 }
@@ -46,6 +52,8 @@ export interface SupportQuery {
   userType?: string;
   sources?: SupportSource[];
   includeClosed?: boolean;
+  /** 출처마다 보여 줄 개수 (기본 20, 최대 100). */
+  limitPerSource?: number;
 }
 
 export const SUPPORT_SOURCES = SOURCES_RAW as SupportSource[];
@@ -85,21 +93,47 @@ export function configuredSources(env: NodeJS.ProcessEnv = process.env): Record<
 const cachedFetch: typeof fetch = (input, init) =>
   fetch(input, { ...init, next: { revalidate: 3600 } } as RequestInit);
 
+/**
+ * 기업마당 공고 전체(2026-12-20 기업마당 화면 기준 1,043건)를 1시간 동안 보관한다.
+ * 기업마당 API는 검색어를 받지 않아(apiDetail.do 요청메시지 표) 전체를 받아 두고 그 안에서 검색한다.
+ * 서버 메모리에 먼저 두고, Next.js 데이터 캐시에도 둔다(정규화한 목록이라 원문 응답보다 작다).
+ */
+const BIZINFO_TTL_MS = 3600 * 1000;
+let bizinfoMemory: { at: number; items: unknown[] } | null = null;
+const bizinfoShared = unstable_cache(
+  async () => (await fetchBizinfoItems({}, process.env, ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: "no-store" })) as typeof fetch)).items as unknown[],
+  ["gov-support-bizinfo-all-v1"],
+  { revalidate: 3600 },
+);
+async function bizinfoAll(): Promise<unknown[] | undefined> {
+  if (bizinfoMemory && Date.now() - bizinfoMemory.at < BIZINFO_TTL_MS) return bizinfoMemory.items;
+  try {
+    const items = await bizinfoShared();
+    bizinfoMemory = { at: Date.now(), items };
+    return items;
+  } catch {
+    // 실패하면 searchAll 이 기업마당을 직접 불러서 오류를 출처 표시에 담는다("0건"으로 보이지 않게).
+    return undefined;
+  }
+}
+
 export async function searchSupportPrograms(query: SupportQuery): Promise<SupportSearchResult> {
   const configured = configuredSources();
   const wanted = (query.sources?.length ? query.sources : SUPPORT_SOURCES).filter((s) => configured[s]);
   if (wanted.length === 0) {
     return { complete: false, sources: {}, count: 0, items: [] };
   }
+  const bizinfoItems = wanted.includes("bizinfo") ? await bizinfoAll() : undefined;
   const result = (await searchAllRaw(
     {
+      bizinfoItems,
       keyword: query.keyword,
       region: query.region,
       target: query.target,
       userType: query.userType,
       sources: wanted,
       openOnly: !query.includeClosed,
-      limitPerSource: 20,
+      limitPerSource: Math.min(100, Math.max(1, query.limitPerSource ?? 20)),
     },
     process.env,
     cachedFetch,
