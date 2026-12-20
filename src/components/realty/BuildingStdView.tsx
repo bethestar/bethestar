@@ -30,6 +30,8 @@ import {
   calcBuildingStd,
   guessFloorUse,
   splitAccessory,
+  purposeOf,
+  areaLimitAlerts,
   ACCESSORY_USE,
   ACCESSORY_KEYWORDS,
   guessStructure,
@@ -281,10 +283,18 @@ function initialParts(b: BuildingInfo | null, floors: FloorInfo[], hist: HistYea
   // 부속 층(계단실·전기실·주차장 등)은 "주용도 따름"으로 두고 계산할 때 나머지 층 용도를 따른다.
   // 나머지 층이 전부 부속이거나 용도가 하나도 안 정해지면 표제부 주용도를 쓴다.
   const hasMain = guesses.some((g) => !g.accessory && g.useNo !== null);
+  // 면적 기준이 있는 근린생활시설 용도(사무소·학원 500㎡ 등)는 같은 건물 합계가 기준 이상인지 본다 — 2026년 표만
+  const alerts = hist ? [] : areaLimitAlerts(sorted.map((f) => ({ purpose: f.purpose, etc: f.etcPurpose, area: f.area })));
   return sorted.map((f, i) => {
     const st = stOf(f.structure) ?? mainSt;
     const g = guesses[i];
     const useNo = g.accessory ? (hasMain ? ACCESSORY_USE : mainUse) : g.useNo;
+    const alert = useNo === 41 ? alerts[i] : null;
+    const hint: Hint | undefined = g.assumed
+      ? { text: g.note ?? "대장에 업종이 없어 유흥주점(130)으로 골랐어요. 무도장(140)·단란주점(115)·풍속영업시설(105) 등이면 바꾸세요.", alternatives: hist ? undefined : g.alternatives }
+      : alert
+        ? { text: `같은 건물 ${alert.name} 면적 합계가 ${num(alert.sum)}㎡로 기준 ${num(alert.limit)}㎡ 이상이에요(대장 층별 면적 합계). 근린생활시설이 아닐 수 있으니 확인하세요(해설 13~14쪽).`, alternatives: [alert.over] }
+        : undefined;
     return {
       label: floorLabel(f),
       structureNo: st ?? 0,
@@ -293,8 +303,7 @@ function initialParts(b: BuildingInfo | null, floors: FloorInfo[], hist: HistYea
       builtYear,
       positionNo: autoPosition({ underground: isUnder(f), floorNo: f.floorNo, floorsUp, useNo, accessory: g.accessory && !g.assumed }),
       guessed: { structure: st !== null, use: useNo !== null },
-      assumed: g.assumed,
-      note: g.note,
+      hint,
       accessory: g.accessory,
       source: `대장: ${[f.purpose, f.etcPurpose].filter(Boolean).join(" · ") || "-"}${f.structure && f.structure !== b?.structure ? ` · ${f.structure}` : ""}`,
     };
@@ -303,7 +312,9 @@ function initialParts(b: BuildingInfo | null, floors: FloorInfo[], hist: HistYea
 
 type FormCtx = { address: string; date: string; demo: boolean };
 
-type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean }; source?: string; assumed?: boolean; /** 기본값으로 고른 까닭(노란 칸 안내) */ note?: string; /** 대장 용도가 계단실·주차장 등 부속시설인 층 */ accessory?: boolean };
+/** 노란 칸 안내: 기본값으로 고른 까닭이나 면적 기준 알림, 한 번 눌러 바꿀 대안 용도 번호 */
+type Hint = { text: string; alternatives?: number[] };
+type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean }; source?: string; hint?: Hint; /** 대장 용도가 계단실·주차장 등 부속시설인 층 */ accessory?: boolean };
 
 function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; building: BuildingInfo | null; floors: FloorInfo[]; lots: LotLand[]; ctx: FormCtx; hist: HistYear | null }) {
   // 2025년 이전 표(hist)는 양도소득세만 — 상속·증여는 화면 위에서 막는다
@@ -342,6 +353,34 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
   const usedLots = lots.filter((l) => l.area !== null && l.pricePerM2 !== null);
   const years = [...new Set(usedLots.map((l) => l.year).filter(Boolean))];
 
+  // 확인할 곳: 구조·용도가 비었거나, 기본값·면적 기준 알림이 붙은 채 그대로인 부분
+  const hinted = (p: EditPart) => !!p.hint && !!p.guessed?.use;
+  const needsCheck = (p: EditPart) => !p.structureNo || !p.useNo || hinted(p);
+  const checkList = parts.map((p, i) => (needsCheck(p) ? p.label || `부분 ${i + 1}` : null)).filter((x): x is string => x !== null);
+  // 층이 많으면(6줄 이상) 자동으로 정해진 층은 구조·용도·연도가 같은 것끼리 한 줄로 접는다(상속·증여는 위치·개축·대수선도 같아야 함).
+  // 같은 안내가 붙은 노란 줄(예: "병원" 5개 층)도 한 줄로 모아 한 번에 바꾸거나 그대로 둘 수 있게 한다.
+  // 직접 추가한 부분, 빈 칸이 있는 줄, 부속시설(안내가 붙는 줄)은 접지 않는다.
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
+  const groupKey = (p: EditPart) =>
+    parts.length >= 6 && p.source && p.structureNo && p.useNo && p.useNo !== ACCESSORY_USE && p.area > 0 && p.builtYear > 1800
+      ? [p.structureNo, p.useNo, p.builtYear, ...(gift ? [p.positionNo ?? 0, p.rebuildNo ?? 0, p.remodelYear ?? 0] : []), hinted(p) ? p.hint!.text : ""].join("|")
+      : null;
+  const groups = new Map<string, number[]>();
+  parts.forEach((p, i) => {
+    const k = groupKey(p);
+    if (k) groups.set(k, [...(groups.get(k) ?? []), i]);
+  });
+  const groupOf = (i: number) => {
+    const k = groupKey(parts[i]);
+    const idxs = k ? groups.get(k)! : [];
+    return k && idxs.length >= 2 ? { key: k, idxs } : null;
+  };
+  const toggleGroup = (k: string) => setOpenGroups((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const optLabel = (opts: { value: number; label: string }[], v: number) => opts.find((o) => o.value === v)?.label ?? "-";
+  /** 접힌 줄에 쓰는 짧은 구조 이름: "철근콘크리트조·석조·… (100)" → "철근콘크리트조 등 (100)" */
+  const shortStructure = (label: string) => label.replace(/^([^·(]+)·.*?(\s*\(\d+\))?$/, "$1 등$2");
+
+  const setUse = (idxs: number[], pick: (p: EditPart) => number) => setParts((ps) => ps.map((p, j) => (idxs.includes(j) ? { ...p, useNo: pick(p), guessed: { structure: false, ...p.guessed, use: false } } : p)));
   const set = (i: number, patch: Partial<EditPart>) => setParts((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch, guessed: { structure: false, use: false, ...p.guessed, ...(patch.structureNo !== undefined ? { structure: false } : {}), ...(patch.useNo !== undefined ? { use: false } : {}) } } : p)));
   const add = () => setParts((ps) => [...ps, { structureNo: ps[0]?.structureNo ?? 0, useNo: ps[0]?.useNo ?? 0, area: 0, builtYear: ps[0]?.builtYear ?? 0 }]);
   const remove = (i: number) => setParts((ps) => ps.filter((_, j) => j !== i));
@@ -359,7 +398,50 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
           <span>신축연도</span>
           <span />
         </div>
-        {parts.map((p, i) => (
+        {checkList.length > 0 && parts.length > 1 && (
+          <p className="border-b border-gray-100 px-4 py-2 text-[13px] text-amber-800">
+            <span className="font-semibold">확인할 곳 {checkList.length}곳</span> {checkList.slice(0, 8).join(", ")}{checkList.length > 8 ? ` 외 ${checkList.length - 8}곳` : ""} · 노란 칸만 보면 됩니다.
+          </p>
+        )}
+        {parts.map((p, i) => {
+          const g = groupOf(i);
+          if (g && !openGroups.has(g.key)) {
+            if (g.idxs[0] !== i) return null;
+            const names = [...new Set(g.idxs.map((j) => parts[j].label || `부분 ${j + 1}`))];
+            const warn = hinted(p);
+            return (
+              <div key={`g-${g.key}`} className="border-b border-gray-100 px-4 py-3 text-sm last:border-0">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="font-semibold text-gray-900">{names.slice(0, 5).join("·")}{names.length > 5 ? ` 외 ${names.length - 5}` : ""}</span>
+                  <span className="min-w-0 text-[13px] text-gray-600">
+                    {shortStructure(optLabel(structureOptions, p.structureNo))} · {optLabel(useOptions, p.useNo)} · {p.builtYear}년 · 합계 {num(Math.round(g.idxs.reduce((a, j) => a + parts[j].area, 0) * 100) / 100)}㎡
+                  </span>
+                  <button type="button" onClick={() => toggleGroup(g.key)} aria-expanded={false} className="ml-auto rounded-md border border-gray-300 px-2 py-1 text-[13px] text-gray-600 hover:border-brand-400 hover:text-brand-700 print:hidden">
+                    {g.idxs.length}줄 펼치기
+                  </button>
+                </div>
+                {warn && (
+                  <>
+                    <p className="mt-1 text-[12px] text-amber-700">{p.hint!.text}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5 print:hidden">
+                      {(p.hint!.alternatives ?? []).map((no) => {
+                        const u = purposeOf(no);
+                        return u ? (
+                          <button key={no} type="button" onClick={() => setUse(g.idxs, () => no)} className="rounded-md border border-amber-400 bg-white px-2 py-1 text-[13px] text-amber-900 hover:bg-amber-50">
+                            {g.idxs.length}줄 모두 {u.label.split("(")[0]}({u.index})로 바꾸기
+                          </button>
+                        ) : null;
+                      })}
+                      <button type="button" onClick={() => setUse(g.idxs, (x) => x.useNo)} className="rounded-md border border-gray-300 bg-white px-2 py-1 text-[13px] text-gray-600 hover:border-gray-400">
+                        {g.idxs.length}줄 모두 그대로 두기
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          }
+          return (
           <fieldset key={i} className="border-b border-gray-100 px-4 py-3 last:border-0">
             <legend className="sr-only">부분 {i + 1}</legend>
             <div className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[5.5rem_1fr_1.3fr_6.5rem_5rem_2.5rem]">
@@ -376,7 +458,7 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
               </div>
               <div className="col-span-2 min-w-0 sm:col-span-1">
                 <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">용도</span>
-                <SearchSelect ariaLabel="용도" value={p.useNo} options={useOptions} onChange={(v) => set(i, { useNo: v })} placeholder="용도 고르기 · 글자로 찾기" className={p.useNo && !(p.assumed && p.guessed?.use) ? field : fieldWarn} />
+                <SearchSelect ariaLabel="용도" value={p.useNo} options={useOptions} onChange={(v) => set(i, { useNo: v })} placeholder="용도 고르기 · 글자로 찾기" className={p.useNo && !hinted(p) ? field : fieldWarn} />
               </div>
               <label className="min-w-0">
                 <span className="mb-0.5 block text-[12px] text-gray-500 sm:hidden">면적(㎡)</span>
@@ -434,13 +516,32 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
                 {gift && p.accessory && p.positionNo === 24 && /계단|전기실|발전기실|공조실/.test(p.source ?? "") && (
                   <span className="block text-amber-700">위치 조정률 24번(60)의 고시 대상은 주차장·기계실·보일러실·대피소·옥탑·물탱크실입니다. 계단실·전기실 등에 쓰는지는 확실하지 않으니 확인하세요.</span>
                 )}
-                {p.assumed && p.guessed?.use && (
-                  <span className="block text-amber-700">{p.note ?? "대장에 업종이 없어 유흥주점(130)으로 골랐어요. 무도장(140)·단란주점(115)·풍속영업시설(105) 등이면 바꾸세요."}</span>
-                )}
+                {p.hint && hinted(p) && <span className="block text-amber-700">{p.hint.text}</span>}
               </p>
             )}
+            {p.hint && hinted(p) && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5 sm:ml-[6rem] print:hidden">
+                {(p.hint.alternatives ?? []).map((no) => {
+                  const u = purposeOf(no);
+                  return u ? (
+                    <button key={no} type="button" onClick={() => set(i, { useNo: no })} className="rounded-md border border-amber-400 bg-white px-2 py-1 text-[13px] text-amber-900 hover:bg-amber-50">
+                      {u.label.split("(")[0]}({u.index})로 바꾸기
+                    </button>
+                  ) : null;
+                })}
+                <button type="button" onClick={() => set(i, { useNo: p.useNo })} className="rounded-md border border-gray-300 bg-white px-2 py-1 text-[13px] text-gray-600 hover:border-gray-400">
+                  그대로 두기
+                </button>
+              </div>
+            )}
+            {g && g.idxs[0] === i && (
+              <button type="button" onClick={() => toggleGroup(g.key)} aria-expanded className="mt-1.5 text-[13px] text-gray-500 underline underline-offset-2 sm:ml-[6rem] print:hidden">
+                같은 구조·용도 {g.idxs.length}줄 접기
+              </button>
+            )}
           </fieldset>
-        ))}
+          );
+        })}
       </div>
       <div className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         <button type="button" onClick={add} className="rounded-lg border border-dashed border-gray-300 px-3 py-1.5 text-sm text-gray-600 hover:border-brand-400 hover:text-brand-700 print:hidden">

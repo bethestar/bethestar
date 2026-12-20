@@ -8,6 +8,7 @@ import {
   locationIndex,
   residualRate,
   splitAccessory,
+  areaLimitAlerts,
   ACCESSORY_USE,
   weightedLandPrice,
   LOCATION_BANDS,
@@ -115,7 +116,7 @@ console.log("ok 위치지수 구간·잔가율표 표본·리모델링 할증");
 assert.deepEqual(guessFloorUse("제2종근린생활시설", "노래연습장", 61.06), { useNo: 40, accessory: false });
 assert.deepEqual(guessFloorUse("제2종근린생활시설", "단란주점", 120), { useNo: 40, accessory: false });
 assert.deepEqual(guessFloorUse("위락시설", "단란주점", 200), { useNo: 17, accessory: false });
-assert.deepEqual(guessFloorUse("기타위락시설", "위락시설", 61.06), { useNo: 15, accessory: false, assumed: true });
+assert.deepEqual(guessFloorUse("기타위락시설", "위락시설", 61.06), { useNo: 15, accessory: false, assumed: true, alternatives: [14, 17, 40] });
 assert.deepEqual(guessFloorUse("기타제2종근린생활시설", "물탱크(연면적제외)", 7.2), { useNo: null, accessory: true });
 assert.deepEqual(guessFloorUse("제1종근린생활시설", "목욕장", 1500), { useNo: 38, accessory: false });
 assert.deepEqual(guessFloorUse("제1종근린생활시설", "소매점", 60), { useNo: 41, accessory: false });
@@ -234,4 +235,30 @@ console.log("ok 층별 용도·위치 자동 고르기");
   // 지하실 부속(기본값)은 조정률 24번을 자동으로 넣지 않는다: 7층 건물 지하 1층 → 해당 없음
   assert.equal(autoPosition({ underground: true, floorNo: 1, floorsUp: 7, useNo: -1, accessory: false }), 0);
   console.log("ok 지하실·병원 기본값");
+}
+
+// 면적 기준 확인(용도표 41번, 해설 13~14쪽): 같은 용도 층별 면적 합계가 기준 이상이면 알린다
+{
+  const fl = (purpose: string, etc: string, area: number) => ({ purpose, etc, area });
+  // 역삼동 718-35 실자료: 학원 392.69㎡, 사무소 495.79㎡(7층 "사무실,의원" 포함) → 둘 다 500㎡ 미만, 알림 없음
+  const real = [fl("학원", "제2종근린생활시설(학원)", 117.3), fl("학원", "제2종근린생활시설(학원)", 275.39), fl("사무소", "제2종근린생활시설(사무소)", 117.57), fl("사무소", "제2종근린생활시설(사무소)", 117.57), fl("사무소", "제2종근린생활시설(사무소)", 46.27), fl("사무소", "사무실,의원", 214.38), fl("의원", "제1종근린생활시설(의원)", 97.45), fl("병원", "병원", 163.34)];
+  assert.deepEqual(areaLimitAlerts(real), real.map(() => null));
+  // 경계: 499.99 → 없음, 500 → 업무시설 29번
+  assert.deepEqual(areaLimitAlerts([fl("제2종근린생활시설", "사무소", 250), fl("제2종근린생활시설", "사무소", 249.99)]), [null, null]);
+  const over = areaLimitAlerts([fl("제2종근린생활시설", "사무소", 250), fl("제2종근린생활시설", "사무소", 250), fl("제1종근린생활시설", "의원", 900)]);
+  assert.deepEqual(over, [{ name: "사무소 등 일반업무시설", sum: 500, limit: 500, over: 29 }, { name: "사무소 등 일반업무시설", sum: 500, limit: 500, over: 29 }, null]);
+  // 학원 500㎡ 이상 → 32번, 무도학원·자동차학원은 대상 아님
+  assert.equal(areaLimitAlerts([fl("제2종근린생활시설", "학원", 600)])[0]?.over, 32);
+  assert.equal(areaLimitAlerts([fl("위락시설", "무도학원", 600)])[0], null);
+  assert.equal(areaLimitAlerts([fl("자동차관련시설", "자동차학원", 600)])[0], null);
+  // 소매점 1,000㎡ 이상 → 11번, 3,000㎡ 이상 → 10번
+  assert.equal(areaLimitAlerts([fl("제1종근린생활시설", "소매점", 999.99)])[0], null);
+  assert.equal(areaLimitAlerts([fl("제1종근린생활시설", "소매점", 600), fl("제1종근린생활시설", "소매점", 400)])[0]?.over, 11);
+  assert.equal(areaLimitAlerts([fl("제1종근린생활시설", "소매점", 3000)])[0]?.over, 10);
+  assert.equal(areaLimitAlerts([fl("제2종근린생활시설", "종교집회장", 500)])[0]?.over, 23);
+  assert.equal(areaLimitAlerts([fl("제2종근린생활시설", "다중생활시설", 500)])[0]?.over, 7);
+  assert.equal(areaLimitAlerts([fl("제2종근린생활시설", "제조업소", 500)])[0]?.over, 48);
+  assert.equal(areaLimitAlerts([fl("제2종근린생활시설", "직업훈련소", 500)])[0]?.over, 33);
+  assert.equal(areaLimitAlerts([fl("제2종근린생활시설", "공연장", 500)])[0]?.over, 20);
+  console.log("ok 면적 기준 확인: 역삼동 718-35 알림 0, 경계값·용도 8종");
 }
