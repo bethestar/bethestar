@@ -27,6 +27,8 @@ export interface YearendStep {
   /** month일 때 그 달(YYYY-MM) */
   month?: string;
   title: string;
+  /** 가로 타임라인 점 아래 짧은 이름 */
+  short: string;
   who: string;
   note?: string;
   basis: string;
@@ -40,6 +42,7 @@ export const YEAREND_STEPS: YearendStep[] = [
     key: "list",
     end: `${YEAREND_YEAR + 1}-01-14`,
     title: "근로자 명단 등록",
+    short: "명단",
     who: "회사",
     note: "홈택스 편리한 연말정산에서 일괄제공 받을 직원 명단을 등록·수정",
     basis: "국세청 2026.12.2 안내",
@@ -50,6 +53,7 @@ export const YEAREND_STEPS: YearendStep[] = [
     start: `${YEAREND_YEAR}-12-01`,
     end: `${YEAREND_YEAR + 1}-01-19`,
     title: "간소화 자료 일괄제공 동의",
+    short: "동의",
     who: "근로자·부양가족",
     note: "홈택스에서 동의(세무서 서면도 가능). 부양가족 자료는 부양가족도 동의해야 회사로 감",
     basis: "국세청 2026.12.2 안내",
@@ -60,6 +64,7 @@ export const YEAREND_STEPS: YearendStep[] = [
     end: "month",
     month: `${YEAREND_YEAR + 1}-01`,
     title: "간소화 서비스 개통",
+    short: "개통",
     who: "국세청",
     note: "정부 발표는 \"1월 개통 예정\"뿐이에요(날짜 미발표).",
     basis: "국세청·정부 발표",
@@ -69,6 +74,7 @@ export const YEAREND_STEPS: YearendStep[] = [
     start: `${YEAREND_YEAR + 1}-01-20`,
     end: `${YEAREND_YEAR + 1}-01-22`,
     title: "국세청이 회사에 간소화 자료 제공",
+    short: "자료",
     who: "국세청 → 회사",
     note: "1~2일 더 걸릴 수 있어요.",
     basis: "국세청 2026.12.2 안내",
@@ -78,6 +84,7 @@ export const YEAREND_STEPS: YearendStep[] = [
     key: "form",
     end: "payday",
     title: "공제신고서·증빙 제출",
+    short: "신고서",
     who: "근로자 → 회사",
     note: "2월 급여 받기 전까지. 안 내면 본인 기본공제·표준세액공제만 적용",
     basis: "소득세법 제140조 제1항, 제137조 제3항",
@@ -86,6 +93,7 @@ export const YEAREND_STEPS: YearendStep[] = [
     key: "settle",
     end: "payday",
     title: "2월 급여 때 연말정산",
+    short: "정산",
     who: "회사",
     note: "추가 납부세액이 10만원을 넘으면 2~4월분 급여에서 나눠 걷을 수 있어요.",
     basis: "소득세법 제137조 제1항·제4항",
@@ -94,6 +102,7 @@ export const YEAREND_STEPS: YearendStep[] = [
     key: "file",
     end: due310,
     title: "원천세 납부·근로소득 지급명세서 제출",
+    short: "제출",
     who: "회사",
     note: "2월 급여에서 걷은 세금 납부와 지급명세서 제출",
     basis: "소득세법 제128조 제1항, 제164조 제1항",

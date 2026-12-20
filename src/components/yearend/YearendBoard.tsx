@@ -11,6 +11,7 @@ import {
   reminderText,
   stepEnd,
   stepStates,
+  type StepState,
   type CheckKey,
   type Employee,
   type YearendStep,
@@ -336,26 +337,28 @@ function Row({
 
 function Timeline({ today, payday }: { today: string; payday: string | null }) {
   const [showAll, setShowAll] = useState(false);
+  const [focus, setFocus] = useState<string | null>(null);
   const states = stepStates(today, payday);
   const rows = YEAREND_STEPS.map((s, i) => ({ s, state: states[i] }));
   const firstIdx = rows.findIndex((r) => r.state !== "past");
-  // 지금 단계들과 그다음 하나만 보여 주고, 지난 단계·뒤 단계는 접는다.
+  // 위 타임라인에 전체가 보이므로, 아래 카드는 지금 단계만 펼치고 나머지는 접는다(점을 누르면 그 단계가 펼쳐진다).
   const lastNow = rows.reduce((a, r, i) => (r.state === "now" ? i : a), firstIdx);
-  const collapsedFrom = firstIdx < 0 ? rows.length : lastNow + 2;
+  const collapsedFrom = firstIdx < 0 ? rows.length : lastNow + 1;
   const hiddenCount = rows.filter((r, i) => i >= collapsedFrom || (r.state === "past" && i < firstIdx)).length;
 
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
       <h2 className="text-base font-bold text-gray-900">{YEAREND_YEAR}년 귀속 연말정산 일정</h2>
+      <Stepper rows={rows} today={today} payday={payday} focus={focus} onFocus={(k) => setFocus(focus === k ? null : k)} />
       <ol className="mt-3 space-y-1">
         {rows.map(({ s, state }, i) => {
           const end = stepEnd(s, payday);
           const left = end ? daysLeft(end, today) : null;
-          const hidden = !showAll && (i >= collapsedFrom || (state === "past" && i < firstIdx));
+          const hidden = !showAll && focus !== s.key && (i >= collapsedFrom || (state === "past" && i < firstIdx));
           return (
             <li
               key={s.key}
-              className={`${hidden ? "hidden" : "flex"} gap-3 rounded-xl px-3 py-2.5 ${state === "now" ? "bg-brand-50" : ""} ${state === "past" ? "opacity-50" : ""}`}
+              className={`${hidden ? "hidden" : "flex"} gap-3 rounded-xl px-3 py-2.5 ${state === "now" ? "bg-brand-50" : ""} ${focus === s.key ? "ring-2 ring-brand-300" : ""} ${state === "past" ? "opacity-50" : ""}`}
             >
               <span className={`w-[76px] shrink-0 pt-0.5 text-[13px] font-bold tabular-nums ${state === "now" ? "text-brand-700" : "text-gray-500"}`}>
                 <When s={s} payday={payday} />
@@ -391,6 +394,67 @@ function Timeline({ today, payday }: { today: string; payday: string | null }) {
         </button>
       )}
     </section>
+  );
+}
+
+/** 가로 타임라인: 단계를 같은 간격 점으로, 오늘 위치는 지난 단계와 남은 단계 사이에 표시 */
+function Stepper({
+  rows,
+  today,
+  payday,
+  focus,
+  onFocus,
+}: {
+  rows: { s: YearendStep; state: StepState }[];
+  today: string;
+  payday: string | null;
+  focus: string | null;
+  onFocus: (key: string) => void;
+}) {
+  const n = rows.length;
+  const pastCount = rows.filter((r) => r.state === "past").length;
+  // 점 i의 위치(%) = 칸 가운데. 오늘은 마지막 지난 점과 첫 남은 점 사이(전부 지났으면 끝).
+  const pos = (i: number) => ((i + 0.5) / n) * 100;
+  const todayPos = pastCount === 0 ? Math.max(pos(0) - 4, 1) : pastCount >= n ? 100 : (pos(pastCount - 1) + pos(pastCount)) / 2;
+  const short = (d: string) => `${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))}`;
+  const dateLabel = (s: YearendStep) => {
+    if (s.end === "month" && s.month) return `${Number(s.month.slice(5, 7))}월`;
+    const end = stepEnd(s, payday);
+    if (!end) return "급여일";
+    return s.start && daysLeft(s.start, today) > 0 ? short(s.start) : short(end);
+  };
+  return (
+    <div className="relative mt-4 pb-1 pt-7" aria-label="연말정산 단계 타임라인">
+      {/* 오늘 표시 */}
+      <span className="absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-full bg-gray-900 px-2 py-0.5 text-[11px] font-semibold text-white" style={{ left: `${Math.min(Math.max(todayPos, 8), 92)}%` }}>
+        오늘 {short(today)}
+      </span>
+      <span className="absolute top-[22px] h-2 w-px -translate-x-1/2 bg-gray-900" style={{ left: `${todayPos}%` }} aria-hidden />
+      {/* 선 */}
+      <div className="absolute left-0 right-0 top-[37px] mx-[7%] h-1 rounded-full bg-gray-200" aria-hidden />
+      <div className="absolute left-[7%] top-[37px] h-1 rounded-full bg-brand-400" style={{ width: `${Math.max(0, todayPos - 7)}%` }} aria-hidden />
+      <ol className="relative grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+        {rows.map(({ s, state }) => (
+          <li key={s.key} className="flex flex-col items-center">
+            <button
+              type="button"
+              onClick={() => onFocus(s.key)}
+              aria-pressed={focus === s.key}
+              aria-label={`${s.title} ${dateLabel(s)}`}
+              className="flex flex-col items-center gap-1 rounded-lg px-0.5 pb-1 hover:bg-gray-50"
+            >
+              <span
+                className={`mt-0.5 h-3.5 w-3.5 rounded-full border-2 ${
+                  state === "past" ? "border-brand-400 bg-brand-400" : state === "now" ? "border-brand-600 bg-white ring-4 ring-brand-100" : "border-gray-300 bg-white"
+                } ${focus === s.key ? "ring-4 ring-brand-200" : ""}`}
+              />
+              <span className={`whitespace-nowrap text-center text-[11px] leading-tight sm:text-xs ${state === "now" ? "font-bold text-gray-900" : state === "past" ? "text-gray-400" : "text-gray-600"}`}>{s.short}</span>
+              <span className="text-[10px] tabular-nums leading-none text-gray-400 sm:text-[11px]">{dateLabel(s)}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
