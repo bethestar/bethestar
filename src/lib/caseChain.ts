@@ -1,6 +1,6 @@
 import "server-only";
 import { courtTier, findCasesByNo, getCase, type CaseDetail, type CaseSummary } from "./lawGoKr";
-import { caseNoKeys, parseLowerRefs, sameJudgment, type JudgmentKey, type LowerRef } from "./caseHistory";
+import { caseNoKeys, firstOrderLine, parseLowerRefs, sameJudgment, type JudgmentKey, type LowerRef } from "./caseHistory";
 
 /** 심급 줄의 한 줄. */
 export interface ChainRow {
@@ -12,6 +12,11 @@ export interface ChainRow {
   current?: boolean;
   /** 차례를 매기는 선고일 (YYYY-MM-DD). 못 읽은 전심 줄은 없다. */
   date?: string;
+  /**
+   * 한 줄 요지 (AI 요약이 아니라 원자료 글자 그대로):
+   * 본문이 있는 판결은 판결문 주문의 첫 줄, 본문이 없는 국세법령정보시스템 출처는 목록의 제목(요지 문장).
+   */
+  note?: { kind: "주문" | "제목"; text: string };
 }
 
 export interface CaseChain {
@@ -44,6 +49,23 @@ async function resolveLower(ref: LowerRef): Promise<CaseSummary | undefined> {
   return undefined;
 }
 
+/** 이어진 판결의 한 줄 요지. 본문을 못 받으면 없이 둔다. */
+async function noteOf(c: CaseSummary | undefined): Promise<ChainRow["note"]> {
+  if (!c) return undefined;
+  if (!c.hasDetail) return c.name ? { kind: "제목", text: c.name } : undefined;
+  try {
+    const text = firstOrderLine((await getCase(c.id))?.body ?? "");
+    return text ? { kind: "주문", text } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function orderNote(body: string): ChainRow["note"] {
+  const text = firstOrderLine(body);
+  return text ? { kind: "주문", text } : undefined;
+}
+
 function upperLabel(kind: LowerRef["kind"], c: Pick<CaseSummary, "court" | "caseNo">): string {
   if (kind === "remand") return "환송 후 판결";
   if (kind === "retrial") return "재심 판결";
@@ -66,22 +88,24 @@ async function findUppers(me: CaseDetail): Promise<{ row: ChainRow; detail: Case
   if (!myNo || !me.date) return [];
   const found = await findCasesByNo(myNo, "body");
   const later = found.filter((c) => c.id !== me.id && c.hasDetail && c.date > me.date).slice(0, MAX_UPPER_CANDIDATES);
+  // 후보 판결문은 한꺼번에 받는다 (속도)
+  const details = await Promise.all(later.map((c) => getCase(c.id)));
   const out: { row: ChainRow; detail: CaseDetail }[] = [];
-  for (const c of later) {
-    const d = await getCase(c.id);
-    if (!d) continue;
+  later.forEach((c, i) => {
+    const d = details[i];
+    if (!d) return;
     const ref = parseLowerRefs(d.body).find((r) => sameJudgment(r, keyOf(me)));
-    if (!ref) continue;
+    if (!ref) return;
     out.push({
-      row: { label: upperLabel(ref.kind, c), text: `${d.court || c.court} ${dotted(d.date)} 선고 ${d.caseNo}`, target: c, date: d.date },
+      row: { label: upperLabel(ref.kind, c), text: `${d.court || c.court} ${dotted(d.date)} 선고 ${d.caseNo}`, target: c, date: d.date, note: orderNote(d.body) },
       detail: d,
     });
-  }
+  });
   return out;
 }
 
-/** 판례 한 건의 심급 줄: 전심(판결문 머리) → 이 판결 → 상급심(사이트에 수록된 것). */
-export async function buildCaseChain(me: CaseDetail): Promise<CaseChain> {
+/** 전심: 내 판결문에 적힌 것 + (원심 판결문이 사이트에 있으면) 거기 적힌 제1심. */
+async function findLowers(me: CaseDetail): Promise<ChainRow[]> {
   const seen = new Set<string>();
   const mark = (r: LowerRef) => {
     const k = r.date && r.caseNos?.length ? `${r.date}:${r.caseNos[0]}` : `${r.kind}:${r.text}`;
@@ -89,50 +113,61 @@ export async function buildCaseChain(me: CaseDetail): Promise<CaseChain> {
     seen.add(k);
     return true;
   };
+  const rowsOf = async (refs: LowerRef[]) => {
+    const targets = await Promise.all(refs.map(resolveLower));
+    const notes = await Promise.all(targets.map(noteOf));
+    return { targets, rows: refs.map((r, i): ChainRow => ({ label: r.label, text: r.text, target: targets[i], date: r.date, note: notes[i] })) };
+  };
 
-  // 전심: 내 판결문에 적힌 것
-  const lowers: ChainRow[] = [];
   const own = parseLowerRefs(me.body).filter(mark);
-  const ownTargets = await Promise.all(own.map(resolveLower));
-  own.forEach((r, i) => lowers.push({ label: r.label, text: r.text, target: ownTargets[i], date: r.date }));
+  const first = await rowsOf(own);
+  const lowers = [...first.rows];
 
-  // 원심 판결문이 사이트에 있으면 거기 적힌 제1심까지 (대법원 판결문에는 보통 원심만 적혀 있다)
-  for (let i = 0; i < own.length; i++) {
-    const t = ownTargets[i];
-    if (own[i].kind !== "original" || !t?.hasDetail) continue;
-    try {
-      const d = await getCase(t.id);
-      const deeper = d ? parseLowerRefs(d.body).filter((r) => r.kind === "first" && mark(r)) : [];
-      const targets = await Promise.all(deeper.map(resolveLower));
-      deeper.forEach((r, j) => lowers.push({ label: r.label, text: r.text, target: targets[j], date: r.date }));
-    } catch {
-      // 원심 본문을 못 받으면 내 판결문에 적힌 것까지만
-    }
-  }
+  // 대법원 판결문에는 보통 원심만 적혀 있다. 원심 판결문이 사이트에 있으면 거기 적힌 제1심까지 잇는다.
+  const deeperRefs: LowerRef[] = [];
+  await Promise.all(
+    own.map(async (r, i) => {
+      const t = first.targets[i];
+      if (r.kind !== "original" || !t?.hasDetail) return;
+      try {
+        const d = await getCase(t.id);
+        if (d) deeperRefs.push(...parseLowerRefs(d.body).filter((x) => x.kind === "first"));
+      } catch {
+        // 원심 본문을 못 받으면 내 판결문에 적힌 것까지만
+      }
+    }),
+  );
+  lowers.push(...(await rowsOf(deeperRefs.filter(mark))).rows);
   // 선고일을 모두 읽었으면 오래된 것부터. 하나라도 못 읽었으면 판결문에 적힌 차례 그대로.
   if (lowers.every((r) => r.date)) lowers.sort((a, b) => a.date!.localeCompare(b.date!));
+  return lowers;
+}
 
-  // 상급심: 두 단계까지 (제1심 → 항소심 → 상고심)
-  const uppers: ChainRow[] = [];
-  let upperFailed = false;
+/** 상급심: 두 단계까지 (제1심 → 항소심 → 상고심). 조회가 실패하면 failed. */
+async function findUpperRows(me: CaseDetail): Promise<{ rows: ChainRow[]; failed: boolean }> {
+  const rows: ChainRow[] = [];
   try {
     const first = await findUppers(me);
-    for (const u of first) uppers.push(u.row);
-    for (const u of first) {
-      for (const next of await findUppers(u.detail)) {
-        if (!uppers.some((r) => r.target?.id === next.row.target?.id)) uppers.push(next.row);
-      }
+    for (const u of first) rows.push(u.row);
+    for (const more of await Promise.all(first.map((u) => findUppers(u.detail)))) {
+      for (const next of more) if (!rows.some((r) => r.target?.id === next.row.target?.id)) rows.push(next.row);
     }
   } catch {
-    upperFailed = true;
+    return { rows, failed: true };
   }
-  uppers.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+  rows.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+  return { rows, failed: false };
+}
 
+/** 판례 한 건의 심급 줄: 전심(판결문 머리) → 이 판결 → 상급심(사이트에 수록된 것). 전심·상급심 조회는 동시에 한다. */
+export async function buildCaseChain(me: CaseDetail): Promise<CaseChain> {
+  const [lowers, uppers] = await Promise.all([findLowers(me), findUpperRows(me)]);
   const current: ChainRow = {
     label: "이 판결",
     text: `${me.court} ${dotted(me.date)} 선고 ${me.caseNo}`.trim(),
     current: true,
     date: me.date,
+    note: orderNote(me.body),
   };
-  return { rows: [...lowers, current, ...uppers], upperFailed };
+  return { rows: [...lowers, current, ...uppers.rows], upperFailed: uppers.failed };
 }

@@ -23,6 +23,7 @@ interface Row {
   label: string;
   text: string;
   href?: string;
+  note?: string;
 }
 const strip = (h: string) => h.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
@@ -34,12 +35,15 @@ function rowsOf(id: string): Promise<Row[] | null> {
       const res = await fetch(`${BASE}/search/case/${id}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const html = await res.text(); // 스트리밍 끝까지
-      const sec = html.match(/<section[^>]*aria-label="심급"[^>]*>([\s\S]*?)<\/section>/);
+      // PC 용(펼친) 목록 하나만 읽는다. 폰용 접힌 목록은 같은 내용이다.
+      const sec = html.match(/<section[^>]*aria-label="심급"[^>]*>[\s\S]*?<ol[^>]*>([\s\S]*?)<\/ol>/);
       if (!sec) return null;
       return [...sec[1].matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => {
-        const spans = m[1].match(/^<span[^>]*>([\s\S]*?)<\/span>([\s\S]*)$/);
-        const href = m[1].match(/<a[^>]*href="([^"]+)"/)?.[1].replace(/&amp;/g, "&");
-        return { label: strip(spans?.[1] ?? ""), text: strip(spans?.[2] ?? m[1]).replace(/ ?↗$/, ""), href };
+        const note = m[1].match(/<p[^>]*data-note="([^"]+)"[^>]*>([\s\S]*?)<\/p>/);
+        const li = m[1].replace(/<p[^>]*data-note[\s\S]*?<\/p>/, "");
+        const spans = li.match(/^<span[^>]*>([\s\S]*?)<\/span>([\s\S]*)$/);
+        const href = li.match(/<a[^>]*href="([^"]+)"/)?.[1].replace(/&amp;/g, "&");
+        return { label: strip(spans?.[1] ?? ""), text: strip(spans?.[2] ?? li).replace(/ ?↗$/, ""), href, note: note ? strip(note[2]) : undefined };
       });
     })();
     pages.set(id, p);
@@ -54,7 +58,7 @@ function keyOf(text: string): { date: string; no: string } {
   return { date: y ? `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}` : "", no };
 }
 
-const report = { base: BASE, pages: 0, failed: [] as string[], withSection: 0, rows: 0, upperRows: 0, noLink: 0, inSite: 0, inSiteMatch: 0, outside: 0, mismatch: [] as unknown[], chains: [] as unknown[] };
+const report = { base: BASE, pages: 0, failed: [] as string[], withSection: 0, rows: 0, upperRows: 0, noLink: 0, inSite: 0, inSiteMatch: 0, outside: 0, notes: 0, mismatch: [] as unknown[], chains: [] as unknown[] };
 for (const id of ids) {
   try {
     const rows = await rowsOf(id);
@@ -64,6 +68,7 @@ for (const id of ids) {
     const at = rows.findIndex((r) => r.label === "이 판결");
     for (const [i, r] of rows.entries()) {
       report.rows++;
+      if (r.note) report.notes++;
       if (i === at) continue;
       if (i > at) report.upperRows++;
       if (!r.href) report.noLink++;
@@ -78,7 +83,7 @@ for (const id of ids) {
         else report.mismatch.push({ id, row: r.text, href: r.href, target: cur?.text ?? "(심급 영역 없음)" });
       }
     }
-    report.chains.push({ id, rows: rows.map((r) => `${r.label}: ${r.text}${r.href ? ` → ${r.href}` : ""}`) });
+    report.chains.push({ id, rows: rows.map((r) => `${r.label}: ${r.text}${r.href ? ` → ${r.href}` : ""}${r.note ? ` | ${r.note}` : ""}`) });
   } catch (e) {
     report.failed.push(`${id}: ${e instanceof Error ? e.message : e}`);
   }
@@ -86,5 +91,5 @@ for (const id of ids) {
 writeFileSync(new URL("../data/case-chain-check.json", import.meta.url), JSON.stringify(report, null, 1));
 console.log(
   `화면 ${report.pages}개 (실패 ${report.failed.length}) · 심급 영역 ${report.withSection} · 줄 ${report.rows} (상급심 ${report.upperRows})\n` +
-    `사이트 안 링크 ${report.inSite} 중 대상 일치 ${report.inSiteMatch} · 불일치 ${report.mismatch.length} · 바깥 링크 ${report.outside} · 링크 없는 줄 ${report.noLink}`,
+    `사이트 안 링크 ${report.inSite} 중 대상 일치 ${report.inSiteMatch} · 불일치 ${report.mismatch.length} · 바깥 링크 ${report.outside} · 링크 없는 줄 ${report.noLink} · 한 줄 요지 ${report.notes}`,
 );

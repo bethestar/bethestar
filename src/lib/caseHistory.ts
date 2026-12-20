@@ -117,3 +117,13 @@ export function sameJudgment(ref: LowerRef, j: JudgmentKey): boolean {
   if (a.endsWith("법원") && b.endsWith("법원") && a !== b) return false;
   return true;
 }
+
+/**
+ * 판결문 【주 문】 의 첫 줄을 그대로 ("상고를 모두 기각한다. 상고비용 중 …" → 첫 문장이 든 줄).
+ * 심급 줄 아래 한 줄 요지로 쓴다. 줄이지도 고치지도 않고, 못 찾으면 빈 글자.
+ */
+export function firstOrderLine(body: string): string {
+  const m = body.match(/【\s*주\s*문\s*】([^【]*)/);
+  if (!m) return "";
+  return m[1].split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+}
