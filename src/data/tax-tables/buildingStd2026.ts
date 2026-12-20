@@ -440,6 +440,38 @@ export function guessUse(name: string): number | null {
 const ACCESSORY = /주차장|기계실|보일러실|대피소|옥탑|물탱크|전기실|발전기실|공조실|계단실/;
 
 /**
+ * 용도 칸의 "부속시설(주용도 따름)" 값. 용도분류표에 없는 주차장·계단·기계실·공조실·물탱크실 등은
+ * 그 건물 주용도의 용도지수를 쓰고, 귀속이 불분명하면 주용도별 면적으로 안분한다(고시 용도지수 적용요령 (4), 해설 16쪽).
+ */
+export const ACCESSORY_USE = -1;
+/** 용도 목록에서 이 글자로 찾으면 "부속시설" 항목이 나온다 — 적용요령 (4)·조정률 24번에 적힌 이름과 대장에 흔한 이름 */
+export const ACCESSORY_KEYWORDS = "주차장 대피소 옥탑 로비 현관 복도 계단 계단실 수위실 기계실 공조실 물탱크실 화장실 보일러실 전기실 발전기실 부속 공용";
+
+/**
+ * 부속시설 부분(useNo = ACCESSORY_USE)을 주용도로 바꾼다. 주용도 = 같은 건물의 나머지 부분 용도.
+ * 주용도가 하나면 그 용도, 여럿이면 주용도별 면적 비율로 면적을 나눈다(계산서 작성요령 Ⅴ: Bi = Ai ÷ At, 해설 85쪽·71~74쪽 사례).
+ * 나눈 면적은 소수 둘째 자리까지, 끝수는 면적이 가장 큰 주용도에 붙여 합계를 맞춘다(끝수 처리 방법은 고시에 없음).
+ * 주용도가 하나도 없으면 null(계산 불가).
+ */
+export function splitAccessory<T extends { useNo: number; area: number; label?: string }>(parts: T[]): T[] | null {
+  if (!parts.some((p) => p.useNo === ACCESSORY_USE)) return parts;
+  const main = new Map<number, number>();
+  for (const p of parts) if (p.useNo > 0 && p.area > 0) main.set(p.useNo, (main.get(p.useNo) ?? 0) + p.area);
+  if (!main.size) return null;
+  const uses = [...main.entries()];
+  const total = uses.reduce((s, [, a]) => s + a, 0);
+  const biggest = uses.reduce((b, u) => (u[1] > b[1] ? u : b))[0];
+  return parts.flatMap((p) => {
+    if (p.useNo !== ACCESSORY_USE) return [p];
+    if (uses.length === 1) return [{ ...p, useNo: uses[0][0] }];
+    const pieces = uses.map(([useNo, a]) => ({ useNo, area: Math.round(((p.area * a) / total) * 100) / 100 }));
+    const rest = Math.round((p.area - pieces.reduce((s, x) => s + x.area, 0)) * 100) / 100;
+    pieces.find((x) => x.useNo === biggest)!.area = Math.round((pieces.find((x) => x.useNo === biggest)!.area + rest) * 100) / 100;
+    return pieces.filter((x) => x.area > 0).map((x) => ({ ...p, useNo: x.useNo, area: x.area, label: p.label ? `${p.label} 안분` : "부속 안분" }));
+  });
+}
+
+/**
  * 층별개요 한 줄의 용도 → 용도 번호. 기타용도(예: 노래연습장)를 먼저 보고, 없으면 주용도 기본값(guessUse).
  * 면적 기준이 있는 용도(단란주점 150㎡, 인터넷컴퓨터게임시설 500㎡, 목욕장 1,000·3,000㎡)는 그 층 면적으로 고른다
  * (고시는 "바닥면적의 합계" 기준이라 여러 층에 걸친 시설은 사용자가 바꿔야 한다).
