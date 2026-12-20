@@ -1194,16 +1194,41 @@ export interface TribunalMultiList extends TribunalList {
 /** 여러 낱말이 모두 (제목·청구번호·본문 어디든) 들어간 조세심판원 결정. 의결일자 최신순. */
 export function searchTribunalAllTerms(terms: string[], page = 1, perPage = 20): Promise<TribunalMultiList> {
   const key = terms.join("\u0001");
-  return cached(`ttmulti:${key}`, 6 * 60 * 60 * 1000, () => searchTribunalAllTermsShared(key)).then((all) => ({
-    ...all,
-    page,
-    perPage,
-    items: all.items.slice((page - 1) * perPage, page * perPage),
-  }));
+  return cached(`ttmulti:${key}`, 6 * 60 * 60 * 1000, () => searchTribunalAllTermsShared(key)).then((all) => pageOf(all, page, perPage));
 }
 
-const searchTribunalAllTermsShared = unstable_cache(
-  async (key: string): Promise<TribunalMultiList> => {
+/**
+ * searchTribunalAllTerms 의 빠른 앞 단계: 본문은 열지 않고 사건명·청구번호에 모든 낱말이 든 결정만.
+ * 목록 호출 몇 번(보통 2~4번)이라 수 초 안에 끝난다. 본문 확인(최대 200건)이 끝나기 전에 먼저 보여 주는 용도.
+ * 여기서 찾은 결정은 전체 결과에도 반드시 들어 있다(전체 결과는 같은 후보에서 제목 일치 + 본문 일치).
+ */
+export function searchTribunalTitleTerms(terms: string[], page = 1, perPage = 20): Promise<TribunalMultiList> {
+  const key = terms.join("\u0001");
+  return tribunalMultiPool(key).then((p) => {
+    const items = p.pool.filter((it) => p.hasAll(`${it.name} ${it.claimNo}`));
+    return pageOf(
+      { total: items.length, page: 1, perPage: items.length, items, pivot: p.pivot, candidates: p.candidates, checked: p.pool.length },
+      page,
+      perPage,
+    );
+  });
+}
+
+function pageOf(all: TribunalMultiList, page: number, perPage: number): TribunalMultiList {
+  return { ...all, page, perPage, items: all.items.slice((page - 1) * perPage, page * perPage) };
+}
+
+interface TribunalMultiPool {
+  terms: string[];
+  pivot: string;
+  candidates: number;
+  pool: TribunalSummary[];
+  hasAll: (text: string) => boolean;
+}
+
+/** 건수가 가장 적은 낱말로 받은 최신 후보(최대 TRIBUNAL_MULTI_MAX건). 목록 호출은 searchTribunal 캐시를 탄다. */
+function tribunalMultiPool(key: string): Promise<TribunalMultiPool> {
+  return cached(`ttpool:${key}`, 6 * 60 * 60 * 1000, async () => {
     const terms = key.split("\u0001");
     const firsts = await Promise.all(terms.map((t) => searchTribunal(t, 1, 100)));
     let pick = 0;
@@ -1212,23 +1237,27 @@ const searchTribunalAllTermsShared = unstable_cache(
     });
     const pivot = terms[pick];
     const candidates = firsts[pick].total;
-    const empty = { total: 0, page: 1, perPage: 0, items: [], pivot, candidates, checked: 0 };
-    if (!candidates) return empty;
-
-    const list = [...firsts[pick].items];
-    for (let p = 2; list.length < Math.min(candidates, TRIBUNAL_MULTI_MAX); p++) {
+    const list = candidates ? [...firsts[pick].items] : [];
+    for (let p = 2; candidates && list.length < Math.min(candidates, TRIBUNAL_MULTI_MAX); p++) {
       const more = await searchTribunal(pivot, p, 100);
       if (!more.items.length) break;
       list.push(...more.items);
     }
-    const pool = list.slice(0, TRIBUNAL_MULTI_MAX);
-
     const norm = (s: string) => s.replace(/\s+/g, "");
     const need = terms.map(norm);
     const hasAll = (text: string) => {
       const t = norm(text);
       return need.every((w) => t.includes(w));
     };
+    return { terms, pivot, candidates, pool: list.slice(0, TRIBUNAL_MULTI_MAX), hasAll };
+  });
+}
+
+const searchTribunalAllTermsShared = unstable_cache(
+  async (key: string): Promise<TribunalMultiList> => {
+    const { pivot, candidates, pool, hasAll } = await tribunalMultiPool(key);
+    if (!candidates) return { total: 0, page: 1, perPage: 0, items: [], pivot, candidates, checked: 0 };
+
     const keep: boolean[] = new Array(pool.length).fill(false);
     let next = 0;
     const worker = async () => {
