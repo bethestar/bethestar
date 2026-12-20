@@ -7,7 +7,7 @@
 //    상세 응답은 목록과 필드가 조금 다르다 (문의처, 서비스목적, 자치법규·행정규칙 / 상세조회URL·사용자구분 없음).
 
 import { AuthError, buildUrl, encodeServiceKey, getJson, MissingKeyError, SourceError } from "../http.mjs";
-import { clamp, cleanText, matchesKeyword, pick, toIsoDate } from "../normalize.mjs";
+import { applyCommonFilters, clamp, cleanText, fieldsFor, matchesKeyword, pick, toIsoDate } from "../normalize.mjs";
 
 export const SOURCE = "gov24";
 const BASE = "https://api.odcloud.kr/api/gov24/v3";
@@ -39,6 +39,7 @@ export function normalizeGov24(row, { full = false } = {}) {
     url: pick(row, "상세조회URL") || (id ? gov24PageUrl(id) : ""),
     status: "always", // 대부분 상시 신청 — 신청기한(applyPeriodText) 원문을 확인
   };
+  item.fields = fieldsFor(SOURCE, item.category);
   if (full) {
     item.documents = cleanText(pick(row, "구비서류"), max);
     item.onlineApplyUrl = pick(row, "온라인신청사이트URL");
@@ -100,14 +101,15 @@ export async function searchGov24(opts = {}, env = process.env, fetchImpl) {
     if (pageRows.length < perPage || (totalCount !== undefined && rows.length >= totalCount)) break;
   }
   const all = rows.map((r) => normalizeGov24(r)).filter((i) => i.title);
-  const filtered = all.filter(
+  const { kept: filtered, hidden } = applyCommonFilters(all.filter(
     (i) =>
       matchesKeyword(`${i.title} ${i.summary} ${i.target} ${i.content}`, opts.keyword) &&
       (!opts.userType || i.userType.includes(opts.userType)) &&
       (!opts.category || i.category.includes(opts.category)) &&
       (!opts.organization || i.organization.includes(opts.organization)),
-  );
+  ), opts);
   return {
+    hidden,
     source: SOURCE,
     totalCount,
     total: totalCount ?? all.length,

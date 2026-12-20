@@ -284,3 +284,36 @@ test("panpan: 올해 전체 받기(쪽 넘김), 평평한 JSON·XML 모두 읽�
   assert.equal(nested.rows.length, 1);
   assert.throws(() => parsePanpanBody(JSON.stringify({ resultCode: "30", resultMsg: "SERVICE_KEY_IS_NOT_REGISTERED_ERROR" })), /API 오류 30/);
 });
+
+test("분야 칩·기관 모집 숨기기", async () => {
+  const { fieldsFor, isInstitutionRecruit, applyCommonFilters } = await import("../src/normalize.mjs");
+  assert.deepEqual(fieldsFor("bizinfo", "금융"), ["fund"]);
+  assert.deepEqual(fieldsFor("bizinfo", "내수"), ["market"]);
+  assert.deepEqual(fieldsFor("kstartup", "시설ㆍ공간ㆍ보육"), ["startup"]);
+  assert.deepEqual(fieldsFor("kstartup", "글로벌"), ["export"]);
+  assert.deepEqual(fieldsFor("panpan", "소상공인지원사업"), ["market"]);
+  assert.deepEqual(fieldsFor("gov24", "고용·창업"), ["hr", "startup"]);
+  assert.deepEqual(fieldsFor("gov24", "농림축산어업"), []);
+  // 실제 공고 제목(2026-12-20 기업마당·판판대로)
+  assert.equal(isInstitutionRecruit("2027년 모두의 창업 프로젝트 멘토기관 모집 공고"), true);
+  assert.equal(isInstitutionRecruit("2027년 창업중심대학 신규 주관기관 모집 공고"), true);
+  assert.equal(isInstitutionRecruit("2026년 하반기 창업보육센터 신규 사업자 모집 공고"), true);
+  assert.equal(isInstitutionRecruit("테스트3"), true);
+  assert.equal(isInstitutionRecruit("2026년 상생형 AX선도모델 주관기관(대기업 등) 모집 공고"), true);
+  assert.equal(isInstitutionRecruit("부산글로벌테크비즈센터 입주기관(기업) 모집공고(수시모집)"), true);
+  assert.equal(isInstitutionRecruit("한국폴리텍Ⅱ대학 창업보육센터 입주기업 상시 모집"), true);
+  assert.equal(isInstitutionRecruit("광진경제허브센터 운영 수탁기관 모집 공고"), true);
+  assert.equal(isInstitutionRecruit("[서울바이오허브] 2025년 혁신네트워크 기반 전문성 연계 지원 사업 지원기관 모집 공고"), true);
+  assert.equal(isInstitutionRecruit("2026년 판교테크노밸리 입주기업 임대보증금 지원사업"), false);
+  assert.equal(isInstitutionRecruit("독일 아헨대학 연계 공동 R&D 기획 지원 참여기업ㆍ연구기관 모집 공고"), false);
+  assert.equal(isInstitutionRecruit("2026 디지털커머스 전문기관(소담스퀘어 in 전주) 소상공인 지원 프로그램 지원대상 모집 공고"), false);
+  assert.equal(isInstitutionRecruit("[전북] 정읍시 2026년 중소기업육성기금 지원계획 변경 공고"), false);
+  assert.equal(isInstitutionRecruit("행복한백화점 입점모집(가구/주방)"), false);
+  const items = [
+    { title: "정책자금 융자", fields: ["fund"] },
+    { title: "멘토기관 모집 공고", fields: ["fund"] },
+    { title: "수출 바우처", fields: ["export"] },
+  ];
+  assert.deepEqual(applyCommonFilters(items, { field: "fund" }), { kept: [items[0]], hidden: 1 });
+  assert.equal(applyCommonFilters(items, { includeInstitutional: true }).kept.length, 3);
+});

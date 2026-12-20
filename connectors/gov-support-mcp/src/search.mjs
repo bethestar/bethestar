@@ -10,14 +10,15 @@ export const SOURCES = ["bizinfo", "kstartup", "panpan", "gov24"];
 export async function searchAll(opts = {}, env = process.env, fetchImpl) {
   const sources = (opts.sources?.length ? opts.sources : SOURCES).filter((s) => SOURCES.includes(s));
   const perSource = opts.limitPerSource ?? 10;
+  const common = { field: opts.field, includeInstitutional: opts.includeInstitutional };
   const runners = {
     bizinfo: () =>
-      searchBizinfo({ keyword: opts.keyword, region: opts.region, category: opts.bizinfoCategory, openOnly: opts.openOnly ?? true, limit: perSource, items: opts.bizinfoItems }, env, fetchImpl),
+      searchBizinfo({ keyword: opts.keyword, region: opts.region, category: opts.bizinfoCategory, openOnly: opts.openOnly ?? true, limit: perSource, items: opts.bizinfoItems, ...common }, env, fetchImpl),
     kstartup: () =>
-      searchKstartup({ keyword: opts.keyword, region: opts.region, target: opts.target, openOnly: opts.openOnly ?? true, limit: perSource }, env, fetchImpl),
+      searchKstartup({ keyword: opts.keyword, region: opts.region, target: opts.target, openOnly: opts.openOnly ?? true, limit: perSource, ...common }, env, fetchImpl),
     panpan: () =>
-      searchPanpan({ keyword: opts.keyword, region: opts.region, openOnly: opts.openOnly ?? true, limit: perSource, items: opts.panpanItems }, env, fetchImpl),
-    gov24: () => searchGov24({ keyword: opts.keyword, userType: opts.userType, limit: perSource }, env, fetchImpl),
+      searchPanpan({ keyword: opts.keyword, region: opts.region, openOnly: opts.openOnly ?? true, limit: perSource, items: opts.panpanItems, ...common }, env, fetchImpl),
+    gov24: () => searchGov24({ keyword: opts.keyword, userType: opts.userType, limit: perSource, ...common }, env, fetchImpl),
   };
   const settled = await Promise.allSettled(sources.map((s) => runners[s]()));
   const report = {};
@@ -27,7 +28,7 @@ export async function searchAll(opts = {}, env = process.env, fetchImpl) {
     if (r.status === "fulfilled") {
       const total = r.value.total ?? r.value.fetched;
       // partial: 서버에 있는 전체(total) 중 일부만 받아 와서 걸렀다 → 받지 못한 쪽에 맞는 공고가 더 있을 수 있다.
-      report[s] = { ok: true, fetched: r.value.fetched, total, partial: total > r.value.fetched, matched: r.value.matched, returned: r.value.items.length };
+      report[s] = { ok: true, fetched: r.value.fetched, total, partial: total > r.value.fetched, matched: r.value.matched, hidden: r.value.hidden ?? 0, returned: r.value.items.length };
       items.push(...r.value.items);
     } else {
       report[s] = { ok: false, error: r.reason?.message ?? String(r.reason) };
