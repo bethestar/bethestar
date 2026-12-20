@@ -4,6 +4,7 @@ import "server-only";
 // API 키는 서버 환경변수에만 있고 브라우저로 전달되지 않는다.
 import { unstable_cache } from "next/cache";
 import { searchAll as searchAllRaw, SOURCES as SOURCES_RAW } from "../../connectors/gov-support-mcp/src/search.mjs";
+import { FIELDS as FIELDS_RAW } from "../../connectors/gov-support-mcp/src/normalize.mjs";
 import { fetchBizinfoItems } from "../../connectors/gov-support-mcp/src/sources/bizinfo.mjs";
 import { fetchPanpanItems } from "../../connectors/gov-support-mcp/src/sources/panpan.mjs";
 
@@ -36,6 +37,8 @@ export interface SourceReport {
   /** 전체 중 일부만 받아 와서 걸렀는지. */
   partial?: boolean;
   matched?: number;
+  /** 기관·위원 모집 공고라서 뺀 건수. */
+  hidden?: number;
   returned?: number;
 }
 
@@ -55,7 +58,15 @@ export interface SupportQuery {
   includeClosed?: boolean;
   /** 출처마다 보여 줄 개수 (기본 20, 최대 100). */
   limitPerSource?: number;
+  /** 분야 칩 (SUPPORT_FIELDS 의 키). */
+  field?: SupportField;
+  /** 기관·위원 모집 공고도 보기 (기본: 숨김). */
+  includeInstitutional?: boolean;
 }
+
+/** 분야 칩 — 사장님 상담 때 관심 분야로 바로 좁힌다. 출처별 분야 이름을 묶는 규칙은 connectors/gov-support-mcp/src/normalize.mjs fieldsFor. */
+export const SUPPORT_FIELDS = FIELDS_RAW as Record<"fund" | "hr" | "startup" | "market" | "export" | "tech", string>;
+export type SupportField = keyof typeof SUPPORT_FIELDS;
 
 export const SUPPORT_SOURCES = SOURCES_RAW as SupportSource[];
 
@@ -110,7 +121,7 @@ const BIZINFO_TTL_MS = 3600 * 1000;
 let bizinfoMemory: { at: number; items: unknown[] } | null = null;
 const bizinfoShared = unstable_cache(
   async () => (await fetchBizinfoItems({}, process.env, ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: "no-store" })) as typeof fetch)).items as unknown[],
-  ["gov-support-bizinfo-all-v1"],
+  ["gov-support-bizinfo-all-v2"],
   { revalidate: 3600 },
 );
 async function bizinfoAll(): Promise<unknown[] | undefined> {
@@ -134,7 +145,7 @@ const PANPAN_TTL_MS = 6 * 3600 * 1000;
 let panpanMemory: { at: number; items: unknown[] } | null = null;
 const panpanShared = unstable_cache(
   async () => (await fetchPanpanItems({}, process.env, ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: "no-store" })) as typeof fetch)).items as unknown[],
-  ["gov-support-panpan-all-v2"],
+  ["gov-support-panpan-all-v3"],
   { revalidate: 6 * 3600 },
 );
 async function panpanAll(): Promise<unknown[] | undefined> {
@@ -169,6 +180,8 @@ export async function searchSupportPrograms(query: SupportQuery): Promise<Suppor
       userType: query.userType,
       sources: wanted,
       openOnly: !query.includeClosed,
+      field: query.field,
+      includeInstitutional: query.includeInstitutional,
       limitPerSource: Math.min(100, Math.max(1, query.limitPerSource ?? 20)),
     },
     process.env,

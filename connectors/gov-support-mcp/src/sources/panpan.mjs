@@ -11,7 +11,7 @@
 // ⚠️ 응답 감싸기 형태(평평한 item 인지 response.body.items.item 인지)와 JSON/XML 여부는 실호출로 확인하지 못해 둘 다 받는다.
 
 import { buildUrl, encodeServiceKey, getText, MissingKeyError, SourceError, AuthError, xmlErrorMessage } from "../http.mjs";
-import { clamp, cleanText, deadlineStatus, matchesKeyword, matchesRegion, pick, todayKst, toIsoDate } from "../normalize.mjs";
+import { applyCommonFilters, clamp, cleanText, deadlineStatus, fieldsFor, matchesKeyword, matchesRegion, pick, todayKst, toIsoDate } from "../normalize.mjs";
 import { looksLikeXml, parseXmlRecords } from "../xml.mjs";
 
 export const SOURCE = "panpan";
@@ -48,6 +48,7 @@ export function normalizePanpan(row) {
   };
   item.applyPeriodText = [item.applyStart, item.applyEnd].filter(Boolean).join(" ~ ");
   item.status = /마감|종료|완료/.test(item.progress) ? "closed" : deadlineStatus(item);
+  item.fields = fieldsFor(SOURCE, item.category);
   return item;
 }
 
@@ -149,8 +150,8 @@ export async function searchPanpan(opts = {}, env = process.env, fetchImpl) {
     all = r.items;
     total = r.total;
   }
-  const filtered = filterPanpan(all, opts);
+  const { kept: filtered, hidden } = applyCommonFilters(filterPanpan(all, opts), opts);
   // 마감 임박순, 마감일 없는 것은 뒤로
   filtered.sort((a, b) => (a.applyEnd || "9999").localeCompare(b.applyEnd || "9999"));
-  return { source: SOURCE, total: total ?? all.length, fetched: all.length, matched: filtered.length, items: filtered.slice(0, limit) };
+  return { source: SOURCE, total: total ?? all.length, fetched: all.length, matched: filtered.length, hidden, items: filtered.slice(0, limit) };
 }

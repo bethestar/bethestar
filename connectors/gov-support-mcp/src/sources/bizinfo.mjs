@@ -9,7 +9,7 @@
 
 import { AuthError, buildUrl, getText, MissingKeyError, SourceError, xmlErrorMessage } from "../http.mjs";
 import { looksLikeXml, parseXmlRecords } from "../xml.mjs";
-import { clamp, cleanText, deadlineStatus, matchesKeyword, matchesRegion, pick, splitPeriod, toIsoDate } from "../normalize.mjs";
+import { applyCommonFilters, clamp, cleanText, deadlineStatus, fieldsFor, matchesKeyword, matchesRegion, pick, splitPeriod, toIsoDate } from "../normalize.mjs";
 
 export const SOURCE = "bizinfo";
 const ENDPOINT = "https://www.bizinfo.go.kr/uss/rss/bizinfoApi.do";
@@ -112,6 +112,7 @@ export function normalizeBizinfo(row) {
     url,
   };
   item.status = deadlineStatus(item);
+  item.fields = fieldsFor(SOURCE, item.category);
   // 기업마당은 지역 필드가 없어 해시태그·제목에서 지역을 추정한다.
   item.region = item.hashtags;
   return item;
@@ -167,6 +168,6 @@ export function filterBizinfo(all, opts = {}) {
 export async function searchBizinfo(opts = {}, env = process.env, fetchImpl) {
   const limit = clamp(opts.limit ?? 20, 1, 100);
   const { items: all, format } = opts.items ? { items: opts.items, format: "cache" } : await fetchBizinfoItems(opts, env, fetchImpl);
-  const filtered = filterBizinfo(all, opts);
-  return { source: SOURCE, format, fetched: all.length, total: all.length, matched: filtered.length, items: filtered.slice(0, limit) };
+  const { kept: filtered, hidden } = applyCommonFilters(filterBizinfo(all, opts), opts);
+  return { source: SOURCE, format, fetched: all.length, total: all.length, matched: filtered.length, hidden, items: filtered.slice(0, limit) };
 }

@@ -5,7 +5,7 @@
 //    지역·대상·업력 필터는 서버가 무시하는 사례가 보고되어 클라이언트에서 한 번 더 거른다.
 
 import { buildUrl, encodeServiceKey, getJson, MissingKeyError, SourceError } from "../http.mjs";
-import { clamp, cleanText, deadlineStatus, matchesKeyword, matchesRegion, pick, toIsoDate } from "../normalize.mjs";
+import { applyCommonFilters, clamp, cleanText, deadlineStatus, fieldsFor, matchesKeyword, matchesRegion, pick, toIsoDate } from "../normalize.mjs";
 
 export const SOURCE = "kstartup";
 const BASE = "https://apis.data.go.kr/B552735/kisedKstartupService01";
@@ -35,6 +35,7 @@ export function normalizeKstartup(row) {
   };
   item.applyPeriodText = [item.applyStart, item.applyEnd].filter(Boolean).join(" ~ ");
   item.status = item.recruiting === "N" ? "closed" : deadlineStatus(item);
+  item.fields = fieldsFor(SOURCE, item.category);
   if (!item.url && id) item.url = `https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=${encodeURIComponent(id)}`;
   return item;
 }
@@ -89,7 +90,7 @@ export async function searchKstartup(opts = {}, env = process.env, fetchImpl) {
     if (pageRows.length < perPage || (totalCount !== undefined && rows.length >= totalCount)) break;
   }
   const all = rows.map(normalizeKstartup).filter((i) => i.title);
-  const filtered = all.filter(
+  const { kept: filtered, hidden } = applyCommonFilters(all.filter(
     (i) =>
       matchesKeyword(`${i.title} ${i.summary} ${i.target}`, opts.keyword) &&
       matchesRegion(i.region, opts.region) &&
@@ -97,9 +98,11 @@ export async function searchKstartup(opts = {}, env = process.env, fetchImpl) {
       (!opts.businessAge || i.businessAge.includes(opts.businessAge)) &&
       (!opts.category || i.category.includes(opts.category)) &&
       (!openOnly || i.status !== "closed"),
-  );
+    // K-Startup 은 기관 모집 공고도 숨기지 않고 다 보인다(사용자 결정 2026-12-20). 분야 칩만 적용.
+  ), { ...opts, includeInstitutional: true });
   return {
     source: SOURCE,
+    hidden,
     totalCount,
     total: totalCount ?? all.length,
     fetched: all.length,
