@@ -1,6 +1,5 @@
 import "server-only";
 import { parsePnu } from "./pnu";
-import { todayKst } from "./regions";
 
 /**
  * 국토교통부 아파트 매매 실거래가 상세 자료 (공공데이터포털 15126468).
@@ -58,15 +57,20 @@ async function month(lawd: string, ym: string): Promise<Item[]> {
   return out;
 }
 
-/** 최근 months 개월(이번 달 포함) 계약 거래 중 이 필지(지번이 같은 단지)의 매매. 해제된 거래는 뺀다. 최근 계약이 위. */
-export async function getAptTrades(pnu: string, months = 12, name = ""): Promise<AptTrade[]> {
+/**
+ * 계약일이 from~to(YYYY-MM-DD, 둘 다 포함)인 거래 중 이 필지(지번이 같은 단지)의 매매. 해제된 거래는 뺀다. 최근 계약이 위.
+ * 기간은 최대 24개월(그보다 길면 to 쪽 24개월만).
+ */
+export async function getAptTrades(pnu: string, from: string, to: string, name = ""): Promise<AptTrade[]> {
   const p = parsePnu(pnu);
-  const today = todayKst();
-  let y = Number(today.slice(0, 4));
-  let m = Number(today.slice(5, 7));
+  let y = Number(to.slice(0, 4));
+  let m = Number(to.slice(5, 7));
+  const stop = from.slice(0, 7).replace("-", "");
   const yms: string[] = [];
-  for (let i = 0; i < months; i++) {
-    yms.push(`${y}${String(m).padStart(2, "0")}`);
+  while (yms.length < 24) {
+    const ym = `${y}${String(m).padStart(2, "0")}`;
+    yms.push(ym);
+    if (ym <= stop) break;
     if (--m === 0) {
       m = 12;
       y--;
@@ -95,5 +99,17 @@ export async function getAptTrades(pnu: string, months = 12, name = ""): Promise
         amount: amt === null ? null : amt * 10000,
       };
     })
+    .filter((t) => t.date >= from && t.date <= to)
     .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** 날짜(YYYY-MM-DD)에 개월 수를 더한다. 그 달에 같은 날이 없으면 말일. */
+export function addMonths(date: string, n: number): string {
+  const y = Number(date.slice(0, 4));
+  const m = Number(date.slice(5, 7)) - 1 + n;
+  const d = Number(date.slice(8, 10));
+  const yy = y + Math.floor(m / 12);
+  const mm = ((m % 12) + 12) % 12;
+  const last = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
+  return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
 }

@@ -62,9 +62,9 @@ export interface AptTradeRow {
   amount: number | null;
 }
 
-export async function getAptTrades(pnu: string, name = ""): Promise<Fetched<AptTradeRow[]>> {
+export async function getAptTrades(pnu: string, name = "", range?: { from: string; to: string }): Promise<Fetched<AptTradeRow[]>> {
   try {
-    return await get(`/api/realty/trades?${new URLSearchParams({ pnu, ...(name ? { name } : {}) })}`);
+    return await get(`/api/realty/trades?${new URLSearchParams({ pnu, ...(name ? { name } : {}), ...(range ?? {}) })}`);
   } catch (e) {
     return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
   }
