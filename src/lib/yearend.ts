@@ -17,6 +17,7 @@ import { shiftDeadline } from "@/data/tax-tables/holidays";
 
 export const YEAREND_YEAR = 2026;
 export const NTS_NOTICE_URL = "https://www.nts.go.kr/nts/na/ntt/selectNttInfo.do?nttSn=1356610";
+export const NTS_OPEN_URL = "https://www.nts.go.kr/nts/na/ntt/selectNttInfo.do?nttSn=1356780";
 
 export interface YearendStep {
   key: string;
@@ -26,6 +27,8 @@ export interface YearendStep {
   end: string | "payday" | "month";
   /** month일 때 그 달(YYYY-MM) */
   month?: string;
+  /** 기한이 아니라 그날 일어나는 일(앞에 ~를 붙이지 않음) */
+  event?: true;
   title: string;
   /** 가로 타임라인 점 아래 짧은 이름 */
   short: string;
@@ -49,6 +52,17 @@ export const YEAREND_STEPS: YearendStep[] = [
     basisUrl: NTS_NOTICE_URL,
   },
   {
+    key: "open",
+    end: `${YEAREND_YEAR + 1}-01-15`,
+    event: true,
+    title: "간소화 서비스 개통",
+    short: "개통",
+    who: "국세청",
+    note: "근로자가 홈택스에서 공제 증빙을 조회·내려받을 수 있어요(개통 예정일).",
+    basis: "국세청 2026.12.16 보도자료",
+    basisUrl: NTS_OPEN_URL,
+  },
+  {
     key: "consent",
     start: `${YEAREND_YEAR}-12-01`,
     end: `${YEAREND_YEAR + 1}-01-19`,
@@ -58,16 +72,6 @@ export const YEAREND_STEPS: YearendStep[] = [
     note: "홈택스에서 동의(세무서 서면도 가능). 부양가족 자료는 부양가족도 동의해야 회사로 감",
     basis: "국세청 2026.12.2 안내",
     basisUrl: NTS_NOTICE_URL,
-  },
-  {
-    key: "open",
-    end: "month",
-    month: `${YEAREND_YEAR + 1}-01`,
-    title: "간소화 서비스 개통",
-    short: "개통",
-    who: "국세청",
-    note: "정부 발표는 \"1월 개통 예정\"뿐이에요(날짜 미발표).",
-    basis: "국세청·정부 발표",
   },
   {
     key: "deliver",
@@ -114,7 +118,7 @@ export const CHECKS = [
   { key: "list", short: "명단", label: "명단 등록", hint: "회사가 홈택스에 이 직원을 등록했는지" },
   { key: "consent", short: "동의", label: "일괄제공 동의", hint: "직원(과 부양가족)이 홈택스에서 동의했는지" },
   { key: "form", short: "신고서", label: "공제신고서", hint: "소득·세액 공제신고서를 받았는지" },
-  { key: "docs", short: "서류", label: "추가 서류", hint: "간소화에 없는 영수증 등을 받았는지(없으면 체크)" },
+  { key: "docs", short: "서류", label: "추가 서류", hint: "간소화에 없는 영수증, 이직자는 전 근무지 원천징수영수증 등을 받았는지(없으면 체크)" },
 ] as const;
 
 export type CheckKey = (typeof CHECKS)[number]["key"];
@@ -147,7 +151,7 @@ export function reminderText(e: Employee, payday: string | null): string | null 
   const lines: string[] = [];
   if (!e.done.consent) lines.push(`- 간소화 자료 일괄제공 동의: ${md(`${YEAREND_YEAR + 1}-01-19`)}까지 홈택스에서 동의해 주세요. 부양가족 자료도 받으려면 부양가족도 동의해야 해요.`);
   if (!e.done.form) lines.push(`- 소득·세액 공제신고서: ${payday ? `${md(payday)}(2월 급여일) 전까지` : "2월 급여일 전까지"} 회사에 내 주세요. 안 내면 본인 기본공제·표준세액공제만 적용돼요.`);
-  if (!e.done.docs) lines.push("- 추가 서류: 간소화 자료에 없는 영수증 등이 있으면 공제신고서와 함께 내 주세요.");
+  if (!e.done.docs) lines.push("- 추가 서류: 간소화 자료에 없는 영수증 등이 있으면 공제신고서와 함께 내 주세요. 올해 회사를 옮겼다면 전 근무지 근로소득원천징수영수증도 내 주세요.");
   if (lines.length === 0) return null;
   return [`[${YEAREND_YEAR}년 귀속 연말정산 안내] ${e.name}님, 아래 항목을 확인해 주세요.`, ...lines].join("\n");
 }

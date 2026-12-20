@@ -466,7 +466,8 @@ function When({ s, payday }: { s: YearendStep; payday: string | null }) {
   if (s.start) return <>{short(s.start)}~{short(e)}</>;
   return (
     <>
-      ~{short(e)}
+      {s.event ? "" : "~"}
+      {short(e)}
       <span className="ml-0.5 text-[11px] font-medium text-gray-400">({dow(e)})</span>
     </>
   );
