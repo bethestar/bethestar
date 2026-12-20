@@ -1,5 +1,5 @@
 {
- "checkedAt": "2026-12-20T03:21:14.692Z",
+ "checkedAt": "2026-12-20T04:39:03.992Z",
  "counts": {
   "링크": 70008,
   "링크 안 함 (같은 문서에 없는 조문 등)": 249
@@ -8,7 +8,7 @@
   "법령명을 현행 법령에서 못 찾음": 78,
   "삭제된 조문 (상자에 '삭제된 조문' 표시)": 130,
   "묶은 호 중 없는 호": 62,
-  "안내: 인용한 항·호가 현행 조문에 없음": 92,
+  "안내: 인용한 항·호가 현행 조문에 없음": 45,
   "대상 조문 없음": 59,
   "호 없음 (항·조를 보여 줌)": 56,
   "항 없음 (조 전체를 보여 줌)": 19,
@@ -163,13 +163,6 @@
    "target": "채무자의 회생 및 파산에 관한 법률"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/tax/corporate-tax/enforcement-rules",
-   "article": "제82조",
-   "text": "2의2. 제2조의3제1항에 따른 ",
-   "target": "법인세법 시행규칙 a2-3 제1항"
-  },
-  {
    "reason": "항 없음 (조 전체를 보여 줌)",
    "page": "/tax/corporate-tax/enforcement-rules",
    "article": "제82조",
@@ -177,21 +170,7 @@
    "target": "법인세법 시행규칙 a50-3 제10항"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/tax/corporate-tax/enforcement-rules",
-   "article": "제82조",
-   "text": "3의13. 제50조의3제10항에 따른 ",
-   "target": "법인세법 시행규칙 a50-3 제10항"
-  },
-  {
    "reason": "항 없음 (조 전체를 보여 줌)",
-   "page": "/tax/corporate-tax/enforcement-rules",
-   "article": "제82조",
-   "text": "3의14. 제50조의3제11항에 따른 ",
-   "target": "법인세법 시행규칙 a50-3 제11항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
    "page": "/tax/corporate-tax/enforcement-rules",
    "article": "제82조",
    "text": "3의14. 제50조의3제11항에 따른 ",
@@ -212,13 +191,6 @@
    "target": "소득세법 시행령 a73 제4호"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/tax/income-tax/enforcement-decree",
-   "article": "제118조의7",
-   "text": "법 제59조의4제4항에서 \"제73조제1항제4호에 따른 ",
-   "target": "소득세법 시행령 a73 제4호"
-  },
-  {
    "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
    "page": "/tax/income-tax/enforcement-decree",
    "article": "제130조",
@@ -231,13 +203,6 @@
    "article": "제130조",
    "text": "시행령」 제80조제4항 및 제80조의2제6항의 서류",
    "target": "조세특례제한법 시행령 a80-2"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/tax/income-tax/enforcement-decree",
-   "article": "제150조",
-   "text": "득금액의 결정 또는 경정은 제87조제4항에 따른 ",
-   "target": "소득세법 시행령 a87 제4항"
   },
   {
    "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
@@ -625,20 +590,6 @@
    "target": "조세특례제한법 a25"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/tax/tax-incentive/enforcement-decree",
-   "article": "제17조",
-   "text": " 경영성과급         제19조제2항 │\n│2",
-   "target": "조세특례제한법 시행령 a19 제2항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/tax/tax-incentive/enforcement-decree",
-   "article": "제17조",
-   "text": "30조            제19조제1항     ",
-   "target": "조세특례제한법 시행령 a19 제1항"
-  },
-  {
    "reason": "대상 조문 없음",
    "page": "/tax/tax-incentive/enforcement-decree",
    "article": "제20조",
@@ -779,21 +730,7 @@
    "target": "조세특례제한법 시행령 a64 제2호"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/tax/tax-incentive/enforcement-decree",
-   "article": "제61조",
-   "text": "의 과세연도에 법   │\n│제64조제3항제2호를 적용하",
-   "target": "조세특례제한법 시행령 a64 제2호"
-  },
-  {
    "reason": "호 없음 (항·조를 보여 줌)",
-   "page": "/tax/tax-incentive/enforcement-decree",
-   "article": "제61조",
-   "text": "년 상시근로자와 법  │\n│제64조제3항제2호의 서비스",
-   "target": "조세특례제한법 시행령 a64 제2호"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
    "page": "/tax/tax-incentive/enforcement-decree",
    "article": "제61조",
    "text": "년 상시근로자와 법  │\n│제64조제3항제2호의 서비스",
@@ -1318,21 +1255,7 @@
    "target": "종합부동산세법 시행규칙 a4-7 제3호"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/tax/comprehensive-real-estate-tax/enforcement-rules",
-   "article": "제4조의9",
-   "text": "바목2)에 해당하는 경우: 제4조의7제3항제3호에 따른 ",
-   "target": "종합부동산세법 시행규칙 a4-7 제3항, 제3호"
-  },
-  {
    "reason": "항 없음 (조 전체를 보여 줌)",
-   "page": "/tax/local-tax/law",
-   "article": "제26조",
-   "text": "은 조 제3항, 제27조, 제76조제4항, 제36",
-   "target": "지방세법 a76 제4항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
    "page": "/tax/local-tax/law",
    "article": "제26조",
    "text": "은 조 제3항, 제27조, 제76조제4항, 제36",
@@ -1402,20 +1325,6 @@
    "target": "국세기본법 a8 제7항"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/tax/national-tax-basic/law",
-   "article": "제81조의15",
-   "text": "\"로, \"제7조제6항 또는 제8조제7항에 따른 ",
-   "target": "국세기본법 a8 제7항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/tax/international-tax/enforcement-rules",
-   "article": "제2조",
-   "text": "른 비교가능성 평가방법 및 제15조제4항에 따른 ",
-   "target": "국제조세조정에 관한 법률 시행규칙 a15 제4항"
-  },
-  {
    "reason": "호 없음 (항·조를 보여 줌)",
    "page": "/tax/international-tax/enforcement-rules",
    "article": "제20조",
@@ -1428,20 +1337,6 @@
    "article": "제20조",
    "text": "및 공정거래에 관한 법률」 제2조제1호의2에 따른 ",
    "target": "독점규제 및 공정거래에 관한 법률 a2 제1호의2"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/tax/international-tax/enforcement-rules",
-   "article": "제35조",
-   "text": "제1항 각 호 외의 부분, 제66조제1항 각 호 ",
-   "target": "국제조세조정에 관한 법률 시행규칙 a66 제1항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/tax/international-tax/enforcement-rules",
-   "article": "제35조",
-   "text": "제1항 각 호 외의 부분, 제66조제1항 각 호 ",
-   "target": "국제조세조정에 관한 법률 시행규칙 a66 제1항"
   },
   {
    "reason": "묶은 항 중 없는 항",
@@ -1507,13 +1402,6 @@
    "target": "지방세특례제한법 a5 제1호"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/local-tax/local-tax-incentive?tab=law",
-   "article": "제78조의3",
-   "text": " 같은 항 제4호가목2), 제5조제2항제1호 및 제6",
-   "target": "지방세특례제한법 a5 제1호"
-  },
-  {
    "reason": "법령명을 현행 법령에서 못 찾음",
    "page": "/other-laws/local-tax/local-tax-incentive?tab=law",
    "article": "제81조의2",
@@ -1550,13 +1438,6 @@
   },
   {
    "reason": "호 없음 (항·조를 보여 줌)",
-   "page": "/other-laws/local-tax/local-tax-incentive?tab=law",
-   "article": "제153조",
-   "text": "제2조제1항제4호가목2), 제5조제2항제1호 및 제6",
-   "target": "지방세특례제한법 a5 제1호"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
    "page": "/other-laws/local-tax/local-tax-incentive?tab=law",
    "article": "제153조",
    "text": "제2조제1항제4호가목2), 제5조제2항제1호 및 제6",
@@ -2291,13 +2172,6 @@
    "target": "교육세법 a1 제4호"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/other-tax-related/education-tax?tab=law",
-   "article": "제5조",
-   "text": "              │제1조제2항제4호다목ㆍ라목ㆍ바",
-   "target": "교육세법 a1 제2항, 제4호"
-  },
-  {
    "reason": "호 없음 (항·조를 보여 줌)",
    "page": "/other-laws/other-tax-related/education-tax?tab=decree",
    "article": "제2조",
@@ -2480,21 +2354,7 @@
    "target": "민사소송규칙 a23 제8항"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/civil-law/civil-procedure?tab=rule",
-   "article": "제86조",
-   "text": "중 \"3일\"은 \"1주\"로, 제23조 제8항 중 \"감",
-   "target": "민사소송규칙 a23 제8항"
-  },
-  {
    "reason": "항 없음 (조 전체를 보여 줌)",
-   "page": "/other-laws/civil-law/civil-execution?tab=rule",
-   "article": "제30조",
-   "text": "중 \"3일\"은 \"1주\"로, 제23조제8항 중 \"감",
-   "target": "민사집행규칙 a23 제8항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
    "page": "/other-laws/civil-law/civil-execution?tab=rule",
    "article": "제30조",
    "text": "중 \"3일\"은 \"1주\"로, 제23조제8항 중 \"감",
@@ -2578,20 +2438,6 @@
    "target": "자본시장과 금융투자업에 관한 법률 a259 제4항"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/commercial-law/capital-market?tab=law",
-   "article": "제212조",
-   "text": "582조, 제613조제1항(제259조제4항, 제53",
-   "target": "자본시장과 금융투자업에 관한 법률 a259 제4항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/commercial-law/capital-market?tab=law",
-   "article": "제212조",
-   "text": "제592조까지, 제597조(제439조제1항 및 제2항을 준용하",
-   "target": "자본시장과 금융투자업에 관한 법률 a439 제1항·제2항"
-  },
-  {
    "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
    "page": "/other-laws/commercial-law/capital-market?tab=law",
    "article": "제217조의7",
@@ -2606,25 +2452,11 @@
    "target": "자본시장과 금융투자업에 관한 법률 a259 제4항"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/commercial-law/capital-market?tab=law",
-   "article": "제217조의7",
-   "text": "정한다), 제287조의45(제259조제4항을 준용하",
-   "target": "자본시장과 금융투자업에 관한 법률 a259 제4항"
-  },
-  {
    "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
    "page": "/other-laws/commercial-law/capital-market?tab=law",
    "article": "제223조",
    "text": "정한다), 같은 조 제3항(제277조를 준용하",
    "target": "자본시장과 금융투자업에 관한 법률 a277"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/commercial-law/capital-market?tab=law",
-   "article": "제335조의5",
-   "text": "조건을 이행하였는지 여부와 제335조의2제2항 각 호의",
-   "target": "자본시장과 금융투자업에 관한 법률 a335-2 제2항"
   },
   {
    "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
@@ -2648,21 +2480,7 @@
    "target": "약관의 규제에 관한 법률 a2 제1항"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/commercial-law/capital-market?tab=decree",
-   "article": "제50조",
-   "text": "5조제1항 및 제2항에서 \"제174조제1항 각 호 ",
-   "target": "자본시장과 금융투자업에 관한 법률 시행령 a174 제1항"
-  },
-  {
    "reason": "호 없음 (항·조를 보여 줌)",
-   "page": "/other-laws/commercial-law/capital-market?tab=decree",
-   "article": "제87조",
-   "text": "는 경우를 포함한다) 또는 제221조제1항제4호(법 제2",
-   "target": "자본시장과 금융투자업에 관한 법률 시행령 a221 제4호"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
    "page": "/other-laws/commercial-law/capital-market?tab=decree",
    "article": "제87조",
    "text": "는 경우를 포함한다) 또는 제221조제1항제4호(법 제2",
@@ -2802,13 +2620,6 @@
    "target": "소규모주택정비에 관한 특례법"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/real-estate-law/housing?tab=law",
-   "article": "제76조",
-   "text": " 리모델링주택조합\"으로, \"제83조제3항 및 제4항에 따른 ",
-   "target": "주택법 a83 제3항·제4항"
-  },
-  {
    "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
    "page": "/other-laws/real-estate-law/housing?tab=rule",
    "article": "제34조",
@@ -2886,13 +2697,6 @@
    "target": "지방자치분권 및 지역균형발전에 관한 특별법"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/real-estate-law/urban-renewal?tab=decree",
-   "article": "제16조",
-   "text": "말한다. 이하 같다)이 법 제19조제7항에 따라 ",
-   "target": "도시 및 주거환경정비법 시행령 a19 제7항"
-  },
-  {
    "reason": "대상 조문 없음",
    "page": "/other-laws/real-estate-law/land-compensation?tab=law",
    "article": "제63조",
@@ -2905,20 +2709,6 @@
    "article": "제8조",
    "text": "도시 조성을 위한 특별법」 제15조제2항에 따른 ",
    "target": "제주특별자치도 설치 및 국제자유도시 조성을 위한 특별법 a15 제2항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/real-estate-law/farmland?tab=decree",
-   "article": "제9조",
-   "text": "및 제4호의3에서 \"농지를 제23조제1항제1호에 따라 ",
-   "target": "농지법 시행령 a23 제1항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/real-estate-law/farmland?tab=decree",
-   "article": "제9조",
-   "text": "항제1호에 따라 임대하거나 제23조제1항제6호에 따라 ",
-   "target": "농지법 시행령 a23 제1항"
   },
   {
    "reason": "법령명을 현행 법령에서 못 찾음",
@@ -2949,13 +2739,6 @@
    "target": "산지관리법 시행규칙 a45 제8항"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/real-estate-law/forest-land?tab=rule",
-   "article": "제36조",
-   "text": "45조까지에서 같다)이 영 제45조제8항에 따른 ",
-   "target": "산지관리법 시행규칙 a45 제8항"
-  },
-  {
    "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
    "page": "/other-laws/real-estate-law/national-land-planning?tab=decree",
    "article": "제5조",
@@ -2968,13 +2751,6 @@
    "article": "제41조",
    "text": "보상에 관한 법률 시행령」 제26조의 규정을",
    "target": "공익사업을 위한 토지 등의 취득 및 손실보상에 관한 법률 시행령"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/real-estate-law/national-land-planning?tab=decree",
-   "article": "제67조",
-   "text": " 따른 건축행위를 하는 자(제70조의2제1항 각 호에",
-   "target": "국토의 계획 및 이용에 관한 법률 시행령 a70-2 제1항"
   },
   {
    "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
@@ -3075,13 +2851,6 @@
    "target": "도시계획시설의 결정ㆍ구조 및 설치기준에 관한 규칙"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/real-estate-law/appraisal?tab=decree",
-   "article": "제28조",
-   "text": "제29조제5항 각 호 ",
-   "target": "감정평가 및 감정평가사에 관한 법률 시행령 a29 제5항"
-  },
-  {
    "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
    "page": "/other-laws/real-estate-law/rental-business?tab=law",
    "article": "제29조",
@@ -3125,13 +2894,6 @@
   },
   {
    "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/finance-forex-law/financial-real-name?tab=law",
-   "article": "제4조",
-   "text": "지되기 전의 것을 말한다) 제5조제1항제1호부터 제4호까지 및 금융",
-   "target": "금융실명거래 및 비밀보장에 관한 법률 a5 제1항, 제1호부터 제4호까지"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
    "page": "/other-laws/finance-forex-law/credit-specialized-finance?tab=decree",
    "article": "제19조의23",
    "text": " 「전자금융거래법 시행령」 제11조의2제2항부터 제4항까지의 규정을",
@@ -3152,20 +2914,6 @@
    "target": "여신전문금융업법 시행령 a19-9"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/labor-law/labor-standards?tab=decree",
-   "article": "제7조의2",
-   "text": "조부터 제62조까지의 규정(제60조제2항에 따른 ",
-   "target": "근로기준법 시행령 a60 제2항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/labor-law/labor-standards?tab=decree",
-   "article": "제8조의2",
-   "text": ", 같은 조 제5항 단서, 제52조제1항, 같은 ",
-   "target": "근로기준법 시행령 a52 제1항"
-  },
-  {
    "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
    "page": "/other-laws/labor-law/labor-standards?tab=decree",
    "article": "제8조의2",
@@ -3173,70 +2921,14 @@
    "target": "근로기준법 시행령 a53"
   },
   {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/labor-law/labor-standards?tab=decree",
-   "article": "제8조의2",
-   "text": "호 단서, 제53조제3항, 제55조제2항 단서, ",
-   "target": "근로기준법 시행령 a55 제2항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/labor-law/labor-standards?tab=decree",
-   "article": "제8조의2",
-   "text": "조제2항 단서, 제57조, 제58조제2항ㆍ제3항, 제59",
-   "target": "근로기준법 시행령 a58 제2항·제3항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/labor-law/labor-standards?tab=decree",
-   "article": "제8조의2",
-   "text": ", 제58조제2항ㆍ제3항, 제59조제1항 또는 제",
-   "target": "근로기준법 시행령 a59 제1항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/labor-law/labor-standards?tab=decree",
-   "article": "제22조",
-   "text": ", 같은 조 제5항 단서, 제52조제1항, 같은 ",
-   "target": "근로기준법 시행령 a52 제1항"
-  },
-  {
    "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
    "page": "/other-laws/labor-law/labor-standards?tab=decree",
    "article": "제22조",
    "text": "은 조 제2항제1호 단서, 제53조제3항, 제55",
    "target": "근로기준법 시행령 a53"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/labor-law/labor-standards?tab=decree",
-   "article": "제22조",
-   "text": "호 단서, 제53조제3항, 제55조제2항 단서, ",
-   "target": "근로기준법 시행령 a55 제2항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/labor-law/labor-standards?tab=decree",
-   "article": "제22조",
-   "text": "조제2항 단서, 제57조, 제58조제2항ㆍ제3항, 제59",
-   "target": "근로기준법 시행령 a58 제2항·제3항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/labor-law/labor-standards?tab=decree",
-   "article": "제22조",
-   "text": ", 제58조제2항ㆍ제3항, 제59조제1항 및 제6",
-   "target": "근로기준법 시행령 a59 제1항"
   },
   {
    "reason": "항 없음 (조 전체를 보여 줌)",
-   "page": "/other-laws/labor-law/employment-insurance?tab=decree",
-   "article": "제11조의2",
-   "text": "\"예술인\"이라 한다)이 법 제18조제4항에 따라 ",
-   "target": "고용보험법 시행령 a18 제4항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
    "page": "/other-laws/labor-law/employment-insurance?tab=decree",
    "article": "제11조의2",
    "text": "\"예술인\"이라 한다)이 법 제18조제4항에 따라 ",
@@ -3314,13 +3006,6 @@
   },
   {
    "reason": "항 없음 (조 전체를 보여 줌)",
-   "page": "/other-laws/public-interest-nonprofit/public-interest-corporation?tab=decree",
-   "article": "제18조의3",
-   "text": "공익법인\"이라 한다)이 법 제11조제4항제1호 및 이 ",
-   "target": "공익법인의 설립ㆍ운영에 관한 법률 시행령 a11 제4항"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
    "page": "/other-laws/public-interest-nonprofit/public-interest-corporation?tab=decree",
    "article": "제18조의3",
    "text": "공익법인\"이라 한다)이 법 제11조제4항제1호 및 이 ",
@@ -3409,20 +3094,6 @@
    "article": "제216조의6",
    "text": "의 규정에 의하여 준용되는 제5조제4항제3호중 \"국세",
    "target": "관세법 시행령 a5 제3호"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/international-trade/customs?tab=decree",
-   "article": "제216조의6",
-   "text": "의 규정에 의하여 준용되는 제5조제4항제3호중 \"국세",
-   "target": "관세법 시행령 a5 제4항, 제3호"
-  },
-  {
-   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
-   "page": "/other-laws/international-trade/customs?tab=rule",
-   "article": "제7조",
-   "text": " 제29조제1항제4호에서 \"제27조제3항 단서를 ",
-   "target": "관세법 시행규칙 a27 제3항"
   },
   {
    "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
