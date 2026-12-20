@@ -247,3 +247,37 @@ test("gov24: 검색어 없으면 첫 쪽만, searchAll이 partial 보고", async
   assert.equal(res.sources.gov24.total, 10000);
   assert.equal(res.sources.gov24.partial, true);
 });
+
+test("panpan: 올해 전체 받기(쪽 넘김), 평평한 JSON·XML 모두 읽기, 마감·지역·검색어 거르기", async () => {
+  const { searchPanpan, parsePanpanBody } = await import("../src/sources/panpan.mjs");
+  const row = (n, extra = {}) => ({
+    sprtBizCd: `S${n}`, sprtBizNm: `판로 지원 ${n}`, sprtBizPurpose: "온라인 판로", sprtBizCg1Nm: "판로", sprtBizCg2Nm: "온라인",
+    sprtBizTrgtNm: "소상공인", sprtBizCtpvNm: "전국", operInstNm: "중소기업유통원", progrsSttusNm: "모집중",
+    rcritBgngYmd: "20260101", rcritEndYmd: "20991231", sprtBizUrl: "https://fanfandaero.kr/x", ...extra,
+  });
+  const calls = [];
+  const fetchImpl = mockFetch(
+    {
+      "apis.data.go.kr": (url) => {
+        const page = Number(new URL(url).searchParams.get("pageNo"));
+        const items = page === 1 ? [row(1), row(2, { sprtBizCtpvNm: "부산" })] : [row(3, { progrsSttusNm: "모집마감" })];
+        return { body: { resultCode: "00", resultMsg: "OK", numOfRows: 2, pageNo: page, totalCount: 3, item: items } };
+      },
+    },
+    calls,
+  );
+  const r = await searchPanpan({ numOfRows: 2, year: 2026, region: "서울" }, ENV, fetchImpl);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0], /sprtBizYr=2026/);
+  assert.equal(r.total, 3);
+  assert.equal(r.fetched, 3);
+  assert.deepEqual(r.items.map((i) => i.id), ["S1"]); // 부산 공고·마감 공고 빠짐
+  assert.equal(r.items[0].category, "판로 > 온라인");
+  assert.equal(r.items[0].applyEnd, "2099-12-31");
+  const x = parsePanpanBody("<response><header><resultCode>00</resultCode></header><body><items><item><sprtBizNm>A</sprtBizNm></item></items><totalCount>1</totalCount></body></response>");
+  assert.equal(x.total, 1);
+  assert.equal(x.rows[0].sprtBizNm, "A");
+  const nested = parsePanpanBody(JSON.stringify({ response: { header: { resultCode: "00" }, body: { items: { item: row(9) }, totalCount: 1 } } }));
+  assert.equal(nested.rows.length, 1);
+  assert.throws(() => parsePanpanBody(JSON.stringify({ resultCode: "30", resultMsg: "SERVICE_KEY_IS_NOT_REGISTERED_ERROR" })), /API 오류 30/);
+});

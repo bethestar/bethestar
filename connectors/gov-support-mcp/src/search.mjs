@@ -3,8 +3,9 @@
 import { searchBizinfo } from "./sources/bizinfo.mjs";
 import { searchKstartup } from "./sources/kstartup.mjs";
 import { searchGov24 } from "./sources/gov24.mjs";
+import { searchPanpan } from "./sources/panpan.mjs";
 
-export const SOURCES = ["bizinfo", "kstartup", "gov24"];
+export const SOURCES = ["bizinfo", "kstartup", "panpan", "gov24"];
 
 export async function searchAll(opts = {}, env = process.env, fetchImpl) {
   const sources = (opts.sources?.length ? opts.sources : SOURCES).filter((s) => SOURCES.includes(s));
@@ -14,6 +15,8 @@ export async function searchAll(opts = {}, env = process.env, fetchImpl) {
       searchBizinfo({ keyword: opts.keyword, region: opts.region, category: opts.bizinfoCategory, openOnly: opts.openOnly ?? true, limit: perSource, items: opts.bizinfoItems }, env, fetchImpl),
     kstartup: () =>
       searchKstartup({ keyword: opts.keyword, region: opts.region, target: opts.target, openOnly: opts.openOnly ?? true, limit: perSource }, env, fetchImpl),
+    panpan: () =>
+      searchPanpan({ keyword: opts.keyword, region: opts.region, openOnly: opts.openOnly ?? true, limit: perSource, items: opts.panpanItems }, env, fetchImpl),
     gov24: () => searchGov24({ keyword: opts.keyword, userType: opts.userType, limit: perSource }, env, fetchImpl),
   };
   const settled = await Promise.allSettled(sources.map((s) => runners[s]()));
