@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import DemoPlayer from "./DemoPlayer";
+import DemoPlayer, { type Chapter } from "./DemoPlayer";
 
 /** 이 브라우저에서 시연 안내를 닫았거나 끝까지 봤는지. 다시 보려면 푸터 "사용법"(/guide). */
 const SEEN_KEY = "semuin-guide-seen-v1";
@@ -23,29 +23,53 @@ function subscribe(cb: () => void) {
   };
 }
 
-function seenNow(): boolean {
+function seenNow(key: string): boolean {
   try {
-    return !!localStorage.getItem(SEEN_KEY);
+    return !!localStorage.getItem(key);
   } catch {
     return true; // 저장소가 막힌 브라우저에서는 띄우지 않는다(닫아도 기억 못 해서 매번 뜨므로)
   }
 }
 
-export default function FirstVisitGuide() {
+type Props = {
+  /** 본 적 있는지 기억하는 localStorage 키(화면마다 따로) */
+  storageKey?: string;
+  /** 한 줄 안내의 굵은 앞말 */
+  lead?: string;
+  /** 한 줄 안내 나머지(PC에서만 보이는 앞부분, 늘 보이는 뒷부분) */
+  textPc?: string;
+  text?: string;
+  /** 끈 뒤 남는 작은 버튼 글자 */
+  replayLabel?: string;
+  /** 시연 창 제목 */
+  dialogTitle?: string;
+  /** 시연 내용(없으면 홈 첫 방문 시연) */
+  chapters?: Chapter[];
+};
+
+export default function FirstVisitGuide({
+  storageKey = SEEN_KEY,
+  lead = "세무인 처음이세요?",
+  textPc = "법령 읽기부터 계산·질문·개정 알림까지 ",
+  text = "주요 기능을 시연으로 보여 드려요.",
+  replayLabel = "시연 다시 보기",
+  dialogTitle = "세무인 둘러보기",
+  chapters,
+}: Props = {}) {
   // 서버 화면에서는 안내를 그리지 않고(다시 오는 사람 화면이 흔들리지 않게), 브라우저에서 처음일 때만 보인다
-  const seen = useSyncExternalStore(subscribe, seenNow, () => true);
+  const seen = useSyncExternalStore(subscribe, () => seenNow(storageKey), () => true);
   const show = !seen;
   const [open, setOpen] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   const markSeen = useCallback(() => {
     try {
-      localStorage.setItem(SEEN_KEY, new Date().toISOString().slice(0, 10));
+      localStorage.setItem(storageKey, new Date().toISOString().slice(0, 10));
     } catch {
       /* 무시 */
     }
     window.dispatchEvent(new Event(SEEN_EVENT));
-  }, []);
+  }, [storageKey]);
 
   const dismiss = markSeen;
 
@@ -74,8 +98,9 @@ export default function FirstVisitGuide() {
       {show ? (
         <div className="mb-5 flex items-center gap-3 rounded-2xl border border-brand-100 bg-brand-50/60 px-4 py-3">
           <p className="min-w-0 flex-1 text-sm text-gray-800">
-            <span className="font-semibold text-gray-900">세무인 처음이세요?</span>{" "}
-            <span className="hidden sm:inline">법령 읽기부터 계산·질문·개정 알림까지 </span>주요 기능을 시연으로 보여 드려요.
+            <span className="font-semibold text-gray-900">{lead}</span>{" "}
+            <span className="hidden sm:inline">{textPc}</span>
+            {text}
           </p>
           <button
             type="button"
@@ -107,7 +132,7 @@ export default function FirstVisitGuide() {
               <circle cx="12" cy="12" r="9" />
               <path d="M10 8.5v7l5.5-3.5z" fill="currentColor" stroke="none" />
             </svg>
-            시연 다시 보기
+            {replayLabel}
           </button>
         </div>
       )}
@@ -124,7 +149,7 @@ export default function FirstVisitGuide() {
             >
               <div className="mb-3 flex items-center justify-between">
                 <h2 id="guide-title" className="text-sm font-semibold text-gray-500">
-                  세무인 둘러보기
+                  {dialogTitle}
                 </h2>
                 <button
                   ref={closeRef}
@@ -138,7 +163,7 @@ export default function FirstVisitGuide() {
                   </svg>
                 </button>
               </div>
-              <DemoPlayer onFinish={finish} keyboard />
+              <DemoPlayer onFinish={finish} keyboard chapters={chapters} />
             </div>
           </div>,
           document.body,

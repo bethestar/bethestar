@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import YearendBoard from "@/components/yearend/YearendBoard";
+import YearendGuide from "@/components/yearend/YearendGuide";
 import { YEAREND_YEAR } from "@/lib/yearend";
 
 export const metadata = {
@@ -41,6 +42,7 @@ async function Body() {
   await connection();
   return (
     <div className="mt-6">
+      <YearendGuide />
       <YearendBoard today={koreaToday()} />
     </div>
   );

@@ -38,11 +38,11 @@ function Bar({ w = "w-4/5", tone = "bg-gray-200" }: { w?: string; tone?: string 
   return <span className={`block h-2 rounded ${w} ${tone}`} />;
 }
 
-function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={`rounded-xl border border-gray-200 bg-white p-3 ${className}`}>{children}</div>;
 }
 
-function Fade({ on, children, className = "" }: { on: boolean; children: ReactNode; className?: string }) {
+export function Fade({ on, children, className = "" }: { on: boolean; children: ReactNode; className?: string }) {
   return <div className={`transition-opacity duration-300 ${on ? "opacity-100" : "opacity-0"} ${className}`}>{children}</div>;
 }
 
@@ -75,7 +75,7 @@ function Pencil({ on }: { on: boolean }) {
   );
 }
 
-function Check({ on }: { on: boolean }) {
+export function Check({ on }: { on: boolean }) {
   return (
     <span className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border transition ${on ? "border-brand-600 bg-brand-600" : "border-gray-300 bg-white"}`}>
       {on && (
