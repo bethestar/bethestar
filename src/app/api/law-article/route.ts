@@ -3,7 +3,7 @@ import { findLawIdByName, getAdmRuleDocument, getLawDocument, lawApiConfigured, 
 import { ACCOUNTING_DOCS } from "@/lib/accountingDocs";
 import { OTHER_LAW_DOCS } from "@/lib/otherLawIds";
 import { otherLawCategories } from "@/lib/menuData";
-import { articleUnits, displayLineText, pickArticleParts, type LawArticleResponse } from "@/lib/lawDelegation";
+import { displayLineText, pickArticleParts, type LawArticleResponse } from "@/lib/lawDelegation";
 import { getAdmRuleMap, getPageLinks, type LawFamily } from "@/lib/lawDelegationData";
 
 // 위임 문구·조문 인용을 눌렀을 때 펼쳐 보일 조문.

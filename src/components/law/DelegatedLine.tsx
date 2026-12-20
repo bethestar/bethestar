@@ -303,7 +303,7 @@ export function RefBox({
             ) : (
               <BoxLines data={data} depth={depth} label={data.label} flush />
             )}
-            {data.missing && !data.deleted && (
+            {data.missing && !data.deleted && !target.self && (
               <p className="mt-2 text-xs text-amber-700">인용한 {data.missing} 부분은 현행 조문에 없어요. 개정으로 번호가 바뀌었을 수 있어요.</p>
             )}
           </section>

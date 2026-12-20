@@ -179,7 +179,8 @@ for (const [i, d] of docs.entries()) {
           const hangs = ref.hangs ?? (ref.hang !== undefined ? [ref.hang] : []);
           const hos = ref.hos ?? (ref.ho ? [ref.ho] : []);
           const { missing } = pickArticleParts(ta, { hangs, hos, mok: ref.mok });
-          if (missing) {
+          // 같은 문서 인용은 화면에서 안내하지 않는다 (상위법을 자기 문서로 읽는 경우가 있어서)
+          if (missing && !ref.self) {
             p("안내: 인용한 항·호가 현행 조문에 없음", `${label} ${missing}`);
             const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
             const texts = ta.lines.map((l, k) => displayLineText(l, k));
