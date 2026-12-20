@@ -154,12 +154,12 @@ export default function BizStatusTool() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 text-gray-500">
                 <tr>
-                  <th className="px-3 py-2 text-center font-medium">사업자등록번호</th>
-                  <th className="px-3 py-2 text-center font-medium">상태</th>
-                  <th className="px-3 py-2 text-center font-medium">과세유형</th>
+                  <th className="whitespace-nowrap px-2 py-2 text-center font-medium sm:px-3">사업자등록번호</th>
+                  <th className="whitespace-nowrap px-2 py-2 text-center font-medium sm:px-3">상태</th>
+                  <th className="whitespace-nowrap px-2 py-2 text-center font-medium sm:px-3">과세유형</th>
                   <th className="hidden px-3 py-2 text-center font-medium sm:table-cell">폐업일</th>
                   {watchReady && (
-                    <th className="w-12 px-2 py-2 text-center font-medium">
+                    <th className="w-10 px-1 py-2 text-center font-medium">
                       <span className="sr-only">지켜보기</span>
                     </th>
                   )}
@@ -170,17 +170,17 @@ export default function BizStatusTool() {
                   const k = sttKey(r);
                   return (
                     <tr key={r.bNo}>
-                      <td className="whitespace-nowrap px-3 py-2 text-center font-mono tabular-nums">{formatBNo(r.bNo)}</td>
-                      <td className="px-3 py-2 text-center">
+                      <td className="whitespace-nowrap px-2 py-2 text-center font-mono tabular-nums sm:px-3">{formatBNo(r.bNo)}</td>
+                      <td className="px-2 py-2 text-center sm:px-3">
                         <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${BADGE[k]}`}>{STT_LABEL[k]}</span>
                       </td>
-                      <td className="px-3 py-2 text-center text-gray-700">
-                        {k === "none" ? <span className="text-gray-400">{r.taxType || "국세청에 등록되지 않은 번호"}</span> : r.taxType.replace(/^부가가치세 /, "")}
-                        {r.endDt && <span className="block text-xs text-red-600 sm:hidden">폐업 {r.endDt}</span>}
+                      <td className="px-2 py-2 text-center text-gray-700 sm:px-3">
+                        {k === "none" ? <span className="text-xs text-gray-400 sm:text-sm">{r.taxType || "국세청에 등록되지 않은 번호"}</span> : <span className="whitespace-nowrap">{r.taxType.replace(/^부가가치세 /, "")}</span>}
+                        {r.endDt && <span className="block whitespace-nowrap text-xs text-red-600 sm:hidden">폐업 {r.endDt}</span>}
                       </td>
                       <td className="hidden whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-700 sm:table-cell">{r.endDt || "-"}</td>
                       {watchReady && (
-                        <td className="px-2 py-1 text-center">
+                        <td className="px-1 py-1 text-center">
                           {watched.has(r.bNo) ? (
                             <button
                               onClick={() => watch.remove(r.bNo)}
