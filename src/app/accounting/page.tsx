@@ -3,7 +3,7 @@ import { ACCOUNTING_GROUPS } from "@/lib/accountingDocs";
 
 export const metadata = {
   title: "회계 | 세무인",
-  description: "중소기업회계기준·공익법인회계기준·공동주택 회계처리기준과 기관별 회계 규칙 원문, 계정과목·코드 사전.",
+  description: "중소기업회계기준·공익법인회계기준·공동주택 회계처리기준, 외부감사 및 회계 등에 관한 규정과 기관별 회계 규칙 원문, 계정과목·코드 사전.",
 };
 
 export default function AccountingPage() {
