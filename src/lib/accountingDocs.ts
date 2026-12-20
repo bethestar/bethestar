@@ -40,10 +40,20 @@ export interface AccountingGroup {
 }
 
 export const ACCOUNTING_GROUPS: AccountingGroup[] = [
+  // 법인세법 시행령 제79조가 기업회계기준으로 정한 것, 같은 조 호 순서(3호 공기업ㆍ준정부기관 회계규칙 → 4호 상법 시행령 제15조제3호 기준). 1호 K-IFRS·1의2호 일반기업회계기준은 원문 게재 허락 전이라 없음
   {
-    id: "standards",
-    label: "회계기준(고시)",
+    id: "corporate",
+    label: "기업회계기준",
     docs: [
+      {
+        slug: "public-corp",
+        kind: "law",
+        id: "010470",
+        name: "공기업ㆍ준정부기관 회계사무규칙",
+        short: "공기업·준정부기관 회계사무규칙",
+        who: "공기업·준정부기관",
+        basis: "공공기관의 운영에 관한 법률 제39조제3항",
+      },
       {
         slug: "sme",
         kind: "admrul",
@@ -53,6 +63,29 @@ export const ACCOUNTING_GROUPS: AccountingGroup[] = [
         who: "외부감사를 받지 않는 주식회사",
         basis: "상법 시행령 제15조제3호",
       },
+    ],
+  },
+  // 외부감사법 위임 고시
+  {
+    id: "audit",
+    label: "외부감사",
+    docs: [
+      {
+        slug: "external-audit",
+        kind: "admrul",
+        id: "21840",
+        name: "외부감사 및 회계 등에 관한 규정",
+        short: "외부감사 및 회계 등에 관한 규정",
+        who: "외부감사 대상 회사·감사인",
+        basis: "주식회사 등의 외부감사에 관한 법률·시행령 위임",
+      },
+    ],
+  },
+  // 세법이 직접 근거인 것(상속세 및 증여세법 제50조의4) 먼저, 나머지는 가나다순
+  {
+    id: "institutions",
+    label: "기관별 회계",
+    docs: [
       {
         slug: "public-interest",
         kind: "admrul",
@@ -71,44 +104,14 @@ export const ACCOUNTING_GROUPS: AccountingGroup[] = [
         who: "회계감사를 받는 공동주택 관리주체",
         basis: "공동주택관리법 시행령 제27조제2항",
       },
-    ],
-  },
-  {
-    id: "audit",
-    label: "외부감사(고시)",
-    docs: [
       {
-        slug: "external-audit",
-        kind: "admrul",
-        id: "21840",
-        name: "외부감사 및 회계 등에 관한 규정",
-        short: "외부감사 및 회계 등에 관한 규정",
-        who: "외부감사 대상 회사·감사인",
-        basis: "주식회사 등의 외부감사에 관한 법률·시행령 위임",
-      },
-    ],
-  },
-  {
-    id: "rules",
-    label: "기관별 회계 규칙(법령)",
-    docs: [
-      {
-        slug: "public-corp",
+        slug: "private-school",
         kind: "law",
-        id: "010470",
-        name: "공기업ㆍ준정부기관 회계사무규칙",
-        short: "공기업·준정부기관 회계사무규칙",
-        who: "공기업·준정부기관",
-        basis: "공공기관의 운영에 관한 법률 제39조제3항",
-      },
-      {
-        slug: "medical",
-        kind: "law",
-        id: "009552",
-        name: "의료기관 회계기준 규칙",
-        short: "의료기관 회계기준 규칙",
-        who: "의료기관 개설자",
-        basis: "의료법 제62조",
+        id: "007332",
+        name: "사학기관 재무ㆍ회계 규칙",
+        short: "사학기관 재무·회계 규칙",
+        who: "학교법인·사립학교",
+        basis: "사립학교법 제32조·제33조·제51조",
       },
       {
         slug: "social-welfare",
@@ -120,13 +123,13 @@ export const ACCOUNTING_GROUPS: AccountingGroup[] = [
         basis: "사회복지사업법 제23조제4항 등",
       },
       {
-        slug: "private-school",
+        slug: "medical",
         kind: "law",
-        id: "007332",
-        name: "사학기관 재무ㆍ회계 규칙",
-        short: "사학기관 재무·회계 규칙",
-        who: "학교법인·사립학교",
-        basis: "사립학교법 제32조·제33조·제51조",
+        id: "009552",
+        name: "의료기관 회계기준 규칙",
+        short: "의료기관 회계기준 규칙",
+        who: "의료기관 개설자",
+        basis: "의료법 제62조",
       },
     ],
   },
