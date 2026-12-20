@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getMe } from "@/lib/supabase/server";
-import { getNotifications } from "@/lib/notifications";
+import { getBizWatchUnseen, getNotifications } from "@/lib/notifications";
 import MarkSeen from "./MarkSeen";
 
 export const metadata = { title: "알림 | 세무인" };
@@ -14,7 +14,7 @@ const KIND_TEXT = {
 export default async function NotificationsPage() {
   const me = await getMe();
   if (!me) redirect("/login?next=/me/notifications");
-  const items = await getNotifications(me.id);
+  const [items, bizChanged] = await Promise.all([getNotifications(me.id), getBizWatchUnseen(me.id)]);
   const unread = items.filter((n) => !n.read).length;
 
   return (
@@ -24,13 +24,24 @@ export default async function NotificationsPage() {
           <h1 className="text-2xl font-extrabold text-gray-900">알림</h1>
           {unread > 0 && <MarkSeen />}
         </div>
-        {items.length === 0 ? (
+        {bizChanged > 0 && (
+          // 지켜보는 거래처 변동: 누르면 사업자 상태 일괄조회의 목록이 펼쳐진 채로 열리고, 그때 이 줄이 사라진다
+          <a href="/biz-status#watch" className="mt-4 flex items-center gap-3 rounded-xl border border-red-100 bg-red-50/60 px-3 py-3 hover:bg-red-50">
+            <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-red-500" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold text-gray-900">지켜보는 거래처 {bizChanged}곳의 상태가 바뀌었어요</span>
+              <span className="mt-0.5 block text-sm text-gray-600">휴업·폐업·과세유형 변동을 사업자 상태 일괄조회에서 확인하세요</span>
+            </span>
+            <span aria-hidden className="text-gray-400">›</span>
+          </a>
+        )}
+        {items.length === 0 && bizChanged === 0 ? (
           <p className="py-16 text-center text-sm text-gray-500">
             아직 알림이 없어요.
             <br />
             내 글에 댓글이 달리거나 내 댓글에 답글이 달리면 여기에 보여요.
           </p>
-        ) : (
+        ) : items.length === 0 ? null : (
           <ol className="mt-4 border-t border-gray-100">
             {items.map((n) => (
               <li key={n.id} className="border-b border-gray-100">

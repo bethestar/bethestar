@@ -22,6 +22,7 @@
     "links:check": "node --env-file=.env.local --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-law-links.mts",
     "netpay:check": "node --experimental-strip-types --no-warnings scripts/check-net-pay.mts",
     "calc:check": "node --experimental-strip-types --no-warnings scripts/check-calcs.mts",
+    "bizwatch:check": "node --experimental-strip-types --no-warnings scripts/check-biz-watch.mts",
     "tools:check": "node --experimental-strip-types --no-warnings scripts/check-office-tools.mts",
     "casehist:check": "node --env-file-if-exists=.env.local --experimental-strip-types --no-warnings scripts/check-case-history.mts",
     "casechain:check": "node --experimental-strip-types --no-warnings scripts/check-case-chain.mts",

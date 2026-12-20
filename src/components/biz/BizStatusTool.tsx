@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { MAX_PER_REQUEST, extractNumbers, formatBNo, type BizStatus } from "@/lib/bizStatus";
+import { useBizWatch } from "./useBizWatch";
+import WatchList from "./WatchList";
 
 type Filter = "all" | "01" | "02" | "03" | "none";
 const FILTERS: { id: Filter; label: string }[] = [
@@ -38,7 +40,6 @@ export default function BizStatusTool() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
-
   const parsed = useMemo(() => extractNumbers(text), [text]);
   const counts = useMemo(() => {
     const c: Record<Filter, number> = { all: 0, "01": 0, "02": 0, "03": 0, none: 0 };
@@ -49,6 +50,19 @@ export default function BizStatusTool() {
     return c;
   }, [rows]);
   const shown = useMemo(() => (rows ?? []).filter((r) => filter === "all" || sttKey(r) === filter), [rows, filter]);
+  const watch = useBizWatch();
+  const [watchMsg, setWatchMsg] = useState("");
+  const [watchBusy, setWatchBusy] = useState(false);
+  const watched = useMemo(() => new Set(watch.rows.map((r) => r.b_no)), [watch.rows]);
+  const watchReady = watch.state.status === "ready";
+  const notWatched = shown.filter((r) => !watched.has(r.bNo));
+
+  async function watchAdd(items: BizStatus[]) {
+    setWatchBusy(true);
+    setWatchMsg(await watch.add(items));
+    setWatchBusy(false);
+  }
+
 
   async function run() {
     setError("");
@@ -124,10 +138,18 @@ export default function BizStatusTool() {
                 </button>
               ) : null,
             )}
-            <button onClick={download} className="ml-auto text-sm font-semibold text-brand-700 hover:underline">
-              엑셀로 받기
-            </button>
+            <span className="ml-auto flex items-center gap-3">
+              {watchReady && notWatched.length > 0 && (
+                <button onClick={() => watchAdd(notWatched)} disabled={watchBusy} className="whitespace-nowrap text-sm font-semibold text-gray-700 hover:underline disabled:text-gray-400">
+                  ☆ 모두 지켜보기
+                </button>
+              )}
+              <button onClick={download} className="whitespace-nowrap text-sm font-semibold text-brand-700 hover:underline">
+                엑셀로 받기
+              </button>
+            </span>
           </div>
+          {watchMsg && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{watchMsg}</p>}
           <div className="mt-3 overflow-x-auto rounded-xl border border-gray-200">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 text-gray-500">
@@ -136,6 +158,11 @@ export default function BizStatusTool() {
                   <th className="px-3 py-2 text-center font-medium">상태</th>
                   <th className="px-3 py-2 text-center font-medium">과세유형</th>
                   <th className="hidden px-3 py-2 text-center font-medium sm:table-cell">폐업일</th>
+                  {watchReady && (
+                    <th className="w-12 px-2 py-2 text-center font-medium">
+                      <span className="sr-only">지켜보기</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -152,15 +179,43 @@ export default function BizStatusTool() {
                         {r.endDt && <span className="block text-xs text-red-600 sm:hidden">폐업 {r.endDt}</span>}
                       </td>
                       <td className="hidden whitespace-nowrap px-3 py-2 text-center tabular-nums text-gray-700 sm:table-cell">{r.endDt || "-"}</td>
+                      {watchReady && (
+                        <td className="px-2 py-1 text-center">
+                          {watched.has(r.bNo) ? (
+                            <button
+                              onClick={() => watch.remove(r.bNo)}
+                              aria-label={`${formatBNo(r.bNo)} 지켜보기 그만`}
+                              title="지켜보는 중 (누르면 그만)"
+                              className="rounded p-1.5 text-lg leading-none text-brand-600 hover:bg-gray-100"
+                            >
+                              ★
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => watchAdd([r])}
+                              disabled={watchBusy}
+                              aria-label={`${formatBNo(r.bNo)} 지켜보기`}
+                              title="지켜보기 (매일 아침 다시 확인)"
+                              className="rounded p-1.5 text-lg leading-none text-gray-300 hover:bg-gray-100 hover:text-brand-600"
+                            >
+                              ☆
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-gray-400">엑셀 파일에는 최근 과세유형 전환일·직전 과세유형·세금계산서 적용일도 들어가요.</p>
+          <p className="mt-2 text-xs text-gray-400">
+            엑셀 파일에는 최근 과세유형 전환일·직전 과세유형·세금계산서 적용일도 들어가요.{watchReady && " ☆을 누르면 매일 아침 다시 확인해서 바뀌면 종 알림으로 알려 드려요."}
+          </p>
         </section>
       )}
+
+      <WatchList watch={watch} />
     </div>
   );
 }
