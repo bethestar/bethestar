@@ -477,10 +477,13 @@ export function splitAccessory<T extends { useNo: number; area: number; label?: 
  * (고시는 "바닥면적의 합계" 기준이라 여러 층에 걸친 시설은 사용자가 바꿔야 한다).
  * accessory: 주차장·기계실 등 부속시설이면 true (용도는 건물 주용도를 쓴다).
  */
-export function guessFloorUse(purpose: string, etc: string, area: number | null): { useNo: number | null; accessory: boolean; assumed?: boolean } {
+export function guessFloorUse(purpose: string, etc: string, area: number | null): { useNo: number | null; accessory: boolean; assumed?: boolean; note?: string } {
   const t = etc.replace(/\s/g, "");
   const a = area ?? 0;
   if (t && ACCESSORY.test(t)) return { useNo: null, accessory: true };
+  // 대장에 "지하실"로만 적힌 층: 적용요령 (4)의 부속시설 이름에 글자로는 없다. 사용자 결정(2026-12-20)으로
+  // 부속시설(주용도 따름)을 기본값으로 두고 노란 칸·확인 안내를 띄운다. 조정률 24번은 자동으로 넣지 않는다(24번 대상에 없음).
+  if (t === "지하실") return { useNo: null, accessory: true, assumed: true, note: "대장에 \"지하실\"로만 적혀 부속시설(주용도 따름)로 골랐어요. 따로 쓰는 용도가 있으면 그 용도로 바꾸세요." };
   if (/유흥주점|카지노/.test(t)) return { useNo: 15, accessory: false };
   if (/무도학원/.test(t)) return { useNo: 18, accessory: false };
   if (/무도장/.test(t)) return { useNo: 14, accessory: false };
@@ -492,6 +495,9 @@ export function guessFloorUse(purpose: string, etc: string, area: number | null)
   // 대장에 업종 없이 "위락시설"만 적힌 경우: 지수가 140·130·120·115·105·90으로 갈리고 대장만으로 못 고른다.
   // 사용자 결정(12/14)으로 유흥주점·카지노영업소 15번(130)을 기본값으로 두고, 화면에 노란 칸·확인 안내를 띄운다(assumed).
   if (base === null && /위락/.test(`${purpose}${t}`)) return { useNo: 15, accessory: false, assumed: true };
+  // 대장에 "병원"으로만 적힌 층: 용도표는 종합병원(26번)과 일반병원·치과병원·한방병원·요양병원 등(27번)으로 갈린다.
+  // 사용자 결정(2026-12-20)으로 27번을 기본값으로 두고 노란 칸·확인 안내를 띄운다.
+  if (base === null && (t === "병원" || (!t && purpose.replace(/\s/g, "") === "병원"))) return { useNo: 27, accessory: false, assumed: true, note: "대장에 \"병원\"으로만 적혀 일반병원으로 골랐어요. 종합병원이면 바꾸세요." };
   return { useNo: base, accessory: false };
 }
 

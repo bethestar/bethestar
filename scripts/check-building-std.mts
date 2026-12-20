@@ -219,3 +219,19 @@ console.log("ok 층별 용도·위치 자동 고르기");
   for (const t of ["계단실", "전기실", "기계실", "주차장", "계단실, 전기실", "공조실", "물탱크실"]) assert.equal(guessFloorUse("제2종근린생활시설", t, 10).accessory, true, t);
   console.log(`ok 부속시설 안분: 71쪽 사례 187,640,000원, 85쪽 예시, 합계 보존 ${n}건`);
 }
+
+// 지하실·병원 기본값(사용자 결정 2026-12-20): 노란 칸으로 확인받는 값
+{
+  const b = guessFloorUse("기타의료시설", "지하실", 342.64);
+  assert.equal(b.accessory, true); assert.equal(b.assumed, true); assert.equal(b.useNo, null);
+  const h = guessFloorUse("병원", "병원", 163.34);
+  assert.equal(h.useNo, 27); assert.equal(h.assumed, true); assert.equal(h.accessory, false);
+  assert.equal(guessFloorUse("병원", "", 10).useNo, 27);
+  // 다른 글자가 섞이면 기본값을 넣지 않는다
+  assert.equal(guessFloorUse("종합병원", "종합병원", 10).useNo, null);
+  assert.equal(guessFloorUse("사무소", "사무실,의원", 10).useNo, null);
+  assert.equal(guessFloorUse("제2종근린생활시설", "지하실", 10).assumed, true);
+  // 지하실 부속(기본값)은 조정률 24번을 자동으로 넣지 않는다: 7층 건물 지하 1층 → 해당 없음
+  assert.equal(autoPosition({ underground: true, floorNo: 1, floorsUp: 7, useNo: -1, accessory: false }), 0);
+  console.log("ok 지하실·병원 기본값");
+}

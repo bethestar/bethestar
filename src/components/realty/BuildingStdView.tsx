@@ -291,9 +291,10 @@ function initialParts(b: BuildingInfo | null, floors: FloorInfo[], hist: HistYea
       useNo: useNo ?? 0,
       area: f.area ?? 0,
       builtYear,
-      positionNo: autoPosition({ underground: isUnder(f), floorNo: f.floorNo, floorsUp, useNo, accessory: g.accessory }),
+      positionNo: autoPosition({ underground: isUnder(f), floorNo: f.floorNo, floorsUp, useNo, accessory: g.accessory && !g.assumed }),
       guessed: { structure: st !== null, use: useNo !== null },
       assumed: g.assumed,
+      note: g.note,
       accessory: g.accessory,
       source: `대장: ${[f.purpose, f.etcPurpose].filter(Boolean).join(" · ") || "-"}${f.structure && f.structure !== b?.structure ? ` · ${f.structure}` : ""}`,
     };
@@ -302,7 +303,7 @@ function initialParts(b: BuildingInfo | null, floors: FloorInfo[], hist: HistYea
 
 type FormCtx = { address: string; date: string; demo: boolean };
 
-type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean }; source?: string; assumed?: boolean; /** 대장 용도가 계단실·주차장 등 부속시설인 층 */ accessory?: boolean };
+type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean }; source?: string; assumed?: boolean; /** 기본값으로 고른 까닭(노란 칸 안내) */ note?: string; /** 대장 용도가 계단실·주차장 등 부속시설인 층 */ accessory?: boolean };
 
 function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; building: BuildingInfo | null; floors: FloorInfo[]; lots: LotLand[]; ctx: FormCtx; hist: HistYear | null }) {
   // 2025년 이전 표(hist)는 양도소득세만 — 상속·증여는 화면 위에서 막는다
@@ -434,7 +435,7 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
                   <span className="block text-amber-700">위치 조정률 24번(60)의 고시 대상은 주차장·기계실·보일러실·대피소·옥탑·물탱크실입니다. 계단실·전기실 등에 쓰는지는 확실하지 않으니 확인하세요.</span>
                 )}
                 {p.assumed && p.guessed?.use && (
-                  <span className="block text-amber-700">대장에 업종이 없어 유흥주점(130)으로 골랐어요. 무도장(140)·단란주점(115)·풍속영업시설(105) 등이면 바꾸세요.</span>
+                  <span className="block text-amber-700">{p.note ?? "대장에 업종이 없어 유흥주점(130)으로 골랐어요. 무도장(140)·단란주점(115)·풍속영업시설(105) 등이면 바꾸세요."}</span>
                 )}
               </p>
             )}
