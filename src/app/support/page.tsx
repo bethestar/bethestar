@@ -25,6 +25,21 @@ const TARGETS = ["예비창업자", "일반기업", "대학생", "청소년", "�
 
 const QUICK_KEYWORDS = ["세무", "회계", "소상공인", "청년 창업", "수출", "R&D", "고용"];
 
+/** 출처마다 보여 줄 개수: 처음 20건, "더보기"를 누를 때마다 늘린다(최대 100). */
+const PAGE_STEPS = [20, 60, 100];
+
+/** 지금 조건을 그대로 두고 n(출처별 개수)만 바꾼 주소. */
+function moreHref(query: SupportQuery, n: number): string {
+  const p = new URLSearchParams();
+  if (query.keyword) p.set("keyword", query.keyword);
+  if (query.region) p.set("region", query.region);
+  if (query.target) p.set("target", query.target);
+  if (query.sources?.[0]) p.set("source", query.sources[0]);
+  if (query.includeClosed) p.set("closed", "1");
+  p.set("n", String(n));
+  return `/support?${p.toString()}`;
+}
+
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
 function one(v: string | string[] | undefined): string | undefined {
@@ -41,6 +56,7 @@ function parseQuery(sp: { [key: string]: string | string[] | undefined }): Suppo
     target: one(sp.target),
     sources: source && (SUPPORT_SOURCES as string[]).includes(source) ? [source as SupportSource] : undefined,
     includeClosed: one(sp.closed) === "1",
+    limitPerSource: PAGE_STEPS.includes(Number(one(sp.n))) ? Number(one(sp.n)) : PAGE_STEPS[0],
   };
 }
 
@@ -164,13 +180,20 @@ async function Results({ query }: { query: SupportQuery }) {
               }`}
             >
               {SOURCE_INFO[s].label}
-              {state === "ok" && ` ${report?.returned ?? 0}건`}
+              {state === "ok" &&
+                (report && (report.matched ?? 0) > (report.returned ?? 0)
+                  ? ` ${report.returned ?? 0} / ${(report.matched ?? 0).toLocaleString()}건`
+                  : ` ${report?.returned ?? 0}건`)}
               {state === "nokey" && " · 키 미설정"}
               {state === "error" && " · 조회 실패"}
             </span>
           );
         })}
       </div>
+
+      {partialNote(result, requested) && (
+        <p className="mb-4 text-sm text-gray-600 bg-gray-50 rounded-lg px-4 py-2.5">{partialNote(result, requested)}</p>
+      )}
 
       {!result.complete && result.items.length > 0 && (
         <p className="mb-4 text-sm text-amber-700 bg-amber-50 rounded-lg px-4 py-2.5">
@@ -184,14 +207,46 @@ async function Results({ query }: { query: SupportQuery }) {
           <p className="text-sm text-gray-400">검색어를 줄이거나 지역·대상 조건을 빼고 다시 검색해 보세요.</p>
         </div>
       ) : (
-        <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {result.items.map((item) => (
-            <SupportCard key={`${item.source}-${item.id}-${item.title}`} item={item} />
-          ))}
-        </ul>
+        <>
+          <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {result.items.map((item) => (
+              <SupportCard key={`${item.source}-${item.id}-${item.title}`} item={item} />
+            ))}
+          </ul>
+          {nextStep(query, result) && (
+            <div className="mt-6 text-center">
+              <Link
+                href={moreHref(query, nextStep(query, result)!)}
+                scroll={false}
+                className="inline-block px-5 py-2.5 text-sm font-medium text-brand-700 bg-brand-50 rounded-lg hover:bg-brand-100 transition-colors"
+              >
+                더보기
+              </Link>
+            </div>
+          )}
+        </>
       )}
     </section>
   );
+}
+
+/** 더 보여 줄 공고가 있으면 다음 개수(n), 없으면 null. */
+function nextStep(query: SupportQuery, result: Awaited<ReturnType<typeof searchSupportPrograms>>): number | null {
+  const cur = query.limitPerSource ?? PAGE_STEPS[0];
+  const next = PAGE_STEPS.find((n) => n > cur);
+  if (!next) return null;
+  const more = Object.values(result.sources).some((r) => r?.ok && (r.matched ?? 0) > (r.returned ?? 0));
+  return more ? next : null;
+}
+
+/** 출처가 전체 중 일부만 보여 줄 수 있을 때 알리는 한 줄(빠진 것이 있다는 걸 숨기지 않는다). */
+function partialNote(result: Awaited<ReturnType<typeof searchSupportPrograms>>, requested: SupportSource[]): string | null {
+  const parts = requested
+    .map((s) => ({ s, r: result.sources[s] }))
+    .filter(({ r }) => r?.ok && r.partial)
+    .map(({ s, r }) => `${SOURCE_INFO[s].label} 전체 ${(r!.total ?? 0).toLocaleString()}건 중 ${(r!.fetched ?? 0).toLocaleString()}건`);
+  if (parts.length === 0) return null;
+  return `${parts.join(", ")}에서 찾았어요. 검색어를 넣으면 더 좁혀서 찾아요.`;
 }
 
 function ResultsSkeleton() {

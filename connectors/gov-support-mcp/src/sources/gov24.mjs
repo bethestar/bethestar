@@ -82,12 +82,24 @@ export async function searchGov24(opts = {}, env = process.env, fetchImpl) {
   const key = getKey(env);
   const limit = clamp(opts.limit ?? 20, 1, 100);
   const firstToken = String(opts.keyword ?? "").trim().split(/\s+/)[0];
-  const params = { page: 1, perPage: clamp(Math.max(limit * 5, 100), 1, 500), returnType: "JSON" };
-  if (firstToken) params["cond[서비스명::LIKE]"] = firstToken;
-  if (opts.organization) params["cond[소관기관명::LIKE]"] = opts.organization;
-  const url = buildUrl(`${BASE}/serviceList`, params, { serviceKey: encodeServiceKey(key) });
-  const payload = await getJson(SOURCE, url, { secret: key, fetchImpl });
-  const all = rowsOf(payload).map((r) => normalizeGov24(r)).filter((i) => i.title);
+  // 전체 약 1만 건이라 검색어가 없으면 첫 쪽만 본다. 검색어가 있으면 첫 단어로 서버에서 좁힌 뒤 여러 쪽을 받는다.
+  const perPage = 200;
+  const maxPages = firstToken || opts.organization ? clamp(opts.maxPages ?? 5, 1, 10) : 1;
+  const rows = [];
+  let totalCount;
+  for (let page = 1; page <= maxPages; page++) {
+    const params = { page, perPage, returnType: "JSON" };
+    if (firstToken) params["cond[서비스명::LIKE]"] = firstToken;
+    if (opts.organization) params["cond[소관기관명::LIKE]"] = opts.organization;
+    const url = buildUrl(`${BASE}/serviceList`, params, { serviceKey: encodeServiceKey(key) });
+    const payload = await getJson(SOURCE, url, { secret: key, fetchImpl });
+    const pageRows = rowsOf(payload);
+    rows.push(...pageRows);
+    const t = Number(payload.matchCount ?? payload.totalCount);
+    if (Number.isFinite(t)) totalCount = t;
+    if (pageRows.length < perPage || (totalCount !== undefined && rows.length >= totalCount)) break;
+  }
+  const all = rows.map((r) => normalizeGov24(r)).filter((i) => i.title);
   const filtered = all.filter(
     (i) =>
       matchesKeyword(`${i.title} ${i.summary} ${i.target} ${i.content}`, opts.keyword) &&
@@ -97,7 +109,8 @@ export async function searchGov24(opts = {}, env = process.env, fetchImpl) {
   );
   return {
     source: SOURCE,
-    totalCount: payload.totalCount ?? payload.matchCount,
+    totalCount,
+    total: totalCount ?? all.length,
     fetched: all.length,
     matched: filtered.length,
     items: filtered.slice(0, limit),
