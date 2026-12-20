@@ -126,7 +126,7 @@ test("kstartup: 서비스키 인코딩, 지역 클라이언트 필터(전국 포
   assert.equal(r.items[0].title, "2027년 예비창업패키지 예비창업자 모집");
   assert.equal(r.items[0].applyEnd, "2099-03-01");
   assert.match(calls[0], new RegExp(`serviceKey=${encodeURIComponent(KEY).replace(/[+]/g, "\\+")}`));
-  assert.match(calls[0], /rcrt_prgs_yn=Y/);
+  assert.match(decodeURIComponent(calls[0]), /cond\[rcrt_prgs_yn::EQ\]=Y/);
   assert.match(calls[0], /getAnnouncementInformation01/);
 });
 

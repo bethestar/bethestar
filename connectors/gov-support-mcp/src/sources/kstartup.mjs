@@ -67,9 +67,11 @@ export async function searchKstartup(opts = {}, env = process.env, fetchImpl) {
         page,
         perPage,
         returnType: "json",
-        biz_pbanc_nm: opts.keyword && !/\s/.test(opts.keyword) ? opts.keyword : undefined,
-        supt_biz_clsfc: opts.category,
-        rcrt_prgs_yn: openOnly ? "Y" : undefined,
+        // 조건 변수는 cond[필드::연산] 형식이다(data.go.kr 15125364 요청변수 표, 2026-12-20 확인).
+        // 예전처럼 biz_pbanc_nm=…로 넘기면 서버가 무시해서 전체(약 3만 건)가 왔다(미리보기 실측).
+        "cond[biz_pbanc_nm::LIKE]": opts.keyword && !/\s/.test(opts.keyword) ? opts.keyword : undefined,
+        "cond[supt_biz_clsfc::LIKE]": opts.category,
+        "cond[rcrt_prgs_yn::EQ]": openOnly ? "Y" : undefined,
       },
       { serviceKey: encodeServiceKey(key) },
     );
