@@ -256,8 +256,10 @@ export function RefBox({
     const qs = new URLSearchParams({ a: target.anchor });
     if (target.docId) qs.set("id", target.docId);
     else if (target.name) qs.set("name", target.name);
-    if (target.hang !== undefined) qs.set("h", String(target.hang));
-    if (target.ho) qs.set("ho", target.ho);
+    if (target.hangs?.length) qs.set("h", target.hangs.join(","));
+    else if (target.hang !== undefined) qs.set("h", String(target.hang));
+    if (target.hos?.length) qs.set("ho", target.hos.join(","));
+    else if (target.ho) qs.set("ho", target.ho);
     if (target.mok) qs.set("mok", target.mok);
     if (depth < MAX_DEPTH) qs.set("nest", "1");
     fetch(`/api/law-article?${qs}`, { signal: ac.signal })
@@ -270,7 +272,7 @@ export function RefBox({
         if (!ac.signal.aborted) setError(e instanceof Error ? e.message : "불러오지 못했어요");
       });
     return () => ac.abort();
-  }, [target.docId, target.name, target.anchor, target.hang, target.ho, target.mok, depth]);
+  }, [target.docId, target.name, target.anchor, target.hang, target.ho, target.mok, target.hangs, target.hos, depth]);
 
   const base = target.href !== undefined ? target.href : data?.sitePath;
   const full = base !== undefined ? `${base}#${target.anchor}` : undefined;
