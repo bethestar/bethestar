@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   CHECKS,
   YEAREND_STEPS,
@@ -16,8 +17,12 @@ import {
   type Employee,
   type YearendStep,
 } from "@/lib/yearend";
+import { useYearendSync } from "./useYearendSync";
 
-/** 이름·체크·2월 급여일만 이 브라우저(localStorage)에 둔다. 서버로 보내지 않는다. */
+/**
+ * 이름·체크·2월 급여일을 이 브라우저(localStorage)에 둔다.
+ * 로그인한 회원은 체크·순서·2월 급여일을 계정에도 저장한다(useYearendSync). 직원 이름은 서버로 보내지 않는다.
+ */
 const STORE_KEY = "semuin.yearend.2026.v1";
 const DAY = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -38,6 +43,12 @@ function readSaved(): Saved {
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 const dow = (d: string) => DAY[new Date(`${d}T00:00:00Z`).getUTCDay()];
+
+/** 이름을 안 넣은 직원(다른 기기에서 넣은 직원)의 표시 이름 */
+const shownName = (e: Employee, idx: number) => e.name || `직원 ${idx + 1}`;
+
+/** 이름표 파일(번호↔이름). 서버를 거치지 않고 기기끼리 직접 옮긴다. */
+const NAMES_FILE_TYPE = "semuin-yearend-names";
 
 async function copy(text: string): Promise<boolean> {
   try {
@@ -71,6 +82,9 @@ export default function YearendBoard({ today }: { today: string }) {
     if (loaded) localStorage.setItem(STORE_KEY, JSON.stringify({ employees, payday } satisfies Saved));
   }, [employees, payday, loaded]);
 
+  const sync = useYearendSync({ loaded, employees, payday, setEmployees, setPayday });
+  const fileRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(""), 1800);
@@ -84,7 +98,7 @@ export default function YearendBoard({ today }: { today: string }) {
   const colDone = (k: CheckKey) => employees.filter((e) => e.done[k]).length;
 
   const add = () => {
-    const names = parseNames(paste, employees.map((e) => e.name));
+    const names = parseNames(paste, employees.map((e) => e.name).filter(Boolean));
     if (names.length === 0) return;
     setEmployees((prev) => [...prev, ...names.map((name) => ({ id: newId(), name, done: {} }))]);
     setPaste("");
@@ -105,10 +119,43 @@ export default function YearendBoard({ today }: { today: string }) {
     setOpen(null);
   };
 
+  const unnamed = employees.filter((e) => !e.name).length;
+
+  const exportNames = () => {
+    const names = Object.fromEntries(employees.filter((e) => e.name).map((e) => [e.id, e.name]));
+    const blob = new Blob([JSON.stringify({ type: NAMES_FILE_TYPE, year: YEAREND_YEAR, names }, null, 1)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    // 한글 파일 이름은 일부 브라우저에서 "download"로 바뀌어 확장자가 빠지므로 영문으로 둔다.
+    a.download = `semuin-yearend-names-${YEAREND_YEAR}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const importNames = async (file: File) => {
+    try {
+      const v = JSON.parse(await file.text());
+      if (v?.type !== NAMES_FILE_TYPE || typeof v.names !== "object" || !v.names) throw new Error("not a names file");
+      const names = v.names as Record<string, unknown>;
+      let n = 0;
+      const next = employees.map((e) => {
+        const name = names[e.id];
+        if (typeof name !== "string" || !name.trim() || name === e.name) return e;
+        n += 1;
+        return { ...e, name: name.trim().slice(0, 30) };
+      });
+      if (n > 0) setEmployees(next);
+      setToast(n > 0 ? `${n}명 이름을 넣었어요` : "이 목록과 맞는 이름이 없어요");
+    } catch {
+      setToast("이름표 파일이 아니에요");
+    }
+  };
+
   const allReminders = useMemo(
     () =>
       employees
-        .map((e) => reminderText(e, pay, today))
+        .map((e, i) => reminderText({ ...e, name: shownName(e, i) }, pay, today))
         .filter((t): t is string => !!t)
         .join("\n\n"),
     [employees, pay, today],
@@ -199,19 +246,21 @@ export default function YearendBoard({ today }: { today: string }) {
                   </tr>
                 )}
                 {shown.map((e) => {
-                  const text = reminderText(e, pay, today);
+                  const label = shownName(e, employees.indexOf(e));
+                  const text = reminderText({ ...e, name: label }, pay, today);
                   const isOpen = open === e.id;
                   return (
                     <Row
                       key={e.id}
                       e={e}
+                      label={label}
                       isOpen={isOpen}
                       text={text}
                       onOpen={() => setOpen(isOpen ? null : e.id)}
                       onToggle={(k) => toggle(e.id, k)}
                       onRename={(n) => rename(e.id, n)}
                       onRemove={() => remove(e.id)}
-                      onCopy={async () => setToast(text && (await copy(text)) ? `${e.name}님 안내 문구를 복사했어요` : "복사하지 못했어요")}
+                      onCopy={async () => setToast(text && (await copy(text)) ? `${label}님 안내 문구를 복사했어요` : "복사하지 못했어요")}
                     />
                   );
                 })}
@@ -253,7 +302,37 @@ export default function YearendBoard({ today }: { today: string }) {
             <p className="mt-2 text-xs text-gray-400">이름을 누르면 그 사람 안내 문구를 보고 복사하거나, 이름을 고치고 지울 수 있어요. 안내 문구에 회사 할 일(명단 등록)은 넣지 않아요.</p>
           </>
         )}
-        <p className="mt-3 text-xs text-gray-400">이름과 체크는 이 브라우저에만 저장돼요. 서버로 보내지 않고, 주민등록번호·급여는 받지 않아요.</p>
+        {employees.length > 0 && (
+          <details className="mt-3 text-xs text-gray-500">
+            <summary className="cursor-pointer select-none hover:text-gray-700">
+              이름표 옮기기{unnamed > 0 && <span className="ml-1 text-amber-700">· 이름 없는 직원 {unnamed}명</span>}
+            </summary>
+            <p className="mt-1.5 leading-relaxed">
+              직원 이름은 이 기기에만 있어요. 다른 기기에서도 이름을 보려면 이름표 파일을 내보내 그 기기에서 가져오세요. 파일은 세무인 서버를 거치지 않아요.
+            </p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" onClick={exportNames} disabled={unnamed === employees.length} className="rounded-lg border border-gray-300 px-2.5 py-1.5 text-gray-700 hover:bg-gray-50 disabled:text-gray-300">
+                이름표 내보내기
+              </button>
+              <button type="button" onClick={() => fileRef.current?.click()} className="rounded-lg border border-gray-300 px-2.5 py-1.5 text-gray-700 hover:bg-gray-50">
+                이름표 가져오기
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                aria-label="이름표 파일 고르기"
+                onChange={(ev) => {
+                  const f = ev.target.files?.[0];
+                  if (f) void importNames(f);
+                  ev.target.value = "";
+                }}
+              />
+            </div>
+          </details>
+        )}
+        <SaveNote status={sync.status} onRetry={sync.retry} />
       </section>
 
       {toast && (
@@ -265,8 +344,39 @@ export default function YearendBoard({ today }: { today: string }) {
   );
 }
 
+/** 저장 위치 한 줄 안내 */
+function SaveNote({ status, onRetry }: { status: ReturnType<typeof useYearendSync>["status"]; onRetry: () => void }) {
+  if (status === "error" || status === "loaderror")
+    return (
+      <p className="mt-3 text-xs text-red-600" role="alert">
+        {status === "error" ? "계정에 저장하지 못했어요. 이 브라우저에는 저장돼 있어요." : "계정에서 불러오지 못했어요. 지금 보이는 것은 이 브라우저에 저장된 내용이에요."}{" "}
+        <button type="button" onClick={onRetry} className="font-semibold underline">
+          다시 시도
+        </button>
+      </p>
+    );
+  if (status === "off") return <p className="mt-3 text-xs text-gray-400">이름과 체크는 이 브라우저에만 저장돼요. 서버로 보내지 않고, 주민등록번호·급여는 받지 않아요.</p>;
+  if (status === "guest")
+    return (
+      <p className="mt-3 text-xs leading-relaxed text-gray-400">
+        이름과 체크는 이 브라우저에만 저장돼요.{" "}
+        <Link href="/login?next=%2Fyearend" className="font-medium text-brand-700 hover:underline">
+          로그인
+        </Link>
+        하면 체크 상태를 계정에 저장해 다른 기기에서도 이어 쓸 수 있어요. 직원 이름은 서버로 보내지 않고, 주민등록번호·급여는 받지 않아요.
+      </p>
+    );
+  return (
+    <p className="mt-3 text-xs leading-relaxed text-gray-400">
+      <span className="font-medium text-gray-600">{status === "saved" ? "내 계정에 저장됨" : status === "loading" ? "계정에서 불러오는 중…" : "계정에 저장 중…"}</span> · 체크·순서·2월 급여일만 저장하고, 직원
+      이름은 이 기기에만 둬요. 주민등록번호·급여는 받지 않아요.
+    </p>
+  );
+}
+
 function Row({
   e,
+  label,
   isOpen,
   text,
   onOpen,
@@ -276,6 +386,7 @@ function Row({
   onCopy,
 }: {
   e: Employee;
+  label: string;
   isOpen: boolean;
   text: string | null;
   onOpen: () => void;
@@ -288,8 +399,8 @@ function Row({
     <>
       <tr className={`border-b border-gray-100 ${isOpen ? "bg-gray-50" : ""}`}>
         <td className="py-1 pl-1">
-          <button type="button" onClick={onOpen} aria-expanded={isOpen} className="block w-full truncate py-2 text-left font-medium text-gray-900 hover:text-brand-700">
-            {e.name}
+          <button type="button" onClick={onOpen} aria-expanded={isOpen} className={`block w-full truncate py-2 text-left font-medium hover:text-brand-700 ${e.name ? "text-gray-900" : "text-gray-400"}`}>
+            {label}
           </button>
         </td>
         {CHECKS.map((c) => (
@@ -298,7 +409,7 @@ function Row({
               type="checkbox"
               checked={!!e.done[c.key]}
               onChange={() => onToggle(c.key)}
-              aria-label={`${e.name} ${c.label}`}
+              aria-label={`${label} ${c.label}`}
               className="h-5 w-5 accent-brand-600"
             />
           </td>
@@ -321,6 +432,7 @@ function Row({
               <input
                 value={e.name}
                 onChange={(ev) => onRename(ev.target.value)}
+                placeholder="이름 넣기"
                 aria-label="이름 고치기"
                 className="w-32 rounded-lg border border-gray-300 px-2 py-1.5 text-sm text-gray-900"
               />
