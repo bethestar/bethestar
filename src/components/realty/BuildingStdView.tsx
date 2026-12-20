@@ -29,6 +29,9 @@ import {
   autoPosition,
   calcBuildingStd,
   guessFloorUse,
+  splitAccessory,
+  ACCESSORY_USE,
+  ACCESSORY_KEYWORDS,
   guessStructure,
   guessUse,
   structureOf,
@@ -54,10 +57,12 @@ const field = "w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 t
 const fieldWarn = "w-full rounded-lg border border-amber-400 bg-amber-50 px-2.5 py-1.5 text-sm text-gray-900";
 
 const STRUCTURE_OPTIONS = STRUCTURES.map((st) => ({ value: st.no, label: `${st.label} (${st.index})` }));
-const USE_OPTIONS = USES.map((u) => ({ value: u.no, label: `${u.label} (${u.index})`, group: u.group }));
+/** 계단실·전기실처럼 용도분류표에 없는 부속시설: 고르면 주용도 지수를 따른다(해설 16쪽 (4)) */
+const ACCESSORY_OPTION = { value: ACCESSORY_USE, label: "계단실·전기실·기계실·주차장 등 (주용도 따름)", group: "부속시설", keywords: ACCESSORY_KEYWORDS };
+const USE_OPTIONS = [ACCESSORY_OPTION, ...USES.map((u) => ({ value: u.no, label: `${u.label} (${u.index})`, group: u.group }))];
 /** 2025년 이전: 구조는 하나하나(내용연수 그룹이 달라서), 용도는 그해 번호 그대로. 용도 검색은 그 번호에 든 대상 건물 전부로 */
 const histStructureOptions = (h: HistYear) => h.materials.map((m) => ({ value: m.id, label: `${m.name} (${m.index})`, group: `${m.group}그룹` }));
-const histUseOptions = (h: HistYear) => h.uses.map((u) => ({ value: u.no, label: `${u.label} (${u.index})`, group: `${u.no}번`, keywords: u.text }));
+const histUseOptions = (h: HistYear) => [ACCESSORY_OPTION, ...h.uses.map((u) => ({ value: u.no, label: `${u.label} (${u.index})`, group: `${u.no}번`, keywords: u.text }))];
 const HIST_FROM = `${HIST_FROM_YEAR}-01-01`;
 
 type LotLand = { pnu: string; label: string; area: number | null; pricePerM2: number | null; year: number | null };
@@ -272,10 +277,14 @@ function initialParts(b: BuildingInfo | null, floors: FloorInfo[], hist: HistYea
     return ux ? (y.floorNo ?? 0) - (x.floorNo ?? 0) : (x.floorNo ?? 0) - (y.floorNo ?? 0);
   });
   const floorsUp = b?.floorsUp ?? 0;
-  return sorted.map((f) => {
+  const guesses = sorted.map(floorUseOf);
+  // 부속 층(계단실·전기실·주차장 등)은 "주용도 따름"으로 두고 계산할 때 나머지 층 용도를 따른다.
+  // 나머지 층이 전부 부속이거나 용도가 하나도 안 정해지면 표제부 주용도를 쓴다.
+  const hasMain = guesses.some((g) => !g.accessory && g.useNo !== null);
+  return sorted.map((f, i) => {
     const st = stOf(f.structure) ?? mainSt;
-    const g = floorUseOf(f);
-    const useNo = g.accessory ? mainUse : g.useNo;
+    const g = guesses[i];
+    const useNo = g.accessory ? (hasMain ? ACCESSORY_USE : mainUse) : g.useNo;
     return {
       label: floorLabel(f),
       structureNo: st ?? 0,
@@ -285,6 +294,7 @@ function initialParts(b: BuildingInfo | null, floors: FloorInfo[], hist: HistYea
       positionNo: autoPosition({ underground: isUnder(f), floorNo: f.floorNo, floorsUp, useNo, accessory: g.accessory }),
       guessed: { structure: st !== null, use: useNo !== null },
       assumed: g.assumed,
+      accessory: g.accessory,
       source: `대장: ${[f.purpose, f.etcPurpose].filter(Boolean).join(" · ") || "-"}${f.structure && f.structure !== b?.structure ? ` · ${f.structure}` : ""}`,
     };
   });
@@ -292,7 +302,7 @@ function initialParts(b: BuildingInfo | null, floors: FloorInfo[], hist: HistYea
 
 type FormCtx = { address: string; date: string; demo: boolean };
 
-type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean }; source?: string; assumed?: boolean };
+type EditPart = StdPart & { guessed?: { structure: boolean; use: boolean }; source?: string; assumed?: boolean; /** 대장 용도가 계단실·주차장 등 부속시설인 층 */ accessory?: boolean };
 
 function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; building: BuildingInfo | null; floors: FloorInfo[]; lots: LotLand[]; ctx: FormCtx; hist: HistYear | null }) {
   // 2025년 이전 표(hist)는 양도소득세만 — 상속·증여는 화면 위에서 막는다
@@ -322,8 +332,11 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
     return need.length ? [`${p.label || `부분 ${i + 1}`} ${need.join("·")}`] : [];
   });
   if (landText === "" || !Number.isFinite(landPrice)) missing.push("부속토지 공시지가");
-  const ready = parts.every((p) => p.structureNo && p.useNo && p.area > 0 && p.builtYear > 1800) && landText !== "" && Number.isFinite(landPrice);
-  const result = !ready ? null : hist ? calcHistStd(hist, landPrice, parts) : calcBuildingStd({ tax, landPricePerM2: landPrice, floorsUp, totalArea, roofNo, smartNo, noWallNo, damageNo }, parts);
+  // 부속시설(주용도 따름) 부분을 주용도로 바꾸거나 주용도별 면적 비율로 나눈 계산용 부분(해설 16쪽 (4))
+  const calcParts = useMemo(() => splitAccessory(parts), [parts]);
+  if (!calcParts && !missing.some((m) => m.includes("용도"))) missing.push("부속시설이 따를 주용도(부속시설이 아닌 부분의 용도)");
+  const ready = !!calcParts && parts.every((p) => p.structureNo && p.useNo && p.area > 0 && p.builtYear > 1800) && landText !== "" && Number.isFinite(landPrice);
+  const result = !ready || !calcParts ? null : hist ? calcHistStd(hist, landPrice, calcParts) : calcBuildingStd({ tax, landPricePerM2: landPrice, floorsUp, totalArea, roofNo, smartNo, noWallNo, damageNo }, calcParts);
   const needRoof = !hist && parts.some((p) => (structureOf(p.structureNo)?.index ?? 100) < 100);
   const usedLots = lots.filter((l) => l.area !== null && l.pricePerM2 !== null);
   const years = [...new Set(usedLots.map((l) => l.year).filter(Boolean))];
@@ -414,6 +427,12 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
               <p className="mt-1.5 text-[12px] text-gray-400 sm:ml-[6rem]">
                 {p.source}
                 {(p.guessed?.structure || p.guessed?.use) && " → 자동 선택, 다르면 바꾸세요"}
+                {p.useNo === ACCESSORY_USE && (
+                  <span className="block">용도표에 없는 부속시설이라 주용도 지수를 따릅니다. 주용도가 여럿이면 면적 비율로 나눠 계산하고, 딸린 용도가 분명하면 그 용도로 바꾸세요(해설 16쪽).</span>
+                )}
+                {gift && p.accessory && p.positionNo === 24 && /계단|전기실|발전기실|공조실/.test(p.source ?? "") && (
+                  <span className="block text-amber-700">위치 조정률 24번(60)의 고시 대상은 주차장·기계실·보일러실·대피소·옥탑·물탱크실입니다. 계단실·전기실 등에 쓰는지는 확실하지 않으니 확인하세요.</span>
+                )}
                 {p.assumed && p.guessed?.use && (
                   <span className="block text-amber-700">대장에 업종이 없어 유흥주점(130)으로 골랐어요. 무도장(140)·단란주점(115)·풍속영업시설(105) 등이면 바꾸세요.</span>
                 )}
@@ -500,7 +519,7 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
                   demo: ctx.demo,
                   lots: usedLots.map((l) => ({ label: l.label, area: l.area, pricePerM2: l.pricePerM2 })),
                   building: { landPricePerM2: landPrice, floorsUp, totalArea, roofNo, smartNo, noWallNo, damageNo },
-                  parts: parts.map((p) => ({ label: p.label, structureNo: p.structureNo, useNo: p.useNo, area: p.area, builtYear: p.builtYear, remodelYear: p.remodelYear, positionNo: p.positionNo, rebuildNo: p.rebuildNo, aptPrivateArea: p.aptPrivateArea })),
+                  parts: (calcParts ?? []).map((p) => ({ label: p.label, structureNo: p.structureNo, useNo: p.useNo, area: p.area, builtYear: p.builtYear, remodelYear: p.remodelYear, positionNo: p.positionNo, rebuildNo: p.rebuildNo, aptPrivateArea: p.aptPrivateArea })),
                 }}
                 fileName={`건물기준시가계산서_${ctx.address}`}
               />
@@ -510,7 +529,7 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
               {result.parts.map((r, i) => (
                 <div key={i} className="border-t border-brand-100 pt-2 text-[13px]">
                   <p className="flex justify-between font-semibold text-gray-900">
-                    <span>{r.part.label || (parts.length > 1 ? `부분 ${i + 1}` : "건물 전체")}</span>
+                    <span>{r.part.label || (result.parts.length > 1 ? `부분 ${i + 1}` : "건물 전체")}</span>
                     <span className="tabular-nums">{won(r.amount)}원</span>
                   </p>
                   <dl className="mt-1 grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-0.5 text-gray-600">
@@ -542,7 +561,7 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
               <table className="w-full min-w-[560px] text-[13px]">
                 <thead>
                   <tr className="border-b border-brand-200 text-gray-600">
-                    {[parts.length > 1 ? "부분" : "", "구조", "용도", "위치", "잔가율", gift ? "조정률" : "", "㎡당 금액", "면적", "금액"].filter((h) => h !== "").map((h) => (
+                    {[result.parts.length > 1 ? "부분" : "", "구조", "용도", "위치", "잔가율", gift ? "조정률" : "", "㎡당 금액", "면적", "금액"].filter((h) => h !== "").map((h) => (
                       <th key={h} className="whitespace-nowrap px-2 py-2 text-center font-semibold">
                         {h}
                       </th>
@@ -552,7 +571,7 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
                 <tbody>
                   {result.parts.map((r, i) => (
                     <tr key={i} className="border-b border-brand-100 last:border-0 align-top">
-                      {parts.length > 1 && <td className="whitespace-nowrap px-2 py-2 text-center text-gray-900">{r.part.label || `부분 ${i + 1}`}</td>}
+                      {result.parts.length > 1 && <td className="whitespace-nowrap px-2 py-2 text-center text-gray-900">{r.part.label || `부분 ${i + 1}`}</td>}
                       {r.factors.map((f) => (
                         <td key={f.label} className="px-2 py-2 text-center">
                           <span className="tabular-nums text-gray-900">{f.value}</span>
@@ -591,7 +610,7 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
         <li>구조·용도는 건축물대장 이름으로 자동으로 고른 값입니다. 사실상 구조·용도가 다르면 사실상 기준으로 바꾸세요(해설 9·16쪽).</li>
         <li>신축연도는 사용승인일 연도입니다. 가사용승인일·사실상 사용일이 더 빠르면 그 연도, 증축한 부분은 증축 연도로 부분을 나눠 넣으세요(해설 36쪽).</li>
         <li>집합건물(구분소유)은 전유면적과 공용면적을 더한 면적을 넣으세요(해설 4쪽).</li>
-        <li>주차장·기계실 등 부속시설은 주용도 지수를 쓰고, 어느 용도에 딸렸는지 불분명하면 주용도별 면적으로 나눠 부분을 만드세요(해설 16쪽).</li>
+        <li>계단실·전기실·기계실·주차장 등 부속시설은 용도표에 없어 주용도 지수를 씁니다. 용도 칸에서 &ldquo;부속시설(주용도 따름)&rdquo;을 고르면 주용도가 여럿일 때 면적 비율로 자동으로 나눠 계산합니다(해설 16쪽).</li>
       </ul>
       </details>
     </div>

@@ -7,6 +7,8 @@ import {
   guessFloorUse,
   locationIndex,
   residualRate,
+  splitAccessory,
+  ACCESSORY_USE,
   weightedLandPrice,
   LOCATION_BANDS,
   type StdBuilding,
@@ -178,4 +180,42 @@ console.log("ok 층별 용도·위치 자동 고르기");
   assert.equal(H.guessHistFloorUse(Y(2025), "제2종근린생활시설", "노래연습장", 61).useNo, 40); // 2025년엔 풍속영업시설(40번)
   assert.equal(H.guessHistFloorUse(Y(2015), "제1종근린생활시설", "소매점", 60).useNo, H.histUse(Y(2015), 42)!.label.startsWith("제1종") ? 42 : -1);
   console.log("ok 2009~2025년 표(17년): 기준액·용도 번호·구조 그룹·위치 구간·잔가율·2025 조정사항·표본 계산");
+}
+
+// 부속시설(주용도 따름) 자동 안분 — 고시 용도지수 적용요령 (4)(해설 16쪽), 계산서 작성요령 Ⅴ(85쪽)
+{
+  // 71~72쪽 사례: 지하 주차장·보일러실 90㎡를 부속시설로 두면 슈퍼 100㎡ : 주택 200㎡ 비율로 30㎡·60㎡가 되고 책자 값과 같아야 한다
+  const parts: StdPart[] = [
+    { label: "1층 슈퍼", structureNo: 4, useNo: 41, area: 100, builtYear: 2000, positionNo: 20 },
+    { label: "2~3층 주택", structureNo: 4, useNo: 2, area: 200, builtYear: 2000 },
+    { label: "지하", structureNo: 4, useNo: ACCESSORY_USE, area: 90, builtYear: 2000, positionNo: 24 },
+  ];
+  const sp = splitAccessory(parts)!;
+  assert.deepEqual(sp.map((p) => [p.useNo, p.area]), [[41, 100], [2, 200], [41, 30], [2, 60]]);
+  const r = calcBuildingStd({ tax: "gift", landPricePerM2: 2_500_000, floorsUp: 3, totalArea: 390 }, sp);
+  assert.deepEqual(r.parts.map((p) => p.perM2), [544_000, 530_000, 272_000, 318_000]);
+  assert.equal(r.total, 187_640_000);
+  // 85쪽 예시: 지수 120인 1,000㎡ : 100인 2,000㎡ → 주차장 300 → 100·200, 옥탑 100 → 33.3·66.7, 기계실 500 → 166.5·333.5(책자는 비율 33.3%·66.7%로 적음)
+  const ex = splitAccessory([
+    { useNo: 3, area: 1000 }, { useNo: 2, area: 2000 },
+    { useNo: ACCESSORY_USE, area: 300 }, { useNo: ACCESSORY_USE, area: 100 }, { useNo: ACCESSORY_USE, area: 500 },
+  ])!;
+  assert.deepEqual(ex.slice(2).map((p) => p.area), [100, 200, 33.33, 66.67, 166.67, 333.33]);
+  // 주용도가 하나면 나누지 않고 그 용도, 부속시설이 없으면 그대로, 주용도가 없으면 계산 불가
+  assert.deepEqual(splitAccessory([{ useNo: 41, area: 50 }, { useNo: ACCESSORY_USE, area: 7.77 }])!.map((p) => [p.useNo, p.area]), [[41, 50], [41, 7.77]]);
+  const same = [{ useNo: 41, area: 50 }];
+  assert.equal(splitAccessory(same), same);
+  assert.equal(splitAccessory([{ useNo: ACCESSORY_USE, area: 10 }, { useNo: 0, area: 10 }]), null);
+  // 끝수: 나눈 면적 합계 = 원래 면적 (1㎡ 미만·3등분 등 1,000가지)
+  let n = 0;
+  for (let i = 1; i <= 1000; i++) {
+    const area = Math.round(i * 7.31 * 100) / 100;
+    const out = splitAccessory([{ useNo: 41, area: 33.3 + i }, { useNo: 2, area: 71.17 }, { useNo: 15, area: i / 3 }, { useNo: ACCESSORY_USE, area }])!.slice(3);
+    assert.equal(Math.round(out.reduce((s, p) => s + p.area, 0) * 100) / 100, area, `안분 합계 ${area}`);
+    assert.ok(out.every((p) => p.area > 0));
+    n++;
+  }
+  // 층 용도 판정: 계단실·전기실은 부속시설
+  for (const t of ["계단실", "전기실", "기계실", "주차장", "계단실, 전기실", "공조실", "물탱크실"]) assert.equal(guessFloorUse("제2종근린생활시설", t, 10).accessory, true, t);
+  console.log(`ok 부속시설 안분: 71쪽 사례 187,640,000원, 85쪽 예시, 합계 보존 ${n}건`);
 }
