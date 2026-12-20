@@ -72,4 +72,7 @@ test("나누기: 마감·기관 모집 빼고, 안 맞는 이유 세기", () => 
   assert.equal(r.out, 1);
   assert.deepEqual(r.outBy, { region: 1 });
   assert.deepEqual(classify(items, { region: "서울" }, { field: "fund" }).match.map((i) => i.title), ["D"]);
+  // 여러 조건이 안 맞아도 이유는 하나만 센다.
+  const both = classify([ks({ title: "E", region: "부산", businessAge: "예비창업자" })], { region: "서울", stage: "y5" });
+  assert.deepEqual(both.outBy, { region: 1 });
 });

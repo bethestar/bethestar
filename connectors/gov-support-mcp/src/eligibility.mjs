@@ -180,7 +180,9 @@ export function classify(items, profile, opts = {}) {
     else if (r.verdict === "check") check.push(withChecks);
     else {
       out++;
-      for (const [k, v] of Object.entries(r.checks)) if (v === "mismatch") outBy[k] = (outBy[k] ?? 0) + 1;
+      // 이유는 공고마다 하나만 센다(지역 → 사업자 대상 → 업력 → 나이 차례). 합이 뺀 건수와 같게.
+      const k = ["region", "user", "stage", "age"].find((key) => r.checks[key] === "mismatch");
+      if (k) outBy[k] = (outBy[k] ?? 0) + 1;
     }
   }
   const byDeadline = (a, b) => (a.applyEnd || "9999").localeCompare(b.applyEnd || "9999");
