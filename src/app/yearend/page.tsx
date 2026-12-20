@@ -6,7 +6,7 @@ import YearendGuide from "@/components/yearend/YearendGuide";
 import { YEAREND_YEAR } from "@/lib/yearend";
 
 export const metadata = {
-  title: "연말정산 진행판 | 세무인",
+  title: "연말정산 도우미 | 세무인",
   description: "직원별 간소화 자료 일괄제공 동의·공제신고서·추가 서류를 한 표에서 체크하고, 명단 등록·동의 기한을 D-day로 챙겨요.",
 };
 
@@ -19,7 +19,7 @@ export default function YearendPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
       <div className="max-w-2xl">
-        <h1 className="text-2xl font-extrabold text-gray-900">연말정산 진행판</h1>
+        <h1 className="text-2xl font-extrabold text-gray-900">연말정산 도우미</h1>
         <p className="mt-1 text-sm text-gray-500">
           {YEAREND_YEAR}년 귀속 연말정산, 직원별로 동의·공제신고서·서류를 받았는지 체크하고 기한을 챙기세요.
         </p>

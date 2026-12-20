@@ -3,7 +3,7 @@ import { Card, Check, Fade, Tap, typed } from "@/components/guide/DemoScenes";
 import { CHECKS, YEAREND_STEPS, md, reminderText, type Employee } from "@/lib/yearend";
 
 /**
- * 연말정산 진행판 사용법 시연(실제 화면을 줄인 모형). t는 장면 안 시간(tick)이다.
+ * 연말정산 도우미 사용법 시연(실제 화면을 줄인 모형). t는 장면 안 시간(tick)이다.
  * - 단계 이름·날짜·설명·체크 칸·안내 문구는 src/lib/yearend.ts 값을 그대로 쓴다(화면과 같은 값).
  * - 직원 이름(김민지·이서준·박지우)과 2월 급여일 2월 25일은 시연용 예시다.
  * - 버튼 이름은 YearendBoard.tsx에 쓰인 이름 그대로.
