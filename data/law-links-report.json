@@ -1,16 +1,16 @@
 {
- "checkedAt": "2026-12-20T04:39:03.992Z",
+ "checkedAt": "2026-12-20T06:02:07.574Z",
  "counts": {
-  "링크": 70008,
-  "링크 안 함 (같은 문서에 없는 조문 등)": 249
+  "링크": 70045,
+  "링크 안 함 (같은 문서에 없는 조문 등)": 212
  },
  "byReason": {
   "법령명을 현행 법령에서 못 찾음": 78,
-  "삭제된 조문 (상자에 '삭제된 조문' 표시)": 130,
+  "삭제된 조문 (상자에 '삭제된 조문' 표시)": 128,
   "묶은 호 중 없는 호": 62,
-  "안내: 인용한 항·호가 현행 조문에 없음": 45,
+  "안내: 인용한 항·호가 현행 조문에 없음": 46,
   "대상 조문 없음": 59,
-  "호 없음 (항·조를 보여 줌)": 56,
+  "호 없음 (항·조를 보여 줌)": 54,
   "항 없음 (조 전체를 보여 줌)": 19,
   "묶은 항 중 없는 항": 3
  },
@@ -723,20 +723,6 @@
    "target": "제주특별자치도의 설치 및 국제자유도시 조성을 위한 특별법"
   },
   {
-   "reason": "호 없음 (항·조를 보여 줌)",
-   "page": "/tax/tax-incentive/enforcement-decree",
-   "article": "제61조",
-   "text": "의 과세연도에 법   │\n│제64조제3항제2호를 적용하",
-   "target": "조세특례제한법 시행령 a64 제2호"
-  },
-  {
-   "reason": "호 없음 (항·조를 보여 줌)",
-   "page": "/tax/tax-incentive/enforcement-decree",
-   "article": "제61조",
-   "text": "년 상시근로자와 법  │\n│제64조제3항제2호의 서비스",
-   "target": "조세특례제한법 시행령 a64 제2호"
-  },
-  {
    "reason": "대상 조문 없음",
    "page": "/tax/tax-incentive/enforcement-decree",
    "article": "제70조",
@@ -1253,13 +1239,6 @@
    "article": "제4조의9",
    "text": "바목2)에 해당하는 경우: 제4조의7제3항제3호에 따른 ",
    "target": "종합부동산세법 시행규칙 a4-7 제3호"
-  },
-  {
-   "reason": "항 없음 (조 전체를 보여 줌)",
-   "page": "/tax/local-tax/law",
-   "article": "제26조",
-   "text": "은 조 제3항, 제27조, 제76조제4항, 제36",
-   "target": "지방세법 a76 제4항"
   },
   {
    "reason": "대상 조문 없음",
@@ -2340,6 +2319,20 @@
    "target": "농어촌특별세법 a5 제8호"
   },
   {
+   "reason": "항 없음 (조 전체를 보여 줌)",
+   "page": "/other-laws/other-tax-related/rural-special-tax?tab=decree",
+   "article": "제4조",
+   "text": "제1항ㆍ제2항, 제53조, 제54조제5항, 제57",
+   "target": "지방세특례제한법 a54 제5항"
+  },
+  {
+   "reason": "안내: 인용한 항·호가 현행 조문에 없음",
+   "page": "/other-laws/other-tax-related/rural-special-tax?tab=decree",
+   "article": "제4조",
+   "text": "제1항ㆍ제2항, 제53조, 제54조제5항, 제57",
+   "target": "지방세특례제한법 a54 제5항"
+  },
+  {
    "reason": "호 없음 (항·조를 보여 줌)",
    "page": "/other-laws/other-tax-related/rural-special-tax?tab=decree",
    "article": "제5조",
@@ -2912,20 +2905,6 @@
    "article": "제25조",
    "text": "8. 제19조의9에 따른 ",
    "target": "여신전문금융업법 시행령 a19-9"
-  },
-  {
-   "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
-   "page": "/other-laws/labor-law/labor-standards?tab=decree",
-   "article": "제8조의2",
-   "text": "은 조 제2항제1호 단서, 제53조제3항, 제55",
-   "target": "근로기준법 시행령 a53"
-  },
-  {
-   "reason": "삭제된 조문 (상자에 '삭제된 조문' 표시)",
-   "page": "/other-laws/labor-law/labor-standards?tab=decree",
-   "article": "제22조",
-   "text": "은 조 제2항제1호 단서, 제53조제3항, 제55",
-   "target": "근로기준법 시행령 a53"
   },
   {
    "reason": "항 없음 (조 전체를 보여 줌)",

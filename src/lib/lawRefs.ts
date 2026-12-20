@@ -65,7 +65,10 @@ const TOKEN = /제(\d+)조(?:의\s?(\d+))?(?:\s?제(\d+)항)?(?:\s?제(\d+)호(?
 // "나목·다목", "제1호 및 제2호", "제1항부터 제3항까지"처럼 같은 단계가 여럿이면 한 단계 위(호·항·조)를 보여 준다.
 const SIB = /^\s*(?:,|ㆍ|·|및|또는|부터|와|과|이나)\s*/;
 // 앞 인용과 이 인용 사이에 이것들만 있으면 이어지는 인용으로 본다.
-const CHAIN_GAP = /^(?:\s|,|ㆍ|·|및|또는|부터|까지|와|과|이나|나|제\d+항|제\d+호(?:의\d+)?|[가-하]목|각\s?호|본문|단서|전단|후단)*$/;
+// "법 제51조제1항, 같은 조 제5항 단서, 제52조제1항"처럼 나열 중간에 "같은 조(항) …"가 끼어도 앞 인용과 같은 법령으로 본다
+// (2026-12-20, 시행령의 상위법 인용이 시행령 조문으로 열리던 오류). "각 호 외의 부분 및 제n조"는 상위법·지금 문서 양쪽이 다 있어 이어받지 않는다
+// (외부감사규정 제13조의3 "영 제15조제2항 각 호 외의 부분 및 제13조의2"는 규정 자신의 제13조의2).
+const CHAIN_GAP = /^(?:\s|,|ㆍ|·|및|또는|부터|까지|와|과|이나|나|제\d+항|제\d+호(?:의\d+)?|[가-하]목|각\s?호|같은\s?(?:조|항)|본문|단서|전단|후단)*$/;
 
 export function findArticleRefs(text: string, pageLevel: RefLevel): ArticleRef[] {
   const out: ArticleRef[] = [];
@@ -119,7 +122,10 @@ export function findArticleRefs(text: string, pageLevel: RefLevel): ArticleRef[]
 
 /** 인용 바로 앞 글로 어느 법령인지 정한다. 모르면 null (링크 안 함). */
 function qualify(pre: string, pageLevel: RefLevel, lastRef: RefTarget | null, lastAt: number): RefTarget | null {
-  const p = pre.replace(/\s+$/, "");
+  // 표 안에서 줄이 바뀌어 "법  │\n│제64조"처럼 테두리가 끼면 테두리를 걷고 본다 (조특령 제61조 계산식 표).
+  // 단, 그 줄 안에 칸 사이 넓은 띄어쓰기가 있으면 여러 칸을 나란히 적은 표라 윗줄 글자가 이 인용의 앞말이 아니다 (조특령 제17조).
+  const wrap = pre.match(/(?:^|\n)│([^\n]*)│\s*\n\s*│\s*$/);
+  const p = (wrap && !/\S {4,}\S/.test(wrap[1]) ? pre.slice(0, wrap.index! + wrap[0].length).replace(/\s*│\s*\n\s*│\s*$/, "") : pre).replace(/\s+$/, "");
   // 「법령명」 (뒤에 괄호가 붙을 수 있음)
   const named = p.match(/(종전의\s*|구\s*)?「([^「」]+)」(\s*\(([^()]*)\))?$/);
   if (named) {
