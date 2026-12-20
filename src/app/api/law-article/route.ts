@@ -131,8 +131,12 @@ export async function GET(req: NextRequest) {
     const all = articleUnits(art);
     let picked = want.length ? want.filter((n) => n < all.length).map((n) => all[n]) : all;
     let part = "";
+    // 인용했지만 현행 조문에 없는 항·호 (개정으로 번호가 바뀐 경우 등). 화면에 안내한다.
+    const missing: string[] = [];
     if (hangs.length) {
       const h = all.filter((u) => u.hang !== undefined && hangs.includes(u.hang));
+      const lost = hangs.filter((n) => !h.some((u) => u.hang === n)).map(String);
+      if (lost.length) missing.push(joinNos(lost, "항"));
       if (h.length) {
         picked = h;
         // 원문에 있는 항만 제목에 쓴다 (인용한 항이 삭제·이동된 경우)
@@ -147,6 +151,7 @@ export async function GET(req: NextRequest) {
           .filter((u) => u.lines.length);
       const byMok = mok ? pick(true) : [];
       const byHo = byMok.length ? byMok : pick(false);
+      if (!byHo.length) missing.push(joinNos([ho], "호"));
       if (byHo.length) {
         picked = byHo;
         const [n, b] = ho.split("-");
@@ -157,6 +162,8 @@ export async function GET(req: NextRequest) {
       const byHo = picked
         .map((u) => ({ ...u, lines: u.lines.filter(({ line }) => line.loc?.ho !== undefined && hos.includes(line.loc.ho)) }))
         .filter((u) => u.lines.length);
+      const lost = hos.filter((n) => !byHo.some((u) => u.lines.some(({ line }) => line.loc?.ho === n)));
+      if (lost.length) missing.push(joinNos(lost, "호"));
       if (byHo.length) {
         picked = byHo;
         part += joinNos(hos.filter((n) => byHo.some((u) => u.lines.some(({ line }) => line.loc?.ho === n))), "호");
@@ -186,6 +193,7 @@ export async function GET(req: NextRequest) {
       label: art.label,
       title: art.title,
       part: part || undefined,
+      missing: missing.length ? missing.join(", ") : undefined,
       deleted: art.deleted || undefined,
       sitePath: SITE_PATHS.get(id),
       units: picked.map((u) => ({ hang: u.hang, lines: u.lines.map(({ line, index }) => ({
