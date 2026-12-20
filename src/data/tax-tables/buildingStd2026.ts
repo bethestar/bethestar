@@ -477,10 +477,13 @@ export function splitAccessory<T extends { useNo: number; area: number; label?: 
  * (고시는 "바닥면적의 합계" 기준이라 여러 층에 걸친 시설은 사용자가 바꿔야 한다).
  * accessory: 주차장·기계실 등 부속시설이면 true (용도는 건물 주용도를 쓴다).
  */
-export function guessFloorUse(purpose: string, etc: string, area: number | null): { useNo: number | null; accessory: boolean; assumed?: boolean } {
+export function guessFloorUse(purpose: string, etc: string, area: number | null): { useNo: number | null; accessory: boolean; assumed?: boolean; note?: string; /** 한 번 눌러 바꿀 대안 용도 번호(2026년 표) */ alternatives?: number[] } {
   const t = etc.replace(/\s/g, "");
   const a = area ?? 0;
   if (t && ACCESSORY.test(t)) return { useNo: null, accessory: true };
+  // 대장에 "지하실"로만 적힌 층: 적용요령 (4)의 부속시설 이름에 글자로는 없다. 사용자 결정(2026-12-20)으로
+  // 부속시설(주용도 따름)을 기본값으로 두고 노란 칸·확인 안내를 띄운다. 조정률 24번은 자동으로 넣지 않는다(24번 대상에 없음).
+  if (t === "지하실") return { useNo: null, accessory: true, assumed: true, note: "대장에 \"지하실\"로만 적혀 부속시설(주용도 따름)로 골랐어요. 따로 쓰는 용도가 있으면 그 용도로 바꾸세요." };
   if (/유흥주점|카지노/.test(t)) return { useNo: 15, accessory: false };
   if (/무도학원/.test(t)) return { useNo: 18, accessory: false };
   if (/무도장/.test(t)) return { useNo: 14, accessory: false };
@@ -491,8 +494,40 @@ export function guessFloorUse(purpose: string, etc: string, area: number | null)
   const base = guessUse(purpose) ?? (t ? guessUse(t) : null);
   // 대장에 업종 없이 "위락시설"만 적힌 경우: 지수가 140·130·120·115·105·90으로 갈리고 대장만으로 못 고른다.
   // 사용자 결정(12/14)으로 유흥주점·카지노영업소 15번(130)을 기본값으로 두고, 화면에 노란 칸·확인 안내를 띄운다(assumed).
-  if (base === null && /위락/.test(`${purpose}${t}`)) return { useNo: 15, accessory: false, assumed: true };
+  if (base === null && /위락/.test(`${purpose}${t}`)) return { useNo: 15, accessory: false, assumed: true, alternatives: [14, 17, 40] };
+  // 대장에 "병원"으로만 적힌 층: 용도표는 종합병원(26번)과 일반병원·치과병원·한방병원·요양병원 등(27번)으로 갈린다.
+  // 사용자 결정(2026-12-20)으로 27번을 기본값으로 두고 노란 칸·확인 안내를 띄운다.
+  if (base === null && (t === "병원" || (!t && purpose.replace(/\s/g, "") === "병원"))) return { useNo: 27, accessory: false, assumed: true, note: "대장에 \"병원\"으로만 적혀 일반병원으로 골랐어요. 종합병원이면 바꾸세요.", alternatives: [26] };
   return { useNo: base, accessory: false };
+}
+
+/**
+ * 근린생활시설 41번에 면적 기준이 붙은 용도 — 용도표 41번(해설 13~14쪽), 건축법 시행령 별표1 제3호·제4호.
+ * 같은 건물에서 그 용도로 쓰는 바닥면적 합계가 limit 이상이면 41번이 아니라 over 번호의 대상이다.
+ * 대장에는 층별 면적만 있어 합계로 어림한다(별표1 비고 1의 공용부분 비례 배분 면적과 다를 수 있다) → 자동으로 바꾸지 않고 알리기만 한다.
+ */
+export const AREA_RULES: { name: string; test: RegExp; not?: RegExp; limit: number; over: (sum: number) => number }[] = [
+  { name: "직업훈련소", test: /직업훈련소/, not: /운전|정비/, limit: 500, over: () => 33 },
+  { name: "학원·교습소", test: /학원|교습소/, not: /자동차|무도|운전|정비/, limit: 500, over: () => 32 },
+  { name: "사무소 등 일반업무시설", test: /사무소|사무실|금융업소|부동산중개|출판사/, limit: 500, over: () => 29 },
+  { name: "종교집회장", test: /종교집회장|교회|성당|사찰|기도원/, limit: 500, over: () => 23 },
+  { name: "공연장", test: /공연장|극장|영화관/, limit: 500, over: () => 20 },
+  { name: "소매점", test: /소매점|슈퍼마켓/, limit: 1000, over: (sum) => (sum >= 3000 ? 10 : 11) },
+  { name: "다중생활시설", test: /다중생활시설|고시원/, limit: 500, over: () => 7 },
+  { name: "제조업소·수리점", test: /제조업소|수리점/, limit: 500, over: () => 48 },
+];
+
+/**
+ * 층마다: 면적 기준이 있는 용도이고 같은 건물 합계가 기준 이상이면 { 용도 이름, 합계, 기준, 대상 번호 }, 아니면 null.
+ * 합계는 대장 글자에 그 용도가 적힌 층 면적을 모두 더한다(다른 용도와 함께 적힌 층도 넣어 넘칠 가능성을 놓치지 않는다).
+ */
+export function areaLimitAlerts(floors: { purpose: string; etc: string; area: number | null }[]): ({ name: string; sum: number; limit: number; over: number } | null)[] {
+  const ruleOf = floors.map((f) => {
+    const t = `${f.purpose}${f.etc}`.replace(/\s/g, "");
+    return AREA_RULES.findIndex((r) => r.test.test(t) && !(r.not && r.not.test(t)));
+  });
+  const sums = AREA_RULES.map((_, i) => Math.round(floors.reduce((s, f, j) => (ruleOf[j] === i ? s + (f.area ?? 0) : s), 0) * 100) / 100);
+  return ruleOf.map((i) => (i >= 0 && sums[i] >= AREA_RULES[i].limit ? { name: AREA_RULES[i].name, sum: sums[i], limit: AREA_RULES[i].limit, over: AREA_RULES[i].over(sums[i]) } : null));
 }
 
 /** 상가 1·2층 조정률(20·21번)을 쓰는 용도 번호 — 해설 44쪽 (5). 격리병원·제조업소·종교집회장은 번호로 가릴 수 없어 사용자가 고친다. */
