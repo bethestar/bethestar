@@ -20,7 +20,9 @@ export default async function HomeCommunity() {
   ];
 
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
+    // data-nosnippet: 커뮤니티는 검색에 올리지 않기로 했으므로(src/app/community/layout.tsx),
+    // 홈에 보이는 글 제목도 검색 결과의 미리보기 글에 쓰이지 않게 한다. 화면에는 영향이 없다.
+    <section data-nosnippet className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
       <div className="flex items-baseline justify-between">
         <h2 className="text-lg font-extrabold text-gray-900">이번 주 인기글</h2>
         <Link href="/community" className="text-sm text-gray-500 hover:text-brand-700">
