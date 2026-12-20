@@ -116,8 +116,16 @@ function FloorTable({ building, state, count }: { building: BuildingInfo; state:
   );
 }
 
-/** 나머지 보기: moreHref 가 있으면 상세 화면으로 가는 링크, 없으면 그 자리에서 펼치는 단추 */
-function More({ href, rest, unit, onOpen }: { href?: string; rest: number; unit: string; onOpen?: () => void }) {
+/** 나머지 보기: moreHref 가 있으면 상세 화면으로 가는 링크, 없으면 그 자리에서 펼치는 단추. 펼친 뒤에는 접기 단추(onClose). */
+function More({ href, rest, unit, onOpen, onClose }: { href?: string; rest: number; unit: string; onOpen?: () => void; onClose?: () => void }) {
+  if (!href && onClose)
+    return (
+      <p className="mt-2 text-sm print:hidden">
+        <button type="button" onClick={onClose} className="text-brand-700 underline underline-offset-2">
+          접기 ▴
+        </button>
+      </p>
+    );
   if (rest <= 0 || (!href && !onOpen)) return null;
   return (
     <p className="mt-2 text-sm print:hidden">
@@ -237,13 +245,12 @@ export default function BuildingSection({
               </tr>
             </thead>
             <tbody>
-              {/* 펼치기 단추로 접힌 줄은 화면에서만 숨기고 인쇄에는 넣는다 */}
-              {(moreHref ? shownBuildings : buildings).map((b, i) => {
-                const hiddenRow = i >= shownBuildings.length ? "hidden print:table-row" : "";
+              {/* 인쇄는 화면 그대로: 접혀 있으면 앞 줄만, 펼쳤으면 전부 */}
+              {shownBuildings.map((b, i) => {
                 const open = isOpen(i);
                 return (
                 <Fragment key={i}>
-                <tr className={`border-b border-gray-100 last:border-0 ${hiddenRow}`}>
+                <tr className="border-b border-gray-100 last:border-0">
                   <td className="whitespace-nowrap px-3 py-2 text-center text-gray-900">
                     {title(b)}
                     {b.mainOrSub && !b.mainOrSub.startsWith("주") && <span className="ml-1.5 text-xs text-gray-500">{b.mainOrSub}</span>}
@@ -269,7 +276,7 @@ export default function BuildingSection({
                   )}
                 </tr>
                 {open && (
-                  <tr className={`border-b border-gray-100 bg-gray-50 last:border-0 ${hiddenRow}`}>
+                  <tr className="border-b border-gray-100 bg-gray-50 last:border-0">
                     <td colSpan={8} className="px-3 py-2.5">
                       <FloorTable building={b} state={floorsState} count={buildings.length} />
                     </td>
@@ -284,7 +291,7 @@ export default function BuildingSection({
       ) : (
         <p className="mt-2 rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm text-gray-600">{buildingsMessage || "건축물대장에 등록된 건물이 없습니다."}</p>
       )}
-      <More href={moreHref} rest={buildings.length - shownBuildings.length} unit="동" onOpen={() => setOpenBuildings(true)} />
+      <More href={moreHref} rest={buildings.length - shownBuildings.length} unit="동" onOpen={() => setOpenBuildings(true)} onClose={limit && openBuildings && buildings.length > limit ? () => setOpenBuildings(false) : undefined} />
       {buildings.length > 0 && <p className="mt-2 text-[13px] text-gray-500 sm:hidden print:hidden">폰에서는 건물·동·주용도·연면적과 층별 현황만 보입니다. 나머지 칸은 PC 화면에서 볼 수 있습니다.</p>}
       <p className="mt-2 text-[13px] text-gray-500">{(buildings.length && buildingsMessage) || (recap ? "건축물대장 기준입니다. 단지 대지면적 등 위 칸은 총괄표제부, 아래 표는 동별 표제부입니다. 동별 대장에는 대지면적이 없어 - 로 보입니다." : "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다.")}</p>
 
@@ -298,7 +305,7 @@ export default function BuildingSection({
         asOf={asOf}
         platArea={platAreaOf(recap, buildings)}
       />
-      <More href={moreHref} rest={lots.length - shownLots.length} unit="필지" onOpen={() => setOpenLots(true)} />
+      <More href={moreHref} rest={lots.length - shownLots.length} unit="필지" onOpen={() => setOpenLots(true)} onClose={limit && openLots && lots.length > limit - 1 ? () => setOpenLots(false) : undefined} />
       <p className="mt-2 text-[13px] text-gray-500">{lotsMessage || "건축물대장의 부속지번 기준입니다. 대지권이 등록된 필지와 다를 수 있습니다."}</p>
     </>
   );
