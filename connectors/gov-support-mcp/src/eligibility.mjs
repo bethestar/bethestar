@@ -83,22 +83,29 @@ export function parseAgeToken(tok) {
   return null;
 }
 
-/** 창업업력(K-Startup biz_enyy)과 사업 단계 비교. */
+/**
+ * 창업업력(K-Startup biz_enyy)과 사업 단계 비교.
+ * 값은 K-Startup 검색 화면의 업력 칸(예비창업자·1년미만·2년미만·3년미만·5년미만·7년미만·10년미만)을 고른 목록이다.
+ * 실자료에 "7년미만" 하나만, "2년미만,3년미만,…" 처럼 앞 칸이 빠진 목록이 있어(2026-12-21 미리보기 116건),
+ * "7년 미만 전체"인지 "5~7년 칸만"인지 정해지지 않는다. 그래서 자기 칸이 있으면 맞음,
+ * 자기 칸은 없지만 더 긴 칸이 있으면(두 뜻이 갈림) 확인 필요, 어느 뜻으로도 안 되면 안 맞음으로 본다.
+ */
 export function checkStage(item, stageKey) {
   const stage = STAGES[stageKey];
   if (!stage || item.source !== "kstartup") return "unknown";
   const tokens = splitTokens(item.businessAge);
   if (tokens.length === 0) return "unknown";
   const parsed = tokens.map(parseAgeToken);
-  const covers = parsed.some((p) => {
-    if (!p) return false;
-    if (stageKey === "pre") return Boolean(p.pre);
-    if (p.under !== undefined) return p.under >= stage.hi;
-    if (p.atLeast !== undefined) return stage.lo >= p.atLeast;
-    return false;
-  });
-  if (covers) return "match";
-  return parsed.every(Boolean) ? "mismatch" : "unknown";
+  const known = parsed.filter(Boolean);
+  if (stageKey === "pre") {
+    if (known.some((p) => p.pre)) return "match";
+    return known.length === parsed.length ? "mismatch" : "unknown";
+  }
+  const ownCell = known.some((p) => (p.under !== undefined && p.under === stage.hi) || (p.atLeast !== undefined && stage.lo >= p.atLeast));
+  if (ownCell) return "match";
+  const longer = known.some((p) => p.under !== undefined && p.under > stage.hi);
+  if (longer) return "unknown";
+  return known.length === parsed.length ? "mismatch" : "unknown";
 }
 
 /** "만 20세 이상 ~ 만 39세 이하" 같은 구간 하나를 읽는다. 못 읽으면 null. */

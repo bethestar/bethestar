@@ -30,6 +30,12 @@ test("업력: K-Startup 창업업력 토큰", () => {
   assert.equal(checkStage(item, "pre"), "match");
   assert.equal(checkStage(item, "y3"), "match");
   assert.equal(checkStage(item, "y5"), "mismatch");
+  assert.equal(checkStage(item, "y1"), "match");
+  // 앞 칸이 빠진 목록: 자기 칸은 맞음, 더 긴 칸만 있으면 확인 필요(실자료 "7년미만" 단독 5건).
+  assert.equal(checkStage(ks({ businessAge: "7년미만" }), "y7"), "match");
+  assert.equal(checkStage(ks({ businessAge: "7년미만" }), "y3"), "unknown");
+  assert.equal(checkStage(ks({ businessAge: "2년미만,3년미만,5년미만,7년미만,10년미만" }), "y1"), "unknown");
+  assert.equal(checkStage(ks({ businessAge: "2년미만,3년미만" }), "y5"), "mismatch");
   assert.equal(checkStage(ks({ businessAge: "10년이상" }), "y10p"), "match");
   assert.equal(checkStage(ks({ businessAge: "7년미만" }), "pre"), "mismatch");
   assert.equal(checkStage(ks({ businessAge: "기타" }), "y1"), "unknown");
@@ -54,7 +60,7 @@ test("보조금24: 개인만이면 빼고 소상공인·법인은 남김", () =>
 
 test("나누기: 마감·기관 모집 빼고, 안 맞는 이유 세기", () => {
   const items = [
-    ks({ title: "A", region: "서울", businessAge: "3년미만" }),
+    ks({ title: "A", region: "서울", businessAge: "1년미만,3년미만" }),
     ks({ title: "B", region: "부산" }),
     ks({ title: "C", region: "서울", status: "closed" }),
     { source: "bizinfo", title: "운영기관 모집 공고", status: "open", hashtags: "서울" },
