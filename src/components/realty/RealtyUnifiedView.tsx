@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
 import RealtyShell, { Empty, Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import BuildingSection from "@/components/realty/BuildingSection";
 import DateField from "@/components/realty/DateField";
+import { useRoadAddress } from "@/components/realty/RoadAddress";
 import { useAddressMap } from "@/components/realty/AddressMap";
 import { pickYears } from "@/lib/realty/pickYears";
 import UnitPicker from "@/components/realty/UnitPicker";
@@ -33,6 +33,7 @@ export default function RealtyUnifiedView() {
   const house = useDetail("house", pnu);
   const commercial = useDetail("commercial", pnu, { unit: readDetailParams(sp, "commercial").unit });
   const map = useAddressMap(land?.address ?? "");
+  const road = useRoadAddress(isPnu(pnu) ? pnu : "", land?.address ?? "");
   if (!isPnu(pnu)) {
     return (
       <RealtyShell current="all">
@@ -77,7 +78,9 @@ export default function RealtyUnifiedView() {
             <p className="text-sm text-gray-500">소재지</p>
             <h2 className="text-xl font-bold text-gray-900">
               {land.address} <span className="ml-1">{map.button}</span>
+              {road.inline}
             </h2>
+            {road.below}
           </div>
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <PrintButton fileName={`부동산정보_${land.address}`.replace(/\s+/g, "_")} className="py-1.5" />
@@ -183,12 +186,6 @@ const VERDICT: Record<RegionResult["verdict"], { text: string; cls: string }> = 
 };
 
 function RegionRows({ label, ldName, date }: { label: string; ldName: string; date: string }) {
-  // 인쇄·PDF 저장 때는 접힌 설명·근거도 모두 나오게 펼친다
-  useEffect(() => {
-    const open = () => document.querySelectorAll<HTMLDetailsElement>("details[data-region]").forEach((el) => (el.open = true));
-    window.addEventListener("beforeprint", open);
-    return () => window.removeEventListener("beforeprint", open);
-  }, []);
   const items = [
     { name: "조정대상지역", r: adjustmentArea(ldName, date) },
     { name: "투기지역", r: speculationArea(ldName, date) },
@@ -200,8 +197,9 @@ function RegionRows({ label, ldName, date }: { label: string; ldName: string; da
   return (
     <div className="mt-4">
       <p className="text-[13px] font-semibold text-gray-700">{label}</p>
-      {/* 판정만 한 줄씩 보이고, 설명·근거는 눌러서 펼친다(인쇄 때는 모두 펼친 것과 같게 보인다) */}
-      <div className="mt-1.5 grid gap-x-3 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+      {/* 판정만 한 줄씩 보이고, 설명·근거는 눌러서 펼친다. 인쇄는 화면에 접히고 펼쳐진 그대로 나온다.
+          items-start: 옆 칸을 펼쳐도 같은 줄의 접힌 칸이 따라 늘어나지 않게 */}
+      <div className="mt-1.5 grid items-start gap-x-3 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
         {items.map(({ name, r }) => (
           <details key={name} data-region className="group rounded-lg border border-gray-200 px-3 py-2">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm text-gray-700 [&::-webkit-details-marker]:hidden">

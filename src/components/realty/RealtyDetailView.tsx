@@ -8,6 +8,7 @@ import RealtyShell, { Empty, Guide, Loading, SourceNote } from "@/components/rea
 import BuildingSection from "@/components/realty/BuildingSection";
 import UnitPicker from "@/components/realty/UnitPicker";
 import DateField from "@/components/realty/DateField";
+import { useRoadAddress } from "@/components/realty/RoadAddress";
 import { useAddressMap } from "@/components/realty/AddressMap";
 import { pickYears } from "@/lib/realty/pickYears";
 import { fmt, todayKst } from "@/lib/realty/regions";
@@ -34,6 +35,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
   const { pnu, from, to, unit } = readDetailParams(sp, kind);
   const d = useDetail(kind, isPnu(pnu) ? pnu : "", { from, to, unit });
   const map = useAddressMap(d?.address ?? "");
+  const road = useRoadAddress(isPnu(pnu) ? pnu : "", d?.address ?? "");
   /** 공동주택·개별주택·상업용은 위쪽 탭에서 "건물정보" 하나로 묶인다 */
   const tab = kind === "land" ? "land" : "building";
   // 기준일: 통합검색에서 넣은 값이 탭을 옮겨도 따라온다. 오늘이거나 없으면 기준일 없이 본다.
@@ -76,7 +78,9 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
             <p className="text-sm text-gray-500">{KIND_LABEL[kind]}</p>
             <h2 className="text-xl font-bold text-gray-900">
               {d.address} <span className="ml-1">{map.button}</span>
+              {road.inline}
             </h2>
+            {road.below}
             {d.subtitle && <p className="mt-0.5 text-[15px] text-gray-700">{d.subtitle}</p>}
           </div>
           <div className="flex items-center gap-2 print:hidden">
