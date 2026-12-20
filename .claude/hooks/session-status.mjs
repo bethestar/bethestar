@@ -38,7 +38,7 @@ if (prs !== null) lines.push(prs ? `- 열린 PR:\n${prs}` : "- 열린 PR 없음"
 const heads = sh("git", ["ls-remote", "--heads", "origin"]);
 if (heads !== null) {
   const n = heads.split("\n").filter((l) => l.includes("refs/heads/claude/")).length;
-  lines.push(`- 원격 claude/ 브랜치 ${n}개 (정리는 `node scripts/branch-cleanup.mjs`: 머지 후 14일 지난 것만 목록을 보여 주고 승인받아 삭제)`);
+  lines.push(`- 원격 claude/ 브랜치 ${n}개 (정리는 node scripts/branch-cleanup.mjs: 머지 후 14일 지난 것만 목록을 보여 주고 승인받아 삭제)`);
 }
 
 console.log(lines.join("\n"));
