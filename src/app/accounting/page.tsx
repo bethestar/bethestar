@@ -62,7 +62,7 @@ export default function AccountingPage() {
         <p className="mt-8 text-xs leading-relaxed text-gray-400">
           원문은 국가법령정보센터에서 받아 보여 드려요. K-IFRS·일반기업회계기준은 원문 게재를 검토 중이에요.{" "}
           <a href={KASB_STANDARD_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-gray-500 underline hover:text-brand-700">
-            한국회계기준원 원문 페이지로 가기 &#8599;
+            한국회계기준원 회계기준 열람 바로가기 &#8599;
           </a>
         </p>
       </div>
