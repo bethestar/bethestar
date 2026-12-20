@@ -86,8 +86,15 @@ if (args.includes("--delete")) {
   const heads = remoteHeads();
   const ok = saved.candidates.filter((c) => heads.get(c.ref) === c.sha && !KEEP.has(c.ref));
   const skipped = saved.candidates.length - ok.length;
-  for (let i = 0; i < ok.length; i += 20) {
-    run("git", ["push", "origin", "--delete", ...ok.slice(i, i + 20).map((c) => c.ref)]);
+  try {
+    for (let i = 0; i < ok.length; i += 20) {
+      run("git", ["push", "origin", "--delete", ...ok.slice(i, i + 20).map((c) => c.ref)]);
+    }
+  } catch (e) {
+    console.error("[branch-cleanup] 삭제 실패. 클라우드 세션은 자기 브랜치 말고는 쓸 수 없어 막힙니다(403).");
+    console.error("사용자 PC(C:\\dev\\bethestar)에서 `node scripts/branch-cleanup.mjs` → `node scripts/branch-cleanup.mjs --delete`로 하거나, GitHub 브랜치 화면에서 지우세요.");
+    console.error(String(e.message).split("\n")[0]);
+    process.exit(1);
   }
   writeFileSync(saveFile, JSON.stringify({ ...saved, deletedAt: new Date().toISOString(), candidates: [] }, null, 2));
   console.log(`[branch-cleanup] ${ok.length}개 삭제${skipped ? `, ${skipped}개는 그사이 바뀌었거나 이미 없어 건너뜀` : ""}.`);
@@ -104,4 +111,9 @@ if (r.candidates.length) {
 }
 const k = r.kept;
 console.log(`보존: 열린 PR ${k.openPr} · 보존 목록 ${k.keepList} · 머지 뒤 새 커밋 ${k.newCommits} · 머지 안 된 채 닫힘 ${k.closedUnmerged} · PR 없음 ${k.noPr}`);
-if (r.candidates.length) console.log("삭제는 사용자 승인 뒤 `node scripts/branch-cleanup.mjs --delete`로만 한다.");
+if (r.candidates.length) {
+  console.log("삭제는 사용자 승인 뒤에만 한다. 클라우드 세션에서는 막히므로 사용자 PC에서 아래 중 하나:");
+  console.log("  node scripts/branch-cleanup.mjs --delete   (목록을 다시 만든 PC에서)");
+  console.log(`  git push origin --delete ${r.candidates.map((c) => c.ref).join(" ")}`);
+  console.log(`  GitHub: https://github.com/${REPO}/branches/all`);
+}
