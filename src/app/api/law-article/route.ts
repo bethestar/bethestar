@@ -87,6 +87,14 @@ function joinNos(nos: string[], unit: "항" | "호"): string {
   return nos.map(one).join("·");
 }
 
+/**
+ * 호가 표 안에 들어 있는 조문(인지세법 제3조제1항 등)은 호를 줄로 나누지 못한다.
+ * 그때 "없는 호"라고 안내하면 틀리므로, 표(선 문자)나 그림이 있는 범위에서는 호 안내를 하지 않는다.
+ */
+function hasTable(units: ReturnType<typeof articleUnits>): boolean {
+  return units.some((u) => u.lines.some(({ line }) => /[┌┬┐├┼┤└┴┘│─]/.test(line.text) || (line.figs?.length ?? 0) > 0));
+}
+
 /** 메뉴 밖 법령은 이름으로 단계만 짐작한다 (같은 묶음 링크 없음). */
 function levelByName(name: string): Level {
   if (/시행령$/.test(name)) return "decree";
@@ -151,7 +159,7 @@ export async function GET(req: NextRequest) {
           .filter((u) => u.lines.length);
       const byMok = mok ? pick(true) : [];
       const byHo = byMok.length ? byMok : pick(false);
-      if (!byHo.length) missing.push(joinNos([ho], "호"));
+      if (!byHo.length && !hasTable(picked)) missing.push(joinNos([ho], "호"));
       if (byHo.length) {
         picked = byHo;
         const [n, b] = ho.split("-");
@@ -163,7 +171,7 @@ export async function GET(req: NextRequest) {
         .map((u) => ({ ...u, lines: u.lines.filter(({ line }) => line.loc?.ho !== undefined && hos.includes(line.loc.ho)) }))
         .filter((u) => u.lines.length);
       const lost = hos.filter((n) => !byHo.some((u) => u.lines.some(({ line }) => line.loc?.ho === n)));
-      if (lost.length) missing.push(joinNos(lost, "호"));
+      if (lost.length && !hasTable(picked)) missing.push(joinNos(lost, "호"));
       if (byHo.length) {
         picked = byHo;
         part += joinNos(hos.filter((n) => byHo.some((u) => u.lines.some(({ line }) => line.loc?.ho === n))), "호");
