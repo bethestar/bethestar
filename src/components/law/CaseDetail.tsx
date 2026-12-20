@@ -40,26 +40,29 @@ export default async function CaseDetailView({ caseId, basePath = "/search/case"
   return (
     <article>
       <PrintNote source="국가법령정보센터(www.law.go.kr)" />
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-sm text-gray-500">
-        <span className="font-medium text-gray-700">{detail.court}</span>
-        <span>{detail.date} 선고</span>
-        <span>{detail.caseNo}</span>
-        {detail.verdictType && <span>{detail.verdictType}</span>}
-      </div>
-      <h1 className="mb-3 text-2xl font-bold text-gray-900">{detail.name}</h1>
-      <div className="mb-8 flex flex-wrap items-center gap-2 print:hidden">
-        <SingleBookmark
-          item={{
-            kind: "case",
-            refKey: caseId,
-            title: detail.name || detail.caseNo,
-            sub: [detail.court, detail.date && `${detail.date} 선고`, detail.caseNo].filter(Boolean).join(" · "),
-            href: `/search/case/${caseId}`,
-          }}
-        />
-        <PrintButton fileName={[detail.court, detail.caseNo].filter(Boolean).join(" ") || "판례"} className="h-8" />
-        <HwpxButton fileName={[detail.court, detail.caseNo].filter(Boolean).join(" ") || "판례"} className="h-8" />
-        {qna && <QnaChip {...qna} size="md" />}
+      {/* 폰: 법원·선고일 줄 → 제목 → 단추 줄. PC(sm 이상): 단추를 법원·선고일 줄 오른쪽 끝에 붙여 한 줄을 줄인다 (제목 폭은 그대로). */}
+      <div className="sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-4">
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-sm text-gray-500">
+          <span className="font-medium text-gray-700">{detail.court}</span>
+          <span>{detail.date} 선고</span>
+          <span>{detail.caseNo}</span>
+          {detail.verdictType && <span>{detail.verdictType}</span>}
+        </div>
+        <h1 className="mb-3 text-2xl font-bold text-gray-900 sm:col-span-2 sm:row-start-2 sm:mb-8">{detail.name}</h1>
+        <div className="mb-8 flex flex-wrap items-center gap-2 print:hidden sm:col-start-2 sm:row-start-1 sm:mb-2 sm:justify-end">
+          <SingleBookmark
+            item={{
+              kind: "case",
+              refKey: caseId,
+              title: detail.name || detail.caseNo,
+              sub: [detail.court, detail.date && `${detail.date} 선고`, detail.caseNo].filter(Boolean).join(" · "),
+              href: `/search/case/${caseId}`,
+            }}
+          />
+          <PrintButton fileName={[detail.court, detail.caseNo].filter(Boolean).join(" ") || "판례"} className="h-8" />
+          <HwpxButton fileName={[detail.court, detail.caseNo].filter(Boolean).join(" ") || "판례"} className="h-8" />
+          {qna && <QnaChip {...qna} size="md" />}
+        </div>
       </div>
       {qna && <QnaBox {...qna} />}
       {/* 심급 줄은 조회가 여러 번이라 본문을 기다리게 하지 않는다 (안에서 Suspense 로 따로 채운다) */}

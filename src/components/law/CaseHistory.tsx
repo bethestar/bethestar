@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Suspense } from "react";
+import { cache, Suspense, type ReactNode } from "react";
 import { buildCaseChain, quickCaseChain, type ChainRow } from "@/lib/caseChain";
 import type { CaseDetail } from "@/lib/lawGoKr";
 
@@ -10,43 +10,81 @@ import type { CaseDetail } from "@/lib/lawGoKr";
  * 줄 아래 한 줄 요지는 원자료 글자 그대로다(판결문 주문 첫 줄, 본문 없는 출처는 목록 제목).
  * PC 는 펼쳐 두고, 폰은 한 줄로 접어 둔다(<details>, 스크립트 없이 열고 닫는다).
  */
+// 한 화면에서 여러 조각(접힌 줄 글자·PC 목록·폰 목록)이 같은 조회 결과를 쓴다. 요청마다 한 번만 조회한다.
+const chainOf = cache((detail: CaseDetail) => buildCaseChain(detail));
+
+const BOX = "-mt-3 mb-5 rounded-lg border border-gray-200 text-sm";
+
 export default function CaseHistory({ detail, basePath }: { detail: CaseDetail; basePath: string }) {
   // 링크·요지·상급심 조회(처음 열 때 1초쯤)를 기다리는 동안, 판결문에서 바로 읽은 줄을 같은 자리에 먼저 보인다.
   // 본문이 늦게 밀리지 않게 하려는 것이다 (폰은 접힌 한 줄이라 높이가 같다).
   const quick = quickCaseChain(detail);
-  return (
-    <Suspense fallback={quick.length < 2 ? null : <Box rows={quick} basePath={basePath} pending />}>
-      <Resolved detail={detail} basePath={basePath} />
+  // 판결문에 전심 줄이 없으면 먼저 보일 것이 없다. 상급심이 찾아질 때만 상자가 생긴다.
+  if (quick.length < 2) {
+    return (
+      <Suspense fallback={null}>
+        <Late detail={detail} basePath={basePath} />
+      </Suspense>
+    );
+  }
+  const rows = (
+    <Suspense fallback={<Rows rows={quick} basePath={basePath} upperFailed={false} pending />}>
+      <DoneRows detail={detail} basePath={basePath} />
     </Suspense>
+  );
+  const summary = (
+    <Suspense fallback={<SummaryText rows={quick} />}>
+      <DoneSummary detail={detail} />
+    </Suspense>
+  );
+  return <Box rows={rows} summary={summary} />;
+}
+
+/** 전심 줄이 없는 판결: 조회가 끝난 뒤 이을 것이 있으면 그때 상자를 그린다. */
+async function Late({ detail, basePath }: { detail: CaseDetail; basePath: string }) {
+  const { rows, upperFailed } = await chainOf(detail);
+  if (rows.length < 2 && !upperFailed) return null;
+  return <Box rows={<Rows rows={rows} basePath={basePath} upperFailed={upperFailed} pending={false} />} summary={<SummaryText rows={rows} />} />;
+}
+
+async function DoneRows({ detail, basePath }: { detail: CaseDetail; basePath: string }) {
+  const { rows, upperFailed } = await chainOf(detail);
+  return <Rows rows={rows} basePath={basePath} upperFailed={upperFailed} pending={false} />;
+}
+
+async function DoneSummary({ detail }: { detail: CaseDetail }) {
+  return <SummaryText rows={(await chainOf(detail)).rows} />;
+}
+
+function SummaryText({ rows }: { rows: ChainRow[] }) {
+  return (
+    <>
+      <span className="shrink-0 font-medium text-gray-900">심급 {rows.length}건</span>
+      <span className="min-w-0 flex-1 truncate text-gray-500">{rows.map((r) => r.label).join(" → ")}</span>
+    </>
   );
 }
 
-async function Resolved({ detail, basePath }: { detail: CaseDetail; basePath: string }) {
-  const { rows, upperFailed } = await buildCaseChain(detail);
-  if (rows.length < 2 && !upperFailed) return null;
-  return <Box rows={rows} basePath={basePath} upperFailed={upperFailed} />;
-}
-
-function Box({ rows, basePath, upperFailed = false, pending = false }: { rows: ChainRow[]; basePath: string; upperFailed?: boolean; pending?: boolean }) {
-  // 위 단추 줄(mb-8)과 아래 본문 사이가 넓어 보여 위 20px·아래 20px 로 좁힌다 (상자가 없을 때 간격은 그대로)
-  const box = "-mt-3 mb-5 rounded-lg border border-gray-200 text-sm";
-  const body = <Rows rows={rows} basePath={basePath} upperFailed={upperFailed} pending={pending} />;
+/**
+ * 상자 틀. 폰의 <details> 는 조회 전후로 같은 요소다: 안쪽 글자만 나중에 바뀐다.
+ * (조회가 끝날 때 상자를 통째로 바꾸면, 그 전에 눌러 펼친 것이 다시 접힌다 — 2026-12-20 노트북 점검 3/3)
+ */
+function Box({ rows, summary }: { rows: ReactNode; summary: ReactNode }) {
   return (
-    <section aria-label="심급" aria-busy={pending || undefined}>
+    <section aria-label="심급">
       {/* PC: 펼친 채로 */}
-      <div data-chain="pc" className={`${box} hidden px-4 py-3 sm:block`}>
-        {body}
+      <div data-chain="pc" className={`${BOX} hidden px-4 py-3 sm:block`}>
+        {rows}
       </div>
       {/* 폰: 한 줄로 접어 두고 누르면 펼친다 */}
-      <details data-chain="mobile" className={`${box} group sm:hidden`}>
+      <details data-chain="mobile" className={`${BOX} group sm:hidden`}>
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2 [&::-webkit-details-marker]:hidden">
-          <span className="shrink-0 font-medium text-gray-900">심급 {rows.length}건</span>
-          <span className="min-w-0 flex-1 truncate text-gray-500">{rows.map((r) => r.label).join(" → ")}</span>
+          {summary}
           <svg aria-hidden viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-gray-400 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </summary>
-        <div className="border-t border-gray-100 px-4 py-3">{body}</div>
+        <div className="border-t border-gray-100 px-4 py-3">{rows}</div>
       </details>
     </section>
   );
@@ -55,7 +93,7 @@ function Box({ rows, basePath, upperFailed = false, pending = false }: { rows: C
 function Rows({ rows, basePath, upperFailed, pending }: { rows: ChainRow[]; basePath: string; upperFailed: boolean; pending: boolean }) {
   return (
     <>
-      <ol className="space-y-2">
+      <ol data-rows={pending ? "pending" : "done"} className="space-y-2">
         {rows.map((r, i) => (
           <li key={i} className="flex gap-3">
             <span className="w-16 shrink-0 text-gray-500 sm:w-[5.5rem]">{r.label}</span>
