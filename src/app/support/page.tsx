@@ -213,7 +213,7 @@ async function Results({ query }: { query: SupportQuery }) {
 
       {(hidden > 0 || query.includeInstitutional) && (
         <p className="mb-4 text-sm text-gray-500">
-          {query.includeInstitutional ? "기관·위원·입주 모집 공고도 함께 보고 있어요." : `사장님이 신청하지 않는 기관·위원·입주 모집 공고 ${hidden.toLocaleString()}건은 뺐어요.`}{" "}
+          {query.includeInstitutional ? "기관·위원 모집 공고도 함께 보고 있어요." : `사장님이 신청하지 않는 기관·위원 모집 공고 ${hidden.toLocaleString()}건은 뺐어요.`}{" "}
           <Link href={supportHref(query, { includeInstitutional: !query.includeInstitutional })} scroll={false} className="font-medium text-brand-700 hover:underline">
             {query.includeInstitutional ? "빼고 보기" : "포함해서 보기"}
           </Link>

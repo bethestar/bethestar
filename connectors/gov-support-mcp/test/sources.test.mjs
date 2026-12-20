@@ -300,8 +300,8 @@ test("분야 칩·기관 모집 숨기기", async () => {
   assert.equal(isInstitutionRecruit("2026년 하반기 창업보육센터 신규 사업자 모집 공고"), true);
   assert.equal(isInstitutionRecruit("테스트3"), true);
   assert.equal(isInstitutionRecruit("2026년 상생형 AX선도모델 주관기관(대기업 등) 모집 공고"), true);
-  assert.equal(isInstitutionRecruit("부산글로벌테크비즈센터 입주기관(기업) 모집공고(수시모집)"), true);
-  assert.equal(isInstitutionRecruit("한국폴리텍Ⅱ대학 창업보육센터 입주기업 상시 모집"), true);
+  assert.equal(isInstitutionRecruit("부산글로벌테크비즈센터 입주기관(기업) 모집공고(수시모집)"), false);
+  assert.equal(isInstitutionRecruit("한국폴리텍Ⅱ대학 창업보육센터 입주기업 상시 모집"), false);
   assert.equal(isInstitutionRecruit("광진경제허브센터 운영 수탁기관 모집 공고"), true);
   assert.equal(isInstitutionRecruit("[서울바이오허브] 2025년 혁신네트워크 기반 전문성 연계 지원 사업 지원기관 모집 공고"), true);
   assert.equal(isInstitutionRecruit("2026년 판교테크노밸리 입주기업 임대보증금 지원사업"), false);
