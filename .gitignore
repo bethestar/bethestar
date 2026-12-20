@@ -45,3 +45,7 @@ next-env.d.ts
 
 # 링크 점검용 법령 원문 캐시
 /data/.law-cache/
+
+# claude: 검증 기록(머지 가드용, 로컬 전용)
+/.claude/verified.txt
+/.claude/branch-cleanup.json
