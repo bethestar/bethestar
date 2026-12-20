@@ -115,6 +115,7 @@ export const USEFUL_SITE_GROUPS: UsefulSiteGroup[] = [
     title: "창업·기업지원",
     note: "고객 상담용",
     sites: [
+      { name: "중소벤처기업부", url: "https://www.mss.go.kr/site/smba/main.do", desc: "정책자금·지원사업 통합공고 원문" },
       { name: "기업마당", url: "https://www.bizinfo.go.kr", desc: "정부 지원사업 공고 통합 검색" },
       { name: "K-스타트업", url: "https://www.k-startup.go.kr", desc: "정부 창업지원사업 공고" },
       { name: "모두의 창업", url: "https://www.modoo.or.kr", desc: "창업 지원 프로그램" },
@@ -124,7 +125,6 @@ export const USEFUL_SITE_GROUPS: UsefulSiteGroup[] = [
       { name: "신용보증기금", url: "https://www.kodit.co.kr/index.do", desc: "중소기업 신용보증" },
       { name: "기술보증기금", url: "https://www.kibo.or.kr", desc: "기술력 기반 중소기업 보증" },
       { name: "보증드림 (지역신용보증재단)", url: "https://untact.koreg.or.kr/web/index.do", desc: "소상공인 지역신용보증 비대면 신청" },
-      { name: "중소벤처기업부", url: "https://www.mss.go.kr/site/smba/main.do", desc: "정책자금·지원사업 통합공고 원문" },
       { name: "고용24", url: "https://www.work24.go.kr", desc: "고용 지원금 (고용 관련 세액공제와 함께 상담)" },
     ],
   },
