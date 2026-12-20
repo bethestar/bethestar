@@ -17,6 +17,7 @@ import UpcomingChip from "./changes/UpcomingChip";
 import { HideWhenSide, SideLayout, SideTocButton, SideViewToggle } from "./SideView";
 import { MemoBox, MemoChip, MemoGate, MemoOnlyToggle, MemoScope } from "@/components/memo/ArticleMemos";
 import LawAddenda, { ADDENDA_ANCHOR } from "./LawAddenda";
+import AnchorSettle from "./AnchorSettle";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900", // 편
@@ -107,6 +108,7 @@ export default function LawText({
       }
     >
       <article className="min-w-0">
+        <AnchorSettle />
         <LawFind media="mobile" anchors={articles.filter((a) => !a.deleted).map((a) => a.anchor)} />
         <LawRefProvider
           level={refs?.level ?? "law"}
@@ -195,7 +197,7 @@ function Article({
     );
   }
   const section = (
-    <section id={item.anchor} className="scroll-mt-[calc(var(--law-sticky-bottom,8rem)+3.5rem)] lg:scroll-mt-[calc(var(--law-sticky-bottom,8rem)+1rem)] border-b border-gray-100 py-5">
+    <section id={item.anchor} className="law-article scroll-mt-[calc(var(--law-sticky-bottom,8rem)+3.5rem)] lg:scroll-mt-[calc(var(--law-sticky-bottom,8rem)+1rem)] border-b border-gray-100 py-5">
       <h3 className="mb-2 font-semibold text-gray-900">
         <PrintPickBox anchor={item.anchor} label={item.label} />
         <a href={`#${item.anchor}`} className="hover:text-brand-700">
