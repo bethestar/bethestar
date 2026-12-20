@@ -229,6 +229,8 @@ function Article({
         {item.lines.map((line, i) => {
           // 첫 줄의 "제n조(제목)" 머리말은 위 제목과 겹치므로 뺀다
           const text = displayLineText(line, i);
+          // 머리말만 있던 첫 줄(①로 시작하는 조문)은 빈 문단이 되어 ① 위에 줄 간격만 더하므로 찍지 않는다. links[i] 짝을 지키려고 index는 그대로 둔다.
+          if (!text.trim() && !line.figs?.length) return null;
           const cls = `whitespace-pre-line ${LINE_INDENT[line.depth] ?? ""}`;
           return <DelegatedLine key={i} text={text} figs={line.figs} className={cls} links={links?.[i]} hrefs={hrefs} articleLabel={item.label} />;
         })}
