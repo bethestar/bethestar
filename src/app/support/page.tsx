@@ -86,6 +86,9 @@ export default async function SupportPage({ searchParams }: { searchParams: Sear
         <p className="text-gray-500 text-lg">
           기업마당·K-Startup·판판대로·보조금24의 지원사업과 보조금 정보를 한 번에 조회하세요.
         </p>
+        <Link href="/support/match" className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">
+          사업장 조건으로 받을 수 있는 것만 보기 →
+        </Link>
       </div>
 
       <SearchForm query={query} />

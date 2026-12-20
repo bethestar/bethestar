@@ -7,6 +7,14 @@ import { searchAll as searchAllRaw, SOURCES as SOURCES_RAW } from "../../connect
 import { FIELDS as FIELDS_RAW } from "../../connectors/gov-support-mcp/src/normalize.mjs";
 import { fetchBizinfoItems } from "../../connectors/gov-support-mcp/src/sources/bizinfo.mjs";
 import { fetchPanpanItems } from "../../connectors/gov-support-mcp/src/sources/panpan.mjs";
+import { fetchKstartupItems } from "../../connectors/gov-support-mcp/src/sources/kstartup.mjs";
+import { fetchGov24Items } from "../../connectors/gov-support-mcp/src/sources/gov24.mjs";
+import {
+  classify,
+  GOV24_ORG_QUERIES,
+  REGIONS as ELIGIBLE_REGIONS_RAW,
+  STAGES as STAGES_RAW,
+} from "../../connectors/gov-support-mcp/src/eligibility.mjs";
 
 export type SupportSource = "bizinfo" | "kstartup" | "panpan" | "gov24";
 
@@ -188,4 +196,95 @@ export async function searchSupportPrograms(query: SupportQuery): Promise<Suppor
     cachedFetch,
   )) as SupportSearchResult;
   return result;
+}
+
+// ── 받을 수 있는 지원사업 찾기(/support/match) ──────────────────────────────
+// 사업장 조건(지역·업력·대표자 나이)으로 공고를 "조건에 맞음 / 공고문 확인 필요 / 안 맞음"으로 나눈다.
+// 판정 규칙과 필드 근거는 connectors/gov-support-mcp/src/eligibility.mjs.
+
+export const ELIGIBLE_REGIONS = ELIGIBLE_REGIONS_RAW as string[];
+export const STAGES = STAGES_RAW as Record<string, { label: string; lo: number; hi: number }>;
+export type StageKey = keyof typeof STAGES;
+export type CheckValue = "match" | "mismatch" | "unknown";
+
+export interface EligibleProfile {
+  region?: string;
+  stage?: string;
+  /** 대표자 만 나이 */
+  age?: number;
+  field?: SupportField;
+}
+
+export type JudgedItem = SupportItem & { checks: Record<string, CheckValue> };
+
+export interface EligibleResult {
+  match: JudgedItem[];
+  check: JudgedItem[];
+  out: number;
+  outBy: Record<string, number>;
+  sources: Partial<Record<SupportSource, SourceReport>>;
+  complete: boolean;
+}
+
+export async function matchSupportPrograms(profile: EligibleProfile): Promise<EligibleResult> {
+  const configured = configuredSources();
+  const sources: Partial<Record<SupportSource, SourceReport>> = {};
+  const all: unknown[] = [];
+  const govQueries = profile.region ? GOV24_ORG_QUERIES[profile.region as keyof typeof GOV24_ORG_QUERIES] ?? [] : [];
+
+  const jobs: [SupportSource, () => Promise<{ items: unknown[]; total?: number }>][] = [
+    ["bizinfo", async () => {
+      const items = (await bizinfoAll()) ?? (await fetchBizinfoItems({}, process.env, cachedFetch)).items;
+      return { items };
+    }],
+    ["kstartup", async () => {
+      const r = await fetchKstartupItems({ openOnly: true, maxPages: 5 }, process.env, cachedFetch);
+      return { items: r.items, total: r.totalCount };
+    }],
+    ["panpan", async () => {
+      const items = (await panpanAll()) ?? (await fetchPanpanItems({}, process.env, cachedFetch)).items;
+      return { items };
+    }],
+  ];
+  // 보조금24는 약 1만 건이라 지역을 골랐을 때만 그 지역 지자체(소관기관명) 혜택을 받는다.
+  if (govQueries.length) {
+    jobs.push(["gov24", async () => {
+      const parts = await Promise.all(govQueries.map((org) => fetchGov24Items({ organization: org, maxPages: 10 }, process.env, cachedFetch)));
+      const seen = new Set<string>();
+      const items = parts.flatMap((p) => p.items).filter((i) => {
+        const id = String((i as { id?: string }).id ?? "");
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+      const total = parts.reduce((n, p) => n + (p.totalCount ?? p.items.length), 0);
+      return { items, total };
+    }]);
+  }
+
+  const active = jobs.filter(([s]) => configured[s]);
+  const settled = await Promise.allSettled(active.map(([, run]) => run()));
+  settled.forEach((r, i) => {
+    const s = active[i][0];
+    if (r.status === "fulfilled") {
+      const fetched = r.value.items.length;
+      const total = r.value.total ?? fetched;
+      sources[s] = { ok: true, fetched, total, partial: total > fetched };
+      all.push(...r.value.items);
+    } else {
+      sources[s] = { ok: false, error: r.reason instanceof Error ? r.reason.message : String(r.reason) };
+    }
+  });
+
+  const r = classify(all, { region: profile.region, stage: profile.stage, age: profile.age }, { field: profile.field }) as {
+    match: JudgedItem[];
+    check: JudgedItem[];
+    out: number;
+    outBy: Record<string, number>;
+  };
+  for (const s of Object.keys(sources) as SupportSource[]) {
+    const rep = sources[s];
+    if (rep?.ok) rep.matched = r.match.filter((i) => i.source === s).length + r.check.filter((i) => i.source === s).length;
+  }
+  return { ...r, sources, complete: Object.values(sources).every((x) => x?.ok) };
 }
