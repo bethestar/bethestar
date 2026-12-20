@@ -1491,14 +1491,14 @@ async function resolveAdmRuleNow(serial: string, title: string): Promise<AdmRule
  */
 export type { AdmRuleDocument };
 export function getAdmRuleDocument(admRuleId: string): Promise<AdmRuleDocument> {
-  return cached(`admrul-doc-v3:${admRuleId}`, DAY, () => admRuleDocShared(admRuleId));
+  return cached(`admrul-doc-v4:${admRuleId}`, DAY, () => admRuleDocShared(admRuleId));
 }
 
 const admRuleDocShared = unstable_cache(
   async (admRuleId: string): Promise<AdmRuleDocument> => {
     const load = async () => parseAdmRuleDocument(await drf("lawService.do", { target: "admrul", LID: admRuleId }), admRulePublicUrl);
-    return lawStoreConfigured() ? storedOrFetch(`admrul-doc-v3-${admRuleId}`, load) : load();
+    return lawStoreConfigured() ? storedOrFetch(`admrul-doc-v4-${admRuleId}`, load) : load();
   },
-  ["law-go-kr", "admrul-doc", "v3"],
+  ["law-go-kr", "admrul-doc", "v4"],
   { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
 );

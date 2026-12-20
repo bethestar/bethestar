@@ -61,6 +61,8 @@ interface Mark {
   ho?: number;
   mok?: number;
   sub?: number;
+  /** 호 가지번호(2의2 → 2) */
+  branch?: number;
 }
 
 /**
@@ -80,6 +82,8 @@ export function findMarks(text: string): Mark[] {
   let ho = 0;
   let mok = 0;
   let sub = 0;
+  // 괄호 깊이: "(… 업무를 말한다. 이하 같다)"처럼 괄호 안의 "다."·"1." 등은 호·목 기호가 아니다(외부감사규정 제23조①1호나목).
+  let paren = 0;
   const startOk = (i: number) => i === 0 || /[.:)\]\s」』>〉]/.test(text[i - 1]);
   // 공동주택 회계처리기준처럼 "1. 지출결의서가. 지출결의서의 …나. 참고란에는 …" — 첫 "가."가 앞 낱말에 붙어 있으면
   // 같은 호 안(다음 호·항 번호 전)에 "나. "가 이어 나올 때만 목으로 본다 ("평가. " 같은 낱말 끝과 구별).
@@ -98,14 +102,20 @@ export function findMarks(text: string): Mark[] {
   };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
-    // 항
+    // 항 (괄호 깊이를 0으로 되돌린다: 닫히지 않은 괄호가 뒤 항까지 막지 않게)
     const nextHang = CIRCLED[hang];
     if (nextHang && ch === nextHang) {
       hang += 1;
       ho = 0;
       mok = 0;
       sub = 0;
+      paren = 0;
       marks.push({ at: i, depth: 0, hang });
+      continue;
+    }
+    if (ch === "(" || ch === "（") paren += 1;
+    if (paren > 0) {
+      if (ch === ")" || ch === "）") paren -= 1;
       continue;
     }
     // 호
@@ -121,6 +131,17 @@ export function findMarks(text: string): Mark[] {
         sub = 0;
         marks.push({ at: i, depth: 1, hang: hang || undefined, ho });
         i += hoStr.length - 1;
+        continue;
+      }
+    }
+    // 호 가지번호 "2의2." (지금 호 번호 뒤에 붙는 것만)
+    if (ho > 0 && !/\d/.test(text[i - 1] ?? "")) {
+      const m = /^(\d+)의(\d+)\.(?!\d)/.exec(text.slice(i, i + 12));
+      if (m && Number(m[1]) === ho) {
+        mok = 0;
+        sub = 0;
+        marks.push({ at: i, depth: 1, hang: hang || undefined, ho, branch: Number(m[2]) });
+        i += m[0].length - 1;
         continue;
       }
     }
@@ -154,7 +175,7 @@ export function splitClauses(text: string): LawLine[] {
   marks.forEach((m, k) => {
     const end = marks[k + 1]?.at ?? text.length;
     const t = text.slice(m.at, end).trim();
-    const loc = { ...(m.hang ? { hang: m.hang } : {}), ...(m.ho ? { ho: String(m.ho) } : {}), ...(m.mok ? { mok: MOK[m.mok - 1] } : {}) };
+    const loc = { ...(m.hang ? { hang: m.hang } : {}), ...(m.ho ? { ho: m.branch ? `${m.ho}-${m.branch}` : String(m.ho) } : {}), ...(m.mok ? { mok: MOK[m.mok - 1] } : {}) };
     lines.push({ depth: m.depth, text: t, loc: loc as LawLine["loc"] });
   });
   return lines;
