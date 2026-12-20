@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { connection } from "next/server";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
 import HwpxButton from "@/components/HwpxButton";
@@ -63,10 +62,8 @@ export default async function CaseDetailView({ caseId, basePath = "/search/case"
         {qna && <QnaChip {...qna} size="md" />}
       </div>
       {qna && <QnaBox {...qna} />}
-      {/* 심급 줄은 조회가 여러 번이라 본문을 기다리게 하지 않는다 */}
-      <Suspense fallback={null}>
-        <CaseHistory detail={detail} basePath={basePath} />
-      </Suspense>
+      {/* 심급 줄은 조회가 여러 번이라 본문을 기다리게 하지 않는다 (안에서 Suspense 로 따로 채운다) */}
+      <CaseHistory detail={detail} basePath={basePath} />
       {sections
         .filter(([, text]) => text)
         .map(([title, text]) => (

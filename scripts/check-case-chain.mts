@@ -36,7 +36,9 @@ function rowsOf(id: string): Promise<Row[] | null> {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const html = await res.text(); // 스트리밍 끝까지
       // PC 용(펼친) 목록 하나만 읽는다. 폰용 접힌 목록은 같은 내용이다.
-      const sec = html.match(/<section[^>]*aria-label="심급"[^>]*>[\s\S]*?<ol[^>]*>([\s\S]*?)<\/ol>/);
+      // 조회를 기다리는 동안 먼저 나가는 상자(aria-busy)는 빼고, 다 채워진 상자를 읽는다.
+      const secs = [...html.matchAll(/<section([^>]*aria-label="심급"[^>]*)>[\s\S]*?<ol[^>]*>([\s\S]*?)<\/ol>/g)].filter((m) => !/aria-busy/.test(m[1]));
+      const sec = secs.length ? [secs[secs.length - 1][0], secs[secs.length - 1][2]] : null;
       if (!sec) return null;
       return [...sec[1].matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => {
         const note = m[1].match(/<p[^>]*data-note="([^"]+)"[^>]*>([\s\S]*?)<\/p>/);

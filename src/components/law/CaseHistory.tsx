@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { buildCaseChain, type ChainRow } from "@/lib/caseChain";
+import { Suspense } from "react";
+import { buildCaseChain, quickCaseChain, type ChainRow } from "@/lib/caseChain";
 import type { CaseDetail } from "@/lib/lawGoKr";
 
 /**
@@ -9,13 +10,28 @@ import type { CaseDetail } from "@/lib/lawGoKr";
  * 줄 아래 한 줄 요지는 원자료 글자 그대로다(판결문 주문 첫 줄, 본문 없는 출처는 목록 제목).
  * PC 는 펼쳐 두고, 폰은 한 줄로 접어 둔다(<details>, 스크립트 없이 열고 닫는다).
  */
-export default async function CaseHistory({ detail, basePath }: { detail: CaseDetail; basePath: string }) {
+export default function CaseHistory({ detail, basePath }: { detail: CaseDetail; basePath: string }) {
+  // 링크·요지·상급심 조회(처음 열 때 1초쯤)를 기다리는 동안, 판결문에서 바로 읽은 줄을 같은 자리에 먼저 보인다.
+  // 본문이 늦게 밀리지 않게 하려는 것이다 (폰은 접힌 한 줄이라 높이가 같다).
+  const quick = quickCaseChain(detail);
+  return (
+    <Suspense fallback={quick.length < 2 ? null : <Box rows={quick} basePath={basePath} pending />}>
+      <Resolved detail={detail} basePath={basePath} />
+    </Suspense>
+  );
+}
+
+async function Resolved({ detail, basePath }: { detail: CaseDetail; basePath: string }) {
   const { rows, upperFailed } = await buildCaseChain(detail);
   if (rows.length < 2 && !upperFailed) return null;
+  return <Box rows={rows} basePath={basePath} upperFailed={upperFailed} />;
+}
+
+function Box({ rows, basePath, upperFailed = false, pending = false }: { rows: ChainRow[]; basePath: string; upperFailed?: boolean; pending?: boolean }) {
   const box = "mb-8 rounded-lg border border-gray-200 text-sm";
-  const body = <Rows rows={rows} basePath={basePath} upperFailed={upperFailed} />;
+  const body = <Rows rows={rows} basePath={basePath} upperFailed={upperFailed} pending={pending} />;
   return (
-    <section aria-label="심급">
+    <section aria-label="심급" aria-busy={pending || undefined}>
       {/* PC: 펼친 채로 */}
       <div data-chain="pc" className={`${box} hidden px-4 py-3 sm:block`}>
         {body}
@@ -35,7 +51,7 @@ export default async function CaseHistory({ detail, basePath }: { detail: CaseDe
   );
 }
 
-function Rows({ rows, basePath, upperFailed }: { rows: ChainRow[]; basePath: string; upperFailed: boolean }) {
+function Rows({ rows, basePath, upperFailed, pending }: { rows: ChainRow[]; basePath: string; upperFailed: boolean; pending: boolean }) {
   return (
     <>
       <ol className="space-y-2">
@@ -44,10 +60,13 @@ function Rows({ rows, basePath, upperFailed }: { rows: ChainRow[]; basePath: str
             <span className="w-16 shrink-0 text-gray-500 sm:w-[5.5rem]">{r.label}</span>
             <div className="min-w-0 break-keep">
               <RowText row={r} basePath={basePath} />
-              {r.note && (
-                <p data-note={r.note.kind} className="mt-0.5 line-clamp-2 text-xs text-gray-500" title={r.note.text}>
+              {r.note ? (
+                <p data-note={r.note.kind} className="mt-0.5 line-clamp-2 text-xs text-gray-500 sm:line-clamp-1" title={r.note.text}>
                   <span className="text-gray-400">{r.note.kind}</span> {r.note.text}
                 </p>
+              ) : (
+                // 요지를 찾는 동안 그 줄 자리를 잡아 둔다 (PC 에서 아래 본문이 밀리지 않게)
+                pending && <p aria-hidden className="mt-0.5 h-4" />
               )}
             </div>
           </li>

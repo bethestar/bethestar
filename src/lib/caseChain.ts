@@ -159,15 +159,23 @@ async function findUpperRows(me: CaseDetail): Promise<{ rows: ChainRow[]; failed
   return { rows, failed: false };
 }
 
+function currentRow(me: CaseDetail): ChainRow {
+  return { label: "이 판결", text: `${me.court} ${dotted(me.date)} 선고 ${me.caseNo}`.trim(), current: true, date: me.date, note: orderNote(me.body) };
+}
+
+/**
+ * 조회 없이 바로 아는 줄: 내 판결문에 적힌 전심 글자 + 이 판결.
+ * 링크·요지·상급심을 찾는 동안(처음 열 때 1초쯤) 같은 자리에 먼저 보여 본문이 밀리지 않게 한다.
+ */
+export function quickCaseChain(me: CaseDetail): ChainRow[] {
+  const lowers = parseLowerRefs(me.body).map((r): ChainRow => ({ label: r.label, text: r.text, date: r.date }));
+  if (lowers.every((r) => r.date)) lowers.sort((a, b) => a.date!.localeCompare(b.date!));
+  return [...lowers, currentRow(me)];
+}
+
 /** 판례 한 건의 심급 줄: 전심(판결문 머리) → 이 판결 → 상급심(사이트에 수록된 것). 전심·상급심 조회는 동시에 한다. */
 export async function buildCaseChain(me: CaseDetail): Promise<CaseChain> {
   const [lowers, uppers] = await Promise.all([findLowers(me), findUpperRows(me)]);
-  const current: ChainRow = {
-    label: "이 판결",
-    text: `${me.court} ${dotted(me.date)} 선고 ${me.caseNo}`.trim(),
-    current: true,
-    date: me.date,
-    note: orderNote(me.body),
-  };
+  const current = currentRow(me);
   return { rows: [...lowers, current, ...uppers.rows], upperFailed: uppers.failed };
 }
