@@ -275,13 +275,20 @@ const cgRow = (i: CgInput, sale: string) => {
   return [r.holdYears, r.resYears, r.gain, r.ratePct, r.ded, r.basic, r.base, r.tax, r.local];
 };
 {
-  // 만 연수: 2020-03-15 취득 → 2023-03-14 2년, 2023-03-15 3년. 2012-02-29 → 2015-02-28 3년
-  assert.equal(fullYears("2020-03-15", "2023-03-14"), 2);
-  assert.equal(fullYears("2020-03-15", "2023-03-15"), 3);
+  // 만 연수(첫날 산입, 재산46014-205): 2020-03-15 취득 → 3년 만료 2023-03-14
+  assert.equal(fullYears("2020-03-15", "2023-03-13"), 2);
+  assert.equal(fullYears("2020-03-15", "2023-03-14"), 3);
+  // 국심1994경6005: 1990.1.10 취득 → 1년 만료 1991.1.9
+  assert.equal(fullYears("1990-01-10", "1991-01-08"), 0);
+  assert.equal(fullYears("1990-01-10", "1991-01-09"), 1);
+  // 서면4팀-82의 전입일·전출일: 2001.11.9 ~ 2003.11.8 은 2년
+  assert.equal(fullYears("2001-11-09", "2003-11-08"), 2);
+  // 2.29 취득: 해당일이 없는 해는 그 달 말일, 윤년은 2.28
+  assert.equal(fullYears("2012-02-29", "2015-02-27"), 2);
   assert.equal(fullYears("2012-02-29", "2015-02-28"), 3);
-  // 2025-02-28 취득 → 기산일 3-1 → 3년 만료 2028-02-29(윤년), 2028-02-28은 2년
-  assert.equal(fullYears("2025-02-28", "2028-02-28"), 2);
-  assert.equal(fullYears("2025-02-28", "2028-02-29"), 3);
+  assert.equal(fullYears("2012-02-29", "2016-02-28"), 4);
+  assert.equal(fullYears("2025-03-01", "2028-02-28"), 2);
+  assert.equal(fullYears("2025-03-01", "2028-02-29"), 3);
 }
 {
   // 1세대 1주택 25억, 취득 9억, 경비 3천만, 2016.6.1 취득, 2020.6.1부터 거주

@@ -7,7 +7,8 @@
  *   단서·표 2 1세대 1주택(보유 연 4%·최대 40% + 거주 연 4%·최대 40%, 거주 2~3년 8%는 보유 3년 이상).
  *   미등기양도자산(제104조③)과 제104조⑦ 중과 주택은 공제 없음.
  * - 시행령 제159조의4: 표 2의 1세대 1주택은 보유기간 중 거주기간 2년 이상.
- * - 제95조④: 보유기간은 취득일부터 양도일까지. 국세기본법 제4조 → 민법 제157조(초일 불산입)·제160조.
+ * - 제95조④: 보유기간은 취득일부터 양도일까지. 민법 제157조와 달리 첫날을 넣어 센다
+ *   (재산46014-205, 사전-2020-법령해석재산-0604, 국심1994경6005). 거주기간도 첫날을 넣는다(서면4팀-82). 만료일은 민법 제160조.
  * - 제95조③, 시행령 제160조①: 고가주택 양도차익·공제액 × (양도가액 − 12억원) ÷ 양도가액.
  * - 제103조① 양도소득 기본공제 연 250만원.
  * - 제104조①1호 → 제55조① 누진세율, 2호(1년 이상 2년 미만 40%, 주택 60%), 3호(1년 미만 50%, 주택 70%),
@@ -125,19 +126,17 @@ const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate
 const key = (p: { y: number; m: number; d: number }) => p.y * 10000 + p.m * 100 + p.d;
 
 /**
- * 만 연수: 민법 §157(초일 불산입)에 따라 from 다음 날(기산일)부터 센다.
- * n년의 만료일 = n년 뒤 기산일에 해당한 날의 전날(§160②), 그 달에 해당일이 없으면 그 달 말일(§160③).
+ * 만 연수: 첫날(from)을 넣어 센다. 보유기간은 재산46014-205(2002.12.18.), 거주기간은 서면4팀-82(2006.1.19.).
+ * n년의 만료일 = n년 뒤 같은 날의 전날, 그 달에 같은 날이 없으면 그 달 말일(민법 §160②③).
  * 만료일 ≤ to 인 가장 큰 n.
  */
 export function fullYears(from: string, to: string): number {
   const a = parse(from), b = parse(to);
   if (!a || !b || key(b) < key(a)) return 0;
-  const st = new Date(Date.UTC(a.y, a.m - 1, a.d + 1)); // 기산일
-  const sy = st.getUTCFullYear(), sm = st.getUTCMonth() + 1, sd = st.getUTCDate();
   const end = (k: number) => {
-    const y = sy + k;
-    if (sd > lastDay(y, sm)) return { y, m: sm, d: lastDay(y, sm) };
-    const e = new Date(Date.UTC(y, sm - 1, sd - 1));
+    const y = a.y + k;
+    if (a.d > lastDay(y, a.m)) return { y, m: a.m, d: lastDay(y, a.m) };
+    const e = new Date(Date.UTC(y, a.m - 1, a.d - 1));
     return { y: e.getUTCFullYear(), m: e.getUTCMonth() + 1, d: e.getUTCDate() };
   };
   let n = b.y - a.y + 1;
