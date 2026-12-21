@@ -20,7 +20,7 @@ import {
 
 export const metadata = {
   title: "받을 수 있는 지원사업 찾기 | 세무인",
-  description: "사업장 지역·업력·대표자 나이를 넣으면 조건이 안 맞는 지원사업 공고를 빼고 보여 줍니다. 업종코드로 정책자금 융자제외 업종인지도 확인합니다.",
+  description: "사업장 지역·업력·대표자 나이를 넣으면 조건이 안 맞는 지원사업 공고를 빼고 보여 줍니다. 업종코드·업종명으로 정책자금 융자제외 업종인지도 확인합니다.",
 };
 
 /** 묶음마다 보여 줄 개수: 처음 20건, 더보기를 누를 때마다 늘린다. */
@@ -34,7 +34,8 @@ type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 interface View extends EligibleProfile {
   /** 국세청 업종코드 6자리(공고를 거르지 않고 업종 확인 카드만 띄운다) */
   biz?: string;
-  bizInvalid?: boolean;
+  /** 업종코드 칸에 넣은 업종명(코드 후보를 보여 준다) */
+  bizQuery?: string;
   n: number;
   m: number;
 }
@@ -59,7 +60,7 @@ function parse(sp: { [key: string]: string | string[] | undefined }): View {
     age: Number.isInteger(age) && age >= 14 && age <= 100 ? age : undefined,
     field: field && field in SUPPORT_FIELDS ? (field as SupportField) : undefined,
     biz,
-    bizInvalid: Boolean(bizRaw && !biz),
+    bizQuery: bizRaw && !biz ? bizRaw : undefined,
     n: step(one(sp.n)),
     m: step(one(sp.m)),
   };
@@ -73,6 +74,7 @@ function href(v: View, change: Partial<View>): string {
   if (q.age !== undefined) p.set("age", String(q.age));
   if (q.field) p.set("field", q.field);
   if (q.biz) p.set("biz", q.biz);
+  else if (q.bizQuery) p.set("biz", q.bizQuery);
   if (q.n !== PAGE_STEPS[0]) p.set("n", String(q.n));
   if (q.m !== PAGE_STEPS[0]) p.set("m", String(q.m));
   const qs = p.toString();
@@ -93,17 +95,17 @@ export default async function SupportMatchPage({ searchParams }: { searchParams:
       </div>
 
       <ProfileForm view={view} />
-      <BizCodeCard code={view.biz} invalid={view.bizInvalid} />
+      <BizCodeCard code={view.biz} query={view.bizQuery} hrefFor={(c) => href(view, { biz: c, bizQuery: undefined })} />
 
       {!anyConfigured ? (
         <p className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800">
           서버에 지원사업 API 키가 설정되지 않아 공고를 불러올 수 없어요.
         </p>
       ) : hasProfile ? (
-        <Suspense key={JSON.stringify({ ...view, biz: undefined, bizInvalid: undefined })} fallback={<Skeleton />}>
+        <Suspense key={JSON.stringify({ ...view, biz: undefined, bizQuery: undefined })} fallback={<Skeleton />}>
           <Results view={view} />
         </Suspense>
-      ) : view.biz || view.bizInvalid ? null : (
+      ) : view.biz || view.bizQuery ? null : (
         <HowItWorks />
       )}
 
@@ -153,16 +155,14 @@ function ProfileForm({ view }: { view: View }) {
           />
         </label>
         <label className="md:col-span-2">
-          <span className="mb-1 block text-xs font-medium text-gray-500">업종코드</span>
+          <span className="mb-1 block text-xs font-medium text-gray-500">업종코드·업종명</span>
           <input
             name="biz"
             type="text"
-            inputMode="numeric"
-            pattern="[0-9]{6}"
-            maxLength={6}
-            defaultValue={view.biz}
-            placeholder="6자리(선택)"
-            title="국세청 업종코드 숫자 6자리"
+            maxLength={20}
+            defaultValue={view.biz ?? view.bizQuery}
+            placeholder="552101 또는 한식"
+            title="국세청 업종코드 6자리나 업종명"
             className={cls}
           />
         </label>
@@ -190,7 +190,7 @@ function HowItWorks() {
     <ol className="mt-6 space-y-2 text-sm text-gray-600">
       <li>1. 사업장 지역, 창업 후 기간, 대표자 나이 중 아는 것만 넣으세요.</li>
       <li>2. 공고에 적힌 조건과 다르면 뺍니다. 공고에 그 칸이 없으면 빼지 않고 &ldquo;공고문 확인&rdquo;으로 따로 모아 둡니다.</li>
-      <li>3. 업종코드(6자리)를 넣으면 표준산업분류와 중진공 정책자금 융자제외 업종인지 함께 보여 드려요. 공고는 업종으로 거르지 않아요.</li>
+      <li>3. 업종코드(6자리)나 업종명을 넣으면 표준산업분류와 중진공·소진공 정책자금 융자제외 업종인지 함께 보여 드려요. 공고는 업종으로 거르지 않아요.</li>
       <li>4. 주소에 조건이 담겨 있어 거래처별로 즐겨찾기해 두면 다음에 바로 볼 수 있어요.</li>
     </ol>
   );
