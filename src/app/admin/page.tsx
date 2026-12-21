@@ -4,7 +4,7 @@ import { getMe } from "@/lib/supabase/server";
 import { isAdmin } from "@/lib/moderation";
 import { communityCategories } from "@/lib/menuData";
 import { REPORT_REASON_LABEL } from "@/lib/communityShared";
-import { getHiddenItems, getMembers, getOpenReports, getRecentContent, getSourceStats, type AdminTarget } from "@/lib/adminData";
+import { getHiddenItems, getMembers, getOpenReports, getRecentContent, getSemusaChecks, getSourceStats, type AdminTarget } from "@/lib/adminData";
 import AdminAction from "./AdminAction";
 
 export const metadata = { title: "운영자 화면 | 세무인", robots: { index: false, follow: false } };
@@ -56,13 +56,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const tab: Tab = TABS.some((t) => t.id === sp.tab) ? (sp.tab as Tab) : "reports";
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 40) : "";
 
-  // 탭 숫자(처리 기다리는 신고, 가려 둔 글)는 어느 탭에서나 보인다
-  const [reports, hidden] = await Promise.all([getOpenReports(), getHiddenItems()]);
+  // 탭 숫자(처리 기다리는 신고, 가려 둔 글, 세무사 확인 요청)는 어느 탭에서나 보인다
+  const [reports, hidden, semusaChecks] = await Promise.all([getOpenReports(), getHiddenItems(), getSemusaChecks()]);
   const recent = tab === "content" ? await getRecentContent(q) : null;
   const members = tab === "members" ? await getMembers(q) : null;
+  const verified = new Set(semusaChecks.items.filter((c) => c.status === "verified").map((c) => c.userId));
   const days = PERIODS.find((d) => String(d) === sp.days) ?? 30;
   const sources = tab === "sources" ? await getSourceStats(days) : null;
-  const counts: Record<Tab, number> = { reports: reports.items.length, content: hidden.items.length, members: 0, sources: 0 };
+  const waitingSemusa = semusaChecks.items.filter((c) => c.status === "requested");
+  const counts: Record<Tab, number> = { reports: reports.items.length, content: hidden.items.length, members: waitingSemusa.length, sources: 0 };
 
   return (
     <div className="mx-auto max-w-3xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
@@ -178,6 +180,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       {tab === "members" && (
         <section className="mt-5" aria-label="회원">
+          <SemusaChecks checks={semusaChecks} />
           <Search tab="members" q={q} placeholder="닉네임으로 찾기" />
           {!members || members.failed ? (
             <div className="mt-3"><Failed /></div>
@@ -191,11 +194,16 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                     <div className="min-w-0">
                       <p className="truncate text-[15px] font-semibold text-gray-900">{m.nickname}</p>
                       <p className="mt-0.5 text-xs text-gray-500">
-                        가입 {m.joined} · 글 {m.posts} · 댓글 {m.comments}
+                        {m.role || "하시는 일 없음"}
+                        {m.role === "세무사" && !semusaChecks.failed && (verified.has(m.id) ? <span className="text-brand-700"> (확인됨)</span> : <span className="text-amber-700"> (확인 전)</span>)}
+                        {" · "}가입 {m.joined} · 글 {m.posts} · 댓글 {m.comments}
                         {m.warns > 0 && <> · <span className="text-amber-700">경고 {m.warns}</span></>}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {m.role === "세무사" && !verified.has(m.id) && !semusaChecks.failed && (
+                        <AdminAction op="semusa_ok" label="세무사 확인" target={m.nickname} userId={m.id} />
+                      )}
                       {m.ban ? (
                         <AdminAction op="lift" label="제한 풀기" tone="strong" target={m.nickname} sanctionId={m.ban.id} />
                       ) : (
@@ -308,5 +316,51 @@ function Search({ tab, q, placeholder }: { tab: Tab; q: string; placeholder: str
       />
       <button type="submit" className="h-11 shrink-0 rounded-lg border border-gray-300 px-4 text-sm text-gray-700 hover:bg-gray-50">찾기</button>
     </form>
+  );
+}
+
+/** 세무사 확인 요청(DB 0022). 기다리는 요청은 성명·사무소명·전화와 확인·반려 단추, 처리한 것은 접어 둔다 */
+function SemusaChecks({ checks }: { checks: Awaited<ReturnType<typeof getSemusaChecks>> }) {
+  if (checks.failed) return <div className="mb-5"><Failed /></div>;
+  const waiting = checks.items.filter((c) => c.status === "requested");
+  const done = checks.items.filter((c) => c.status !== "requested");
+  return (
+    <div className="mb-6">
+      <h2 className="text-sm font-semibold text-gray-700">세무사 확인 요청 {waiting.length > 0 && <span className="text-brand-700">{waiting.length}</span>}</h2>
+      <p className="mt-1 text-xs text-gray-500">한국세무사회 ‘세무사 찾기’ 등에서 성명·사무소명을 맞춰 본 뒤 확인해 주세요.</p>
+      {waiting.length === 0 ? (
+        <p className="mt-2 rounded-xl border border-gray-200 px-4 py-4 text-sm text-gray-500">기다리는 요청이 없어요.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200">
+          {waiting.map((c) => (
+            <li key={c.userId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3">
+              <div className="min-w-0">
+                <p className="break-words text-[15px] font-semibold text-gray-900">{c.realName} · {c.office}</p>
+                <p className="mt-0.5 break-words text-xs text-gray-500">
+                  닉네임 {c.nickname}{c.phone && <> · 전화 {c.phone}</>} · 요청 {c.requestedAt}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <AdminAction op="semusa_ok" label="확인" tone="strong" target={`${c.realName} · ${c.office} (${c.nickname})`} userId={c.userId} />
+                <AdminAction op="semusa_no" label="반려" target={`${c.realName} · ${c.office} (${c.nickname})`} userId={c.userId} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {done.length > 0 && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-sm text-gray-600">처리한 요청 {done.length}건</summary>
+          <ul className="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200">
+            {done.map((c) => (
+              <li key={c.userId} className="px-4 py-2.5 text-sm text-gray-700">
+                <span className="font-semibold text-gray-900">{c.nickname}</span>
+                {c.office && <> · {c.office}</>} · {c.status === "verified" ? "확인됨" : `반려 (${c.rejectReason})`} · {c.decidedAt}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
   );
 }

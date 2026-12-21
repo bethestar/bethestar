@@ -110,7 +110,7 @@ export async function getHiddenOriginals(postId: string): Promise<{ post?: Hidde
   return out;
 }
 
-export type ModNoticeKind = "hidden" | "restored" | "removed" | "report_done" | "report_dismissed" | "warn" | "write_ban" | "lifted";
+export type ModNoticeKind = "hidden" | "restored" | "removed" | "report_done" | "report_dismissed" | "warn" | "write_ban" | "lifted" | "semusa_ok" | "semusa_no";
 
 export interface ModNotice {
   id: string;

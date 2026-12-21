@@ -1,5 +1,6 @@
 "use client";
 
+import { withUnit } from "@/lib/realty/unitName";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { Unit } from "@/lib/realty/detail";
 
@@ -61,7 +62,7 @@ export default function UnitPicker({
         <select aria-label="동" value={curDong} onChange={(e) => go({ dong: e.target.value })} className={cls}>
           {dongs.map((d) => (
             <option key={d} value={d}>
-              {d ? `${d}동` : "동 없음"}
+              {d ? withUnit(d, "동") : "동 없음"}
             </option>
           ))}
         </select>
@@ -71,7 +72,7 @@ export default function UnitPicker({
         {inDong.map((u) => (
           <option key={key(u)} value={key(u)}>
             {withFloor && u.floor ? `${u.floor}층 ` : ""}
-            {u.ho}호{u.area !== null ? ` (${u.area}㎡)` : ""}
+            {withUnit(u.ho, "호")}{u.area !== null ? ` (전용 ${u.area}㎡)` : ""}
           </option>
         ))}
       </select>

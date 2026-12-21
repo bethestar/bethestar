@@ -13,8 +13,10 @@ const TEXT: Record<AdminOp, { title: string; ok: string; help: string }> = {
   warn: { title: "경고", ok: "경고 보내기", help: "기록이 남고 회원에게 사유와 함께 알림이 가요. 글쓰기는 그대로 할 수 있어요." },
   write_ban: { title: "글쓰기 제한", ok: "제한하기", help: "기간 동안 글·댓글·추천을 쓸 수 없어요. 읽기와 내 글 지우기는 돼요. 회원에게 사유와 기간을 알려요." },
   lift: { title: "글쓰기 제한 풀기", ok: "제한 풀기", help: "지금 바로 풀고 회원에게 알려요." },
+  semusa_ok: { title: "세무사 확인", ok: "확인", help: "한국세무사회 등록 정보와 맞춰 본 뒤 눌러 주세요. 세무사 전용 게시판이 열리고 회원에게 알림이 가요. 성명·전화는 바로 지워져요." },
+  semusa_no: { title: "세무사 확인 반려", ok: "반려", help: "회원에게 사유와 함께 알림이 가고, 다시 요청할 수 있어요. 성명·전화는 바로 지워져요." },
 };
-const NEEDS_REASON: AdminOp[] = ["hide", "delete", "warn", "write_ban"];
+const NEEDS_REASON: AdminOp[] = ["hide", "delete", "warn", "write_ban", "semusa_no"];
 
 /** 운영자 조치 버튼 하나. 누르면 확인 창(사유·기간 입력)이 뜬다 */
 export default function AdminAction({
@@ -82,7 +84,7 @@ export default function AdminAction({
             {NEEDS_REASON.includes(op) && (
               <label className="block text-sm text-gray-700">
                 사유 (회원에게 그대로 보여요)
-                <textarea name="reason" required maxLength={300} rows={3} placeholder="예: 이용약관 제8조 – 광고·홍보 글"
+                <textarea name="reason" required maxLength={300} rows={3} placeholder={op === "semusa_no" ? "예: 세무사 찾기에서 성명·사무소명이 확인되지 않아요" : "예: 이용약관 제8조 – 광고·홍보 글"}
                   className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
               </label>
             )}

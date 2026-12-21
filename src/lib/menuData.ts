@@ -268,6 +268,9 @@ export const calculatorCategories: CalculatorItem[] = [
  *  사업자 상태 일괄조회는 계산기가 아니라 실무 도구(src/lib/workTools.ts, /biz-status)에 있다. 옛 주소 /calculator/biz-status 는 그쪽으로 넘긴다. */
 export const readyCalculators: CalculatorItem[] = calculatorCategories.filter((c) => c.ready);
 
+/** 계산기 목록 끝에 "준비 중"으로만 알릴 계산기(누를 수 없음). 2026-12-22 사용자 결정: 양도세 계산기는 오픈 뒤 따로 검증해 낸다 */
+export const comingSoonCalculators: CalculatorItem[] = calculatorCategories.filter((c) => c.id === "capital-gains-calc" && !c.ready);
+
 /** 커뮤니티 게시판. 세무사·세무사무소 직원·경리 실무자가 함께 쓴다. 세무사 전용(semusa)은 세무사 회원만 본문·댓글을 읽고 쓴다. */
 export const communityCategories: CommunityCategory[] = [
   { id: "qna", label: "세무 Q&A", description: "세목별 실무 질문과 답변" },

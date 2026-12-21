@@ -8,7 +8,7 @@ export interface AdminState {
   at?: number;
 }
 
-export type AdminOp = "hide" | "restore" | "delete" | "dismiss" | "warn" | "write_ban" | "lift";
+export type AdminOp = "hide" | "restore" | "delete" | "dismiss" | "warn" | "write_ban" | "lift" | "semusa_ok" | "semusa_no";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DAYS = new Set(["1", "3", "7", "30", ""]);
@@ -31,7 +31,7 @@ export async function adminAct(_prev: AdminState, form: FormData): Promise<Admin
   const target = { p_post: Number(post), p_comment: comment ? Number(comment) : null };
   const needsTarget = op === "hide" || op === "restore" || op === "delete" || op === "dismiss";
   if (needsTarget && (!/^\d+$/.test(post) || (comment && !/^\d+$/.test(comment)))) return { error: "대상을 찾을 수 없어요." };
-  const needsReason = op === "hide" || op === "delete" || op === "warn" || op === "write_ban";
+  const needsReason = op === "hide" || op === "delete" || op === "warn" || op === "write_ban" || op === "semusa_no";
   if (needsReason && (reason.length < 1 || reason.length > 300)) return { error: "사유를 1~300자로 적어 주세요." };
 
   let res: { error: { code?: string; message: string } | null };
@@ -57,6 +57,12 @@ export async function adminAct(_prev: AdminState, form: FormData): Promise<Admin
     case "lift":
       if (!/^\d+$/.test(sanction)) return { error: "제한 기록을 찾을 수 없어요." };
       res = await supabase.rpc("admin_lift", { p_sanction: Number(sanction) });
+      break;
+    case "semusa_ok":
+    case "semusa_no":
+      // 세무사 확인·반려(DB 0022). 반려 사유는 회원 알림에 그대로 보인다
+      if (!UUID.test(user)) return { error: "회원을 찾을 수 없어요." };
+      res = await supabase.rpc("admin_semusa_decide", { p_user: user, p_ok: op === "semusa_ok", p_reason: op === "semusa_no" ? reason : "" });
       break;
     default:
       return { error: "알 수 없는 조치예요." };

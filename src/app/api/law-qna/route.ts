@@ -83,6 +83,7 @@ export async function GET(req: NextRequest) {
     .select("id, title, answer_state, comment_count, created_at")
     .in("id", ids)
     .eq("board_id", "qna")
+    .is("hidden_at", null)
     .order("created_at", { ascending: false })
     .limit(20);
   const out: LawQnaPost[] = (posts ?? []).map((p) => ({

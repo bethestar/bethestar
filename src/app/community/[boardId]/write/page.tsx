@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
 import { supabaseReady } from "@/lib/supabase/config";
 import { getMe } from "@/lib/supabase/server";
-import { canSeeBoard } from "@/lib/community";
+import { canSeeBoard, getSemusaAccess } from "@/lib/community";
 import MembersGate from "@/components/community/MembersGate";
 import NotReady from "@/components/auth/NotReady";
 import WriteForm from "./WriteForm";
@@ -57,12 +57,13 @@ export default async function WritePage({
   const fromCalc = boardId === "qna" && from === "calc";
   const here = `/community/${boardId}/write${refDoc ? `?ref=${refRaw}` : askBody ? `?ask=${encodeURIComponent(askRaw)}` : fromCalc ? "?from=calc" : ""}`;
   if (supabaseReady && !me) redirect(`/login?next=${encodeURIComponent(here)}`);
-  if (supabaseReady && !canSeeBoard(board.id, me?.role)) {
+  const semusa = board.id === "semusa" ? await getSemusaAccess(Boolean(me)) : { ok: false, status: "not_semusa" as const };
+  if (supabaseReady && !canSeeBoard(board.id, semusa.ok)) {
     return (
       <div className="mx-auto max-w-2xl px-4 pb-16 pt-6 sm:px-6">
         <p className="text-sm text-gray-500">{board.label}</p>
         <h1 className="mt-1 text-2xl font-extrabold text-gray-900">글쓰기</h1>
-        <MembersGate kind="semusa" next={`/community/${board.id}/write`} signedIn />
+        <MembersGate kind="semusa" next={`/community/${board.id}/write`} signedIn semusaStatus={semusa.status} />
       </div>
     );
   }

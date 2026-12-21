@@ -167,7 +167,7 @@ export async function searchPosts(q: string, page = 1, perPage = 20): Promise<Po
   if (!supabase) return empty;
   const from = (page - 1) * perPage;
   const run = (withBody: boolean) => {
-    let req = supabase.from("posts").select(POST_COLUMNS, { count: "exact" });
+    let req = supabase.from("posts").select(POST_COLUMNS, { count: "exact" }).is("hidden_at", null);
     if (HIDDEN_BOARD_IDS.length) req = req.not("board_id", "in", HIDDEN_BOARDS_FILTER);
     // or() 를 여러 번 걸면 서로 AND 로 묶인다: (제목에 A 또는 본문에 A) 그리고 (제목에 B 또는 본문에 B)
     for (const t of terms) req = withBody ? req.or(`title.ilike.*${t}*,body.ilike.*${t}*`) : req.ilike("title", `%${t}%`);
