@@ -291,7 +291,7 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt, b
     years: c.data.map((r) => r.year),
     rows: c.data
       .filter((r) => inRange(r.year, from, to))
-      .map((r) => ({ year: r.year, noticeDate: r.noticeDate, dong: r.dong, floor: r.floor, ho: r.ho, pricePerM2: r.pricePerM2, privateArea: r.privateArea, sharedArea: r.sharedArea, ...commercialTotal(r.pricePerM2, r.privateArea, r.sharedArea) })),
+      .map((r) => ({ year: r.year, noticeDate: r.noticeDate, dong: r.dong ? withUnit(r.dong, "동") : "", floor: r.floor, ho: r.ho ? withUnit(r.ho, "호") : "", pricePerM2: r.pricePerM2, privateArea: r.privateArea, sharedArea: r.sharedArea, ...commercialTotal(r.pricePerM2, r.privateArea, r.sharedArea) })),
     source: worst(units.source, c.source),
     message: c.message ?? "",
     notes,

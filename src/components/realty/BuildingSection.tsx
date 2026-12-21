@@ -215,7 +215,7 @@ export default function BuildingSection({
   return (
     <>
       <h3 className="text-[15px] font-bold text-gray-900">
-        건물 정보 <span className="font-normal text-gray-500">{buildings.length ? `${buildings.length}동` : recap ? "동별 대장 없음" : "0동"}</span>
+        건물 정보 <span className="font-normal text-gray-500">{buildings.length ? `${buildings.length}동` : recap ? "동별 자료 못 찾음" : "0동"}</span>
       </h3>
       {recap && (
         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm sm:grid-cols-4 print:rounded-none">
@@ -289,7 +289,7 @@ export default function BuildingSection({
           </table>
         </div>
       ) : (
-        <p className="mt-2 rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm text-gray-600">{buildingsMessage || (recap ? "단지 전체(총괄표제부) 자료만 있고, 동별 표제부를 찾지 못했습니다. 위 숫자는 단지 전체 기준입니다." : "건축물대장에 등록된 건물이 없습니다.")}</p>
+        <p className="mt-2 rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm text-gray-600">{buildingsMessage || (recap ? "총괄표제부 자료만 받았고, 동별 표제부 자료는 건축물대장 API에서 받지 못했습니다. 위 숫자는 총괄표제부 기준입니다." : "건축물대장에 등록된 건물이 없습니다.")}</p>
       )}
       <More href={moreHref} rest={buildings.length - shownBuildings.length} unit="동" onOpen={() => setOpenBuildings(true)} onClose={limit && openBuildings && buildings.length > limit ? () => setOpenBuildings(false) : undefined} />
       {buildings.length > 0 && <p className="mt-2 text-[13px] text-gray-500 sm:hidden print:hidden">폰에서는 건물·동·주용도·연면적과 층별 현황만 보입니다. 나머지 칸은 PC 화면에서 볼 수 있습니다.</p>}
