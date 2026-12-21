@@ -228,6 +228,20 @@ body {
     padding-bottom: 0.2rem !important;
     font-size: 10pt !important;
   }
+  /* 고른 값(구분 단추·칩·탭)은 화면의 진한 바탕이 종이에서 빠지므로 굵은 테두리로 표시한다 */
+  .calc-print [aria-checked="true"],
+  .calc-print [aria-pressed="true"] {
+    border: 1.5px solid #111 !important;
+    font-weight: 700 !important;
+  }
+  .calc-print [aria-checked="true"] *,
+  .calc-print [aria-pressed="true"] * {
+    color: #111 !important;
+  }
+  /* 접어 둔 근거 상자는 제목 한 줄만 남아 쪽을 늘리므로 뺀다(펼쳐 둔 것은 그대로 인쇄) */
+  .calc-print details:not([open]) {
+    display: none !important;
+  }
   .calc-print .space-y-4 > :not(:last-child) {
     margin-bottom: 0.5rem !important;
   }
