@@ -4,7 +4,7 @@ import { getMe } from "@/lib/supabase/server";
 import { isAdmin } from "@/lib/moderation";
 import { communityCategories } from "@/lib/menuData";
 import { REPORT_REASON_LABEL } from "@/lib/communityShared";
-import { getHiddenItems, getMembers, getOpenReports, getRecentContent, type AdminTarget } from "@/lib/adminData";
+import { getHiddenItems, getMembers, getOpenReports, getRecentContent, getSourceStats, type AdminTarget } from "@/lib/adminData";
 import AdminAction from "./AdminAction";
 
 export const metadata = { title: "운영자 화면 | 세무인", robots: { index: false, follow: false } };
@@ -14,7 +14,9 @@ const TABS = [
   { id: "reports", label: "신고" },
   { id: "content", label: "글·댓글" },
   { id: "members", label: "회원" },
+  { id: "sources", label: "유입" },
 ] as const;
+const PERIODS = [7, 30, 90] as const;
 type Tab = (typeof TABS)[number]["id"];
 
 const boardLabel = (id: string) => communityCategories.find((c) => c.id === id)?.label ?? id;
@@ -45,7 +47,7 @@ const Empty = ({ children }: { children: string }) => <p className="py-14 text-c
 const card = "rounded-xl border border-gray-200 p-4";
 const actions = "mt-3 flex flex-wrap gap-2";
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; q?: string | string[] }> }) {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; q?: string | string[]; days?: string | string[] }> }) {
   const me = await getMe();
   if (!me) redirect("/login?next=/admin");
   // 운영자가 아니면 이 화면이 있다는 것도 알리지 않는다
@@ -58,7 +60,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const [reports, hidden] = await Promise.all([getOpenReports(), getHiddenItems()]);
   const recent = tab === "content" ? await getRecentContent(q) : null;
   const members = tab === "members" ? await getMembers(q) : null;
-  const counts: Record<Tab, number> = { reports: reports.items.length, content: hidden.items.length, members: 0 };
+  const days = PERIODS.find((d) => String(d) === sp.days) ?? 30;
+  const sources = tab === "sources" ? await getSourceStats(days) : null;
+  const counts: Record<Tab, number> = { reports: reports.items.length, content: hidden.items.length, members: 0, sources: 0 };
 
   return (
     <div className="mx-auto max-w-3xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
@@ -216,7 +220,76 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           )}
         </section>
       )}
+      {tab === "sources" && sources && <Sources stats={sources} days={days} />}
     </div>
+  );
+}
+
+/** 홍보 유입 경로: 꼬리표(utm_source·utm_medium·utm_campaign)별 방문·가입 */
+function Sources({ stats, days }: { stats: Awaited<ReturnType<typeof getSourceStats>>; days: number }) {
+  const total = stats.items.reduce((a, r) => ({ v: a.v + r.visits, s: a.s + r.signups }), { v: 0, s: 0 });
+  return (
+    <section className="mt-5" aria-label="홍보 유입 경로">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-1.5" role="group" aria-label="기간">
+          {PERIODS.map((d) => (
+            <Link
+              key={d}
+              href={d === 30 ? "/admin?tab=sources" : `/admin?tab=sources&days=${d}`}
+              aria-current={d === days ? "true" : undefined}
+              className={`inline-flex h-9 items-center rounded-full border px-3.5 text-sm ${
+                d === days ? "border-brand-600 bg-brand-600 font-semibold text-white" : "border-gray-300 text-gray-700 hover:bg-gray-50"
+              }`}
+            >
+              {d}일
+            </Link>
+          ))}
+        </div>
+        {!stats.failed && (
+          <p className="text-sm text-gray-600">
+            방문 <b className="font-semibold text-gray-900">{total.v}</b> · 가입 <b className="font-semibold text-gray-900">{total.s}</b>
+          </p>
+        )}
+      </div>
+      <div className="mt-3">
+        {stats.failed ? (
+          <Failed />
+        ) : stats.items.length === 0 ? (
+          <Empty>이 기간에 꼬리표 주소로 들어온 방문이 없어요.</Empty>
+        ) : (
+          <div className="overflow-hidden rounded-xl border border-gray-200">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-left text-xs text-gray-500">
+                <tr>
+                  <th className="px-3 py-2 font-medium">어디서 · 방식 · 홍보</th>
+                  <th className="w-16 px-3 py-2 text-right font-medium">방문</th>
+                  <th className="w-16 px-3 py-2 text-right font-medium">가입</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {stats.items.map((r) => (
+                  <tr key={`${r.source}|${r.medium}|${r.campaign}`}>
+                    <td className="break-all px-3 py-2">
+                      <span className="font-semibold text-gray-900">{r.source}</span>
+                      {(r.medium || r.campaign) && (
+                        <span className="block text-xs text-gray-500">{[r.medium || "-", r.campaign || "-"].join(" · ")}</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{r.visits}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums text-gray-900">{r.signups}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      <p className="mt-3 break-words rounded-lg bg-gray-50 px-3 py-2 text-xs leading-5 text-gray-600">
+        홍보 주소 끝에 꼬리표를 붙이면 여기서 셉니다. 예: www.semuin.co.kr/?utm_source=naver_cafe&utm_medium=post&utm_campaign=open
+        <br />
+        영문 소문자·숫자·. _ - 만, 40자까지. 방문은 탭마다 한 번, 가입은 꼬리표 주소로 들어와 30일 안에 가입한 회원만 셉니다. 운영자 기기·화면 점검 방문은 빠집니다.
+      </p>
+    </section>
   );
 }
 

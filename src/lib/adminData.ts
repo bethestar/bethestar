@@ -225,3 +225,33 @@ export async function getMembers(q: string): Promise<Loaded<AdminMember>> {
     })),
   };
 }
+
+export interface SourceStat {
+  source: string;
+  medium: string;
+  campaign: string;
+  visits: number;
+  signups: number;
+}
+
+/** 홍보 유입 경로(DB 0021): 최근 days 일 동안 꼬리표별 방문·가입 수. 가입이 많은 순 */
+export async function getSourceStats(days: number): Promise<Loaded<SourceStat>> {
+  const supabase = await createClient();
+  if (!supabase) return { items: [], failed: true };
+  const { data, error } = await supabase.rpc("admin_source_stats", { p_days: days });
+  if (error || !data) {
+    if (error) console.error("[admin] source stats failed:", error.code, error.message);
+    return { items: [], failed: true };
+  }
+  type R = { source: string; medium: string; campaign: string; visits: number; signups: number };
+  return {
+    failed: false,
+    items: (data as R[]).map((r) => ({
+      source: r.source,
+      medium: r.medium,
+      campaign: r.campaign,
+      visits: Number(r.visits),
+      signups: Number(r.signups),
+    })),
+  };
+}
