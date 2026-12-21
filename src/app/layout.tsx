@@ -27,6 +27,15 @@ export const metadata: Metadata = {
   // ? 값으로 내용이 달라지는 화면(기타법 탭)은 그 화면에서 따로 정한다.
   metadataBase: new URL(SITE_ORIGIN),
   alternates: { canonical: "./" },
+  // 카톡·밴드 공유 미리보기. 제목·설명은 각 화면의 title·description 을 따른다(여기서 정하지 않음).
+  // 그림은 src/app/opengraph-image.png(1200×630, 명함 앞면 시안과 같은 로고)를 모든 화면이 물려받는다.
+  openGraph: { type: "website", siteName: "세무인", locale: "ko_KR" },
+  twitter: { card: "summary_large_image" },
+  // 검색 소유 확인 코드(구글 서치콘솔·네이버 서치어드바이저). Vercel 환경변수에 값을 넣으면 메타 태그로 나간다. 없으면 태그 없음
+  verification: {
+    ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+    ...(process.env.NAVER_SITE_VERIFICATION ? { other: { "naver-site-verification": process.env.NAVER_SITE_VERIFICATION } } : {}),
+  },
   // 정식 오픈 전에는 검색엔진 색인 금지 (src/lib/siteIndexing.ts)
   ...(siteIndexable
     ? {}

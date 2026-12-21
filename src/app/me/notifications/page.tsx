@@ -23,6 +23,8 @@ const MOD_TEXT: Record<ModNoticeKind, string> = {
   warn: "운영자 경고를 받았어요",
   write_ban: "글쓰기가 제한되었어요",
   lifted: "글쓰기 제한이 풀렸어요",
+  semusa_ok: "세무사 확인이 끝났어요. 세무사 전용 게시판을 볼 수 있어요",
+  semusa_no: "세무사 확인이 되지 않았어요",
 };
 /**
  * 알림 아래 줄. DB 0020 이 종류마다 적는 칸이 다르다:
@@ -35,6 +37,7 @@ function modLines(n: { kind: ModNoticeKind; subject: string; detail: string }): 
     if (n.subject) out.push(`사유: ${n.subject}`);
     return out;
   }
+  if (n.kind === "semusa_no") return n.detail ? [`사유: ${n.detail}`] : [];
   if (n.subject) out.push(`대상: ${n.subject}`);
   if ((n.kind === "hidden" || n.kind === "removed") && n.detail) out.push(`사유: ${n.detail}`);
   if (n.kind === "report_done" && n.detail) out.push(`조치: ${n.detail}`);

@@ -4,9 +4,9 @@
  */
 import { createClient } from "@/lib/supabase/server";
 import { HIDDEN_BOARD_IDS, HIDDEN_BOARDS_FILTER } from "@/lib/menuData";
-import { getBlockedIds } from "@/lib/moderation";
+import { getBlockedIds, isAdmin } from "@/lib/moderation";
 
-import { QNA_TAGS, type AnswerState, type Comment, type Post, type PostDetail } from "@/lib/communityShared";
+import { QNA_TAGS, type SemusaStatus, type AnswerState, type Comment, type Post, type PostDetail } from "@/lib/communityShared";
 export * from "@/lib/communityShared";
 
 // posts→profiles 경로가 author_id 말고 post_likes(다대다)로도 이어져 PostgREST가 모호하다고 거절한다(PGRST201).
@@ -73,7 +73,8 @@ function toPost(r: Row): Post {
 export async function getLatestPosts(boardId?: string, limit = 20, filter = ""): Promise<Post[]> {
   const supabase = await createClient();
   if (!supabase) return [];
-  let q = supabase.from("posts").select(POST_COLUMNS);
+  // 운영자가 가린 글(0020 hidden_at)은 목록·인기글에서 뺀다. 글 주소로 들어오면 가려진 글 안내가 보인다
+  let q = supabase.from("posts").select(POST_COLUMNS).is("hidden_at", null);
   if (boardId) q = q.eq("board_id", boardId);
   else if (HIDDEN_BOARD_IDS.length) q = q.not("board_id", "in", HIDDEN_BOARDS_FILTER);
   if (filter === "popular") q = q.gt("like_count", 0).order("like_count", { ascending: false });
@@ -115,7 +116,7 @@ export async function getPopularPosts(limit = 5): Promise<Post[]> {
   const supabase = await createClient();
   if (!supabase) return [];
   const since = new Date(Date.now() - 7 * 86400000).toISOString();
-  let q = supabase.from("posts").select(POST_COLUMNS).gte("created_at", since).gt("like_count", 0);
+  let q = supabase.from("posts").select(POST_COLUMNS).is("hidden_at", null).gte("created_at", since).gt("like_count", 0);
   if (HIDDEN_BOARD_IDS.length) q = q.not("board_id", "in", HIDDEN_BOARDS_FILTER);
   const blocked = await getBlockedIds();
   if (blocked.length) q = q.not("author_id", "in", `(${blocked.join(",")})`);
@@ -360,4 +361,18 @@ export async function getReceivedComments(userId: string, limit = 50): Promise<R
   add(toMe.data, "reply");
   add(onPosts.data, "post");
   return [...seen.values()].sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso)).slice(0, limit);
+}
+
+/**
+ * 세무사 전용 게시판 열람 여부와 내 확인 상태(DB 0022). 로그아웃이면 조회하지 않는다.
+ * ok: 확인된 세무사이거나 운영자. 상태를 읽지 못하면 status "error"(열지 않고 화면에 알린다).
+ */
+export async function getSemusaAccess(signedIn: boolean): Promise<{ ok: boolean; status: SemusaStatus }> {
+  if (!signedIn) return { ok: false, status: "not_semusa" };
+  const supabase = await createClient();
+  if (!supabase) return { ok: false, status: "error" };
+  const [{ data, error }, admin] = await Promise.all([supabase.rpc("my_semusa_status"), isAdmin()]);
+  if (error) console.error("[community] semusa status failed:", error.code, error.message);
+  const status: SemusaStatus = error ? "error" : (["not_semusa", "none", "requested", "verified", "rejected"].includes(String(data)) ? (data as SemusaStatus) : "error");
+  return { ok: status === "verified" || admin, status };
 }

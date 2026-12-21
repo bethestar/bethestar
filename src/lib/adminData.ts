@@ -199,6 +199,8 @@ export interface AdminMember {
   posts: number;
   comments: number;
   warns: number;
+  /** 하시는 일 */
+  role: string;
   ban?: { id: string; untilText: string; reason: string };
 }
 
@@ -211,7 +213,7 @@ export async function getMembers(q: string): Promise<Loaded<AdminMember>> {
     if (error) console.error("[admin] members failed:", error.code, error.message);
     return { items: [], failed: true };
   }
-  type R = { id: string; nickname: string; created_at: string; post_count: number; comment_count: number; warn_count: number; ban_id: number | null; ban_until: string | null; ban_reason: string | null };
+  type R = { id: string; nickname: string; role: string | null; created_at: string; post_count: number; comment_count: number; warn_count: number; ban_id: number | null; ban_until: string | null; ban_reason: string | null };
   return {
     failed: false,
     items: (data as R[]).map((r) => ({
@@ -221,6 +223,7 @@ export async function getMembers(q: string): Promise<Loaded<AdminMember>> {
       posts: Number(r.post_count),
       comments: Number(r.comment_count),
       warns: Number(r.warn_count),
+      role: r.role ?? "",
       ban: r.ban_id ? { id: String(r.ban_id), untilText: r.ban_until ? `${kstText(r.ban_until)}까지` : "기한 없음", reason: r.ban_reason ?? "" } : undefined,
     })),
   };
@@ -252,6 +255,46 @@ export async function getSourceStats(days: number): Promise<Loaded<SourceStat>> 
       campaign: r.campaign,
       visits: Number(r.visits),
       signups: Number(r.signups),
+    })),
+  };
+}
+
+export interface SemusaCheck {
+  userId: string;
+  nickname: string;
+  role: string;
+  realName: string;
+  office: string;
+  phone: string;
+  status: "requested" | "verified" | "rejected";
+  rejectReason: string;
+  requestedAt: string;
+  decidedAt: string;
+}
+
+/** 세무사 확인 요청(DB 0022): 기다리는 요청이 먼저, 그다음 최근 처리 순. 성명·전화는 처리 뒤 지워져 빈 칸이다 */
+export async function getSemusaChecks(): Promise<Loaded<SemusaCheck>> {
+  const supabase = await createClient();
+  if (!supabase) return { items: [], failed: true };
+  const { data, error } = await supabase.rpc("admin_semusa_checks", { p_limit: 100 });
+  if (error || !data) {
+    if (error) console.error("[admin] semusa checks failed:", error.code, error.message);
+    return { items: [], failed: true };
+  }
+  type R = { user_id: string; nickname: string; role: string; real_name: string; office: string; phone: string; status: SemusaCheck["status"]; reject_reason: string; requested_at: string; decided_at: string | null };
+  return {
+    failed: false,
+    items: (data as R[]).map((r) => ({
+      userId: r.user_id,
+      nickname: r.nickname || "닉네임 없음",
+      role: r.role,
+      realName: r.real_name,
+      office: r.office,
+      phone: r.phone,
+      status: r.status,
+      rejectReason: r.reject_reason,
+      requestedAt: kstText(r.requested_at),
+      decidedAt: r.decided_at ? kstText(r.decided_at) : "",
     })),
   };
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { ANSWER_LABEL, canSeeBoard, getComments, getPost, hasLiked, isMembersOnlyBoard } from "@/lib/community";
+import { ANSWER_LABEL, canSeeBoard, getComments, getSemusaAccess, getPost, hasLiked, isMembersOnlyBoard } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
 import BoardTabs from "@/components/community/BoardTabs";
 import MembersGate from "@/components/community/MembersGate";
@@ -40,12 +40,13 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
     );
   }
   // 세무사 전용 글은 DB가 세무사에게만 돌려준다. 그 밖의 사람에게는 없는 글 대신 안내를 보인다.
-  if (!canSeeBoard(boardId, me?.role)) {
+  const semusa = boardId === "semusa" ? await getSemusaAccess(Boolean(me)) : { ok: false, status: "not_semusa" as const };
+  if (!canSeeBoard(boardId, semusa.ok)) {
     return (
       <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
         <BoardTabs current={boardId} />
         <h1 className="sr-only">{board.label}</h1>
-        <MembersGate kind="semusa" next={here} signedIn={Boolean(me)} />
+        <MembersGate kind="semusa" next={here} signedIn={Boolean(me)} semusaStatus={semusa.status} />
       </div>
     );
   }

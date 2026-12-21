@@ -112,6 +112,9 @@ export default function RealtyUnifiedView() {
               return [`${year} (${tag})`, formatCell(r?.area ?? null, "area"), formatCell(r?.category ?? null), r ? formatCell(r.pricePerM2, "int") : "등록된 가격이 없음", r ? formatCell(r.landTotal, "int") : "-"];
             })}
           />
+        ) : land.source === "error" ? (
+          // 연결 실패를 "가격 없음"으로 보이지 않는다(화면 재발 오류 점검표 4)
+          <Empty>개별공시지가를 불러오지 못했습니다. 가격이 없다는 뜻이 아닙니다. 잠시 뒤 다시 시도해 주세요.</Empty>
         ) : (
           <Empty>등록된 개별공시지가가 없습니다.</Empty>
         )}
@@ -138,7 +141,7 @@ export default function RealtyUnifiedView() {
 
       {(commercial.units.length > 0 || commercial.source === "error") && (
         <Card title="상업용건물 기준시가" href={commercial.units.length ? more("/realty/commercial", ["cdong", "cfloor", "cho"]) : undefined}>
-          <UnitSection d={commercial} prefix="c" label="동·층·호" asOf={asOf} cols={["buildingArea", "pricePerM2", "total"]} head={["건물면적(㎡)", "기준시가(원/㎡)", "총 기준시가(원)"]} />
+          <UnitSection d={commercial} prefix="c" label="동·층·호" asOf={asOf} cols={["buildingArea", "pricePerM2", "total"]} head={["건물면적(전용+공유, ㎡)", "기준시가(원/㎡)", "총 기준시가(원)"]} />
         </Card>
       )}
 

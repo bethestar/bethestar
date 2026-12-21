@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { canSeeBoard, getLatestPosts, getSemusaTitles, isMembersOnlyBoard, QNA_TAGS } from "@/lib/community";
+import { canSeeBoard, getLatestPosts, getSemusaAccess, getSemusaTitles, isMembersOnlyBoard, QNA_TAGS } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
 import { supabaseReady } from "@/lib/supabase/config";
 import BoardTabs from "@/components/community/BoardTabs";
@@ -56,7 +56,8 @@ export default async function BoardPage({
   }
 
   // 세무사 전용 게시판: 세무사가 아니면 글쓴이를 가린 회색 목록 위에 안내 창(본문·댓글은 DB가 세무사에게만 준다)
-  if (!canSeeBoard(board.id, me?.role)) {
+  const semusa = board.id === "semusa" ? await getSemusaAccess(Boolean(me)) : { ok: false, status: "not_semusa" as const };
+  if (!canSeeBoard(board.id, semusa.ok)) {
     const titles = await getSemusaTitles(30);
     return (
       <div className="mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
@@ -70,7 +71,7 @@ export default async function BoardPage({
           <div className="absolute inset-0 bg-gray-100/50" aria-hidden="true" />
           <div className="absolute inset-x-0 top-8 mx-auto w-full max-w-md px-2">
             <div className="rounded-xl bg-white shadow-xl ring-1 ring-gray-200">
-              <MembersGate kind="semusa" next={`/community/${board.id}`} signedIn={Boolean(me)} floating />
+              <MembersGate kind="semusa" next={`/community/${board.id}`} signedIn={Boolean(me)} semusaStatus={semusa.status} floating />
             </div>
           </div>
         </div>
