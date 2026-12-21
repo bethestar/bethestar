@@ -7,6 +7,9 @@ const LEVEL_VIEW: Record<BizCodeResult["level"], { label: string; cls: string }>
   unknown: { label: "판정 불가", cls: "bg-gray-100 text-gray-600" },
 };
 
+/** 한 업종코드에 표준산업분류가 여럿 이어지면(최대 6개) 앞 2개만 펼쳐 둔다. */
+const SHOW = 2;
+
 const HIT_VIEW: Record<Ksic11Hit["level"], string> = { all: "해당", part: "일부", none: "아님" };
 
 /** 업종코드 → 표준산업분류(10차·11차) → 중진공 정책자금 융자제외 업종 여부. 공고는 거르지 않는 참고 표시. */
@@ -41,11 +44,26 @@ export default function BizCodeCard({ code, invalid }: { code?: string; invalid?
           국세청 연계표(2021년 귀속 업종코드)에 없는 코드예요. 그 뒤 새로 생기거나 바뀐 코드일 수 있으니 홈택스 업종코드 조회로 확인해 주세요.
         </p>
       ) : (
-        <ul className="mt-3 space-y-3">
-          {r.links.map((l, i) => (
-            <LinkRow key={`${l.code}-${i}`} link={l} />
-          ))}
-        </ul>
+        <>
+          <ul className="mt-3 space-y-3">
+            {r.links.slice(0, SHOW).map((l, i) => (
+              <LinkRow key={`${l.code}-${i}`} link={l} />
+            ))}
+          </ul>
+          {r.links.length > SHOW && (
+            <details className="group mt-3">
+              <summary className="cursor-pointer list-none text-sm text-brand-700">
+                <span className="group-open:hidden">이어진 표준산업분류 {r.links.length - SHOW}개 더 보기</span>
+                <span className="hidden group-open:inline">접기</span>
+              </summary>
+              <ul className="mt-3 space-y-3">
+                {r.links.slice(SHOW).map((l, i) => (
+                  <LinkRow key={`${l.code}-${i}`} link={l} />
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
       )}
 
       <p className="mt-4 text-xs leading-relaxed text-gray-400">
