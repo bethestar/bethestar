@@ -210,7 +210,7 @@ function RegionRows({ label, ldName, date }: { label: string; ldName: string; da
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm text-gray-700 [&::-webkit-details-marker]:hidden">
               <span className="flex items-center gap-1">
                 {name}
-                <span aria-hidden="true" className="inline-block text-sm leading-none text-gray-700 transition-transform group-open:rotate-180 print:hidden">
+                <span aria-hidden="true" className="text-xs text-gray-400 transition-transform group-open:rotate-180 print:hidden">
                   ▾
                 </span>
               </span>
