@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { QNA_DRAFT_KEY } from "@/lib/qnaDraft";
+import PrintButton, { PrintNote } from "@/components/PrintButton";
 
 export const won = (n: number) => Math.floor(n).toLocaleString("ko-KR");
 export const signed = (n: number) => (n > 0 ? `+${won(n)}` : n < 0 ? `−${won(-n)}` : "0");
@@ -64,15 +65,20 @@ export function CalcPage({
   mobileBar: ReactNode;
 }) {
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-32 pt-6 sm:px-6 lg:pb-16 lg:pt-10">
-      <nav className="mb-3 text-sm text-gray-400">
+    <div className="calc-print mx-auto max-w-6xl px-4 pb-32 pt-6 sm:px-6 lg:pb-16 lg:pt-10">
+      <PrintNote />
+      <nav className="mb-3 text-sm text-gray-400 print:hidden">
         <Link href="/calculator" className="hover:text-brand-700">
           계산기
         </Link>
         <span className="mx-1.5">›</span>
         <span className="text-gray-700">{title}</span>
       </nav>
-      <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{title}</h1>
+      {/* 인쇄·PDF: 입력값·결과·계산 과정·기준일을 A4로 (인쇄 규칙은 globals.css .calc-print) */}
+      <div className="flex items-start justify-between gap-3">
+        <h1 className="min-w-0 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{title}</h1>
+        <PrintButton fileName={title} className="mt-0.5 h-8 sm:mt-1" />
+      </div>
       <p className="mt-1.5 text-[15px] text-gray-500">{lead}</p>
       <p className="mt-1 text-xs text-gray-400">{asOf}</p>
 
@@ -83,7 +89,7 @@ export function CalcPage({
         </section>
       </div>
 
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-gray-200 bg-white/95 px-4 py-2.5 shadow-[0_-6px_12px_-10px_rgba(0,0,0,0.3)] backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-gray-200 bg-white/95 px-4 py-2.5 shadow-[0_-6px_12px_-10px_rgba(0,0,0,0.3)] backdrop-blur lg:hidden print:hidden">
         <a href="#calc-result" className="flex items-center justify-between gap-3">
           <div className="min-w-0">{mobileBar}</div>
           <span className="shrink-0 text-sm font-medium text-brand-700">결과 보기 ↓</span>
@@ -228,7 +234,7 @@ export function DateInput({ value, onChange, ariaLabel }: { value: string; onCha
         type="button"
         aria-label="달력에서 고르기"
         onClick={() => picker.current?.showPicker?.()}
-        className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+        className="print:hidden absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700"
       >
         <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
@@ -348,7 +354,7 @@ function calcDraft(copy: string): string {
 export function ResultTools({ copyText, onReset }: { copyText: () => string; onReset: () => void }) {
   const [msg, setMsg] = useState("");
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 print:hidden">
       <button
         type="button"
         onClick={async () => {
