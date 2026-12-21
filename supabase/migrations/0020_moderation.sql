@@ -69,7 +69,7 @@ as $$
        and (s.until is null or s.until > now())
   );
 $$;
-revoke all on function public.is_write_banned() from public;
+revoke all on function public.is_write_banned() from public, anon;
 grant execute on function public.is_write_banned() to authenticated;
 
 -- 가리기 ------------------------------------------------------------------------
@@ -213,6 +213,7 @@ begin
   return new;
 end;
 $$;
+revoke all on function public.on_report_insert() from public, anon, authenticated;
 drop trigger if exists reports_before_insert on public.reports;
 create trigger reports_before_insert before insert on public.reports
   for each row execute function public.on_report_insert();
@@ -329,7 +330,7 @@ begin
   end if;
 end;
 $$;
-revoke all on function public.admin_guard() from public;
+revoke all on function public.admin_guard() from public, anon, authenticated;
 
 -- 열려 있는 신고를 처리됨으로 바꾸고 신고한 회원에게 알린다(안에서만 씀)
 create or replace function public.mod_close_reports(p_post bigint, p_comment bigint, p_status text, p_subject text, p_detail text)
@@ -346,7 +347,8 @@ begin
    where r.status = 'open' and r.post_id = p_post and r.comment_id is not distinct from p_comment;
 end;
 $$;
-revoke all on function public.mod_close_reports(bigint, bigint, text, text, text) from public;
+-- Supabase 는 새 함수의 실행 권한을 anon·authenticated 에게도 따로 주므로 public 과 함께 거둔다
+revoke all on function public.mod_close_reports(bigint, bigint, text, text, text) from public, anon, authenticated;
 
 -- 글·댓글 가리기(임시조치). p_comment 가 null 이면 글.
 create or replace function public.admin_hide(p_post bigint, p_comment bigint, p_reason text)
@@ -539,13 +541,13 @@ begin
 end;
 $$;
 
-revoke all on function public.admin_hide(bigint, bigint, text) from public;
-revoke all on function public.admin_restore(bigint, bigint) from public;
-revoke all on function public.admin_delete(bigint, bigint, text) from public;
-revoke all on function public.admin_dismiss_reports(bigint, bigint) from public;
-revoke all on function public.admin_sanction(uuid, text, int, text) from public;
-revoke all on function public.admin_lift(bigint) from public;
-revoke all on function public.admin_members(text, int) from public;
+revoke all on function public.admin_hide(bigint, bigint, text) from public, anon, authenticated;
+revoke all on function public.admin_restore(bigint, bigint) from public, anon, authenticated;
+revoke all on function public.admin_delete(bigint, bigint, text) from public, anon, authenticated;
+revoke all on function public.admin_dismiss_reports(bigint, bigint) from public, anon, authenticated;
+revoke all on function public.admin_sanction(uuid, text, int, text) from public, anon, authenticated;
+revoke all on function public.admin_lift(bigint) from public, anon, authenticated;
+revoke all on function public.admin_members(text, int) from public, anon, authenticated;
 grant execute on function public.admin_hide(bigint, bigint, text) to authenticated;
 grant execute on function public.admin_restore(bigint, bigint) to authenticated;
 grant execute on function public.admin_delete(bigint, bigint, text) to authenticated;
