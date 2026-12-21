@@ -57,8 +57,9 @@ assert.equal(holdingRestartOn("2022-05-10"), false);
 type HR = Parameters<typeof holdingRestart>[0];
 const hr = (saleDate: string, date?: string, kind: NonNullable<HR["lastDisposal"]>["kind"] = "taxedSale", tempTwoNewAcqDate?: string) => {
   const r = holdingRestart({ saleDate, lastDisposal: date ? { date, kind } : undefined, tempTwoNewAcqDate });
-  return r.restart ? r.startDate : false;
+  return r.restart === true ? r.startDate : r.restart;
 };
+const caution = (o: HR) => Boolean(holdingRestart(o).caution);
 assert.equal(hr("2021-06-01"), false);
 assert.equal(hr("2021-01-20", "2020-03-15"), false); // 재산세제과-1132
 assert.equal(hr("2022-03-01", "2021-05-09"), "2021-05-09"); // 재산세제과-194 쟁점5, 재산세제과-35
@@ -77,7 +78,18 @@ assert.equal(hr("2022-02-15", "2020-01-15", "taxedSale", "2021-06-15"), false); 
 assert.equal(hr("2022-03-01", "2021-11-10", "exemptSale", "2021-11-23"), false); // 서면-2021-부동산-7660
 assert.equal(hr("2021-12-24", "2021-08-15", "exemptSale", "2019-11-27"), false); // 사전-2021-법령해석재산-1805
 assert.equal(hr("2021-12-15", "2021-02-15", "specialHouse"), false); // 재산세제과-895 사례2(상속주택)
-assert.equal(hr("2021-12-15", "2021-05-15", "specialHouse"), false); // 재산세제과-678
+assert.equal(hr("2021-09-10", "2021-08-31", "specialHouse"), false); // 조심 2022서5805(장기임대주택 먼저 양도)
+assert.equal(hr("2021-12-02", "2021-04-29", "tempTwoNewHouseSold"), "check"); // 재산세제과-678 대 조심 2023광10149
+assert.equal(hr("2021-11-10", "2021-06-01", "taxedSale"), "2021-06-01"); // 조심 2025전0555(요건 못 갖춘 상속주택)
+assert.equal(hr("2021-10-29", "2021-08-20", "taxedSale", "2020-11-30"), false); // 조심 2023구6875 사실관계, 회신일 전 양도
+assert.equal(hr("2021-06-22", "2021-03-19", "taxedSale", "2021-03-05"), "2021-03-19"); // 조심 2025부3723
+assert.equal(hr("2022-04-01", "2021-05-10", "taxedSale", "2019-04-11"), "2021-05-10"); // 조심 2023부0132
+assert.equal(hr("2022-04-04", "2021-05-28", "taxedSale", "2020-02-27"), "2021-05-28"); // 조심 2023서3434
+assert.equal(hr("2021-11-26", "2021-01-13", "taxedSale", "2019-04-19"), "2021-01-13"); // 대법원 2024두55426 사실관계
+// 3주택이었다가 2주택이 된 경우에는 대법원 판결 경고가 붙는다
+assert.equal(caution({ saleDate: "2021-11-26", lastDisposal: { date: "2021-01-13", kind: "taxedSale" }, tempTwoNewAcqDate: "2019-04-19" }), true);
+assert.equal(caution({ saleDate: "2021-10-29", lastDisposal: { date: "2021-08-20", kind: "taxedSale" }, tempTwoNewAcqDate: "2020-11-30" }), true);
+assert.equal(caution({ saleDate: "2022-03-01", lastDisposal: { date: "2021-05-09", kind: "taxedSale" } }), false);
 assert.equal(hr("2021-07-16", "2021-07-05", "demolition", "2020-10-15"), false); // 사전-2021-법령해석재산-1098
 assert.equal(hr("2022-01-15", "2021-06-01", "spouseGiftThenDivorce"), false); // 재산세제과-863
 
