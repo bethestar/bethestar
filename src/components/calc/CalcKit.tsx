@@ -355,7 +355,7 @@ function calcDraft(copy: string): string {
 export function ResultTools({ copyText, onReset }: { copyText: () => string; onReset: () => void }) {
   const [msg, setMsg] = useState("");
   return (
-    <div className="flex flex-wrap items-center gap-2 print:hidden">
+    <div data-result-tools className="flex flex-wrap items-center gap-2 print:hidden">
       <button
         type="button"
         onClick={async () => {
