@@ -53,7 +53,7 @@ export default function AptTradesSection({ pnu, complex, unitArea, className = "
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-3 py-3 text-left sm:px-4 hover:border-gray-300 print:rounded-none"
+        className="flex w-full items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-2 py-3 text-left sm:px-4 hover:border-gray-300 print:rounded-none"
       >
         <span className="min-w-0">
           <span className="text-[15px] font-bold text-gray-900">실거래가</span>
