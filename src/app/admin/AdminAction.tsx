@@ -37,14 +37,15 @@ export default function AdminAction({
   sanctionId?: string;
   tone?: "plain" | "danger" | "strong";
 }) {
-  const [open, setOpen] = useState(false);
+  // 연 시각. 그 뒤에 조치가 끝나면(state.at) 창은 닫힌 것으로 본다
+  const [openedAt, setOpenedAt] = useState(0);
+  const setOpen = (v: boolean) => setOpenedAt(v ? Date.now() : 0);
   const router = useRouter();
   const [state, action, pending] = useActionState<AdminState, FormData>(adminAct, {});
   useEffect(() => {
-    if (!state.at) return;
-    setOpen(false);
-    router.refresh();
+    if (state.at) router.refresh();
   }, [state.at, router]);
+  const open = openedAt > 0 && !(state.at && state.at >= openedAt);
   const t = TEXT[op];
   const cls =
     tone === "strong"
