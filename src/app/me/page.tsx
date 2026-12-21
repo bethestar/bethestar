@@ -4,6 +4,7 @@ import { getMe } from "@/lib/supabase/server";
 import { signOut } from "@/app/auth/actions";
 import ProfileInfo from "./ProfileInfo";
 import DeleteAccount from "./DeleteAccount";
+import { isAdmin } from "@/lib/moderation";
 
 export const metadata = { title: "내 정보 | 세무인" };
 
@@ -11,11 +12,14 @@ const MENU = [
   { href: "/me/posts", label: "내가 쓴 글·댓글" },
   { href: "/me/notifications", label: "알림" },
   { href: "/me/bookmarks", label: "즐겨찾기·메모 (법령·판례)" },
+  { href: "/me/blocks", label: "차단한 회원" },
 ];
 
 export default async function MePage() {
   const me = await getMe();
   if (!me) redirect("/login?next=/me");
+  // 운영자 계정에만 운영자 화면 줄을 보인다(DB 0020 admins)
+  const menu = (await isAdmin()) ? [...MENU, { href: "/admin", label: "운영자 화면" }] : MENU;
   const login = me.provider === "kakao" ? "카카오" : me.email ? `이메일 · ${me.email}` : "이메일";
   return (
     <div className="mx-auto w-full max-w-lg px-4 py-10">
@@ -31,7 +35,7 @@ export default async function MePage() {
       </div>
 
       <ul className="mt-8 divide-y divide-gray-100 rounded-xl border border-gray-200">
-        {MENU.map((m) => (
+        {menu.map((m) => (
           <li key={m.href}>
             <Link href={m.href} className="flex h-14 items-center justify-between px-4 text-[15px] text-gray-900 hover:bg-gray-50">
               {m.label}
