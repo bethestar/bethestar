@@ -7,6 +7,7 @@ import { communityCategories } from "@/lib/menuData";
 import { QNA_TAGS, SEMUSA_BOARD } from "@/lib/community";
 import { refRows } from "@/lib/communityRefs";
 import { checkRuleRefs, getRefFinder } from "@/lib/communityLawCatalog";
+import { getMyWriteBan } from "@/lib/moderation";
 
 export interface FormState {
   error?: string;
@@ -52,6 +53,13 @@ async function syncRefs(supabase: Supa, boardId: string, postId: number, comment
   }
 }
 
+/** DB가 쓰기를 거절했을 때(42501): 글쓰기 제한 중이면 그 안내 문구, 아니면 null (DB 0020) */
+async function banMessage(code: string | undefined, userId: string): Promise<string | null> {
+  if (code !== "42501") return null;
+  const ban = await getMyWriteBan(userId);
+  return ban ? `글쓰기가 제한되어 있어요 (${ban.untilText}). 사유는 알림에서 볼 수 있어요.` : null;
+}
+
 function requireAgreed(user: { user_metadata?: Record<string, unknown> }, back: string) {
   if (!user.user_metadata?.terms_agreed_at) redirect(`/agree?next=${encodeURIComponent(back)}`);
 }
@@ -78,6 +86,8 @@ export async function createPost(_prev: FormState, form: FormData): Promise<Form
     .select("id")
     .single();
   if (error || !data) {
+    const banned = await banMessage(error?.code, user.id);
+    if (banned) return { error: banned };
     // 세무사 전용 게시판은 DB 규칙(0010)이 세무사가 아닌 회원의 글을 거절한다(42501)
     if (boardId === SEMUSA_BOARD && error?.code === "42501") return { error: "세무사 회원만 글을 쓸 수 있어요." };
     return { error: "글을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
@@ -108,6 +118,8 @@ export async function addComment(_prev: FormState, form: FormData): Promise<Form
   const { data: added, error } = await supabase.from("comments").insert(row).select("id").single();
   if (error || !added) {
     if (error) console.error("[community] comment insert failed:", error.code, error.message);
+    const banned = await banMessage(error?.code, user.id);
+    if (banned) return { error: banned };
     return { error: parentRaw ? "답글을 저장하지 못했어요." : "댓글을 저장하지 못했어요." };
   }
   await syncRefs(supabase, boardId, Number(postId), Number(added.id), body);
@@ -171,7 +183,9 @@ export async function updatePost(_prev: FormState, form: FormData): Promise<Form
     .select("id");
   if (error || !data?.length) {
     if (error) console.error("[community] post update failed:", error.code, error.message);
-    return { error: "글을 고치지 못했어요." };
+    // 글쓰기 제한 중이거나 가려진 글이면 DB가 고친 줄 0개로 돌려준다(0020)
+    const ban = await getMyWriteBan(user.id);
+    return { error: ban ? `글쓰기가 제한되어 있어요 (${ban.untilText}).` : "글을 고치지 못했어요." };
   }
   await syncRefs(supabase, boardId, Number(postId), null, body);
   revalidatePath("/community", "layout");

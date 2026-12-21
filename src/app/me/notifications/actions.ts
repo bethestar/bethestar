@@ -8,5 +8,10 @@ export async function markAllRead() {
   if (!supabase) return;
   const { data } = await supabase.auth.getUser();
   if (!data.user) return;
-  await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", data.user.id).is("read_at", null);
+  const now = new Date().toISOString();
+  // 운영 알림(0020 mod_notices)도 함께 읽음으로. 표가 아직 없으면 그쪽만 실패하고 넘어간다
+  await Promise.all([
+    supabase.from("notifications").update({ read_at: now }).eq("user_id", data.user.id).is("read_at", null),
+    supabase.from("mod_notices").update({ read_at: now }).eq("user_id", data.user.id).is("read_at", null),
+  ]);
 }

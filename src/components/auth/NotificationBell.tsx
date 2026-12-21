@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 
 /**
  * 상단 종 아이콘: 로그인했을 때만 보이고, 안 읽은 알림 수를 빨간 숫자로 보인다.
- * 안 읽은 수 = 댓글·답글 알림 + 새로 바뀐 지켜보는 거래처 수.
+ * 안 읽은 수 = 댓글·답글 알림 + 새로 바뀐 지켜보는 거래처 수 + 운영 알림(신고 결과·가려짐·이용 제한).
  * 화면을 옮길 때, 창으로 돌아올 때, 알림을 읽었을 때("semuin:notifications"), 1분마다 다시 센다.
  */
 export default function NotificationBell({ className = "" }: { className?: string }) {
@@ -23,11 +23,13 @@ export default function NotificationBell({ className = "" }: { className?: strin
       const uid = data.session?.user.id;
       if (!uid) return alive && setState({ signedIn: false, unread: 0 });
       // 안 읽은 댓글·답글 알림 + 새로 바뀐 지켜보는 거래처(0019_biz_watch, 표가 없거나 실패하면 0으로 셈)
-      const [n, w] = await Promise.all([
+      // 운영 알림(0020_moderation mod_notices)도 같은 방식으로 더한다
+      const [n, w, m] = await Promise.all([
         supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", uid).is("read_at", null),
         supabase.from("biz_watch").select("id", { count: "exact", head: true }).eq("user_id", uid).eq("unseen", true),
+        supabase.from("mod_notices").select("id", { count: "exact", head: true }).eq("user_id", uid).is("read_at", null),
       ]);
-      const unread = (n.error ? 0 : (n.count ?? 0)) + (w.error ? 0 : (w.count ?? 0));
+      const unread = (n.error ? 0 : (n.count ?? 0)) + (w.error ? 0 : (w.count ?? 0)) + (m.error ? 0 : (m.count ?? 0));
       if (alive) setState({ signedIn: true, unread });
     };
     load();

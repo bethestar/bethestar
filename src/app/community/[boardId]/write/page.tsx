@@ -10,6 +10,8 @@ import WriteForm from "./WriteForm";
 import { getLawCatalog } from "@/lib/communityLawCatalog";
 import { normalizeCaseNo, refInsertText, ruleNoFromAnchor } from "@/lib/communityRefs";
 import { getExecStandards, getTaxRules } from "@/lib/taxRules";
+import { getMyWriteBan } from "@/lib/moderation";
+import { WriteBanNote } from "@/components/community/ModNotes";
 
 /**
  * 통칙·집행기준·판례 화면 "이 …으로 질문하기": ?ask=bsc|exe:<메뉴>:<앵커> 또는 ?ask=case:<사건번호>
@@ -61,6 +63,18 @@ export default async function WritePage({
         <p className="text-sm text-gray-500">{board.label}</p>
         <h1 className="mt-1 text-2xl font-extrabold text-gray-900">글쓰기</h1>
         <MembersGate kind="semusa" next={`/community/${board.id}/write`} signedIn />
+      </div>
+    );
+  }
+
+  // 글쓰기 제한 중이면 쓰기 칸 대신 사유·기간 안내 (이용약관 제11조, DB 0020)
+  const ban = me ? await getMyWriteBan(me.id) : null;
+  if (ban) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 pb-16 pt-6 sm:px-6">
+        <p className="text-sm text-gray-500">{board.label}</p>
+        <h1 className="mt-1 text-2xl font-extrabold text-gray-900">글쓰기</h1>
+        <div className="mt-6"><WriteBanNote ban={ban} /></div>
       </div>
     );
   }

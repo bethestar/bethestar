@@ -18,6 +18,13 @@ export interface Post {
   answer?: AnswerState;
 }
 
+/** 운영자가 가린 글·댓글의 원래 내용과 사유(글쓴이 본인과 운영자만 받는다) */
+export interface HiddenOriginal {
+  title?: string;
+  body: string;
+  reason: string;
+}
+
 export interface PostDetail extends Post {
   body: string;
   /** 로그아웃이라 본문을 받지 못함(글 내용은 회원만) */
@@ -25,6 +32,8 @@ export interface PostDetail extends Post {
   authorId: string;
   createdAtIso: string;
   edited?: boolean;
+  /** 운영 정책에 따라 가려진 글(제목·본문은 안내 문구로 바뀌어 온다) */
+  hidden?: boolean;
 }
 
 export interface Comment {
@@ -40,6 +49,8 @@ export interface Comment {
   deleted?: boolean;
   /** 고친 적 있음 */
   edited?: boolean;
+  /** 운영 정책에 따라 가려진 댓글(본문은 안내 문구로 바뀌어 온다) */
+  hidden?: boolean;
   /** 본문 속 근거 조문·사건번호 (서버에서 찾아 넣는다) */
   refs?: CommunityRef[];
 }
@@ -78,3 +89,16 @@ export const ANSWER_LABEL: Record<AnswerState, string> = {
   accepted: "답변 채택",
 };
 
+
+/** 신고 사유(이용약관 제8조 항목과 맞춘다). DB reports.reason 값과 같아야 한다 */
+export const REPORT_REASONS = [
+  { id: "privacy", label: "개인정보·업무상 비밀 노출" },
+  { id: "rights", label: "명예훼손·권리 침해" },
+  { id: "abuse", label: "욕설·음란·혐오 표현" },
+  { id: "ad", label: "광고·홍보" },
+  { id: "other", label: "기타" },
+] as const;
+export const REPORT_REASON_LABEL: Record<string, string> = Object.fromEntries(REPORT_REASONS.map((r) => [r.id, r.label]));
+
+/** 운영 문의 메일(이용약관·처리방침의 문의처와 같다) */
+export const CONTACT_EMAIL = "semuin.help@gmail.com";
