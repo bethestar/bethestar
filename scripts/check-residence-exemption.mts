@@ -53,19 +53,33 @@ assert.equal(holdingRestartOn("2021-01-01"), true);
 assert.equal(holdingRestartOn("2022-05-09"), true);
 assert.equal(holdingRestartOn("2022-05-10"), false);
 
-// 재기산 판정 (기획재정부 재산세제과-1132·953·35 사례)
-const hr = (o: Parameters<typeof holdingRestart>[0]) => holdingRestart(o);
-assert.equal(hr({ saleDate: "2021-01-20", lastOtherDisposalDate: "2020-03-15" }).restart, false); // 1132
-assert.equal(hr({ saleDate: "2021-06-01" }).restart, false);
-assert.deepEqual(
-  (({ restart, startDate }) => ({ restart, startDate }))(hr({ saleDate: "2022-03-01", lastOtherDisposalDate: "2021-05-09" })),
-  { restart: true, startDate: "2021-05-09" },
-);
-assert.equal(hr({ saleDate: "2023-06-01", lastOtherDisposalDate: "2021-05-09" }).restart, false); // 2022.5.10. 이후 양도
-assert.equal(hr({ saleDate: "2021-04-01", lastOtherDisposalDate: "2020-12-01", tempTwoNewAcqDate: "2020-10-01" }).restart, false); // 953 사례1
-assert.equal(hr({ saleDate: "2021-04-01", lastOtherDisposalDate: "2021-03-01", tempTwoNewAcqDate: "2020-10-01" }).restart, false); // 953 사례2, 회신일 전 양도
-assert.equal(hr({ saleDate: "2021-11-02", lastOtherDisposalDate: "2021-03-01", tempTwoNewAcqDate: "2020-10-01" }).restart, true); // 953 사례2
-assert.equal(hr({ saleDate: "2021-04-01", lastOtherDisposalDate: "2021-03-01", tempTwoNewAcqDate: "2021-02-01" }).restart, true); // 953 사례3
+// 재기산 판정: 회신의 실제 사실관계로 대조
+type HR = Parameters<typeof holdingRestart>[0];
+const hr = (saleDate: string, date?: string, kind: NonNullable<HR["lastDisposal"]>["kind"] = "taxedSale", tempTwoNewAcqDate?: string) => {
+  const r = holdingRestart({ saleDate, lastDisposal: date ? { date, kind } : undefined, tempTwoNewAcqDate });
+  return r.restart ? r.startDate : false;
+};
+assert.equal(hr("2021-06-01"), false);
+assert.equal(hr("2021-01-20", "2020-03-15"), false); // 재산세제과-1132
+assert.equal(hr("2022-03-01", "2021-05-09"), "2021-05-09"); // 재산세제과-194 쟁점5, 재산세제과-35
+assert.equal(hr("2023-06-01", "2021-05-09"), false); // 2022.5.10. 이후 양도
+assert.equal(hr("2022-04-15", "2022-03-15"), "2022-03-15"); // 서면-2021-법령해석재산-0565(입주권 양도)
+assert.equal(hr("2021-09-17", "2021-05-26", "gift"), "2021-05-26"); // 조세정책과-1225
+assert.equal(hr("2021-06-01", "2021-02-01", "gift"), false); // 2021.2.17. 전 증여
+assert.equal(hr("2021-04-01", "2020-12-01", "taxedSale", "2020-10-01"), false); // 953 사례1
+assert.equal(hr("2021-04-01", "2021-03-01", "taxedSale", "2020-10-01"), false); // 953 사례2, 회신일 전 양도
+assert.equal(hr("2021-04-15", "2021-02-15", "taxedSale", "2020-07-15"), false); // 사전-2021-법령해석재산-0246
+assert.equal(hr("2021-11-22", "2021-04-15", "taxedSale", "2019-02-15"), "2021-04-15"); // 서면-2022-부동산-5347
+assert.equal(hr("2021-11-30", "2021-09-17", "gift", "2020-04-17"), "2021-09-17"); // 사전-2021-법령해석재산-1480
+assert.equal(hr("2021-04-01", "2021-03-01", "taxedSale", "2021-02-01"), "2021-03-01"); // 953 사례3
+assert.equal(hr("2021-01-07", "2020-04-20", "taxedSale", "2020-04-20"), false); // 사전-2021-법령해석재산-0065
+assert.equal(hr("2022-02-15", "2020-01-15", "taxedSale", "2021-06-15"), false); // 사전-2021-법령해석재산-1427
+assert.equal(hr("2022-03-01", "2021-11-10", "exemptSale", "2021-11-23"), false); // 서면-2021-부동산-7660
+assert.equal(hr("2021-12-24", "2021-08-15", "exemptSale", "2019-11-27"), false); // 사전-2021-법령해석재산-1805
+assert.equal(hr("2021-12-15", "2021-02-15", "specialHouse"), false); // 재산세제과-895 사례2(상속주택)
+assert.equal(hr("2021-12-15", "2021-05-15", "specialHouse"), false); // 재산세제과-678
+assert.equal(hr("2021-07-16", "2021-07-05", "demolition", "2020-10-15"), false); // 사전-2021-법령해석재산-1098
+assert.equal(hr("2022-01-15", "2021-06-01", "spouseGiftThenDivorce"), false); // 재산세제과-863
 
 // 일시적 2주택 처분기한
 const t = (saleDate: string, newAcqDate: string, bothAdjusted = true, newContractDate?: string) => {
