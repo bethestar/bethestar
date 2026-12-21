@@ -238,6 +238,10 @@ body {
   .calc-print [aria-pressed="true"] * {
     color: #111 !important;
   }
+  /* 계산 과정 목록(몇 줄)은 쪽 사이에서 쪼개지 않는다 */
+  .calc-print ol {
+    break-inside: avoid;
+  }
   /* 접어 둔 근거 상자는 제목 한 줄만 남아 쪽을 늘리므로 뺀다(펼쳐 둔 것은 그대로 인쇄) */
   .calc-print details:not([open]) {
     display: none !important;

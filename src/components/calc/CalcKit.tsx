@@ -74,13 +74,14 @@ export function CalcPage({
         <span className="mx-1.5">›</span>
         <span className="text-gray-700">{title}</span>
       </nav>
-      {/* 인쇄·PDF: 입력값·결과·계산 과정·기준일을 A4로 (인쇄 규칙은 globals.css .calc-print) */}
-      <div className="flex items-start justify-between gap-3">
-        <h1 className="min-w-0 text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">{title}</h1>
-        <PrintButton fileName={title} className="mt-0.5 h-8 sm:mt-1" />
+      {/* 인쇄·PDF: 입력값·결과·계산 과정·기준일을 A4로 (인쇄 규칙은 globals.css .calc-print).
+          PC는 제목 오른쪽, 폰은 제목이 두 줄로 꺾이지 않게 기준일 줄 오른쪽에 둔다(버튼은 하나) */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3">
+        <h1 className="col-span-2 text-2xl font-bold tracking-tight text-gray-900 sm:col-span-1 sm:text-3xl">{title}</h1>
+        <PrintButton fileName={title} className="col-start-2 row-start-3 h-8 self-center sm:row-start-1 sm:mt-1 sm:self-start" />
+        <p className="col-span-2 mt-1.5 text-[15px] text-gray-500">{lead}</p>
+        <p className="col-start-1 row-start-3 mt-1 self-center text-xs text-gray-400 sm:col-span-2">{asOf}</p>
       </div>
-      <p className="mt-1.5 text-[15px] text-gray-500">{lead}</p>
-      <p className="mt-1 text-xs text-gray-400">{asOf}</p>
 
       <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
         <div className="min-w-0 space-y-4">{inputs}</div>
