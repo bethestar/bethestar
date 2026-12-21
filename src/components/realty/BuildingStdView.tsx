@@ -68,7 +68,7 @@ const histUseOptions = (h: HistYear) => [ACCESSORY_OPTION, ...h.uses.map((u) => 
 const HIST_FROM = `${HIST_FROM_YEAR}-01-01`;
 
 type LotLand = { pnu: string; label: string; area: number | null; pricePerM2: number | null; year: number | null };
-type Loaded = { address: string; buildings: BuildingInfo[]; buildingsMessage: string; floors: FloorInfo[]; floorsMessage: string; lots: LotLand[]; source: DataSource; message: string };
+type Loaded = { address: string; buildings: BuildingInfo[]; buildingsMessage: string; buildingsFailed: boolean; floors: FloorInfo[]; floorsMessage: string; lots: LotLand[]; source: DataSource; message: string };
 
 /** /realty/std?pnu=…&tax=transfer|gift&date=YYYY-MM-DD */
 export default function BuildingStdView() {
@@ -105,7 +105,7 @@ export default function BuildingStdView() {
       const lands = await Promise.all(lotRows.map((l) => loadOne(l.pnu, date).catch(() => null)));
       const lots: LotLand[] = lotRows.map((l, i) => ({ ...l, area: lands[i]?.area ?? null, pricePerM2: lands[i]?.pricePerM2 ?? null, year: lands[i]?.year ?? null }));
       const source: DataSource = b.buildings.source === "error" || ledger.source === "error" ? "error" : b.buildings.source === "demo" || ledger.source === "demo" ? "demo" : "live";
-      if (alive) setState({ key, data: { address, buildings: b.buildings.data, buildingsMessage: b.buildings.message ?? "", floors: b.floors?.data ?? [], floorsMessage: b.floors?.source === "error" ? (b.floors.message ?? "조회 실패") : "", lots, source, message: b.buildings.message ?? ledger.message ?? "" } });
+      if (alive) setState({ key, data: { address, buildings: b.buildings.data, buildingsMessage: b.buildings.message ?? "", buildingsFailed: b.buildings.source === "error", floors: b.floors?.data ?? [], floorsMessage: b.floors?.source === "error" ? (b.floors.message ?? "조회 실패") : "", lots, source, message: b.buildings.message ?? ledger.message ?? "" } });
     })();
     return () => {
       alive = false;
@@ -195,7 +195,9 @@ export default function BuildingStdView() {
         ) : d.buildings.length === 0 ? (
           <div className="mt-5">
             <p className="text-sm text-gray-600">
-              이 필지에서 건축물대장을 찾지 못했습니다{d.buildingsMessage ? ` (${d.buildingsMessage})` : ""}. 대장이 없는 건물(무허가 등)은 아래에 값을 직접 넣어 계산하세요.
+              {d.buildingsFailed
+                ? `건축물대장을 불러오지 못했습니다${d.buildingsMessage ? ` (${d.buildingsMessage})` : ""}. 건물이 없다는 뜻이 아닙니다. 잠시 뒤 다시 열거나, 아래에 값을 직접 넣어 계산하세요.`
+                : "이 필지에서 건축물대장을 찾지 못했습니다. 대장이 없는 건물(무허가 등)은 아래에 값을 직접 넣어 계산하세요."}
             </p>
             <Calculator key={`${key}|none|${tax}`} tax={tax} building={null} floors={[]} lots={d.lots} ctx={{ address: d.address, date, demo: d.source === "demo" }} hist={h} />
           </div>

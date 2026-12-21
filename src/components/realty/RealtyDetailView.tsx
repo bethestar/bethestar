@@ -193,9 +193,9 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
           <AptTradesSection pnu={pnu} complex={typeof d.rows[0]?.complex === "string" ? d.rows[0].complex : ""} unitArea={typeof d.rows[0]?.area === "number" ? d.rows[0].area : null} />
         )}
 
-        {kind !== "land" && (hasRows || d.lots.length > 0 || d.buildings.length > 0) && (
+        {kind !== "land" && (
           <div className="mt-6">
-            <BuildingSection pnu={pnu} address={d.address} buildings={d.buildings} buildingsMessage={d.buildingsMessage} recap={d.recap} lots={d.lots} lotsMessage={d.lotsMessage} asOf={asOf} limit={5} />
+            <BuildingSection pnu={pnu} address={d.address} buildings={d.buildings} buildingsMessage={d.buildingsMessage} buildingsFailed={d.buildingsFailed} recap={d.recap} lots={d.lots} lotsMessage={d.lotsMessage} asOf={asOf} limit={5} />
           </div>
         )}
         <p className="mt-6 text-xs text-gray-400">출처: {KIND_SOURCE[kind]}</p>

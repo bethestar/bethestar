@@ -162,7 +162,7 @@ export default function RealtyUnifiedView() {
       {/* 건축물대장이 비었거나 조회에 실패해도 칸은 남겨 그 사실을 보인다(전에는 칸 전체가 숨어 "건물 정보가 사라진" 것처럼 보였다) */}
       <section className="mt-4 rounded-xl border border-gray-200 bg-white p-2 sm:p-5">
         {/* 나머지 건물·필지는 그 자리에서 펼친다(상세 화면으로 가면 기준일이 빠진다) */}
-        <BuildingSection pnu={pnu} address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} recap={house.recap} lots={house.lots} lotsMessage={house.lotsMessage} asOf={asOf} limit={5} />
+        <BuildingSection pnu={pnu} address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} buildingsFailed={house.buildingsFailed} recap={house.recap} lots={house.lots} lotsMessage={house.lotsMessage} asOf={asOf} limit={5} />
       </section>
 
       <TransferRatesCard

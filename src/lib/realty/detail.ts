@@ -71,6 +71,8 @@ export interface Detail {
   /** 건물 정보(건축물대장 표제부). 토지 화면에는 없다. */
   buildings: BuildingInfo[];
   buildingsMessage: string;
+  /** 건축물대장(표제부) 조회 자체가 실패했다. 이때 빈 목록은 "건물 없음"이 아니다 */
+  buildingsFailed: boolean;
   /** 총괄표제부(여러 동 단지 전체). 없으면 null */
   recap: BuildingRecap | null;
   source: DataSource;
@@ -177,6 +179,7 @@ export async function loadDetail(kind: Kind, pnu: string, opt: LoadOpt = {}): Pr
     lotsMessage: "",
     buildings: [],
     buildingsMessage: "",
+    buildingsFailed: false,
     recap: null,
     source: "live",
     message: "",
@@ -207,6 +210,7 @@ export async function loadDetail(kind: Kind, pnu: string, opt: LoadOpt = {}): Pr
     lotsMessage: lots.source === "live" ? "" : (lots.message ?? ""),
     buildings: buildings.data,
     buildingsMessage: buildings.source === "live" ? "" : (buildings.message ?? ""),
+    buildingsFailed: buildings.source === "error",
     recap: recap?.data ?? null,
   };
 }
