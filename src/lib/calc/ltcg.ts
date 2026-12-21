@@ -1,0 +1,306 @@
+/**
+ * 양도소득세 계산 엔진 1단계 — 과세되는 토지·건물·주택 1건 (화면 없음, 계산만)
+ *
+ * 다루는 것: 매매로 취득한 자산의 실지거래가액·매매사례가액·감정가액·환산취득가액, 필요경비, 공동소유(지분),
+ *   장기보유특별공제 표 1, 단기 보유 세율, 미등기, 신축·증축 건물 가산세, 지방소득세.
+ * 다루지 않는 것(결과 cautions 에 알림): 1세대 1주택 비과세·고가주택, 분양권·조합원입주권, 다주택 중과·비사업용 토지,
+ *   상속·증여 취득, 이월과세, 감면, 같은 해 여러 건 합산, 토지와 건물의 취득일이 다른 경우, 신고·납부 가산세.
+ *
+ * 근거(2026-12-22 국가법령정보센터 연혁본·부칙 확인, 양도일 2017.1.1.~2026.12.31.)
+ * - 소득세법 제97조①: 취득가액은 실지거래가액, 확인할 수 없을 때만 매매사례가액·감정가액·환산취득가액을 순서대로.
+ * - 제97조②1호: 실지거래가액이면 + 자본적지출액 + 양도비.
+ * - 제97조②2호: 그 밖에는 + 개산공제(시행령 제163조⑥). 단서: 환산취득가액일 때 (환산취득가액 + 개산공제)가
+ *   (자본적지출액 + 양도비)보다 적으면 뒤의 금액을 필요경비로 할 수 있다.
+ *   집행기준 97-163-2는 매매사례가액·감정가액도 같다고 적었지만 법 단서는 환산취득가액만 적고 있어 법 문언을 따른다.
+ * - 제97조③: 사업소득 필요경비에 넣은 감가상각비는 취득가액에서 뺀다(집행기준 97-163-1: 환산가액 등도 같음).
+ * - 시행령 제163조⑥: 토지·건물·주택 취득 당시 기준시가 × 3%(미등기 0.3%).
+ * - 시행령 제176조의2②2호: 환산취득가액 = 양도 당시 실지거래가액 × 취득 당시 기준시가 ÷ 양도 당시 기준시가.
+ * - 제95조②·④, 제103조①(연 250만원, 미등기 제외), 제104조①(둘 이상이면 큰 세액)·③.
+ * - 보유기간은 취득일을 넣어(초일 산입) 센다: 재산46014-205(2002.12.18., 제95조·제104조 보유기간),
+ *   서면4팀-2482(2006.7.27., 장기보유특별공제), 국심1994경6005(1995.7.7.: 1990.1.10. 취득 → 1년 만료일 1991.1.9.).
+ * - 제114조의2: 신축·증축(바닥면적 합계 85㎡ 초과) 건물을 5년 안에 팔고 감정가액·환산취득가액을 쓰면 건물분의 5%.
+ *   2018.1.1. 이후 양도분은 신축·환산가액만(법률 제15225호), 2020.1.1. 이후 양도분부터 증축·감정가액도(제16834호).
+ *   2020.1.1. 전에 계약하고 계약금을 받았으면 종전 규정(제16834호 부칙 제20조). 산출세액이 없어도 붙는다(②).
+ * - 지방세법 제103조의3①(국세 세율의 1/10), 제103조의9②(건물분 0.5%). 2023년 세율은 2023.1.1. 이후분부터(제19230호 부칙 제11조).
+ */
+import { ltdRateOn } from "../../data/tax-tables/longTermDeduction.ts";
+import { generalTransferBracketsOn, shortTermRateOn, unregisteredRateOn } from "../../data/tax-tables/transferTaxRates.ts";
+import type { Bracket } from "../../data/tax-tables/incomeTaxRates.ts";
+
+export const SALE_FROM = "2017-01-01";
+/** 2027년 이후는 소득세법 개정안(의안 2223414) 공포를 확인한 뒤 연다 */
+export const SALE_TO = "2026-12-31";
+/** 의제취득일. 이 날 전 취득은 제97조②1호나목·시행령 제176조의2④ 계산이 따로 있어 아직 받지 않는다 */
+export const DEEMED_ACQ = "1985-01-01";
+export const BASIC_DEDUCTION = 2_500_000;
+
+export type AssetKind = "land" | "building" | "house";
+export type Cost =
+  | { kind: "actual"; amount: number }
+  /** 매매사례가액·감정가액. stdAcq 는 취득 당시 기준시가(개산공제용) */
+  | { kind: "comparable" | "appraisal"; amount: number; stdAcq: number }
+  | { kind: "converted"; stdAcq: number; stdSale: number };
+
+export interface LtcgInput {
+  /** building 은 주택이 아닌 건물(딸린 토지 포함), house 는 과세되는 주택(딸린 토지 포함) */
+  asset: AssetKind;
+  acqDate: string;
+  saleDate: string;
+  /** 자산 전체 금액(지분을 나누기 전) */
+  salePrice: number;
+  cost: Cost;
+  /** 자본적지출액 */
+  capex: number;
+  /** 양도비 */
+  sellingCost: number;
+  /** 사업소득 필요경비에 넣은(넣을) 감가상각비 */
+  depreciation: number;
+  /** 내 지분. 단독이면 { num: 1, den: 1 } */
+  share: { num: number; den: number };
+  unregistered: boolean;
+  /** 같은 해 다른 양도에서 이미 쓴 기본공제 */
+  basicUsed: number;
+  /** 5년 안에 신축·증축한 건물이 있으면 */
+  newBuilding?: {
+    kind: "new" | "extension";
+    /** 신축 건물의 취득일 또는 증축일 */
+    date: string;
+    /** 감정가액·환산취득가액 가운데 그 건물분(증축은 증축분) */
+    value: number;
+    /** 증축한 바닥면적 합계가 85㎡를 넘는지 */
+    over85?: boolean;
+    /** 2020.1.1. 전에 매매계약을 하고 계약금을 받았는지 */
+    contractBefore2020?: boolean;
+  };
+}
+
+export interface RateCandidate {
+  label: string;
+  tax: number;
+}
+export interface LtcgResult {
+  holdYears: number;
+  sale: number;
+  /** 취득가액(감가상각비를 뺀 뒤, 내 지분) */
+  acquisition: number;
+  /** 개산공제 또는 자본적지출액 + 양도비 */
+  otherExpense: number;
+  /** 제97조②2호 단서로 자본적지출액 + 양도비만 필요경비로 했는지 */
+  usedActualExpense: boolean;
+  gain: number;
+  ltdRate: number;
+  ltd: number;
+  income: number;
+  basic: number;
+  taxBase: number;
+  /** 비교한 세율. 큰 세액이 산출세액 */
+  candidates: RateCandidate[];
+  rateLabel: string;
+  tax: number;
+  /** 제114조의2 가산세 */
+  penalty: number;
+  localTax: number;
+  localPenalty: number;
+  total: number;
+  steps: string[];
+  cautions: string[];
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+function validDate(d: string): boolean {
+  if (!DATE.test(d)) return false;
+  const t = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
+}
+
+/** from 의 n년 뒤 같은 날. 그 달에 그 날이 없으면 null */
+function sameDayAfter(from: string, n: number): { date: string | null; monthEnd: string } {
+  const [y, m, d] = from.split("-").map(Number);
+  const last = new Date(Date.UTC(y + n, m, 0)).getUTCDate();
+  const pre = `${y + n}-${String(m).padStart(2, "0")}-`;
+  return { date: d <= last ? pre + String(d).padStart(2, "0") : null, monthEnd: pre + last };
+}
+
+/** 취득일을 첫날로 세어 n년이 꽉 차는 날(만료일). 민법 제160조: 해당일 전날, 해당일이 없으면 그 달 말일 */
+export function holdFullDate(acq: string, n: number): string {
+  const { date, monthEnd } = sameDayAfter(acq, n);
+  if (!date) return monthEnd;
+  const t = new Date(`${date}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() - 1);
+  return t.toISOString().slice(0, 10);
+}
+
+/** 보유기간의 꽉 찬 햇수(초일 산입). 양도일이 앞서면 0 */
+export function holdYears(acq: string, sale: string): number {
+  if (sale < acq) return 0;
+  let n = Number(sale.slice(0, 4)) - Number(acq.slice(0, 4)) + 1;
+  while (n > 0 && holdFullDate(acq, n) > sale) n--;
+  return n;
+}
+
+/** a × b ÷ c, 원 미만 버림(큰 금액도 정확하게) */
+function mulDiv(a: number, b: number, c: number): number {
+  return Number((BigInt(a) * BigInt(b)) / BigInt(c));
+}
+const won = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("ko-KR")}원`;
+
+/** 누진세액 × 100. 국세는 100, 지방소득세(세율 1/10)는 1,000 으로 나눠 버린다 */
+function progressive100(brackets: Bracket[], base: number): { value: bigint; rate: number } {
+  let lower = 0;
+  for (const b of brackets) {
+    if (b.upTo === null || base <= b.upTo) return { value: BigInt(b.base) * BigInt(100) + BigInt(base - lower) * BigInt(b.rate), rate: b.rate };
+    lower = b.upTo;
+  }
+  throw new Error("세율표 끝 구간이 없음");
+}
+
+export function validateLtcg(i: LtcgInput): string[] {
+  const e: string[] = [];
+  const amount = (n: number, name: string, min = 0) => {
+    if (!Number.isSafeInteger(n) || n < min) e.push(`${name}을(를) ${min ? "0보다 큰" : "0 이상"} 원 단위 정수로 넣어 주세요.`);
+  };
+  if (!validDate(i.acqDate)) e.push("취득일을 넣어 주세요.");
+  else if (i.acqDate < DEEMED_ACQ) e.push("1985.1.1. 전에 취득한 자산은 의제취득일 계산이 따로 있어 아직 계산하지 않아요.");
+  if (!validDate(i.saleDate)) e.push("양도일을 넣어 주세요.");
+  else if (i.saleDate < SALE_FROM) e.push("2017.1.1. 전 양도는 계산하지 않아요.");
+  else if (i.saleDate > SALE_TO) e.push("2027년 이후 양도는 개정 법령 공포를 확인한 뒤 계산할 수 있어요.");
+  if (validDate(i.acqDate) && validDate(i.saleDate) && i.saleDate < i.acqDate) e.push("양도일이 취득일보다 앞서요.");
+  amount(i.salePrice, "양도가액", 1);
+  amount(i.capex, "자본적지출액");
+  amount(i.sellingCost, "양도비");
+  amount(i.depreciation, "감가상각비");
+  amount(i.basicUsed, "이미 쓴 기본공제");
+  if (i.cost.kind === "converted") {
+    amount(i.cost.stdAcq, "취득 당시 기준시가", 1);
+    amount(i.cost.stdSale, "양도 당시 기준시가", 1);
+  } else {
+    amount(i.cost.amount, "취득가액");
+    if (i.cost.kind !== "actual") amount(i.cost.stdAcq, "취득 당시 기준시가", 1);
+  }
+  const { num, den } = i.share;
+  if (!Number.isSafeInteger(num) || !Number.isSafeInteger(den) || num <= 0 || den <= 0 || num > den) e.push("지분은 0보다 크고 1 이하인 분수로 넣어 주세요.");
+  if (i.newBuilding) {
+    amount(i.newBuilding.value, "건물분 가액");
+    if (!validDate(i.newBuilding.date)) e.push("신축·증축일을 넣어 주세요.");
+    else if (validDate(i.saleDate) && i.newBuilding.date > i.saleDate) e.push("신축·증축일이 양도일보다 늦어요.");
+  }
+  return e;
+}
+
+/** 제114조의2 가산세 대상 여부와 경계일 안내 */
+function newBuildingPenalty(i: LtcgInput): { applies: boolean; caution?: string } {
+  const b = i.newBuilding;
+  if (!b || i.asset === "land" || i.saleDate < "2018-01-01") return { applies: false };
+  if (i.cost.kind !== "converted" && i.cost.kind !== "appraisal") return { applies: false };
+  const old = i.saleDate < "2020-01-01" || Boolean(b.contractBefore2020);
+  if (old && (b.kind === "extension" || i.cost.kind === "appraisal")) return { applies: false };
+  if (b.kind === "extension" && !b.over85) return { applies: false };
+  const five = sameDayAfter(b.date, 5);
+  const last = five.date ?? five.monthEnd;
+  if (i.saleDate > last) return { applies: false };
+  // 5년째 같은 날에 팔면 초일을 넣는지에 따라 갈린다. 민법 제157조(초일 불산입)로 보아 5년 안으로 처리
+  return i.saleDate === last
+    ? { applies: true, caution: "신축·증축한 날부터 딱 5년째 되는 날의 양도예요. 가산세 기간에 첫날을 넣는지 정한 회신은 확인하지 못해 가산세 대상으로 계산했어요(확실하지 않음)." }
+    : { applies: true };
+}
+
+/** 양도세 1건 계산. 입력이 잘못되면 validateLtcg 의 문구로 예외 */
+export function calcLtcg(i: LtcgInput): LtcgResult {
+  const errors = validateLtcg(i);
+  if (errors.length) throw new Error(errors.join(" "));
+  const steps: string[] = [];
+  const cautions: string[] = [];
+  const mine = (n: number) => mulDiv(n, i.share.num, i.share.den);
+  const shared = i.share.num !== i.share.den;
+  if (shared) steps.push(`공동소유: 전체 금액에 지분 ${i.share.num}/${i.share.den}을 곱해 각자 계산`);
+
+  // 양도가액·필요경비
+  const sale = mine(i.salePrice);
+  const actualExpense = mine(i.capex) + mine(i.sellingCost);
+  const c = i.cost;
+  let gross: number;
+  let otherExpense = actualExpense;
+  if (c.kind === "actual") gross = c.amount;
+  else if (c.kind === "converted") {
+    gross = mulDiv(i.salePrice, c.stdAcq, c.stdSale);
+    steps.push(`환산취득가액 = 양도가액 ${won(i.salePrice)} × 취득 당시 기준시가 ${won(c.stdAcq)} ÷ 양도 당시 기준시가 ${won(c.stdSale)} = ${won(gross)} (소득세법 시행령 제176조의2 제2항 제2호)`);
+    if (c.stdAcq === c.stdSale) cautions.push("취득 당시와 양도 당시 기준시가가 같으면 양도 당시 기준시가를 따로 계산하는 규정이 있어요(소득세법 시행령 제164조 제8항). 그 계산은 하지 않았어요.");
+  } else gross = c.amount;
+  let acquisition = Math.max(0, mine(gross) - mine(i.depreciation));
+  if (i.depreciation > 0) steps.push(`취득가액에서 감가상각비 ${won(mine(i.depreciation))}을 뺌 (소득세법 제97조 제3항)`);
+  let usedActualExpense = false;
+  if (c.kind !== "actual") {
+    const perMille = i.unregistered ? 3 : 30;
+    const lump = mine(mulDiv(c.stdAcq, perMille, 1000));
+    steps.push(`개산공제 = 취득 당시 기준시가 ${won(c.stdAcq)} × ${perMille / 10}%${shared ? " × 지분" : ""} = ${won(lump)} (소득세법 시행령 제163조 제6항)`);
+    otherExpense = lump;
+    if (c.kind === "converted" && acquisition + lump < actualExpense) {
+      steps.push(`자본적지출액과 양도비 ${won(actualExpense)}이 환산취득가액 + 개산공제 ${won(acquisition + lump)}보다 커서 이 금액을 필요경비로 함 (소득세법 제97조 제2항 제2호 단서)`);
+      acquisition = 0;
+      otherExpense = actualExpense;
+      usedActualExpense = true;
+    } else if (actualExpense > 0) {
+      cautions.push("실지거래가액이 아닌 취득가액에는 개산공제만 더해요. 넣은 자본적지출액과 양도비는 필요경비에 들어가지 않았어요.");
+    }
+  }
+  const gain = sale - acquisition - otherExpense;
+  steps.push(`양도차익 = ${won(sale)} − ${won(acquisition)} − ${won(otherExpense)} = ${won(gain)} (소득세법 제95조 제1항·제97조)`);
+
+  // 장기보유특별공제
+  const years = holdYears(i.acqDate, i.saleDate);
+  const ltdRate = i.unregistered ? 0 : (ltdRateOn(i.saleDate, { holdYears: years }) ?? 0);
+  const ltd = gain > 0 ? mulDiv(gain, ltdRate, 100) : 0;
+  steps.push(
+    i.unregistered
+      ? "장기보유특별공제 없음: 미등기 양도 (소득세법 제95조 제2항)"
+      : `장기보유특별공제 = 보유 ${years}년 ${ltdRate}% = ${won(ltd)} (소득세법 제95조 제2항 표 1)`,
+  );
+  const income = gain - ltd;
+
+  // 기본공제·과세표준
+  const basic = i.unregistered ? 0 : Math.max(0, Math.min(BASIC_DEDUCTION - i.basicUsed, income));
+  const taxBase = Math.max(0, income - basic);
+  steps.push(`과세표준 = 양도소득금액 ${won(income)} − 기본공제 ${won(basic)}${i.unregistered ? "(미등기는 없음)" : ""} = ${won(taxBase)} (소득세법 제103조)`);
+
+  // 세율: 해당하는 것 가운데 큰 세액
+  const all: { label: string; value: bigint }[] = [];
+  const flat = (rate: number, label: string) => all.push({ label, value: BigInt(taxBase) * BigInt(rate) });
+  const prog = progressive100(generalTransferBracketsOn(i.saleDate)!, taxBase);
+  all.push({ label: `기본세율 ${prog.rate}% 구간`, value: prog.value });
+  const short = shortTermRateOn(i.saleDate, { holdYears: years, housing: i.asset === "house" });
+  if (short) flat(short, `보유 ${years < 1 ? "1년" : "2년"} 미만 ${short}%`);
+  if (i.unregistered) {
+    const r = unregisteredRateOn(i.saleDate)!;
+    flat(r, `미등기 ${r}%`);
+  }
+  const best = all.reduce((a, b) => (b.value >= a.value && b.value > BigInt(0) ? b : a));
+  const tax = Number(best.value / BigInt(100));
+  const localTax = Number(best.value / BigInt(1000));
+  steps.push(`산출세액 = ${won(tax)} (${best.label}${all.length > 1 ? ", 해당하는 세율 가운데 큰 세액" : ""}, 소득세법 제104조 제1항)`);
+
+  // 신축·증축 건물 가산세
+  const p = newBuildingPenalty(i);
+  const penaltyBase = p.applies ? mine(i.newBuilding!.value) : 0;
+  const penalty = mulDiv(penaltyBase, 5, 100);
+  const localPenalty = mulDiv(penaltyBase, 5, 1000);
+  if (p.applies) {
+    steps.push(`${i.newBuilding!.kind === "new" ? "신축" : "증축"} 5년 안 양도 가산세 = 건물분 ${won(penaltyBase)} × 5% = ${won(penalty)} (소득세법 제114조의2), 지방소득세분 0.5% = ${won(localPenalty)} (지방세법 제103조의9 제2항)`);
+    if (p.caution) cautions.push(p.caution);
+    if (usedActualExpense) cautions.push("환산취득가액 대신 자본적지출액과 양도비를 필요경비로 골랐을 때도 가산세가 붙는지 정한 회신은 확인하지 못했어요. 붙는 것으로 계산했어요(확실하지 않음).");
+  }
+  steps.push(`지방소득세 = ${won(localTax)} (지방세법 제103조의3 제1항)`);
+
+  if (gain < 0) cautions.push("양도차손이에요. 같은 해 다른 양도와의 통산은 계산하지 않았어요.");
+  cautions.push(
+    i.asset === "house"
+      ? "과세되는 주택으로 보고 계산했어요. 1세대 1주택 비과세와 다주택 중과는 판정하지 않았어요."
+      : i.asset === "land"
+        ? "사업용 토지로 보고 계산했어요. 비사업용 토지면 세율이 10%포인트 높아요."
+        : "건물과 딸린 토지의 취득일이 같다고 보고 계산했어요. 다르면 보유기간과 공제가 달라져요.",
+  );
+  return {
+    holdYears: years, sale, acquisition, otherExpense, usedActualExpense, gain, ltdRate, ltd, income, basic, taxBase,
+    candidates: all.map((x) => ({ label: x.label, tax: Number(x.value / BigInt(100)) })),
+    rateLabel: best.label, tax, penalty, localTax, localPenalty, total: tax + penalty + localTax + localPenalty, steps, cautions,
+  };
+}
