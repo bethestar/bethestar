@@ -73,7 +73,7 @@ export default function RealtyUnifiedView() {
       <SourceNote source={land.source} message={land.message} />
 
       <PrintNote source={PRINT_SOURCE} />
-      <section className="mt-5 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+      <section className="mt-5 rounded-xl border border-gray-200 bg-white p-3 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
             <p className="text-sm text-gray-500">소재지</p>
@@ -149,7 +149,7 @@ export default function RealtyUnifiedView() {
           !commercial.units.length && commercial.source !== "error" && "상업용건물 기준시가",
         ].filter(Boolean);
         return none.length ? (
-          <p className="mt-4 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600 sm:px-5">
+          <p className="mt-4 rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm text-gray-600 sm:px-5">
             <span className="font-semibold text-gray-900">{none.join(" · ")}</span>
             <span className="ml-2 text-gray-500">해당사항 없음</span>
           </p>
@@ -157,7 +157,7 @@ export default function RealtyUnifiedView() {
       })()}
 
       {/* 건축물대장이 비었거나 조회에 실패해도 칸은 남겨 그 사실을 보인다(전에는 칸 전체가 숨어 "건물 정보가 사라진" 것처럼 보였다) */}
-      <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+      <section className="mt-4 rounded-xl border border-gray-200 bg-white p-3 sm:p-5">
         {/* 나머지 건물·필지는 그 자리에서 펼친다(상세 화면으로 가면 기준일이 빠진다) */}
         <BuildingSection pnu={pnu} address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} recap={house.recap} lots={house.lots} lotsMessage={house.lotsMessage} asOf={asOf} limit={5} />
       </section>
@@ -298,7 +298,7 @@ function TransferRatesCard({ keep, sale, today, acq, asset, live }: { keep: URLS
 
 function Card({ title, href, className = "", children }: { title: string; href?: string; className?: string; children: React.ReactNode }) {
   return (
-    <section className={`mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 ${className}`}>
+    <section className={`mt-4 rounded-xl border border-gray-200 bg-white p-3 sm:p-5 ${className}`}>
       <div className="mb-2 flex items-center justify-between gap-3">
         <h3 className="text-base font-bold text-gray-900">{title}</h3>
         {href && (
