@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {
   highPriceThresholdOn,
+  holdingRestart,
   holdingRestartOn,
   ltdTable2ResidenceYearsOn,
   marriageYearsOn,
@@ -51,6 +52,20 @@ assert.equal(holdingRestartOn("2020-12-31"), false);
 assert.equal(holdingRestartOn("2021-01-01"), true);
 assert.equal(holdingRestartOn("2022-05-09"), true);
 assert.equal(holdingRestartOn("2022-05-10"), false);
+
+// 재기산 판정 (기획재정부 재산세제과-1132·953·35 사례)
+const hr = (o: Parameters<typeof holdingRestart>[0]) => holdingRestart(o);
+assert.equal(hr({ saleDate: "2021-01-20", lastOtherDisposalDate: "2020-03-15" }).restart, false); // 1132
+assert.equal(hr({ saleDate: "2021-06-01" }).restart, false);
+assert.deepEqual(
+  (({ restart, startDate }) => ({ restart, startDate }))(hr({ saleDate: "2022-03-01", lastOtherDisposalDate: "2021-05-09" })),
+  { restart: true, startDate: "2021-05-09" },
+);
+assert.equal(hr({ saleDate: "2023-06-01", lastOtherDisposalDate: "2021-05-09" }).restart, false); // 2022.5.10. 이후 양도
+assert.equal(hr({ saleDate: "2021-04-01", lastOtherDisposalDate: "2020-12-01", tempTwoNewAcqDate: "2020-10-01" }).restart, false); // 953 사례1
+assert.equal(hr({ saleDate: "2021-04-01", lastOtherDisposalDate: "2021-03-01", tempTwoNewAcqDate: "2020-10-01" }).restart, false); // 953 사례2, 회신일 전 양도
+assert.equal(hr({ saleDate: "2021-11-02", lastOtherDisposalDate: "2021-03-01", tempTwoNewAcqDate: "2020-10-01" }).restart, true); // 953 사례2
+assert.equal(hr({ saleDate: "2021-04-01", lastOtherDisposalDate: "2021-03-01", tempTwoNewAcqDate: "2021-02-01" }).restart, true); // 953 사례3
 
 // 일시적 2주택 처분기한
 const t = (saleDate: string, newAcqDate: string, bothAdjusted = true, newContractDate?: string) => {
