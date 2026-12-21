@@ -44,7 +44,7 @@ export default async function MePage() {
       </ul>
 
       <h2 className="mb-2 mt-8 text-sm font-semibold text-gray-500">가입 정보</h2>
-      <ProfileInfo nickname={me.nickname} role={me.role} login={login} />
+      <ProfileInfo nickname={me.nickname} role={me.role} login={login} hasPassword={me.provider !== "kakao" && Boolean(me.email)} />
 
       <div className="mt-10 flex items-center justify-center gap-3 text-sm">
         <form action={signOut}>

@@ -12,6 +12,7 @@ import Toast from "./Toast";
 const MESSAGES: Record<string, string> = {
   joined: "가입이 완료되었습니다. 자동로그인 되었습니다.",
   bye: "탈퇴가 끝났어요. 그동안 이용해 주셔서 고맙습니다.",
+  password: "비밀번호가 변경되었습니다.",
 };
 
 export default function UrlNoticeToast() {
