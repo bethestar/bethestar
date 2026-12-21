@@ -3,6 +3,8 @@ import Form from "next/form";
 import Link from "next/link";
 import SupportCard, { type CardBadge } from "@/components/SupportCard";
 import SupportTabs from "@/components/SupportTabs";
+import BizCodeCard from "@/components/BizCodeCard";
+import { normalizeBizCode } from "@/lib/bizCodeCore";
 import {
   configuredSources,
   ELIGIBLE_REGIONS,
@@ -18,7 +20,7 @@ import {
 
 export const metadata = {
   title: "받을 수 있는 지원사업 찾기 | 세무인",
-  description: "사업장 지역·업력·대표자 나이를 넣으면 조건이 안 맞는 지원사업 공고를 빼고 보여 줍니다.",
+  description: "사업장 지역·업력·대표자 나이를 넣으면 조건이 안 맞는 지원사업 공고를 빼고 보여 줍니다. 업종코드·업종명으로 정책자금 융자제외 업종인지도 확인합니다.",
 };
 
 /** 묶음마다 보여 줄 개수: 처음 20건, 더보기를 누를 때마다 늘린다. */
@@ -30,6 +32,10 @@ const SOURCE_ORDER: SupportSource[] = ["bizinfo", "kstartup", "panpan", "gov24"]
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
 interface View extends EligibleProfile {
+  /** 국세청 업종코드 6자리(공고를 거르지 않고 업종 확인 카드만 띄운다) */
+  biz?: string;
+  /** 업종코드 칸에 넣은 업종명(코드 후보를 보여 준다) */
+  bizQuery?: string;
   n: number;
   m: number;
 }
@@ -45,12 +51,16 @@ function parse(sp: { [key: string]: string | string[] | undefined }): View {
   const stage = one(sp.stage);
   const field = one(sp.field);
   const age = Number(one(sp.age));
+  const bizRaw = one(sp.biz);
+  const biz = normalizeBizCode(bizRaw);
   const step = (v?: string) => (PAGE_STEPS.includes(Number(v)) ? Number(v) : PAGE_STEPS[0]);
   return {
     region: region && ELIGIBLE_REGIONS.includes(region) ? region : undefined,
     stage: stage && stage in STAGES ? stage : undefined,
     age: Number.isInteger(age) && age >= 14 && age <= 100 ? age : undefined,
     field: field && field in SUPPORT_FIELDS ? (field as SupportField) : undefined,
+    biz,
+    bizQuery: bizRaw && !biz ? bizRaw : undefined,
     n: step(one(sp.n)),
     m: step(one(sp.m)),
   };
@@ -63,6 +73,8 @@ function href(v: View, change: Partial<View>): string {
   if (q.stage) p.set("stage", q.stage);
   if (q.age !== undefined) p.set("age", String(q.age));
   if (q.field) p.set("field", q.field);
+  if (q.biz) p.set("biz", q.biz);
+  else if (q.bizQuery) p.set("biz", q.bizQuery);
   if (q.n !== PAGE_STEPS[0]) p.set("n", String(q.n));
   if (q.m !== PAGE_STEPS[0]) p.set("m", String(q.m));
   const qs = p.toString();
@@ -83,21 +95,22 @@ export default async function SupportMatchPage({ searchParams }: { searchParams:
       </div>
 
       <ProfileForm view={view} />
+      <BizCodeCard code={view.biz} query={view.bizQuery} hrefFor={(c) => href(view, { biz: c, bizQuery: undefined })} />
 
       {!anyConfigured ? (
         <p className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800">
           서버에 지원사업 API 키가 설정되지 않아 공고를 불러올 수 없어요.
         </p>
       ) : hasProfile ? (
-        <Suspense key={JSON.stringify(view)} fallback={<Skeleton />}>
+        <Suspense key={JSON.stringify({ ...view, biz: undefined, bizQuery: undefined })} fallback={<Skeleton />}>
           <Results view={view} />
         </Suspense>
-      ) : (
+      ) : view.biz || view.bizQuery ? null : (
         <HowItWorks />
       )}
 
       <p className="mt-10 text-xs leading-relaxed text-gray-400">
-        각 기관 공개 API의 지역·창업업력·대상연령 칸으로만 가려요. 매출·상시근로자 수·체납·중복 수혜 같은 요건은 공고문에만 있어
+        각 기관 공개 API의 지역·창업업력·대상연령 칸으로만 가려요. 업종코드는 융자제외 업종 확인용이며 공고를 거르지 않아요. 매출·상시근로자 수·체납·중복 수혜 같은 요건은 공고문에만 있어
         가리지 못하니, 신청 전에 반드시 공식 공고문을 확인하세요. 세무인은 신청을 대행하지 않아요.
       </p>
     </div>
@@ -110,7 +123,7 @@ function ProfileForm({ view }: { view: View }) {
   return (
     <Form action="/support/match" className="rounded-xl border border-gray-200 bg-gray-50 p-4 sm:p-5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-12">
-        <label className="md:col-span-3">
+        <label className="md:col-span-2">
           <span className="mb-1 block text-xs font-medium text-gray-500">사업장 지역</span>
           <select name="region" defaultValue={view.region ?? ""} className={cls}>
             <option value="">선택</option>
@@ -119,7 +132,7 @@ function ProfileForm({ view }: { view: View }) {
             ))}
           </select>
         </label>
-        <label className="md:col-span-3">
+        <label className="md:col-span-2">
           <span className="mb-1 block text-xs font-medium text-gray-500">창업 후 기간</span>
           <select name="stage" defaultValue={view.stage ?? ""} className={cls}>
             <option value="">선택</option>
@@ -142,6 +155,18 @@ function ProfileForm({ view }: { view: View }) {
           />
         </label>
         <label className="md:col-span-2">
+          <span className="mb-1 block text-xs font-medium text-gray-500">업종코드·업종명</span>
+          <input
+            name="biz"
+            type="text"
+            maxLength={20}
+            defaultValue={view.biz ?? view.bizQuery}
+            placeholder="552101 또는 한식"
+            title="국세청 업종코드 6자리나 업종명"
+            className={cls}
+          />
+        </label>
+        <label className="md:col-span-2">
           <span className="mb-1 block text-xs font-medium text-gray-500">관심 분야</span>
           <select name="field" defaultValue={view.field ?? ""} className={cls}>
             <option value="">전체</option>
@@ -150,7 +175,7 @@ function ProfileForm({ view }: { view: View }) {
             ))}
           </select>
         </label>
-        <div className="col-span-2 flex items-end md:col-span-2">
+        <div className="flex items-end md:col-span-2">
           <button type="submit" className="w-full rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-700">
             찾기
           </button>
@@ -165,7 +190,8 @@ function HowItWorks() {
     <ol className="mt-6 space-y-2 text-sm text-gray-600">
       <li>1. 사업장 지역, 창업 후 기간, 대표자 나이 중 아는 것만 넣으세요.</li>
       <li>2. 공고에 적힌 조건과 다르면 뺍니다. 공고에 그 칸이 없으면 빼지 않고 &ldquo;공고문 확인&rdquo;으로 따로 모아 둡니다.</li>
-      <li>3. 주소에 조건이 담겨 있어 거래처별로 즐겨찾기해 두면 다음에 바로 볼 수 있어요.</li>
+      <li>3. 업종코드(6자리)나 업종명을 넣으면 표준산업분류와 중진공·소진공 정책자금 융자제외 업종인지 함께 보여 드려요. 공고는 업종으로 거르지 않아요.</li>
+      <li>4. 주소에 조건이 담겨 있어 거래처별로 즐겨찾기해 두면 다음에 바로 볼 수 있어요.</li>
     </ol>
   );
 }
