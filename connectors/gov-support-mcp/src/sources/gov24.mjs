@@ -79,9 +79,12 @@ function rowsOf(payload) {
  * @param {string} [opts.organization] 소관기관명 일부 (예: 서울특별시, 중소벤처기업부)
  * @param {number} [opts.limit]
  */
-export async function searchGov24(opts = {}, env = process.env, fetchImpl) {
+/**
+ * 서비스명 첫 단어·소관기관명으로 서버에서 좁혀 여러 쪽 받아 정규화한다.
+ * @returns {Promise<{ items: object[], totalCount: number|undefined }>}
+ */
+export async function fetchGov24Items(opts = {}, env = process.env, fetchImpl) {
   const key = getKey(env);
-  const limit = clamp(opts.limit ?? 20, 1, 100);
   const firstToken = String(opts.keyword ?? "").trim().split(/\s+/)[0];
   // 전체 약 1만 건이라 검색어가 없으면 첫 쪽만 본다. 검색어가 있으면 첫 단어로 서버에서 좁힌 뒤 여러 쪽을 받는다.
   const perPage = 200;
@@ -100,7 +103,12 @@ export async function searchGov24(opts = {}, env = process.env, fetchImpl) {
     if (Number.isFinite(t)) totalCount = t;
     if (pageRows.length < perPage || (totalCount !== undefined && rows.length >= totalCount)) break;
   }
-  const all = rows.map((r) => normalizeGov24(r)).filter((i) => i.title);
+  return { items: rows.map((r) => normalizeGov24(r)).filter((i) => i.title), totalCount };
+}
+
+export async function searchGov24(opts = {}, env = process.env, fetchImpl) {
+  const limit = clamp(opts.limit ?? 20, 1, 100);
+  const { items: all, totalCount } = await fetchGov24Items(opts, env, fetchImpl);
   const { kept: filtered, hidden } = applyCommonFilters(all.filter(
     (i) =>
       matchesKeyword(`${i.title} ${i.summary} ${i.target} ${i.content}`, opts.keyword) &&

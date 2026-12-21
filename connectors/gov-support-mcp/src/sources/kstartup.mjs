@@ -50,10 +50,13 @@ export function normalizeKstartup(row) {
  * @param {boolean} [opts.openOnly]   모집중(rcrt_prgs_yn=Y)만 (기본 true)
  * @param {number} [opts.limit]       반환 개수 (기본 20)
  */
-export async function searchKstartup(opts = {}, env = process.env, fetchImpl) {
+/**
+ * 서버 조건(한 단어 공고명·분야·모집중)에 맞는 공고를 여러 쪽 받아 정규화한다.
+ * @returns {Promise<{ items: object[], totalCount: number|undefined }>}
+ */
+export async function fetchKstartupItems(opts = {}, env = process.env, fetchImpl) {
   const key = (env.KSTARTUP_API_KEY || env.DATA_GO_KR_API_KEY)?.trim();
   if (!key) throw new MissingKeyError(SOURCE, "DATA_GO_KR_API_KEY", "공공데이터포털에서 데이터셋 15125364 활용신청");
-  const limit = clamp(opts.limit ?? 20, 1, 100);
   const openOnly = opts.openOnly ?? true;
   // 지역·대상·여러 단어 검색어는 서버가 거르지 않으므로(지역은 "전국" 공고를 살리려고 일부러 안 넘긴다)
   // 서버 조건(한 단어 공고명·모집중)에 맞는 공고를 여러 쪽 받아 와서 거른다.
@@ -89,7 +92,13 @@ export async function searchKstartup(opts = {}, env = process.env, fetchImpl) {
     if (Number.isFinite(t)) totalCount = t;
     if (pageRows.length < perPage || (totalCount !== undefined && rows.length >= totalCount)) break;
   }
-  const all = rows.map(normalizeKstartup).filter((i) => i.title);
+  return { items: rows.map(normalizeKstartup).filter((i) => i.title), totalCount };
+}
+
+export async function searchKstartup(opts = {}, env = process.env, fetchImpl) {
+  const limit = clamp(opts.limit ?? 20, 1, 100);
+  const openOnly = opts.openOnly ?? true;
+  const { items: all, totalCount } = await fetchKstartupItems(opts, env, fetchImpl);
   const { kept: filtered, hidden } = applyCommonFilters(all.filter(
     (i) =>
       matchesKeyword(`${i.title} ${i.summary} ${i.target}`, opts.keyword) &&
