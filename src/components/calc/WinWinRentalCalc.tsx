@@ -24,7 +24,7 @@ function LeaseFields({ name, endLabel, signedHint, value, onChange }: { name: st
       <Field label="계약 체결일" hint={signedHint}>
         <DateInput ariaLabel={`${name} 체결일`} value={value.signed} onChange={(v) => onChange({ signed: v })} />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(8.25rem,1fr))] gap-3">
         <Field label="임대 시작일">
           <DateInput ariaLabel={`${name} 임대 시작일`} value={value.start} onChange={(v) => onChange({ start: v })} />
         </Field>
@@ -32,8 +32,8 @@ function LeaseFields({ name, endLabel, signedHint, value, onChange }: { name: st
           <DateInput ariaLabel={`${name} ${endLabel}`} value={value.end} onChange={(v) => onChange({ end: v })} />
         </Field>
       </div>
-      {/* 폰에서 10억 이상 보증금이 칸에 잘리지 않게 보증금 칸을 조금 넓게 */}
-      <div className="grid grid-cols-[1.2fr_1fr] gap-2 sm:grid-cols-2 sm:gap-3">
+      {/* 10억 이상 보증금이 잘리지 않게 보증금 칸을 조금 넓게. 좁은 폰·큰 글자에서는 위아래로 놓는다 */}
+      <div className="flex flex-wrap gap-2 *:grow *:basis-[7.25rem] *:first:basis-[9.25rem] sm:gap-3 sm:*:basis-0 sm:*:first:basis-0">
         <Field label="보증금">
           <MoneyInput ariaLabel={`${name} 보증금`} value={value.deposit} onChange={(v) => onChange({ deposit: v })} />
         </Field>
@@ -65,7 +65,7 @@ export default function WinWinRentalCalc() {
   const inputs = (
     <>
       <Card title="1. 주택">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(8.25rem,1fr))] gap-3">
           <Field label="취득일">
             <DateInput ariaLabel="주택 취득일" value={s.acquired} onChange={(v) => set({ acquired: v })} />
           </Field>
@@ -171,11 +171,12 @@ export default function WinWinRentalCalc() {
           { text: "거주기간을 보지 않는 규정: 장기보유특별공제 — 같은 영 제159조의4", href: `${DECREE}#a159-4` },
           { text: "임차인 사정으로 다시 계약한 경우의 기간 합산 — 소득세법 시행규칙 제74조의3", href: "/tax/income-tax/enforcement-rules#a74-3" },
           { text: "보증금·월세 전환 — 민간임대주택에 관한 특별법 제44조 제4항, 같은 법 시행규칙 제18조, 주택임대차보호법 제7조의2, 같은 법 시행령 제9조" },
+          { text: "환산에 쓰는 기준금리는 임대차계약일 금리 — 렌트홈 공지(2023.1.13. 기준금리 인상 안내)", href: "https://www.renthome.go.kr/webportal/noticePop/noticePop26.jsp" },
           { text: "특례적용신고서 — 소득세법 시행규칙 별지 제83호의4서식" },
         ]}
         notes={[
           "2026년 12월 22일 국가법령정보센터 조문과 국세청 회신으로 확인했습니다. 기준금리는 한국은행 표(2026.11.26. 변경분까지)입니다.",
-          "양도 기한은 2026.10.1. 시행된 개정으로 생겼습니다. 부칙에 따로 적용례가 없어 그날 이후 양도분부터 적용하는 것으로 봤습니다(해석).",
+          "양도 기한은 2026.10.1. 이후 양도분부터입니다(대통령령 제36737호, 정부 2026년 세제개편안 적용시기). 가장 빠른 기한이 2027.12.31.이라 그 전에 판 집은 기한에 걸리지 않습니다.",
           "임차인 사정으로 중간에 나가고 보증금·월세를 올리지 않고 새로 계약했다면 두 기간을 합칩니다(영 제155조의3④). 이때는 새 계약이 끝나는 날을 넣으세요.",
           "취득하면서 넘겨받은 계약이라도 취득 뒤에 갱신한 계약은 직전 계약이 될 수 있습니다(사전-2026-법규재산-1279). 그때는 갱신한 계약을 넣으세요.",
         ]}

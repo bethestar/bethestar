@@ -8,9 +8,11 @@
  *       2021.12.20.~2026.12.31. 체결(계약금 받은 사실이 증빙으로 확인)하고 임대 개시
  *   2호 직전임대차계약에 따라 임대한 기간 1년 6개월 이상 / 3호 상생임대차계약에 따라 임대한 기간 2년 이상
  *   본문 양도 기한: 3호 임대기간 종료일부터 1년이 되는 날과 2029.12.31. 중 빠른 날(2026.12.31. 이전 종료면 2027.12.31.)
- * - 양도 기한은 대통령령 제36737호(2026.9.30. 공포, 2026.10.1. 시행)로 신설. 부칙에 이 항의 적용례가 없어
- *   2026.10.1. 이후 양도분부터 적용하는 것으로 본다(해석).
- * - 제155조의3②: 보증금·월세 전환은 민간임대주택법 제44조④ 기준. ③: 기간은 월력, 1개월 미만은 1개월.
+ * - 양도 기한은 대통령령 제36737호(2026.9.30. 공포, 2026.10.1. 시행)로 신설. 부칙에 이 항의 적용례는 없고,
+ *   정부 2026년 세제개편안의 적용시기는 "2026.10.1. 이후 양도하는 분부터". 기한은 가장 빨라도 2027.12.31.이라
+ *   2026.10.1. 전 양도분은 어느 쪽으로 봐도 기한에 걸리지 않는다.
+ * - 제155조의3②: 보증금·월세 전환은 민간임대주택법 제44조④ 기준. 기준금리는 임대차계약일의 금리
+ *   (렌트홈 공지 "기준금리 인상에 따른 임대차계약 변경신고 임대료 인상률 적용 안내": 신고일이 아니라 임대차계약일 기준). ③: 기간은 월력, 1개월 미만은 1개월.
  * - 대통령령 제32830호 부칙 제2조: 2022.8.2. 개정규정은 2021.12.20.부터 시행 전까지 체결한 계약에도 적용.
  *   2022.8.2. 전 양도분은 요건이 달라(1년 거주 의제, 기준시가 9억원 등) 여기서 판정하지 않는다.
  * - 국세청 회신: 서면-2022-법규재산-3529(취득 전 체결 계약은 직전계약 아님), 서면-2022-법규재산-4863(취득일 당일 체결은 해당,
@@ -132,7 +134,7 @@ export interface RateResult {
   oneSideOver: boolean;
   /** 새 보증금을 그대로 둘 때 5% 안에서 받을 수 있는 월세 최대액(월세가 있는 계약) */
   maxRent: number | null;
-  /** 월세가 없는 계약의 보증금 최대액 */
+  /** 월세가 없는 새 계약(또는 월세를 0으로 낮춰도 5%를 넘는 보증금)의 보증금 최대액 */
   maxDeposit: number | null;
 }
 
@@ -155,8 +157,8 @@ export function increase(prev: Lease, next: Lease): RateResult | null {
     rate: y1 / y0 - 1,
     convBp: bp,
     oneSideOver: (d0 > 0 && over(d0, d1)) || (r0 > 0 && over(r0, r1)),
-    maxRent: Math.max(0, Math.floor(((y0 * 105) / 100 - d1 * bp) / 120_000)),
-    maxDeposit: null,
+    // 새 계약에 월세가 없거나 보증금만으로 이미 5%를 넘으면 "월세 0원까지"가 아니라 보증금 한도를 알려 준다
+    ...(r1 === 0 || (y0 * 105) / 100 < d1 * bp ? { maxRent: null, maxDeposit: Math.floor((y0 * 105) / 100 / bp) } : { maxRent: Math.floor(((y0 * 105) / 100 - d1 * bp) / 120_000), maxDeposit: null }),
   };
 }
 
@@ -221,7 +223,7 @@ export function judgeWinWin(i: WinWinInput): WinWinResult {
     if (i.raised) add("rate", title, "①1호", "fail", "임대기간 중에 올리면 상생 계약으로 보지 않아요(서면-2026-부동산-2375)");
     else if (!r) add("rate", title, "①1호·②", "wait", next.signed && next.signed < "2020-03-17" ? "체결일을 확인해 주세요" : "두 계약의 보증금·월세가 필요해요");
     else {
-      const max = r.maxDeposit !== null ? `보증금 ${won(r.maxDeposit)}원까지 가능` : `보증금 ${won(next.deposit ?? 0)}원이면 월세 ${won(r.maxRent ?? 0)}원까지 가능`;
+      const max = r.maxDeposit !== null ? `${r.convBp && next.rent ? "월세 없이 " : ""}보증금 ${won(r.maxDeposit)}원까지 가능` : `보증금 ${won(next.deposit ?? 0)}원이면 월세 ${won(r.maxRent ?? 0)}원까지 가능`;
       add("rate", title, r.convBp ? "①1호·②" : "①1호", r.over ? "fail" : "ok", `${r.rate < 0 ? "내림" : ""}${ratePct(Math.abs(r.rate))} · ${max}`);
     }
     if (r) {
@@ -235,7 +237,6 @@ export function judgeWinWin(i: WinWinInput): WinWinResult {
       }
       steps.push(`증가율 ${r.rate < 0 ? "−" : ""}${ratePct(Math.abs(r.rate))} → 5% ${r.over ? "초과" : "이하"}`);
       if (r.convBp && !i.raised) {
-        cautions.push("보증금과 월세를 합쳐 계산할 때 어느 날의 기준금리를 쓰는지는 회신에 나와 있지 않아, 상생 계약 체결일 금리로 계산했어요(해석).");
         if (!r.over && r.oneSideOver) cautions.push("보증금이나 월세 한쪽만 보면 5%를 넘어요. 합쳐서 환산하면 5% 이하라 통과로 봤어요(서면-2026-부동산-3829).");
       }
     }
