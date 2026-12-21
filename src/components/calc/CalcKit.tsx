@@ -148,7 +148,7 @@ export function MoneyInput({
       <input
         inputMode="numeric"
         aria-label={ariaLabel}
-        className={`${box} pr-10 text-right`}
+        className={`${box} pr-8 text-right sm:pr-10`}
         placeholder={placeholder}
         value={value === null ? "" : value.toLocaleString("ko-KR")}
         onChange={(e) => {
@@ -218,7 +218,7 @@ export function DateInput({ value, onChange, ariaLabel }: { value: string; onCha
         inputMode="numeric"
         aria-label={ariaLabel}
         placeholder="연.월.일"
-        className={`${box} pr-11`}
+        className={`${box} pr-9 sm:pr-11`}
         value={text}
         onChange={(e) => {
           const t = maskDate(e.target.value);
@@ -235,7 +235,7 @@ export function DateInput({ value, onChange, ariaLabel }: { value: string; onCha
         type="button"
         aria-label="달력에서 고르기"
         onClick={() => picker.current?.showPicker?.()}
-        className="print:hidden absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+        className="print:hidden absolute right-0.5 top-1/2 flex h-8 w-8 sm:right-1.5 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700"
       >
         <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
