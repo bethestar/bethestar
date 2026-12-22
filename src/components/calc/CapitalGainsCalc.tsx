@@ -142,21 +142,40 @@ export default function CapitalGainsCalc() {
             </Field>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Chip on={s.share} onClick={() => set({ share: !s.share })}>
-              공동소유(지분)
+            <Chip on={!s.share} onClick={() => set({ share: false })}>
+              단독 소유
             </Chip>
-            {s.share && (
-              <div className="w-32">
-                <NumberInput ariaLabel="내 지분" value={s.sharePct} onChange={(v) => set({ sharePct: v })} unit="%" min={0.01} max={100} step={0.01} />
-              </div>
-            )}
-            {s.share && s.asset === "house1" && (
-              <Chip on={s.spouseCo} onClick={() => set({ spouseCo: !s.spouseCo })}>
-                배우자와 공동소유
+            {s.asset === "house1" ? (
+              <>
+                <Chip on={s.share && s.spouseCo} onClick={() => set({ share: true, spouseCo: true })}>
+                  부부 공동소유
+                </Chip>
+                <Chip on={s.share && !s.spouseCo} onClick={() => set({ share: true, spouseCo: false })}>
+                  부부 외 공동소유
+                </Chip>
+              </>
+            ) : (
+              <Chip on={s.share} onClick={() => set({ share: true })}>
+                공동소유
               </Chip>
             )}
           </div>
-          {s.share && <p className="text-xs leading-relaxed text-gray-400">금액은 전체로 넣으면 내 지분만큼 나눠 계산합니다. 12억원 판정은 전체 양도가액으로 합니다.</p>}
+          {s.share && (
+            <Field label="내 지분">
+              <div className="w-32">
+                <NumberInput ariaLabel="내 지분" value={s.sharePct} onChange={(v) => set({ sharePct: v })} unit="%" min={0.01} max={100} step={0.01} />
+              </div>
+            </Field>
+          )}
+          {s.share && (
+            <p className="text-xs leading-relaxed text-gray-400">
+              금액은 전체로 넣으면 내 지분만큼 나눠 내 세금만 계산합니다. 12억원 판정은 전체 양도가액으로 합니다.
+              {s.asset === "house1" &&
+                (s.spouseCo
+                  ? " 10년 이상 거주한 30억원 이하 주택의 기본공제는 부부가 각각 2,500만원입니다."
+                  : " 10년 이상 거주한 30억원 이하 주택의 기본공제 2,500만원은 지분 비율로 나눕니다.")}
+            </p>
+          )}
         </div>
       </Card>
 
