@@ -1,11 +1,13 @@
 "use client";
 
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { dotDate, type ChangeDoc, type ChangeIndex, type ChangeGroup } from "@/lib/lawChangeTargets";
+import { dotDate, viewDay, type ChangeDate, type ChangeDoc, type ChangeIndex, type ChangeGroup } from "@/lib/lawChangeTargets";
 import { Skeleton } from "../ArticleHistory";
 
-// 개정 법령 시행 일정 본문. 목록은 화면을 연 뒤 /api/law-changes 에서 받고(첫 HTML 에 넣지 않음),
+// 연도별 세법 개정 본문. 목록은 화면을 연 뒤 /api/law-changes 에서 받고(첫 HTML 에 넣지 않음),
 // 조문 비교는 조문을 눌렀을 때만 받는다(ChangeDiff, 따로 받는 조각).
+// 시행일이 지난 개정도 남긴다: 시행 전은 "시행예정"(강조색)·D-day, 시행 후는 회색 "YYYY 개정"으로 접어 두고 눌러서 펼친다
+// (2026-12-22 사용자 결정). 시행 전·후는 보는 날 기준(viewDay)으로 가른다.
 
 const ChangeDiff = lazy(() => import("./ChangeDiff"));
 
@@ -46,8 +48,16 @@ export default function ChangesView({ group, focus }: { group: ChangeGroup; focu
   }, [group, state.tries]);
 
   const data = state.data;
+  const today = viewDay(data?.today);
   const years = useMemo(() => [...new Set((data?.dates ?? []).map((d) => d.date.slice(0, 4)))], [data]);
-  const shownYear = year && years.includes(year) ? year : focus.d && years.includes(focus.d.slice(0, 4)) ? focus.d.slice(0, 4) : years[0];
+  // 처음 보이는 해: 딥링크(d=)의 해 → 다가오는 시행일이 있는 첫 해 → 마지막 해
+  const nextYear = data?.dates.find((d) => d.date > today)?.date.slice(0, 4);
+  const shownYear =
+    year && years.includes(year)
+      ? year
+      : focus.d && years.includes(focus.d.slice(0, 4))
+        ? focus.d.slice(0, 4)
+        : (nextYear ?? years[years.length - 1]);
 
   if (state.error) {
     return (
@@ -75,11 +85,11 @@ export default function ChangesView({ group, focus }: { group: ChangeGroup; focu
 
       {years.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-500">
-          공포된 시행예정 개정이 아직 없어요. 공포되면 여기에 시행일별로 표시돼요.
+          2027년 이후 시행되는 개정이 아직 공포되지 않았어요. 공포되면 여기에 시행일별로 표시돼요.
         </p>
       ) : (
         <>
-          <div role="tablist" aria-label="시행 연도" className="flex gap-1.5">
+          <div role="tablist" aria-label="개정 연도" className="flex gap-1.5">
             {years.map((y) => (
               <button
                 key={y}
@@ -97,26 +107,9 @@ export default function ChangesView({ group, focus }: { group: ChangeGroup; focu
           </div>
 
           <ol className="mt-4 space-y-3">
-            {dates.map((d) => {
-              const articleCount = d.docs.reduce((n, doc) => n + doc.articles.length, 0);
-              return (
-                <li key={d.date} className="rounded-2xl border border-gray-200 bg-white">
-                  <div className="flex items-baseline justify-between gap-3 border-b border-gray-100 px-4 py-3">
-                    <h2 className="text-[17px] font-bold text-gray-900">
-                      {dayLabel(d.date)} <span className="text-sm font-medium text-gray-500">시행</span>
-                    </h2>
-                    <span className="shrink-0 text-xs text-gray-400">
-                      {articleCount > 0 && <>조문 {articleCount} · </>}D-{dday(d.date, data.today)}
-                    </span>
-                  </div>
-                  <ul className="divide-y divide-gray-100">
-                    {d.docs.map((doc) => (
-                      <DocRow key={`${doc.lawId}-${d.date}`} doc={doc} date={d.date} focus={focus} />
-                    ))}
-                  </ul>
-                </li>
-              );
-            })}
+            {dates.map((d) => (
+              <DateCard key={d.date} d={d} today={today} focus={focus} />
+            ))}
           </ol>
         </>
       )}
@@ -130,6 +123,65 @@ export default function ChangesView({ group, focus }: { group: ChangeGroup; focu
         </details>
       )}
     </div>
+  );
+}
+
+/** 시행일 하나. 시행 전이면 펼친 채로, 시행된 날이면 회색 머리줄만 보이고 눌러서 펼친다 (딥링크로 온 날은 펼친다). */
+function DateCard({ d, today, focus }: { d: ChangeDate; today: string; focus: ChangeFocus }) {
+  const done = d.date <= today;
+  const [open, setOpen] = useState(!done || focus.d === d.date);
+  const articleCount = d.docs.reduce((n, doc) => n + doc.articles.length, 0);
+  // 시행된 날은 머리줄 전체가 펼치기 단추라 제목을 단추를 감싼 h2 로 옮긴다(단추 안에 h2 를 넣지 않음).
+  const Title = done ? "span" : "h2";
+  const head = (
+    <>
+      <span className="flex min-w-0 items-center gap-2">
+        <Title className={`text-[17px] font-bold ${done ? "text-gray-500" : "text-gray-900"}`}>
+          {dayLabel(d.date)} <span className={`text-sm font-medium ${done ? "text-gray-400" : "text-gray-500"}`}>시행</span>
+        </Title>
+        {done ? (
+          <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-500">{d.date.slice(0, 4)} 개정</span>
+        ) : (
+          <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">시행예정</span>
+        )}
+      </span>
+      <span className="flex shrink-0 items-center gap-2 text-xs text-gray-400">
+        <span>
+          {articleCount > 0 && <>조문 {articleCount}</>}
+          {!done && <>{articleCount > 0 && " · "}D-{dday(d.date, today)}</>}
+        </span>
+        {done && (
+          <span aria-hidden className={`transition-transform ${open ? "rotate-180" : ""}`}>
+            ▾
+          </span>
+        )}
+      </span>
+    </>
+  );
+  return (
+    <li className="rounded-2xl border border-gray-200 bg-white">
+      {done ? (
+        <h2>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className={`flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left hover:bg-gray-50 ${open ? "rounded-b-none border-b border-gray-100" : ""}`}
+        >
+          {head}
+        </button>
+        </h2>
+      ) : (
+        <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">{head}</div>
+      )}
+      {open && (
+        <ul className="divide-y divide-gray-100">
+          {d.docs.map((doc) => (
+            <DocRow key={`${doc.lawId}-${d.date}`} doc={doc} date={d.date} focus={focus} />
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }
 

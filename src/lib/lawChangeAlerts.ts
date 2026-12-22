@@ -52,7 +52,7 @@ export function composeLawMail(sub: Pick<LawAlertSub, "unsub_token">, items: Cha
     "",
     ...rows.map((r) => r.text),
     "",
-    `개정 법령 시행 일정: ${listUrl}`,
+    `연도별 세법 개정: ${listUrl}`,
     "",
     "국가법령정보센터에 공포된 법령 원문과 시행일 기준이에요. 적용 시기와 경과조치는 근거 부칙을 확인하세요.",
     "이 메일은 세무인에서 즐겨찾기 조문 개정 알림을 신청한 회원에게 보내요.",
@@ -61,7 +61,7 @@ export function composeLawMail(sub: Pick<LawAlertSub, "unsub_token">, items: Cha
   const html = `<div style="font-family:sans-serif;font-size:15px;line-height:1.6;color:#222;max-width:560px">
 <p>즐겨찾기한 조문에 공포된 시행예정 개정이 있어 알려 드려요.</p>
 <ul style="padding-left:18px">${rows.map((r) => r.html).join("")}</ul>
-<p><a href="${listUrl}" style="color:#c2410c">개정 법령 시행 일정 보기</a></p>
+<p><a href="${listUrl}" style="color:#c2410c">연도별 세법 개정 보기</a></p>
 <p style="color:#888;font-size:12px">국가법령정보센터에 공포된 법령 원문과 시행일 기준이에요. 적용 시기와 경과조치는 근거 부칙을 확인하세요.<br>
 이 메일은 세무인에서 즐겨찾기 조문 개정 알림을 신청한 회원에게 보내요. <a href="${offUrl}" style="color:#888">알림 그만 받기</a></p>
 </div>`;

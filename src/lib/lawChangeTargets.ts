@@ -1,4 +1,4 @@
-// 개정 법령 시행 일정(/tax/changes)이 지켜보는 법령. 서버·브라우저 공통(브라우저는 법령ID 목록만 쓴다).
+// 연도별 세법 개정(/tax/changes)이 지켜보는 법령. 서버·브라우저 공통(브라우저는 법령ID 목록만 쓴다).
 // 법령ID는 src/lib/lawGoKr.ts TAX_LAW_IDS·src/lib/otherLawIds.ts 와 같은 값이다.
 // 「빈집 및 소규모주택 정비에 관한 특례법」은 메뉴에 없어 2026-12-18 korean-law 법령검색으로 확인한 ID를 넣었다
 // (법 012805·시행령 013079·시행규칙 013080, 2027-09-09 시행 타법개정으로 「소규모주택정비에 관한 특례법」으로 제명 변경 예정).
@@ -107,7 +107,41 @@ export interface ChangeDetail {
 export function dotDate(ymd: string): string {
   return /^\d{8}$/.test(ymd) ? `${+ymd.slice(0, 4)}. ${+ymd.slice(4, 6)}. ${+ymd.slice(6)}.` : ymd;
 }
+/** 한국 날짜 YYYYMMDD (브라우저에서도 쓴다: 목록·칩 응답은 CDN 에 며칠 남을 수 있어 시행 전·후는 보는 날 기준으로 가른다). */
+export function koreaToday(now = Date.now()): string {
+  return new Date(now + 9 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, "");
+}
+/** 응답에 실린 날짜와 브라우저 날짜 중 늦은 날 (CDN 에 남은 옛 응답이어도 시행된 개정을 "시행예정"으로 보이지 않게). */
+export function viewDay(served?: string): string {
+  const mine = koreaToday();
+  return served && served > mine ? served : mine;
+}
 /** "20270101" → "2027.1.1" (칩용 짧은 표기) */
 export function shortDate(ymd: string): string {
   return /^\d{8}$/.test(ymd) ? `${+ymd.slice(0, 4)}.${+ymd.slice(4, 6)}.${+ymd.slice(6)}` : ymd;
+}
+
+/** 연도별 개정을 모으기 시작하는 날. 이날 이후 시행분은 시행된 뒤에도 목록에 남는다 (2026-12-22 사용자 결정: 2026은 넣지 않음). */
+export const FIRST_DAY = "20270101";
+
+/** YYYYMMDD 에 days 일을 더한 날. */
+export function shiftDay(ymd: string, days: number): string {
+  const d = new Date(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10).replace(/-/g, "");
+}
+
+/** 견주는 창의 첫날: 2027-01-01, 다만 내일이 더 이르면 내일 (아직 시행 전인 2026년분은 시행 전까지 보이게). */
+export function windowStart(today: string): string {
+  const tomorrow = shiftDay(today, 1);
+  return tomorrow < FIRST_DAY ? tomorrow : FIRST_DAY;
+}
+
+/** 칩 날짜 고르기: 시행 전 날짜가 있으면 그중 가장 이른 날, 모두 지났으면 가장 늦은 날. */
+export function pickChipDate(cur: string | undefined, next: string, today: string): string {
+  if (!cur) return next;
+  const curUp = cur > today;
+  const nextUp = next > today;
+  if (curUp !== nextUp) return curUp ? cur : next;
+  return curUp ? (next < cur ? next : cur) : next > cur ? next : cur;
 }
