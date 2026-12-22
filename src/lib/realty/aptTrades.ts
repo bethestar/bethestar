@@ -14,9 +14,9 @@ const URL_BASE = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMS
 /**
  * 국토교통부 연립다세대 매매 실거래가 자료 (공공데이터포털, RTMSDataSvcRHTrade). 요청 변수는 아파트와 같다.
  * 응답에 umdCd·bonbun·bubun이 있는지 확인하지 못해 umdNm(법정동 이름)·jibun("316-1")으로 맞춘다.
- * 항목 이름(mhouseNm 단지명, houseType 연립/다세대, landAr 대지권면적)은 PublicDataReader 1.1.1 목록 기준.
+ * 항목 이름(mhouseNm 단지명, houseType 연립/다세대, landAr 대지권면적)은 PublicDataReader 1.1.1 목록 기준. 주소는 data.go.kr 15126467 명세(RTMSDataSvcRHTrade2, 2026-12-23 확인).
  */
-const RH_TRADE = "https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade/getRTMSDataSvcRHTrade";
+const RH_TRADE = "https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2";
 /**
  * 국토교통부 아파트 전월세 실거래가 자료 (공공데이터포털 15126474, RTMSDataSvcAptRent).
  * 항목(PublicDataReader 1.1.1 목록): umdNm, aptNm, jibun, excluUseAr, dealYear·dealMonth·dealDay, deposit(만원), monthlyRent(만원),
