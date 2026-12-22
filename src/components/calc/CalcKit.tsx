@@ -54,6 +54,8 @@ export function CalcPage({
   inputs,
   result,
   mobileBar,
+  tabs,
+  full,
 }: {
   title: string;
   lead: string;
@@ -63,6 +65,10 @@ export function CalcPage({
   result: ReactNode;
   /** 폰 아래 요약 막대 내용 */
   mobileBar: ReactNode;
+  /** 제목 아래 보기 전환(PC에서만 쓰는 화면이 있을 때) */
+  tabs?: ReactNode;
+  /** 있으면 PC에서 입력·결과 두 칸 대신 폭 전체로 보인다. 좁은 화면은 그대로 입력·결과 */
+  full?: ReactNode;
 }) {
   return (
     <div className="calc-print mx-auto max-w-6xl px-4 pb-32 pt-6 sm:px-6 lg:pb-16 lg:pt-10">
@@ -83,7 +89,9 @@ export function CalcPage({
         <p className="col-start-1 row-start-3 mt-1 self-center text-xs text-gray-400 sm:col-span-2">{asOf}</p>
       </div>
 
-      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
+      {tabs}
+      {full && <div className="mt-6 hidden min-w-0 space-y-4 lg:block print:block">{full}</div>}
+      <div className={`mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start ${full ? "lg:hidden print:hidden" : ""}`}>
         <div className="min-w-0 space-y-4">{inputs}</div>
         <section id="calc-result" aria-live="polite" className="min-w-0 scroll-mt-32 space-y-4 lg:sticky lg:top-[calc(var(--nav-bottom,121px)+16px)]">
           {result}
