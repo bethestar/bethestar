@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { resetHome } from "@/lib/homeReset";
+import { isCalcToolPath } from "@/lib/calcTools";
 
 /**
  * 폰 화면 하단 탭바. 어느 화면으로 가도 같은 자리에 남아 있다.
@@ -21,7 +22,7 @@ const TABS: Tab[] = [
   {
     label: "법령",
     href: "/tax",
-    // 회계 기준·규칙(/accounting)도 법령 묶음이라 이 탭이 켜진다. 계정과목 사전은 실무 도구 탭.
+    // 회계 기준·규칙(/accounting)도 법령 묶음이라 이 탭이 켜진다. 계정과목 사전은 계산기·도구 탭.
     match: (p) =>
       p.startsWith("/tax") || p.startsWith("/other-laws") || (p.startsWith("/accounting") && !p.startsWith("/accounting/accounts")),
     icon: "M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h6",
@@ -33,18 +34,11 @@ const TABS: Tab[] = [
     icon: "M3 21h18M5 21V10l5-4 5 4v11M15 21v-8h4v8M8 13h4M8 17h4",
   },
   {
-    label: "계산기",
+    // 계산기와 실무 도구를 한 탭으로 합침(12/22). 도구 화면(/close·/yearend·/biz-status·계정과목 사전)에서도 켜진다.
+    label: "계산기·도구",
     href: "/calculator",
-    match: (p) => p.startsWith("/calculator"),
+    match: isCalcToolPath,
     icon: "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v4",
-  },
-  {
-    // 실무 도구 목록은 src/lib/workTools.ts. 각 도구 화면에서도 이 탭이 켜진다.
-    label: "실무 도구",
-    href: "/tools",
-    match: (p) =>
-      p.startsWith("/tools") || p.startsWith("/close") || p.startsWith("/yearend") || p.startsWith("/biz-status") || p.startsWith("/accounting/accounts"),
-    icon: "M3 9h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM8 9V6a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3M3 13h18M11 13v2h2v-2",
   },
   { label: "양식", href: "/forms", match: (p) => p.startsWith("/forms"), icon: "M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5" },
   {
