@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { calcLtcg, SALE_TO, validateLtcg, type AssetKind, type Cost, type LtcgInput, type LtcgResult } from "@/lib/calc/ltcg";
-import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Segmented, Select, signed, Steps, useSavedState, won } from "./CalcKit";
+import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Segmented, signed, Steps, useSavedState, won } from "./CalcKit";
 
 type Extra = "expense" | "share" | "newBuilding" | "depreciation" | "basicUsed" | "unregistered";
 const INITIAL = {
@@ -81,17 +81,19 @@ function read(s: State): { missing: string[]; input: LtcgInput } {
   };
 }
 
+/** 빼는 금액. 0이 "-0"으로 찍히지 않게 */
+const minus = (n: number) => (n ? -n : 0);
 type Row = { label: string; sub?: string; value: number; strong?: boolean };
 function rowsOf(r: LtcgResult, i: LtcgInput): Row[] {
   const basis = { actual: "", converted: "환산", appraisal: "감정가액", comparable: "매매사례가액" }[i.cost.kind];
   const lump = i.cost.kind !== "actual" && !r.usedActualExpense;
   return [
     { label: "양도가액", sub: i.share.num !== i.share.den ? `지분 ${i.share.num}/${i.share.den}` : "", value: r.sale },
-    { label: "취득가액", sub: r.usedActualExpense ? "실제 경비가 더 커서 뺌" : basis, value: -r.acquisition },
-    { label: lump ? "개산공제" : "필요경비", sub: lump ? `기준시가 ${i.unregistered ? "0.3" : "3"}%` : "", value: -r.otherExpense },
+    { label: "취득가액", sub: r.usedActualExpense ? "실제 경비가 더 커서 뺌" : basis, value: minus(r.acquisition) },
+    { label: lump ? "개산공제" : "필요경비", sub: lump ? `기준시가 ${i.unregistered ? "0.3" : "3"}%` : "", value: minus(r.otherExpense) },
     { label: "양도차익", value: r.gain, strong: true },
-    { label: "장기보유특별공제", sub: i.unregistered ? "미등기는 없음" : `보유 ${r.holdYears}년 · ${r.ltdRate}%`, value: -r.ltd },
-    { label: "기본공제", value: -r.basic },
+    { label: "장기보유특별공제", sub: i.unregistered ? "미등기는 없음" : `보유 ${r.holdYears}년 · ${r.ltdRate}%`, value: minus(r.ltd) },
+    { label: "기본공제", value: minus(r.basic) },
     { label: "과세표준", value: r.taxBase, strong: true },
     { label: "양도소득세", sub: r.taxBase > 0 ? r.rateLabel : "", value: r.tax },
     ...(r.penalty > 0 ? [{ label: "신축·증축 가산세", sub: "건물분 5%", value: r.penalty }] : []),
@@ -172,18 +174,19 @@ export default function LtcgCalc() {
             money("actual", "취득가액", "산 금액에 취득세·법무사 비용 등을 더한 금액")
           ) : (
             <>
-              <Field label="대신 쓸 금액" hint="매매사례가액, 감정가액, 환산취득가액 순서로 써요">
-                <Select
+              <div>
+                <Segmented
                   ariaLabel="대신 쓸 금액"
                   value={s.substitute}
                   onChange={(v) => set({ substitute: v })}
                   options={[
-                    { value: "comparable", label: "매매사례가액" },
+                    { value: "comparable", label: "매매사례" },
                     { value: "appraisal", label: "감정가액" },
-                    { value: "converted", label: "환산취득가액" },
+                    { value: "converted", label: "환산가액" },
                   ]}
                 />
-              </Field>
+                <p className="mt-1 text-xs leading-relaxed text-gray-400">매매사례가액, 감정가액, 환산취득가액 순서로 써요</p>
+              </div>
               <div className={two}>
                 {s.substitute !== "converted" && money("estimated", s.substitute === "appraisal" ? "감정가액" : "매매사례가액")}
                 {money("stdAcq", "취득 때 기준시가")}
