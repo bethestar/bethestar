@@ -19,8 +19,10 @@
 import { RENTAL_CLAUSES, RENTAL_DATES as R, clausePrice, clauseYears, type RentalClause, type RentalClauseRule } from "../../data/tax-tables/rentalHousingRules.ts";
 import { addMonths, fmtDate } from "./winWinRental.ts";
 
-/** 이보다 앞선 양도는 옛 요건(평생 한 번 등)이라 판정하지 않는다 */
+/** 거주주택 특례·조특법 혜택: 이보다 앞선 양도는 옛 요건(평생 한 번 등)이라 판정하지 않는다 */
 export const SOLD_FROM = "2025-02-28";
+/** 중과 배제는 이 양도일부터 판정한다. 2018.3.31.까지는 가목·다목뿐이고 등록 기한이 없었다 */
+export const SURCHARGE_SOLD_FROM = "2017-01-01";
 
 export type RentalKind = "short4" | "long" | "short6";
 export type RentalState = "active" | "auto" | "self" | "ended";
@@ -129,6 +131,8 @@ function commonReqs(i: RentalInput, c: RentalClauseRule, benefit: "surcharge" | 
   const old = c.clause === "가" || c.clause === "다";
   const isLong = c.clause === "마" || c.clause === "바";
   const both = max(i.applied, i.bizReg);
+  /** 이 날 양도분부터인 요건을 아직 안 보던 때 판 것인지(중과 배제만 옛 양도일을 판정한다) */
+  const before = (from: string) => benefit === "surcharge" && !!i.sold && i.sold < from;
 
   // 등록
   const reg: RentalReq = { key: "reg", title: "등록", ref: `①2호 ${c.clause}목`, status: "ok", detail: "" };
@@ -140,9 +144,9 @@ function commonReqs(i: RentalInput, c: RentalClauseRule, benefit: "surcharge" | 
     Object.assign(reg, { ref: "§155⑳" });
     reg.detail = i.applied <= R.homeAppliedTo ? `${fmtDate(i.applied)} 등록 신청 · 기한 ${fmtDate(R.homeAppliedTo)}` : `${fmtDate(R.homeAppliedTo)}까지 등록 신청한 집만 돼요`;
     if (i.applied > R.homeAppliedTo) reg.status = "fail";
-  } else if (isLong && i.converted && i.converted >= R.abolishedFrom) {
+  } else if (isLong && i.converted && i.converted >= R.abolishedFrom && !before(R.abolishedSoldFrom)) {
     Object.assign(reg, { status: "fail", detail: `${fmtDate(R.abolishedFrom)} 이후 단기에서 장기로 바꾼 집은 빠져요` });
-  } else if (c.clause === "마" && i.apt && i.applied >= R.abolishedFrom) {
+  } else if (c.clause === "마" && i.apt && i.applied >= R.abolishedFrom && !before(R.abolishedSoldFrom)) {
     Object.assign(reg, { status: "fail", detail: `${fmtDate(R.abolishedFrom)} 이후 등록 신청한 아파트는 빠져요` });
   } else if (c.registeredFrom && i.applied < c.registeredFrom) {
     Object.assign(reg, { status: "fail", detail: `6년 단기는 ${fmtDate(c.registeredFrom)}부터 등록할 수 있어요` });
@@ -151,7 +155,7 @@ function commonReqs(i: RentalInput, c: RentalClauseRule, benefit: "surcharge" | 
   } else reg.detail = `${fmtDate(i.applied)} 등록${i.converted ? ` · ${fmtDate(i.converted)} 장기로 변경` : ""}`;
   // 2020.7.11.~8.17.에 장기로 바꾼 집: 거주주택 특례는 안 됨(서면-2021-법규재산-0684). 중과 배제 가·다목은 직접 다룬 회신을 찾지 못했다
   if (old && benefit === "home" && reg.status === "ok" && i.converted >= R.abolishedFrom) Object.assign(reg, { status: "fail", detail: `${fmtDate(R.abolishedFrom)} 이후 단기에서 장기로 바꾼 집은 빠져요` });
-  else if (old && reg.status === "ok" && i.converted >= R.abolishedFrom) Object.assign(reg, { status: "check", detail: `${fmtDate(R.abolishedFrom)} 이후 장기로 바꾼 집이라 이 목으로 볼 수 있는지 확인이 필요해요` });
+  else if (old && reg.status === "ok" && i.converted >= R.abolishedFrom && !before(R.abolishedSoldFrom)) Object.assign(reg, { status: "check", detail: `${fmtDate(R.abolishedFrom)} 이후 장기로 바꾼 집이라 이 목으로 볼 수 있는지 확인이 필요해요` });
   reqs.push(reg);
 
   // 기준시가
@@ -177,14 +181,15 @@ function commonReqs(i: RentalInput, c: RentalClauseRule, benefit: "surcharge" | 
     key: "rent",
     title: "임대료 5% 이하 인상",
     ref: benefit === "home" ? "§155⑳2호" : `①2호 ${c.clause}목`,
-    status: i.overRaised ? "fail" : "ok",
-    detail: i.overRaised ? "말소 전에 5%를 넘게 올리면 요건을 잃어요" : `${fmtDate(R.rentCapFrom)} 이후 맺거나 갱신한 계약부터 봐요`,
+    status: i.overRaised && !before(R.rentCapFrom) ? "fail" : "ok",
+    detail: before(R.rentCapFrom) ? `${fmtDate(R.rentCapFrom)} 전에 판 집에는 이 요건이 없었어요` : i.overRaised ? "말소 전에 5%를 넘게 올리면 요건을 잃어요" : `${fmtDate(R.rentCapFrom)} 이후 맺거나 갱신한 계약부터 봐요`,
   });
 
   // 조정대상지역 신규 취득. 거주주택 특례는 마목 1)을 빼지 않는다고 적혀 있고 아목 4)는 그런 말이 없다
   if ((c.clause === "마" && benefit === "surcharge") || c.clause === "아") {
     const q: RentalReq = { key: "adjusted", title: "조정대상지역 신규 취득 아님", ref: c.clause === "마" ? "마목 1)" : "아목 4)", status: "ok", detail: "" };
-    if (!i.acquired) Object.assign(q, { status: "wait", detail: "취득일(계약금 낸 날)을 넣어 주세요" });
+    if (before(R.adjustedRuleSoldFrom)) q.detail = `${fmtDate(R.adjustedRuleSoldFrom)} 전에 판 집에는 이 요건이 없었어요`;
+    else if (!i.acquired) Object.assign(q, { status: "wait", detail: "취득일(계약금 낸 날)을 넣어 주세요" });
     else if (i.acquired <= R.adjustedExemptTo) q.detail = `${fmtDate(R.adjustedExemptTo)}까지 취득(계약)해 해당 없어요`;
     else if (i.hadHome === "no") q.detail = "취득할 때 다른 집이 없었어요";
     else if (i.adjusted === "no") q.detail = "취득(계약)할 때 조정대상지역이 아니었어요";
@@ -340,9 +345,11 @@ export function judgeRental(input: RentalInput): RentalResult {
   const empty = (verdict: BenefitResult["verdict"]): BenefitResult => ({ verdict, clause: null, clauseLabel: "", from: null, until: null, reqs: [], notes: [] });
   if (errors.length) return { errors, surcharge: empty("wait"), home: empty("wait") };
   const cs = clausesOf(i);
+  // 마·바목은 2018.4.1. 양도분부터, 아·자목은 2025.6.4. 양도분부터. 가·다목은 그 전에도 등록 기한 없이 있었다
+  const live = cs.filter((c) => c.clause === "가" || c.clause === "다" || !i.sold || i.sold >= c.soldFrom);
   return {
     errors,
-    surcharge: i.sold && i.sold < SOLD_FROM ? empty("old") : best(cs.map((c) => surcharge(i, c))),
+    surcharge: i.sold && i.sold < SURCHARGE_SOLD_FROM ? empty("old") : best((live.length ? live : cs).map((c) => surcharge(i, c))),
     home: i.homeSold && i.homeSold < SOLD_FROM ? empty("old") : best(cs.map((c) => homeBenefit(i, c))),
   };
 }

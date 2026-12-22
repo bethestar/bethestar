@@ -7,6 +7,7 @@
  * 2010.1.1., 2011.1.1., 2013.1.1., 2014.1.1., 2016.1.1., 2017.1.1., 2018.4.1., 2021.1.1., 2021.6.1.
  * 시행본과 2026.7.1. 시행 현행본, 그리고 법률 제7006호·제7837호·제9270호·제9672호·제12169호·제15225호·
  * 제16104호·제17477호·제17757호 부칙을 열어 확인(2026-12-12).
+ * 2027.1.1.·2028.1.1. 시행본과 부칙은 법률 제22151호(2026.12.22. 공포) 원문으로 확인(2026-12-22).
  *
  * 주의
  * - "1세대 3주택 이상", "1세대 2주택", 중과에서 빠지는 주택은 모두 대통령령(시행령 제167조의3 등)으로
@@ -20,9 +21,9 @@
  */
 
 export type SurchargeKind =
-  /** 1세대 3주택 이상(2006.1.1.부터 주택+조합원입주권 합 3 이상, 2021.6.1.부터 분양권 포함) */
+  /** 1세대 3주택 이상(2006.1.1.부터 주택+조합원입주권 합 3 이상, 2021.1.1. 이후 취득한 분양권 포함) */
   | "threeHouses"
-  /** 1세대 2주택(주택+조합원입주권 각 1개 포함, 2021.6.1.부터 분양권 포함) */
+  /** 1세대 2주택(주택+조합원입주권 각 1개 포함, 2021.1.1. 이후 취득한 분양권 포함) */
   | "twoHouses"
   /** 비사업용 토지(제104조의3)와 비사업용 토지 과다 보유 법인 주식 */
   | "nonBusinessLand";
@@ -118,7 +119,8 @@ export const SURCHARGE_RULES: SurchargeRule[] = [
     scope: "adjusted",
     rate: { type: "basicPlus", plus: 30 },
     compareShortTerm: true,
-    source: "소득세법 제104조 제7항 제3호·제4호(2021.6.1. 시행본·현행본)",
+    note: "2027·2028년 양도분은 대통령령으로 정하는 주택이면 더 낮은 세율(SURCHARGE_RELIEF).",
+    source: "소득세법 제104조 제7항 제3호·제4호(2021.6.1. 시행본·현행본·2027.1.1. 시행본)",
   },
 
   // ── 1세대 2주택
@@ -157,7 +159,8 @@ export const SURCHARGE_RULES: SurchargeRule[] = [
     scope: "adjusted",
     rate: { type: "basicPlus", plus: 20 },
     compareShortTerm: true,
-    source: "소득세법 제104조 제7항 제1호·제2호(2021.6.1. 시행본·현행본)",
+    note: "2027·2028년 양도분은 대통령령으로 정하는 주택이면 더 낮은 세율(SURCHARGE_RELIEF).",
+    source: "소득세법 제104조 제7항 제1호·제2호(2021.6.1. 시행본·현행본·2027.1.1. 시행본)",
   },
 
   // ── 비사업용 토지
@@ -194,7 +197,7 @@ export const SURCHARGE_RULES: SurchargeRule[] = [
   {
     kind: "nonBusinessLand",
     from: "2016-01-01",
-    to: null,
+    to: "2027-12-31",
     scope: "all",
     rate: { type: "basicPlus", plus: 10 },
     compareShortTerm: true,
@@ -206,14 +209,87 @@ export const SURCHARGE_RULES: SurchargeRule[] = [
   {
     kind: "nonBusinessLand",
     from: "2018-01-01",
-    to: null,
+    to: "2027-12-31",
     scope: "designated",
     rate: { type: "basicPlus", plus: 20 },
     compareShortTerm: true,
     note: "제1항 제8호 세율(기본세율+10%p)에 다시 10%p를 더함.",
     source: "법률 제15225호 제104조 제4항 제3호(2018.1.1. 시행), 현행본",
   },
+  {
+    kind: "nonBusinessLand",
+    from: "2028-01-01",
+    to: null,
+    scope: "all",
+    rate: { type: "basicPlus", plus: 20 },
+    compareShortTerm: true,
+    note:
+      "조문은 자체 세율표(제8호, 26~65%)로 적혀 있고, 그 표는 제55조 제1항 세율에 20%p를 더한 값과 같아요. 2028.1.1.부터 장기보유 소득공제도 없어요(제95조 제4항 제3호). " +
+      "2009.3.16.~2012.12.31.에 취득한 자산의 기본세율 특례(법률 제9270호 부칙 제14조)와의 관계는 쓰기 전에 확인이 필요해요.",
+    source: "법률 제22151호 제104조 제1항 제8호·제9호, 부칙 제1조 제1호·제23조(2028.1.1. 이후 양도분)",
+  },
+  {
+    kind: "nonBusinessLand",
+    from: "2028-01-01",
+    to: null,
+    scope: "designated",
+    rate: { type: "basicPlus", plus: 30 },
+    compareShortTerm: true,
+    note: "제1항 제8호 세율(기본세율+20%p)에 다시 10%p를 더함.",
+    source: "소득세법 제104조 제4항 제3호, 법률 제22151호 제104조 제1항 제8호(2028.1.1. 시행)",
+  },
 ];
+
+/**
+ * 다주택 중과 한시 완화 (소득세법 제104조 제8항, 법률 제22151호 부칙 제14조)
+ *
+ * 제7항 중과 주택 가운데 "보유기간 등을 고려하여 대통령령으로 정하는 주택"에만 적용돼요.
+ * 대상 주택은 시행령이 아직 없어(2026-12-23 기준, 입법예고도 못 찾음) surchargeRuleOn 에 자동으로 넣지 않고 따로 뒀어요.
+ * 재정경제부 「2026년 세제개편안」(2026.8.3.) 21쪽은 "2년 이상 보유한 조정대상지역 주택"이에요 → SURCHARGE_RELIEF_MIN_HOLD_YEARS.
+ * TODO: 시행령이 공포되면 보유기간과 그 밖의 요건을 확인해 고치기.
+ * plus 는 기본세율(제55조 제1항)에 더하는 퍼센트포인트예요.
+ */
+export type SurchargeRelief = {
+  from: string;
+  to: string;
+  plus: { twoHouses: number; threeHouses: number };
+  /** 이 날 이후 예정신고(제105조)나 확정신고(제110조)를 하는 경우에만 적용. null 이면 조건 없음 */
+  filedFrom: string | null;
+  source: string;
+};
+
+export const SURCHARGE_RELIEF: SurchargeRelief[] = [
+  {
+    from: "2026-05-10",
+    to: "2026-12-31",
+    plus: { twoHouses: 5, threeHouses: 10 },
+    filedFrom: "2027-01-01",
+    source: "법률 제22151호 부칙 제14조 제2항",
+  },
+  {
+    from: "2027-01-01",
+    to: "2027-12-31",
+    plus: { twoHouses: 5, threeHouses: 10 },
+    filedFrom: null,
+    source: "법률 제22151호 제104조 제8항 제1호, 부칙 제14조 제1항",
+  },
+  {
+    from: "2028-01-01",
+    to: "2028-12-31",
+    plus: { twoHouses: 10, threeHouses: 15 },
+    filedFrom: null,
+    source: "법률 제22151호 제104조 제8항 제2호",
+  },
+];
+
+/** 한시 완화 대상 주택의 최소 보유기간(년). 정부안 기준이며 시행령으로 확정되기 전 값 */
+export const SURCHARGE_RELIEF_MIN_HOLD_YEARS = 2;
+
+/** 양도일에 걸리는 한시 완화. 없으면 null. 신고일 조건(filedFrom)은 호출하는 쪽에서 확인하고, 시행령 전에는 "정부안 기준"이라고 밝혀야 해요 */
+export function surchargeReliefOn(date: string, holdYears: number): SurchargeRelief | null {
+  if (holdYears < SURCHARGE_RELIEF_MIN_HOLD_YEARS) return null;
+  return SURCHARGE_RELIEF.find((r) => r.from <= date && date <= r.to) ?? null;
+}
 
 /** 조정대상지역 분양권(조합원입주권 제외) 세율: 2018.1.1.~2021.5.31. 양도분 50% (당시 제104조 제1항 제4호) */
 export const ADJUSTED_AREA_PRESALE_RIGHT = {
@@ -231,7 +307,7 @@ export const ADJUSTED_AREA_PRESALE_RIGHT = {
  * (주택+조합원입주권·분양권 쪽은 제167조의4 제3항 제6호의2, 제167조의11 제1항 제12호).
  *
  * - 시작: 2022.5.10. 이후 양도분부터(대통령령 제32654호 부칙 제4조).
- * - 끝: 2026.5.9.까지 양도(2026.12.3. 시행본 가목). 그 사이 기한은 여러 번 연장됐고, 연장 연혁은 담지 않았어요.
+ * - 끝: 2026.5.9.까지 양도(2026.12.3. 시행본 가목). 기한은 2023.5.9. → 2024.5.9. → 2025.5.9. → 2026.5.9.로 연장됐고 끊긴 날은 없어요.
  * - 2026.5.10. 이후 양도라도 2026.5.9.까지 매매계약을 맺고 계약금을 받았거나(다목), 토지거래허가를 신청해 허가받은
  *   경우(나목)는 계약일부터 4개월(같은 호 표의 서울 21개 구·경기 12곳은 6개월) 안에 양도하면 빠져요.
  *   나목에서 2026.5.10. 이후 계약한 경우는 2026.9.9.(표의 지역은 2026.11.9.)까지 양도해야 해요.

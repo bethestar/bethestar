@@ -47,6 +47,15 @@ export interface TypeBenefit {
   gain: string;
   reqs: TypeReq[];
   notes: string[];
+  /** 세액 계산에 쓰는 값(rentalDeduction.ts). 요건이 어긋났거나 양도일·말소일이 없으면 없음 */
+  calc?: {
+    /** 제97조의3 공제율, 제97조의4 추가공제율, 제97조의5 감면율(%) */
+    rate: number;
+    /** 임대를 시작한 것으로 보는 날 */
+    start: string;
+    /** 임대기간이 끝난 날: 말소일, 등록 중이면 양도일. 그 전에 임대를 그만뒀으면 실제 마지막 날로 바꿔 쓴다 */
+    end: string;
+  };
   /** 함께 받을 수 없는 혜택이 또 해당해 하나만 골라야 하는지 */
   oneOf: boolean;
 }
@@ -135,6 +144,11 @@ function saleFrom(sold: string, from: string, ref: string): TypeReq[] {
   return [req("sale", "파는 날", ref, "fail", `${fmtDate(from)}부터 팔아야 해요`)];
 }
 
+function withCalc(b: TypeBenefit, r: RentalInput, rate: number, start: string) {
+  const end = r.state === "active" ? r.sold : r.cancelled;
+  if ((b.verdict === "ok" || b.verdict === "check") && rate && start && end && r.sold) b.calc = { rate, start, end };
+}
+
 function deduction973(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   const b = blank("97-3", "장기보유특별공제 50%·70%");
   const longDate = r.kind === "long" ? r.applied : r.converted;
@@ -190,6 +204,7 @@ function deduction973(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   b.gain = `임대기간에 생긴 양도차익의 ${rate}%를 공제해요`;
   b.name = `장기보유특별공제 ${rate}%`;
   b.verdict = worst(b.reqs);
+  withCalc(b, r, rate, start);
   b.notes.push("나머지 양도차익에는 일반 장기보유특별공제율을 써요. 임대하지 않은 기간은 빼고 세요.");
   b.notes.push("재건축·리모델링으로 국민주택규모를 넘으면 받을 수 없고, 공사기간은 임대기간에서 빠져요(국세청 서면-2021-법규재산-6935, 서면-2020-부동산-0782).");
   return b;
@@ -233,6 +248,7 @@ function extra974(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   b.gain = add ? `보유기간별 공제율에 ${add}%p를 더해요` : "보유기간별 공제율에 임대 6년 2%p부터 10년 10%p까지 더해요";
   if (add) b.name = `장기보유특별공제 추가 ${add}%p`;
   b.verdict = worst(b.reqs);
+  withCalc(b, r, add, start);
   b.notes.push("1세대 1주택 공제율(표 2)을 쓰는 집에는 더하지 않아요.");
   return b;
 }
@@ -277,6 +293,7 @@ function exempt975(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   }
   b.gain = "임대기간에 생긴 양도소득의 세금을 전액 감면해요";
   b.verdict = worst(b.reqs);
+  withCalc(b, r, 100, start);
   b.notes.push("세입자가 바뀌는 사이 빈 기간은 한 번에 6개월까지 임대한 것으로 봐요(국세청 서면-2020-법규재산-4965).");
   return b;
 }
