@@ -30,7 +30,9 @@
     "bizcode:check": "node --experimental-strip-types --no-warnings scripts/check-biz-code.mts",
     "regions:check": "node --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-regions.mts",
     "ltcg:check": "node --experimental-strip-types --no-warnings scripts/check-ltcg.mts",
-    "exemption:check": "node --experimental-strip-types --no-warnings scripts/check-residence-exemption.mts"
+    "exemption:check": "node --experimental-strip-types --no-warnings scripts/check-residence-exemption.mts",
+    "exemption:check": "node --experimental-strip-types --no-warnings scripts/check-residence-exemption.mts",
+    "hold:check": "node --experimental-strip-types --no-warnings scripts/check-holding-period.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

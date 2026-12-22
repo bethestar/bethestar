@@ -248,7 +248,8 @@ export function calcLtcg(i: LtcgInput): LtcgResult {
 
   // 장기보유특별공제
   const years = holdYears(i.acqDate, i.saleDate);
-  const ltdRate = i.unregistered ? 0 : (ltdRateOn(i.saleDate, { holdYears: years }) ?? 0);
+  const ltdRate = i.unregistered ? 0 : ltdRateOn(i.saleDate, { holdYears: years });
+  if (ltdRate === null) throw new Error("양도일의 장기보유특별공제율이 표에 없음");
   const ltd = gain > 0 ? mulDiv(gain, ltdRate, 100) : 0;
   steps.push(
     i.unregistered
