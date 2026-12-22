@@ -5,7 +5,8 @@ import type { ArticleRef, RefLevel } from "./lawRefs.ts";
 export interface RefDocInfo {
   id: string;
   name: string;
-  href: string;
+  /** 그 법령 탭 주소. 사이트에 화면이 없는 법령이면 비워 두고, 펼친 상자는 /api/law-article 이 알려 주는 주소를 쓴다. */
+  href?: string;
 }
 
 export interface RefContextInfo {
@@ -26,7 +27,24 @@ export interface RefSkip {
 /** /api/law-article 이 받는 법령명 (이 밖의 글자가 섞이면 400) */
 const NAME_OK = /^[가-힣A-Za-z0-9·ㆍ\s.,()]+$/;
 
-export type ResolvedRef = { docId?: string; name?: string; href?: string; anchor: string; hang?: number; ho?: string; mok?: string };
+export type ResolvedRef = {
+  docId?: string;
+  name?: string;
+  href?: string;
+  anchor: string;
+  hang?: number;
+  ho?: string;
+  mok?: string;
+  /** 이어진 항들 ("제2항 및 제3항") */
+  hangs?: number[];
+  /** 이어진 호들 ("제1호 및 제2호") */
+  hos?: string[];
+  /**
+   * 같은 문서 안 인용("제n조")으로 읽은 것. 상위법을 가리키는데 자기 문서로 읽힌 경우가 있어
+   * (근로기준법 시행령의 "제52조제1항" 등) 없는 항·호 안내는 하지 않는다.
+   */
+  self?: boolean;
+};
 
 const NORM = (s: string) => s.replace(/\s+/g, "");
 
@@ -46,7 +64,7 @@ export function resolveRef(r: ArticleRef, ctx: RefContextInfo, skip?: { names: S
 
 function resolveRaw(r: ArticleRef, ctx: RefContextInfo): ResolvedRef | undefined {
   const anchor = `a${r.jo}`;
-  const pos = { hang: r.hang, ho: r.ho, mok: r.mok };
+  const pos = { hang: r.hang, ho: r.ho, mok: r.mok, ...(r.hangs ? { hangs: r.hangs } : {}), ...(r.hos ? { hos: r.hos } : {}) };
   let t = r.target;
   if (t.kind === "named") {
     const n = NORM(t.name);
@@ -58,7 +76,7 @@ function resolveRaw(r: ArticleRef, ctx: RefContextInfo): ResolvedRef | undefined
   }
   // 본문에서 같은 문서면 이 페이지 안 이동(""), 펼친 상자 안이면 그 문서 주소
   const selfHref = ctx.nested ? ctx.selfHref : "";
-  if (t.kind === "self") return ctx.anchors.has(anchor) ? { docId: ctx.self.id, href: selfHref, anchor, ...pos } : undefined;
+  if (t.kind === "self") return ctx.anchors.has(anchor) ? { docId: ctx.self.id, href: selfHref, anchor, ...pos, self: true } : undefined;
   if (t.kind === "family") {
     const d = ctx.family[t.level];
     if (!d) return undefined;

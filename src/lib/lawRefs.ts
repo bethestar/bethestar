@@ -25,14 +25,50 @@ export interface ArticleRef {
   ho?: string;
   /** "나" */
   mok?: string;
+  /** "제2항 및 제3항"·"제2항부터 제4항까지"처럼 같은 조의 항이 이어지면 그 항들 (이때 hang 은 비운다) */
+  hangs?: number[];
+  /** "제1호 및 제2호"처럼 같은 항(조)의 호가 이어지면 그 호들 (이때 ho 는 비운다) */
+  hos?: string[];
   target: RefTarget;
+}
+
+/**
+ * 인용 바로 뒤에 같은 단계 번호가 "및·또는·,·ㆍ·와·과 제n항" 또는 "부터 제n항까지"로 이어지면 그 번호들과 이어진 글자 길이.
+ * 가지번호(제2호의2)가 섞인 범위는 번호를 셀 수 없어 이어지는 데까지만 본다.
+ */
+function siblingRun(after: string, unit: "항" | "호", first: string): { nums: string[]; len: number } | null {
+  const nums = [first];
+  let pos = 0;
+  // 가지번호는 "제2호의2"처럼 호 뒤에 붙는다
+  const list = new RegExp(`^\\s*(?:,|ㆍ|·|및|또는|와|과|이나)\\s*제(\\d+)${unit}(?:의(\\d+))?`);
+  const range = new RegExp(`^\\s*부터\\s*제(\\d+)${unit}(의\\d+)?\\s*까지`);
+  for (;;) {
+    const rest = after.slice(pos);
+    const r = rest.match(range);
+    if (r) {
+      const from = Number(nums[nums.length - 1]);
+      const to = Number(r[1]);
+      if (r[2] || !Number.isInteger(from) || !Number.isInteger(to) || to <= from || to - from > 30) break;
+      for (let k = from + 1; k <= to; k++) nums.push(String(k));
+      pos += r[0].length;
+      continue;
+    }
+    const l = rest.match(list);
+    if (!l) break;
+    nums.push(l[2] ? `${l[1]}-${l[2]}` : l[1]);
+    pos += l[0].length;
+  }
+  return nums.length > 1 ? { nums, len: pos } : null;
 }
 
 const TOKEN = /제(\d+)조(?:의\s?(\d+))?(?:\s?제(\d+)항)?(?:\s?제(\d+)호(?:의(\d+))?)?(?:\s?([가-하])목)?/g;
 // "나목·다목", "제1호 및 제2호", "제1항부터 제3항까지"처럼 같은 단계가 여럿이면 한 단계 위(호·항·조)를 보여 준다.
 const SIB = /^\s*(?:,|ㆍ|·|및|또는|부터|와|과|이나)\s*/;
 // 앞 인용과 이 인용 사이에 이것들만 있으면 이어지는 인용으로 본다.
-const CHAIN_GAP = /^(?:\s|,|ㆍ|·|및|또는|부터|까지|와|과|이나|나|제\d+항|제\d+호(?:의\d+)?|[가-하]목|각\s?호|본문|단서|전단|후단)*$/;
+// "법 제51조제1항, 같은 조 제5항 단서, 제52조제1항"처럼 나열 중간에 "같은 조(항) …"가 끼어도 앞 인용과 같은 법령으로 본다
+// (2026-12-20, 시행령의 상위법 인용이 시행령 조문으로 열리던 오류). "각 호 외의 부분 및 제n조"는 상위법·지금 문서 양쪽이 다 있어 이어받지 않는다
+// (외부감사규정 제13조의3 "영 제15조제2항 각 호 외의 부분 및 제13조의2"는 규정 자신의 제13조의2).
+const CHAIN_GAP = /^(?:\s|,|ㆍ|·|및|또는|부터|까지|와|과|이나|나|제\d+항|제\d+호(?:의\d+)?|[가-하]목|각\s?호|같은\s?(?:조|항)|본문|단서|전단|후단)*$/;
 
 export function findArticleRefs(text: string, pageLevel: RefLevel): ArticleRef[] {
   const out: ArticleRef[] = [];
@@ -59,6 +95,17 @@ export function findArticleRefs(text: string, pageLevel: RefLevel): ArticleRef[]
     let hang = m[3] ? Number(m[3]) : undefined;
     let ho = m[4] ? (m[5] ? `${m[4]}-${m[5]}` : m[4]) : undefined;
     let mok = m[6] || undefined;
+    // 같은 조의 항(또는 같은 항의 호)이 이어지면 한 링크로 묶어 그 항(호)들을 같이 펼친다 (2026-12-20 사용자 요청 "2항 및 3항이니까 묶어 같이")
+    if (!mok && (ho || hang !== undefined)) {
+      const run = ho ? siblingRun(text.slice(end), "호", ho) : siblingRun(text.slice(end), "항", String(hang));
+      if (run) {
+        const refEnd = end + run.len;
+        if (ho) out.push({ start, end: refEnd, jo: m[2] ? `${m[1]}-${m[2]}` : m[1], hang, hos: run.nums, target });
+        else out.push({ start, end: refEnd, jo: m[2] ? `${m[1]}-${m[2]}` : m[1], hangs: run.nums.map(Number), target });
+        prev = { end: refEnd, target };
+        continue;
+      }
+    }
     const after = text.slice(end).replace(SIB, (g) => (g ? "\u0000" : g));
     const sib = after.startsWith("\u0000") ? after.slice(1) : "";
     if (sib) {
@@ -75,7 +122,10 @@ export function findArticleRefs(text: string, pageLevel: RefLevel): ArticleRef[]
 
 /** 인용 바로 앞 글로 어느 법령인지 정한다. 모르면 null (링크 안 함). */
 function qualify(pre: string, pageLevel: RefLevel, lastRef: RefTarget | null, lastAt: number): RefTarget | null {
-  const p = pre.replace(/\s+$/, "");
+  // 표 안에서 줄이 바뀌어 "법  │\n│제64조"처럼 테두리가 끼면 테두리를 걷고 본다 (조특령 제61조 계산식 표).
+  // 단, 그 줄 안에 칸 사이 넓은 띄어쓰기가 있으면 여러 칸을 나란히 적은 표라 윗줄 글자가 이 인용의 앞말이 아니다 (조특령 제17조).
+  const wrap = pre.match(/(?:^|\n)│([^\n]*)│\s*\n\s*│\s*$/);
+  const p = (wrap && !/\S {4,}\S/.test(wrap[1]) ? pre.slice(0, wrap.index! + wrap[0].length).replace(/\s*│\s*\n\s*│\s*$/, "") : pre).replace(/\s+$/, "");
   // 「법령명」 (뒤에 괄호가 붙을 수 있음)
   const named = p.match(/(종전의\s*|구\s*)?「([^「」]+)」(\s*\(([^()]*)\))?$/);
   if (named) {

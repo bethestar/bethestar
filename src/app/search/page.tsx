@@ -10,6 +10,7 @@ import {
   searchLaws,
   searchTribunal,
   searchTribunalAllTerms,
+  searchTribunalTitleTerms,
   type CaseList,
   type InterpList,
   type LawHit,
@@ -549,33 +550,82 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
   paged?: boolean;
 }) {
   if (!lawApiConfigured()) return <Notice>국가법령정보 API가 설정되지 않았어요.</Notice>;
-  let data: CaseList | TribunalList | TribunalMultiList;
+  // 낱말이 모두 그대로 들어간 결과만 (strictCaseQuery 설명 참조)
+  const apiQ = strictCaseQuery(q) || q;
+  const claimQ = court === "tribunal" ? tribunalClaimQuery(q) : "";
+  // 심판원 검색은 여러 낱말을 한 문구로 찾아서(searchTribunalAllTerms 설명) 낱말이 둘 이상이면 따로 찾는다
+  const groups = court === "tribunal" && !claimQ ? caseQueryGroups(q) : [];
+  if (groups.length > 1) {
+    // 본문까지 확인하면 최대 200건을 열어 20~40초 걸린다(2026-12-20 운영 실측).
+    // 제목·청구번호로 바로 찾은 결정을 먼저 보여 주고, 본문 확인이 끝나면 전체 결과로 바꾼다.
+    let quick: TribunalMultiList;
+    try {
+      quick = await searchTribunalTitleTerms(groups, page, perPage);
+    } catch (err) {
+      return <Notice>{errorText(err)}</Notice>;
+    }
+    const body = { court, q, terms, page, perPage, paged };
+    return (
+      <Suspense fallback={<CaseListBody {...body} data={quick} pending />}>
+        <TribunalAllTerms {...body} groups={groups} />
+      </Suspense>
+    );
+  }
+  let data: CaseList | TribunalList;
   try {
-    // 낱말이 모두 그대로 들어간 결과만 (strictCaseQuery 설명 참조)
-    const apiQ = strictCaseQuery(q) || q;
-    const claimQ = court === "tribunal" ? tribunalClaimQuery(q) : "";
-    // 심판원 검색은 여러 낱말을 한 문구로 찾아서(searchTribunalAllTerms 설명) 낱말이 둘 이상이면 따로 찾는다
-    const groups = court === "tribunal" && !claimQ ? caseQueryGroups(q) : [];
     data =
       court !== "tribunal"
         ? await searchCasesByCourt(apiQ, court, page, perPage)
         : claimQ
           ? await searchTribunal(claimQ, page, perPage, { titleOnly: true })
-          : groups.length > 1
-            ? await searchTribunalAllTerms(groups, page, perPage)
-            : await searchTribunal(apiQ, page, perPage);
+          : await searchTribunal(apiQ, page, perPage);
   } catch (err) {
     return <Notice>{errorText(err)}</Notice>;
   }
+  return <CaseListBody court={court} q={q} terms={terms} page={page} perPage={perPage} paged={paged} data={data} />;
+}
+
+async function TribunalAllTerms(props: Omit<CaseBodyProps, "data" | "pending"> & { groups: string[] }) {
+  const { groups, ...body } = props;
+  let data: TribunalMultiList;
+  try {
+    data = await searchTribunalAllTerms(groups, body.page, body.perPage);
+  } catch (err) {
+    return <Notice>{errorText(err)}</Notice>;
+  }
+  return <CaseListBody {...body} data={data} />;
+}
+
+interface CaseBodyProps {
+  court: CaseSource;
+  q: string;
+  terms: string[];
+  page: number;
+  perPage: number;
+  paged?: boolean;
+  data: CaseList | TribunalList | TribunalMultiList;
+  /** 본문 확인 전 제목 일치 결과(심판원 여러 낱말) */
+  pending?: boolean;
+}
+
+function CaseListBody({ court, q, terms, page, perPage, paged = false, data, pending = false }: CaseBodyProps) {
   const label = SOURCE_LABEL[court];
   const multi = "pivot" in data ? (data as TribunalMultiList) : null;
-  if (!data.items.length) return <Notice>{label} 결과가 없어요.</Notice>;
+  const searching = (
+    <p className="pt-1 text-xs text-gray-400" role="status">
+      <span className="mr-1 inline-block h-2 w-2 animate-pulse rounded-full bg-brand-400 align-middle" aria-hidden />
+      본문까지 찾는 중이에요{data.items.length ? ". 제목에서 찾은 결정을 먼저 보여 드려요." : "."}
+    </p>
+  );
+  if (!data.items.length) return pending ? searching : <Notice>{label} 결과가 없어요.</Notice>;
   return (
     <>
       <p className="pt-2 text-sm text-gray-500">
-        {label} {data.total.toLocaleString("ko-KR")}건 · 최신순
+        {label} {pending ? "제목 일치 " : ""}
+        {data.total.toLocaleString("ko-KR")}건 · 최신순
       </p>
-      {multi && multi.checked < multi.candidates && (
+      {pending && searching}
+      {!pending && multi && multi.checked < multi.candidates && (
         <p className="pt-1 text-xs text-gray-400">
           ‘{multi.pivot}’이 들어간 결정 {multi.candidates.toLocaleString("ko-KR")}건 중 최신 {multi.checked.toLocaleString("ko-KR")}건에서 찾았어요.
         </p>
@@ -616,6 +666,7 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
             ))}
       </ul>
       {paged &&
+        !pending &&
         (court === "tribunal" ? (
           <Pager q={q} type="tribunal" page={page} total={data.total} perPage={perPage} />
         ) : (

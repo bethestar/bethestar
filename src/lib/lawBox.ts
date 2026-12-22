@@ -79,9 +79,10 @@ const VERT = /[│┃║]/;
 const UNIT_AFTER_NUMBER = /^[억만천원%배년월일개항호조목]/;
 
 /** 여러 줄 → 한 문장. full 인 줄(칸 끝까지 찬 줄)은 다음 줄과 띄어 쓰지 않는다. */
-function joinLines(parts: { text: string; full?: boolean; br?: boolean }[]): string {
+function joinLines(parts: { text: string; full?: boolean; near?: boolean; br?: boolean }[]): string {
   let out = "";
   let glueNext = false;
+  let nearNext = false;
   for (const p of parts) {
     const t = p.text.replace(/\s+/g, " ").trim();
     if (!t) continue;
@@ -90,10 +91,14 @@ function joinLines(parts: { text: string; full?: boolean; br?: boolean }[]): str
     else {
       // 조사·어미로 끝난 줄은 낱말이 끝난 것으로 본다 ("거래소의" + "지정창고").
       const midWord = glueNext && /[가-힣\d]$/.test(out) && !/[의에은는이가을를와과도로및등한된인적며]$/.test(out) && /^[가-힣]/.test(t);
+      // "ㆍ" 로 이은 이름 목록에서 한두 글자만 남기고 바뀐 줄은 끝이 4칸까지 비어도 낱말 중간이다
+      // ("성남시 수정구ㆍ중원구ㆍ분" + "당구", 소득세법 시행령 제167조의3 2026. 2. 27. 판).
+      const midList = nearNext && /ㆍ[가-힣]{1,2}$/.test(out) && /^[가-힣]/.test(t);
       const unit = (/[\d만억천]$/.test(out) && UNIT_AFTER_NUMBER.test(t)) || (/\d\.?$/.test(out) && /^\d/.test(t) && glueNext);
-      out += midWord || unit ? t : " " + t;
+      out += midWord || midList || unit ? t : " " + t;
     }
     glueNext = Boolean(p.full);
+    nearNext = Boolean(p.near);
   }
   return out;
 }
@@ -184,14 +189,15 @@ export function parseTableGrid(lines: string[]): BoxTableCell[][] | null {
     const sub = rows.slice(r.y0, r.y1 + 1).map((row) => row.slice(r.x0, r.x1 + 1));
     // 칸 끝까지 찬 줄은 낱말 중간에서 바뀐 줄로 보고 다음 줄과 붙여 쓴다 ("…50퍼센트 이상인 경" + "우").
     const cw = r.x1 - r.x0 + 1;
-    const full = (c: string[]) => {
+    const used = (c: string[]) => {
       let e = c.length;
       while (e > 0 && (c[e - 1] === " " || c[e - 1] === undefined)) e--;
-      return e >= cw - 2;
+      return e;
     };
+    const full = (c: string[]) => used(c) >= cw - 2;
     // "A: …", "※ …", "1. …" 로 시작하는 줄은 칸 안에서도 새 줄로 둔다 (표 아래 "비고" 칸).
     const br = (c: string[]) => /^\s*(?:[A-Z]\s?[:：]|[※*]|\d{1,2}\.\s|[가나다라마바사아자차카타파하]\.\s)/.test(c.join(""));
-    const cell: BoxTableCell = { text: joinLines(sub.map((c) => ({ text: c.join(""), full: full(c), br: br(c) }))), rowSpan: span(ys, r.y0, r.y1), colSpan: span(xs, r.x0, r.x1) };
+    const cell: BoxTableCell = { text: joinLines(sub.map((c) => ({ text: c.join(""), full: full(c), near: used(c) >= cw - 4, br: br(c) }))), rowSpan: span(ys, r.y0, r.y1), colSpan: span(xs, r.x0, r.x1) };
     if (sub.some((c) => /[─━]{3,}/.test(c.join("")))) {
       // 칸 안에 분수가 있는 계산식
       const f = parseBlocks(sub);

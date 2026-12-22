@@ -7,10 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "verify": "node scripts/verify.mjs",
     "precs": "node --env-file=.env.local scripts/build-law-precs.mjs",
     "boxes": "node --env-file=.env.local scripts/scan-law-boxes.mjs",
     "formulas:check": "node --env-file=.env.local --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-law-plain-formulas.mts",
     "boxes:check": "node --experimental-strip-types --no-warnings scripts/check-law-boxes.mts",
+    "diff:check": "node --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-law-diff.mts",
     "nts:fetch": "node --env-file=.env.local scripts/fetch-nts-rules.mjs",
     "nts:pdf": "node scripts/pdf-pages.mjs",
     "nts:office": "node scripts/fetch-nts-office-rules.mjs",
@@ -20,7 +22,10 @@
     "links:check": "node --env-file=.env.local --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-law-links.mts",
     "netpay:check": "node --experimental-strip-types --no-warnings scripts/check-net-pay.mts",
     "calc:check": "node --experimental-strip-types --no-warnings scripts/check-calcs.mts",
-    "tools:check": "node --experimental-strip-types --no-warnings scripts/check-office-tools.mts"
+    "tools:check": "node --experimental-strip-types --no-warnings scripts/check-office-tools.mts",
+    "casehist:check": "node --env-file-if-exists=.env.local --experimental-strip-types --no-warnings scripts/check-case-history.mts",
+    "casechain:check": "node --experimental-strip-types --no-warnings scripts/check-case-chain.mts",
+    "accounting:check": "node --env-file=.env.local --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-accounting.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

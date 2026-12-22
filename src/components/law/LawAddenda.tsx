@@ -42,7 +42,25 @@ export default function LawAddenda({ doc }: { doc: Pick<LawDocument, "id" | "add
         </p>
         <AddendumLines lines={current.lines} />
       </div>
-      {rows.length > 0 && <AddendaMore lawId={doc.id} rows={rows} />}
+      {rows.length > 0 &&
+        (/^\d+$/.test(doc.id) ? (
+          <AddendaMore lawId={doc.id} rows={rows} />
+        ) : (
+          // 행정규칙(고시)은 부칙이 몇 건뿐이고 /api/law-addenda(법령 API)로 다시 받을 수 없어 모두 펼쳐 둔다.
+          <div className="space-y-4">
+            {list
+              .filter((a) => a !== current)
+              .map((a) => (
+                <div key={a.key} className="rounded-xl border border-gray-200 px-4 py-4">
+                  <p className="mb-3 flex items-center gap-2 text-sm">
+                    <span className="font-semibold text-gray-900">{a.no ? `제${a.no}호` : "부칙"}</span>
+                    <span className="tabular-nums text-gray-500">{addendumDate(a.date)}</span>
+                  </p>
+                  <AddendumLines lines={a.lines} />
+                </div>
+              ))}
+          </div>
+        ))}
     </section>
   );
 }

@@ -26,7 +26,7 @@ export default async function CasePage({ params }: { params: Params }) {
         <span className="text-gray-900 font-medium">판례</span>
       </nav>
       <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
-        <CaseDetailView caseId={caseId} />
+        <CaseDetailView caseId={caseId} basePath={`/tax/${law.id}/rulings`} />
       </Suspense>
     </div>
   );

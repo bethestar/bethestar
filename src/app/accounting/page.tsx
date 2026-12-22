@@ -1,39 +1,69 @@
+import Link from "next/link";
+import { ACCOUNTING_GROUPS, KASB_STANDARD_URL, isPendingDoc } from "@/lib/accountingDocs";
+
 export const metadata = {
   title: "회계 | 세무인",
-  description: "회계 관련 법령 및 기준 - 준비 중",
+  description: "중소기업회계기준·공익법인회계기준·공동주택 회계처리기준, 외부감사 및 회계 등에 관한 규정과 기관별 회계 규칙 원문, 계정과목·코드 사전.",
 };
-
-import Link from "next/link";
 
 export default function AccountingPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
-      <div className="mb-6 sm:mb-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">회계</h1>
-        <p className="text-gray-500 text-lg">
-          회계 관련 법령 및 기준을 제공할 예정입니다.
-        </p>
-      </div>
+      <div className="max-w-3xl">
+        <h1 className="mb-1 text-2xl font-extrabold text-gray-900">회계</h1>
+        <p className="mb-6 text-sm text-gray-500">회계기준 원문과 계정과목을 찾아보세요.</p>
 
-      <Link
-        href="/accounting/accounts"
-        className="mb-8 block rounded-xl border border-gray-200 bg-white p-5 transition-colors hover:border-brand-300 hover:bg-brand-50"
-      >
-        <div className="text-lg font-bold text-gray-900">계정과목·코드 사전</div>
-        <div className="mt-1 text-sm text-gray-500">표준재무상태표·표준손익계산서 계정과목과 코드를 이름이나 번호로 찾아요.</div>
-      </Link>
+        <Link
+          href="/accounting/accounts"
+          className="mb-8 block rounded-xl border border-gray-200 bg-white p-5 transition-colors hover:border-brand-300 hover:bg-brand-50"
+        >
+          <div className="text-lg font-bold text-gray-900">계정과목·코드 사전</div>
+          <div className="mt-1 text-sm text-gray-500">표준재무상태표·표준손익계산서 계정과목과 코드를 이름이나 번호로 찾아요.</div>
+        </Link>
 
-      <div className="rounded-xl border border-gray-200 bg-gray-50 p-16 text-center">
-        <div className="w-20 h-20 mx-auto mb-6 bg-gray-200 rounded-full flex items-center justify-center">
-          <svg className="w-10 h-10 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-          </svg>
+        <div className="space-y-8">
+          {ACCOUNTING_GROUPS.map((g) => (
+            <section key={g.id}>
+              <h2 className="mb-3 text-base font-bold text-gray-900">{g.label}</h2>
+              <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
+                {g.docs.map((d) =>
+                  isPendingDoc(d) ? (
+                    <li key={d.slug}>
+                      <a href={d.href} target="_blank" rel="noopener noreferrer" className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-gray-50">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold text-gray-500 group-hover:text-brand-700">{d.short}</div>
+                          <div className="mt-0.5 text-xs text-gray-400">{d.basis} <span className="text-gray-300">·</span> 한국회계기준원에서 보기</div>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">검토 중</span>
+                        <span aria-hidden className="shrink-0 text-gray-300 group-hover:text-brand-600">&#8599;</span>
+                      </a>
+                    </li>
+                  ) : (
+                  <li key={d.slug}>
+                    <Link href={`/accounting/${d.slug}`} className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-gray-50">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-gray-900 group-hover:text-brand-700">{d.short}</div>
+                        <div className="mt-0.5 text-xs text-gray-500">
+                          {d.who} <span className="text-gray-300">·</span> {d.basis}
+                        </div>
+                      </div>
+                      <span aria-hidden className="shrink-0 text-gray-300 group-hover:text-brand-600">
+                        &rsaquo;
+                      </span>
+                    </Link>
+                  </li>
+                  ),
+                )}
+              </ul>
+            </section>
+          ))}
         </div>
-        <h2 className="text-xl font-semibold text-gray-700 mb-2">준비 중입니다</h2>
-        <p className="text-gray-400">
-          회계 관련 콘텐츠가 곧 업데이트될 예정입니다.
-          <br />
-          K-IFRS, 일반기업회계기준, 중소기업회계기준 등의 내용이 추가됩니다.
+
+        <p className="mt-8 text-xs leading-relaxed text-gray-400">
+          원문은 국가법령정보센터에서 받아 보여 드려요. K-IFRS·일반기업회계기준은 원문 게재를 검토 중이에요.{" "}
+          <a href={KASB_STANDARD_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-gray-500 underline hover:text-brand-700">
+            한국회계기준원 회계기준 열람 바로가기 &#8599;
+          </a>
         </p>
       </div>
     </div>
