@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { judgeRental, type RentalInput } from "../src/lib/calc/longTermRental.ts";
 import { findRentalType, start973, toRental, type RentalTypeInput } from "../src/lib/calc/rentalType.ts";
+import { deduct973, deduct974, exemptIncome975, relief975, shareByStdPrice } from "../src/lib/calc/rentalDeduction.ts";
 import { prevHomeIncome } from "../src/lib/calc/prevResidenceHome.ts";
 import { calcCar, type CarInput } from "../src/lib/calc/carExpense.ts";
 import { calcSettle, defaultWorkMonths } from "../src/lib/calc/retireSettle.ts";
@@ -1025,4 +1026,72 @@ let multi = 0;
   assert.deepEqual(["서울특별시 강남구 역삼동", "서울특별시 중구 신당동", "서울특별시 중랑구 면목동", "경기도 용인시 수지구 풍덕천동", "경기도 용인시 기흥구 보정동", "경기도 하남시 망월동"].map(isGraceListed), [false, true, true, true, false, true]);
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 다주택 중과 ${multi}건, 양도세 시점 비교 8건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
+// 임대주택 공제·감면: 회신이 정한 계산 방법(문서번호를 적음)과 조문 산식을 손으로 푼 값
+let relief = 0;
+{
+  const eqr = (a: unknown, b: unknown, m: string) => {
+    assert.deepEqual(a, b, m);
+    relief++;
+  };
+  const M = 1_000_000;
+  const std = (acquired: number, rentStart: number, rentEnd: number, sale: number) => ({ acquired: acquired * M, rentStart: rentStart * M, rentEnd: rentEnd * M, sale: sale * M });
+  const pick = (r: ReturnType<typeof deduct973>) => [r.rent?.kind, r.rent?.amount, r.special, r.general, r.total, r.checks.length];
+
+  // ── 제97조의3 산식
+  // 사전-2021-법규재산-1563의 기준시가(취득 213·변경 228·말소 465·양도 879백만): 6.66억 차익이면 임대기간분 (465−228)/(879−213) = 2.37억
+  //   2.37억 × 50% = 1.185억, 나머지 4.29억 × 일반 20% = 0.858억
+  eqr(pick(deduct973({ gain: 666 * M, generalRate: 20, rate: 50, std: std(213, 228, 465, 879) })), ["part", 237 * M, 118_500_000, 85_800_000, 204_300_000, 0], "1563 기준시가");
+  // 사전-2026-법규재산-0671: 분자가 분모보다 크거나 같으면 양도차익 전체
+  eqr(pick(deduct973({ gain: 300 * M, generalRate: 30, rate: 50, std: std(400, 300, 700, 600) })), ["all", 300 * M, 150 * M, 0, 150 * M, 0], "0671 큰 경우");
+  eqr(shareByStdPrice(300 * M, 200, 200), { kind: "all", amount: 300 * M }, "0671 같은 경우");
+  // 사전-2026-법규재산-0906: 분자·분모가 모두 음수면 임대기간분 없음 → 전부 일반 공제
+  eqr(pick(deduct973({ gain: 300 * M, generalRate: 20, rate: 50, std: std(500, 500, 450, 480) })), ["none", 0, 0, 60 * M, 60 * M, 0], "0906");
+  eqr(shareByStdPrice(300 * M, -50, -20).kind, "none", "0906 분자가 더 작은 음수");
+  eqr(shareByStdPrice(300 * M, -20, -50).kind, "none", "0906 분자가 더 큰 음수");
+  eqr([shareByStdPrice(300 * M, -20, 50).kind, shareByStdPrice(300 * M, 0, 50).kind], ["none", "none"], "분자가 0 이하");
+  eqr(pick(deduct973({ gain: 300 * M, generalRate: 20, rate: 50, std: std(500, 400, 450, 480) })), ["unknown", 0, 0, 60 * M, 60 * M, 1], "산식으로 못 나눔");
+  // 사전-2026-법규재산-0439·사전-2021-법령해석재산-1392: 나머지는 전체 보유기간 일반 공제율. 70%
+  eqr(pick(deduct973({ gain: 500 * M, generalRate: 30, rate: 70, std: std(100, 200, 500, 600) })), ["part", 300 * M, 210 * M, 60 * M, 270 * M, 0], "0439");
+  eqr(pick(deduct973({ gain: -M, generalRate: 30, rate: 70, std: std(100, 200, 500, 600) })), ["none", 0, 0, 0, 0, 0], "양도차손");
+  eqr([deduct973({ gain: 500 * M, generalRate: 80, rate: 50, std: std(100, 200, 500, 600) })].map((r) => [r.total, r.without])[0], [310 * M, 400 * M], "특례가 불리하면 견줄 값");
+  // 원 미만 버림: 100,000,000 × 1/3 = 33,333,333.3
+  eqr(deduct973({ gain: 100 * M, generalRate: 0, rate: 50, std: std(1, 2, 3, 4) }).special, 16_666_666, "버림");
+  // 중과 대상: 임대기간분만
+  eqr(pick(deduct973({ gain: 500 * M, generalRate: 30, rate: 70, ltdExcluded: true, std: std(100, 200, 500, 600) })), ["part", 300 * M, 210 * M, 0, 210 * M, 1], "중과 대상");
+  // 2028년 한도 20억
+  eqr(((r) => [r.total, r.capped, r.checks.length])(deduct973({ gain: 4_000 * M, generalRate: 0, rate: 70, cap: 2_000 * M, std: std(100, 100, 600, 600) })), [2_000 * M, true, 1], "한도");
+
+  // ── 제97조의4: 사전-2025-법규재산-0557 전체 양도차익에 더한 공제율
+  eqr(((r) => [r.rent, r.special, r.general, r.total])(deduct974({ gain: 300 * M, generalRate: 28, add: 10 })), [null, 30 * M, 84 * M, 114 * M], "0557");
+  eqr(deduct974({ gain: 300 * M, generalRate: 60, add: 10, table2: true }).total, 180 * M, "표 2에는 더하지 않음");
+  eqr(((r) => [r.total, r.checks.length])(deduct974({ gain: 300 * M, generalRate: 28, add: 10, ltdExcluded: true })), [0, 1], "중과와 함께 들어온 입력");
+
+  // ── 제97조의5: 시행령 제97조의5② 는 임대 시작이 아니라 취득 당시 기준시가를 뺀다
+  eqr(exemptIncome975(500 * M, std(100, 250, 500, 600)), { kind: "part", amount: 400 * M, checks: [] }, "감면소득");
+  eqr(((r) => [r.kind, r.amount, r.checks.length])(exemptIncome975(500 * M, std(100, 100, 700, 600))), ["all", 500 * M, 1], "감면소득 전체");
+  eqr(((r) => [r.kind, r.checks.length])(exemptIncome975(500 * M, std(500, 500, 450, 480))), ["none", 1], "감면소득 없음");
+  // 소득세법 제90조①·제103조②: 소득 5억 중 감면 4억, 기본공제 250만은 나머지 1억에서 먼저 → C = 0
+  //   과세표준 497,500,000 × 40% − 25,940,000 = 173,060,000, 감면 173,060,000 × 4억/497,500,000 = 139,143,718.5…
+  eqr(relief975({ tax: 173_060_000, taxBase: 497_500_000, income: 500 * M, exempt: 400 * M, basic: 2_500_000 }), { basicOnExempt: 0, reduced: 139_143_718, ruralTax: 27_828_743, localReduced: 13_914_371 }, "감면세액");
+  // 전부 감면소득이면 기본공제가 모두 감면소득에서 빠져 산출세액 전액 감면
+  eqr(relief975({ tax: 173_060_000, taxBase: 497_500_000, income: 500 * M, exempt: 500 * M, basic: 2_500_000 }), { basicOnExempt: 2_500_000, reduced: 173_060_000, ruralTax: 34_612_000, localReduced: 17_306_000 }, "전액 감면");
+  eqr(relief975({ tax: 173_060_000, taxBase: 497_500_000, income: 500 * M, exempt: 499 * M, basic: 2_500_000 }).basicOnExempt, 1_500_000, "기본공제 일부");
+  eqr(relief975({ tax: 0, taxBase: 0, income: 0, exempt: 0, basic: 0 }).reduced, 0, "세액 없음");
+
+  // ── 유형 찾기가 넘기는 값
+  const home: RentalTypeInput = {
+    supply: "buy", apt: false, capital: true, kind: "long", applied: "2016-03-10", bizReg: "2016-03-10", leaseStart: "", converted: "", price: 400 * M,
+    twoUnits: true, areaOk: true, overRaised: false, acquired: "2016-02-10", contracted: "", area85: true, hadHome: "no", adjusted: "no",
+    state: "active", cancelled: "", sold: "2026-06-10", homeAcquired: "", homeLived: "", homeSold: "", firstCancelled: "",
+  };
+  const calcs = (p: Partial<RentalTypeInput>) => findRentalType({ ...home, ...p }).benefits.filter((x) => x.id.startsWith("97")).map((x) => x.calc && [x.calc.rate, x.calc.start, x.calc.end].join(" "));
+  eqr(calcs({}), ["70 2016-03-10 2026-06-10", "10 2016-03-10 2026-06-10", "100 2016-03-10 2026-06-10"], "세 가지 모두");
+  // 자동 말소 아파트: 50%, 임대기간 끝은 말소일(재산세제과-720, 서면-2020-법령해석재산-3286)
+  eqr(calcs({ apt: true, state: "auto", cancelled: "2024-03-10" }), ["50 2016-03-10 2024-03-10", "6 2016-03-10 2024-03-10", undefined], "자동 말소");
+  // 단기 → 장기(2019.2.12. 전): 단기 기간의 절반을 더한 날이 시작(사전-2025-법규재산-1154, 서울행정법원 2025구단2620)
+  eqr(calcs({ kind: "short4", applied: "2004-04-10", bizReg: "2004-04-10", acquired: "2004-01-10", converted: "2017-10-10", supply: "build" })[0], "70 2012-10-10 2026-06-10", "단기에서 변경");
+  eqr(calcs({ overRaised: true, }), [undefined, undefined, undefined], "요건을 어기면 값 없음");
+  eqr(calcs({ sold: "" }), [undefined, undefined, undefined], "양도일 없음");
+}
+
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 8건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
