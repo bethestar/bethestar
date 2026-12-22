@@ -130,7 +130,7 @@ export function siteLawHref(lawId: string): string | null {
 // ───────────── 커뮤니티 글 ─────────────
 
 const POST_COLUMNS =
-  "id, board_id, tag, title, answer_state, comment_count, like_count, created_at, author:profiles!posts_author_id_fkey(nickname, role)";
+  "id, board_id, tag, title, answer_state, comment_count, like_count, created_at, author:profiles!posts_author_id_fkey(nickname)";
 
 type Row = {
   id: number;
@@ -141,7 +141,7 @@ type Row = {
   comment_count: number;
   like_count: number;
   created_at: string;
-  author: { nickname: string; role: string } | { nickname: string; role: string }[] | null;
+  author: { nickname: string } | { nickname: string }[] | null;
 };
 
 export interface PostHitList {
@@ -167,7 +167,7 @@ export async function searchPosts(q: string, page = 1, perPage = 20): Promise<Po
   if (!supabase) return empty;
   const from = (page - 1) * perPage;
   const run = (withBody: boolean) => {
-    let req = supabase.from("posts").select(POST_COLUMNS, { count: "exact" });
+    let req = supabase.from("posts").select(POST_COLUMNS, { count: "exact" }).is("hidden_at", null);
     if (HIDDEN_BOARD_IDS.length) req = req.not("board_id", "in", HIDDEN_BOARDS_FILTER);
     // or() 를 여러 번 걸면 서로 AND 로 묶인다: (제목에 A 또는 본문에 A) 그리고 (제목에 B 또는 본문에 B)
     for (const t of terms) req = withBody ? req.or(`title.ilike.*${t}*,body.ilike.*${t}*`) : req.ilike("title", `%${t}%`);
@@ -189,7 +189,7 @@ export async function searchPosts(q: string, page = 1, perPage = 20): Promise<Po
       boardId: r.board_id,
       tag: r.tag ?? undefined,
       title: r.title,
-      authorRole: a?.role ?? "",
+      authorRole: "", // 하시는 일은 다른 사람에게 보이지 않는다 (src/lib/community.ts)
       authorName: a?.nickname ?? "",
       createdAt: timeAgo(r.created_at),
       comments: r.comment_count,

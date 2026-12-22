@@ -1,7 +1,7 @@
 /**
- * 콕링크 (/links, 누구나 볼 수 있음, PC 전용). 2026-12-15 목록 v7 기준, 주소는 2026-12-15 접속 확인.
+ * 콕링크 (/links, 누구나 볼 수 있음, PC·폰). 2026-12-15 목록 v7 기준, 주소는 2026-12-15 접속 확인.
  * - 공공·공익 사이트만 넣는다. 세무인과 겹치는 민간 서비스(세무 정보 포털·언론·채용·강의·업무 프로그램)는 넣지 않는다.
- * - 범주와 범주 안 순서는 실무에서 자주 여는 순서다. 화면은 범주마다 전부 펼쳐 보인다(접기 없음).
+ * - 범주와 범주 안 순서는 실무에서 자주 여는 순서다. PC 화면은 범주마다 전부 펼쳐 보이고, 폰은 범주 접이식이다(2026-12-20).
  */
 export type UsefulSite = { name: string; url: string; desc: string };
 export type UsefulSiteGroup = { id: string; title: string; note?: string; sites: UsefulSite[] };
@@ -115,11 +115,16 @@ export const USEFUL_SITE_GROUPS: UsefulSiteGroup[] = [
     title: "창업·기업지원",
     note: "고객 상담용",
     sites: [
+      { name: "중소벤처기업부", url: "https://www.mss.go.kr/site/smba/main.do", desc: "정책자금·지원사업 통합공고 원문" },
       { name: "기업마당", url: "https://www.bizinfo.go.kr", desc: "정부 지원사업 공고 통합 검색" },
       { name: "K-스타트업", url: "https://www.k-startup.go.kr", desc: "정부 창업지원사업 공고" },
       { name: "모두의 창업", url: "https://www.modoo.or.kr", desc: "창업 지원 프로그램" },
       { name: "중소벤처기업진흥공단", url: "https://www.kosmes.or.kr", desc: "정책자금, 중소기업 지원사업" },
       { name: "소상공인시장진흥공단", url: "https://www.semas.or.kr", desc: "소상공인 정책자금·지원사업" },
+      { name: "소상공인24", url: "https://www.sbiz24.kr", desc: "소상공인 정책자금·지원사업 온라인 신청" },
+      { name: "신용보증기금", url: "https://www.kodit.co.kr/index.do", desc: "중소기업 신용보증" },
+      { name: "기술보증기금", url: "https://www.kibo.or.kr", desc: "기술력 기반 중소기업 보증" },
+      { name: "보증드림 (지역신용보증재단)", url: "https://untact.koreg.or.kr/web/index.do", desc: "소상공인 지역신용보증 비대면 신청" },
       { name: "고용24", url: "https://www.work24.go.kr", desc: "고용 지원금 (고용 관련 세액공제와 함께 상담)" },
     ],
   },

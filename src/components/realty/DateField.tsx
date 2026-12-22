@@ -73,6 +73,8 @@ export default function DateField({
           placeholder={wide && placeholderWide ? placeholderWide : placeholder}
           value={text}
           onChange={(e) => setText(mask(e.target.value))}
+          // 미리 채운 날짜 위에 바로 쳐도 덮어쓰게 누르면 전체 선택
+          onFocus={(e) => e.currentTarget.select()}
           onKeyDown={(e) => {
             // 엔터를 치면 "적용"을 누른 것과 같게 (한글 입력 조합 중 엔터는 제외)
             if (e.key !== "Enter" || e.nativeEvent.isComposing) return;

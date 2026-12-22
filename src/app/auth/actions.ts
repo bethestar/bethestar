@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { ROLES } from "@/lib/community";
 import { KEEP_COOKIE, SEEN_COOKIE } from "@/lib/supabase/session";
+import { cameByMailLink } from "@/lib/supabase/mailProof";
 
 /** 로그아웃·탈퇴 때 로그인 유지 선택과 마지막 활동 기록도 지운다(다음 로그인은 다시 기본값=유지 안 함) */
 async function clearSessionPrefs() {
@@ -169,4 +170,62 @@ export async function agreeTerms(form: FormData) {
   const { error } = await supabase.auth.updateUser({ data: { terms_agreed_at: new Date().toISOString() } });
   if (error) redirect(`/agree?next=${encodeURIComponent(next)}&error=2`);
   redirect(next);
+}
+
+/**
+ * 비밀번호 재설정 메일 요청(/login/reset).
+ * 가입 여부를 알 수 없게, 보냈든 안 보냈든 같은 문구를 돌려준다(카카오로만 가입한 회원은 이메일이 없어 메일이 가지 않는다).
+ * 메일 양식은 Supabase 대시보드 Reset Password 에서
+ *   {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/me/password
+ * 로 둔다(어느 브라우저에서 열어도 됨). 기본 양식({{ .ConfirmationURL }})이면 아래 redirectTo 로 돌아온다.
+ */
+export async function requestPasswordReset(_prev: AuthState, form: FormData): Promise<AuthState> {
+  const supabase = await createClient();
+  if (!supabase) return { error: "회원 기능 준비 중이에요." };
+  const email = String(form.get("email") ?? "").trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "이메일 주소를 확인해 주세요." };
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${await origin()}/auth/callback?next=/me/password`,
+  });
+  if (error) {
+    console.error("[requestPasswordReset] failed:", error.name, error.message);
+    // 너무 자주 요청한 경우만 따로 알린다. 그 밖의 오류는 가입 여부가 드러나지 않게 같은 문구로 둔다
+    if (error.status === 429) return { error: "요청이 많아 잠시 메일을 보낼 수 없어요. 조금 뒤 다시 해 주세요." };
+  }
+  return { done: `${email} 이 가입된 이메일이면 비밀번호 재설정 메일을 보냈어요. 메일의 링크를 눌러 새 비밀번호를 정해 주세요.` };
+}
+
+/**
+ * 새 비밀번호 저장(/me/password).
+ * 재설정 메일 링크로 방금 들어온 경우가 아니면 현재 비밀번호를 먼저 확인한다(켜 둔 화면을 남이 쓰는 경우 대비).
+ * 바꾼 뒤에는 다른 기기의 로그인을 모두 끊는다.
+ */
+export async function updatePassword(_prev: AuthState, form: FormData): Promise<AuthState> {
+  const supabase = await createClient();
+  if (!supabase) return { error: "회원 기능 준비 중이에요." };
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) redirect("/login?next=/me/password");
+  const email = data.user.email;
+  if (!email) return { error: "카카오로 로그인한 계정은 비밀번호가 없어요." };
+  const password = String(form.get("password") ?? "");
+  const password2 = String(form.get("password2") ?? "");
+  if (password.length < 8) return { error: "비밀번호는 8자 이상이어야 해요." };
+  if (password !== password2) return { error: "비밀번호 확인이 맞지 않아요." };
+
+  if (!(await cameByMailLink(supabase))) {
+    const current = String(form.get("current") ?? "");
+    if (!current) return { error: "현재 비밀번호를 적어 주세요." };
+    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password: current });
+    if (signInError) return { error: "현재 비밀번호가 맞지 않아요." };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    console.error("[updatePassword] failed:", error.name, error.message);
+    if (error.code === "same_password") return { error: "지금 쓰는 비밀번호와 달라야 해요." };
+    if (error.code === "weak_password") return { error: "더 어려운 비밀번호로 정해 주세요." };
+    return { error: "비밀번호를 바꾸지 못했어요. 잠시 뒤 다시 해 주세요." };
+  }
+  await supabase.auth.signOut({ scope: "others" });
+  redirect("/me?notice=password");
 }

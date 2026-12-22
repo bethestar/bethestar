@@ -55,11 +55,30 @@ function resolve(categoryId: string, lawId: string) {
   return { category, law, docs: OTHER_LAW_DOCS[lawId] ?? [] };
 }
 
-export async function generateMetadata({ params }: { params: Params }) {
+/** 이 법령 화면에 있는 탭 (본문이 없는 법령은 탭이 없다). */
+function tabsOf(categoryId: string, lawId: string, docs: OtherLawDoc[]): { key: string; label: string }[] {
+  if (docs.length === 0) return [];
+  return [
+    ...docs,
+    ...(hasTaxRules(lawId) ? [{ key: RULES_TAB, label: rulesLabel(categoryId) }] : []),
+    ...(hasExecStandards(lawId) ? [{ key: EXEC_TAB, label: "집행기준" }] : []),
+    ...(hasOfficeRules(lawId) ? [{ key: OFFICE_TAB, label: "사무처리규정" }] : []),
+    APPENDIX_TAB,
+  ];
+}
+
+const firstParam = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+export async function generateMetadata({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const { categoryId, lawId } = await params;
   const law = otherLawCategories.find((c) => c.id === categoryId)?.laws.find((l) => l.id === lawId);
   if (!law) return {};
-  return { title: `${law.label} | 세무인` };
+  // 탭(?tab=)마다 내용이 다르므로 대표 주소에 탭을 넣는다. 법 탭(기본)과 없는 탭은 ? 없이 낸다.
+  const tab = firstParam((await searchParams).tab);
+  const tabs = tabsOf(categoryId, lawId, OTHER_LAW_DOCS[lawId] ?? []);
+  const path = `/other-laws/${categoryId}/${lawId}`;
+  const canonical = tab && tab !== "law" && tabs.some((t) => t.key === tab) ? `${path}?tab=${tab}` : path;
+  return { title: `${law.label} | 세무인`, alternates: { canonical } };
 }
 
 export default async function OtherLawDetailPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
@@ -67,16 +86,7 @@ export default async function OtherLawDetailPage({ params, searchParams }: { par
   const { category, law, docs } = resolve(categoryId, lawId);
   const sp = await searchParams;
   const requested = String(Array.isArray(sp.tab) ? sp.tab[0] : sp.tab ?? "law");
-  const tabs: { key: string; label: string }[] =
-    docs.length > 0
-      ? [
-          ...docs,
-          ...(hasTaxRules(lawId) ? [{ key: RULES_TAB, label: rulesLabel(categoryId) }] : []),
-          ...(hasExecStandards(lawId) ? [{ key: EXEC_TAB, label: "집행기준" }] : []),
-          ...(hasOfficeRules(lawId) ? [{ key: OFFICE_TAB, label: "사무처리규정" }] : []),
-          APPENDIX_TAB,
-        ]
-      : [];
+  const tabs = tabsOf(categoryId, lawId, docs);
   const tab = tabs.some((t) => t.key === requested) ? requested : "law";
   const officeSlug = typeof sp.r === "string" ? sp.r : undefined;
   const otherLaws = category.laws.filter((l) => l.id !== lawId);

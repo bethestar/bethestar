@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { updateProfile, type AuthState } from "@/app/auth/actions";
 import { ROLES } from "@/lib/communityShared";
@@ -14,7 +15,9 @@ type Field = "nickname" | "role";
  * 가입 정보: 처음엔 값만 보이고, 항목 옆 [변경]을 눌러야 입력 창이 열린다.
  * 저장은 기존 updateProfile을 그대로 쓰고, 바꾸지 않는 항목은 숨은 칸으로 함께 보낸다.
  */
-export default function ProfileInfo({ nickname, role, login }: { nickname: string; role: string; login: string }) {
+export default function ProfileInfo({
+  nickname, role, login, hasPassword = false,
+}: { nickname: string; role: string; login: string; /** 이메일로 가입한 회원만 비밀번호 줄을 보인다(카카오는 비밀번호 없음) */ hasPassword?: boolean }) {
   const [editing, setEditing] = useState<Field | null>(null);
   const [toast, setToast] = useState<{ msg: string; at: number } | null>(null);
   const rows: { key: Field | "login"; label: string; value: string }[] = [
@@ -40,6 +43,15 @@ export default function ProfileInfo({ nickname, role, login }: { nickname: strin
             )}
           </li>
         ))}
+        {hasPassword && (
+          <li className="flex min-h-14 items-center gap-3 px-4 py-3">
+            <span className="w-20 shrink-0 text-sm text-gray-500">비밀번호</span>
+            <span className="min-w-0 flex-1 truncate text-[15px] text-gray-900" aria-hidden="true">••••••••</span>
+            <Link href="/me/password" className="shrink-0 rounded-md bg-gray-100 px-3 py-1.5 text-[13px] font-medium text-gray-700 hover:bg-gray-200">
+              변경
+            </Link>
+          </li>
+        )}
       </ul>
       {editing && (
         <EditSheet

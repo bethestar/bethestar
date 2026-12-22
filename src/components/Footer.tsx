@@ -32,8 +32,8 @@ export default function Footer() {
           <div>
             <h3 className="text-sm font-semibold text-gray-900 mb-3">서비스</h3>
             <ul className="space-y-2 text-sm">
-              {mainMenuItems.filter((item) => item.id !== "tax" && item.id !== "accounting").map((item) => (
-                <li key={item.id} className={item.pcOnly ? "hidden lg:list-item" : undefined}>
+              {mainMenuItems.filter((item) => item.id !== "tax").map((item) => (
+                <li key={item.id}>
                   <Link href={item.href} className="hover:text-brand-700 transition-colors">
                     {item.label}
                   </Link>
@@ -46,6 +46,11 @@ export default function Footer() {
             <h3 className="text-sm font-semibold text-gray-900 mb-3">고객지원</h3>
             <ul className="space-y-2 text-sm">
               {/* 공지사항·자주 묻는 질문은 내용이 생기면 페이지와 함께 다시 넣는다(없는 주소라 404였음) */}
+              <li>
+                <Link href="/guide" className="hover:text-brand-700 transition-colors">
+                  사용법
+                </Link>
+              </li>
               <li>
                 <a href="mailto:semuin.help@gmail.com" className="hover:text-brand-700 transition-colors">
                   문의하기

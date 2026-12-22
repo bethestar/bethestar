@@ -7,7 +7,8 @@ export interface LawRefDoc {
   id: string;
   name: string;
   /** 그 법령 탭 주소 (#a20 을 붙여 이동) */
-  href: string;
+  /** 그 법령 탭 주소. 사이트에 화면이 없는 법령이면 비워 두고, 펼친 상자는 /api/law-article 이 알려 주는 주소를 쓴다. */
+  href?: string;
 }
 
 export interface LawRefInfo {

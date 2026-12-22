@@ -7,6 +7,7 @@ import { communityCategories } from "@/lib/menuData";
 import { QNA_TAGS, SEMUSA_BOARD } from "@/lib/community";
 import { refRows } from "@/lib/communityRefs";
 import { checkRuleRefs, getRefFinder } from "@/lib/communityLawCatalog";
+import { getMyWriteBan } from "@/lib/moderation";
 
 export interface FormState {
   error?: string;
@@ -52,6 +53,18 @@ async function syncRefs(supabase: Supa, boardId: string, postId: number, comment
   }
 }
 
+/** DB가 쓰기를 거절했을 때(42501): 글쓰기 제한 중이면 그 안내 문구, 아니면 null (DB 0020) */
+async function banMessage(code: string | undefined, userId: string): Promise<string | null> {
+  if (code !== "42501") return null;
+  const ban = await getMyWriteBan(userId);
+  return ban ? `글쓰기가 제한되어 있어요 (${ban.untilText}). 사유는 알림에서 볼 수 있어요.` : null;
+}
+
+/** DB가 쓰기 횟수 제한으로 거절했는가(0022 posts_rate_limit·comments_rate_limit) */
+function isRateLimited(error: { code?: string; message?: string } | null | undefined): boolean {
+  return error?.code === "P0001" && /write rate limit/.test(error.message ?? "");
+}
+
 function requireAgreed(user: { user_metadata?: Record<string, unknown> }, back: string) {
   if (!user.user_metadata?.terms_agreed_at) redirect(`/agree?next=${encodeURIComponent(back)}`);
 }
@@ -78,8 +91,11 @@ export async function createPost(_prev: FormState, form: FormData): Promise<Form
     .select("id")
     .single();
   if (error || !data) {
+    const banned = await banMessage(error?.code, user.id);
+    if (banned) return { error: banned };
     // 세무사 전용 게시판은 DB 규칙(0010)이 세무사가 아닌 회원의 글을 거절한다(42501)
-    if (boardId === SEMUSA_BOARD && error?.code === "42501") return { error: "세무사 회원만 글을 쓸 수 있어요." };
+    if (boardId === SEMUSA_BOARD && error?.code === "42501") return { error: "운영자가 확인한 세무사 회원만 글을 쓸 수 있어요." };
+    if (isRateLimited(error)) return { error: "글을 너무 자주 쓰고 있어요. 10분에 3개, 하루 20개까지 쓸 수 있어요. 잠시 뒤 다시 시도해 주세요." };
     return { error: "글을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
   }
   await syncRefs(supabase, boardId, Number(data.id), null, body);
@@ -108,6 +124,9 @@ export async function addComment(_prev: FormState, form: FormData): Promise<Form
   const { data: added, error } = await supabase.from("comments").insert(row).select("id").single();
   if (error || !added) {
     if (error) console.error("[community] comment insert failed:", error.code, error.message);
+    const banned = await banMessage(error?.code, user.id);
+    if (banned) return { error: banned };
+    if (isRateLimited(error)) return { error: "댓글을 너무 자주 쓰고 있어요. 1분에 5개, 하루 100개까지 쓸 수 있어요. 잠시 뒤 다시 시도해 주세요." };
     return { error: parentRaw ? "답글을 저장하지 못했어요." : "댓글을 저장하지 못했어요." };
   }
   await syncRefs(supabase, boardId, Number(postId), Number(added.id), body);
@@ -171,7 +190,9 @@ export async function updatePost(_prev: FormState, form: FormData): Promise<Form
     .select("id");
   if (error || !data?.length) {
     if (error) console.error("[community] post update failed:", error.code, error.message);
-    return { error: "글을 고치지 못했어요." };
+    // 글쓰기 제한 중이거나 가려진 글이면 DB가 고친 줄 0개로 돌려준다(0020)
+    const ban = await getMyWriteBan(user.id);
+    return { error: ban ? `글쓰기가 제한되어 있어요 (${ban.untilText}).` : "글을 고치지 못했어요." };
   }
   await syncRefs(supabase, boardId, Number(postId), null, body);
   revalidatePath("/community", "layout");
@@ -246,4 +267,24 @@ export async function deleteComment(form: FormData) {
     }
   }
   revalidatePath(`/community/${boardId}/${postId}`);
+}
+
+/** 세무사 확인 요청(DB 0022). 하시는 일이 세무사인 회원만 보낼 수 있다 */
+export async function requestSemusaCheck(_prev: FormState, form: FormData): Promise<FormState> {
+  const name = String(form.get("name") ?? "").trim();
+  const office = String(form.get("office") ?? "").trim();
+  const phone = String(form.get("phone") ?? "").trim();
+  if (name.length < 2 || name.length > 30) return { error: "성명을 2~30자로 적어 주세요." };
+  if (office.length < 2 || office.length > 60) return { error: "사무소명을 2~60자로 적어 주세요." };
+  if (phone.length > 20) return { error: "전화번호를 20자 안으로 적어 주세요." };
+  const { supabase, user } = await requireUser();
+  if (!supabase) return { error: "회원 기능 준비 중이에요." };
+  if (!user) return { error: "로그인해 주세요." };
+  const { error } = await supabase.rpc("request_semusa_check", { p_name: name, p_office: office, p_phone: phone });
+  if (error) {
+    console.error("[community] semusa request failed:", error.code, error.message);
+    return { error: error.code === "42501" ? "내 정보에서 하시는 일을 세무사로 바꾼 뒤 요청해 주세요." : "요청을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요." };
+  }
+  revalidatePath("/community/semusa");
+  return { ok: true };
 }

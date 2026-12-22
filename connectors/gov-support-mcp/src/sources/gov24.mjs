@@ -7,7 +7,7 @@
 //    상세 응답은 목록과 필드가 조금 다르다 (문의처, 서비스목적, 자치법규·행정규칙 / 상세조회URL·사용자구분 없음).
 
 import { AuthError, buildUrl, encodeServiceKey, getJson, MissingKeyError, SourceError } from "../http.mjs";
-import { clamp, cleanText, matchesKeyword, pick, toIsoDate } from "../normalize.mjs";
+import { applyCommonFilters, clamp, cleanText, fieldsFor, matchesKeyword, pick, toIsoDate } from "../normalize.mjs";
 
 export const SOURCE = "gov24";
 const BASE = "https://api.odcloud.kr/api/gov24/v3";
@@ -39,6 +39,7 @@ export function normalizeGov24(row, { full = false } = {}) {
     url: pick(row, "상세조회URL") || (id ? gov24PageUrl(id) : ""),
     status: "always", // 대부분 상시 신청 — 신청기한(applyPeriodText) 원문을 확인
   };
+  item.fields = fieldsFor(SOURCE, item.category);
   if (full) {
     item.documents = cleanText(pick(row, "구비서류"), max);
     item.onlineApplyUrl = pick(row, "온라인신청사이트URL");
@@ -78,26 +79,48 @@ function rowsOf(payload) {
  * @param {string} [opts.organization] 소관기관명 일부 (예: 서울특별시, 중소벤처기업부)
  * @param {number} [opts.limit]
  */
-export async function searchGov24(opts = {}, env = process.env, fetchImpl) {
+/**
+ * 서비스명 첫 단어·소관기관명으로 서버에서 좁혀 여러 쪽 받아 정규화한다.
+ * @returns {Promise<{ items: object[], totalCount: number|undefined }>}
+ */
+export async function fetchGov24Items(opts = {}, env = process.env, fetchImpl) {
   const key = getKey(env);
-  const limit = clamp(opts.limit ?? 20, 1, 100);
   const firstToken = String(opts.keyword ?? "").trim().split(/\s+/)[0];
-  const params = { page: 1, perPage: clamp(Math.max(limit * 5, 100), 1, 500), returnType: "JSON" };
-  if (firstToken) params["cond[서비스명::LIKE]"] = firstToken;
-  if (opts.organization) params["cond[소관기관명::LIKE]"] = opts.organization;
-  const url = buildUrl(`${BASE}/serviceList`, params, { serviceKey: encodeServiceKey(key) });
-  const payload = await getJson(SOURCE, url, { secret: key, fetchImpl });
-  const all = rowsOf(payload).map((r) => normalizeGov24(r)).filter((i) => i.title);
-  const filtered = all.filter(
+  // 전체 약 1만 건이라 검색어가 없으면 첫 쪽만 본다. 검색어가 있으면 첫 단어로 서버에서 좁힌 뒤 여러 쪽을 받는다.
+  const perPage = 200;
+  const maxPages = firstToken || opts.organization ? clamp(opts.maxPages ?? 5, 1, 10) : 1;
+  const rows = [];
+  let totalCount;
+  for (let page = 1; page <= maxPages; page++) {
+    const params = { page, perPage, returnType: "JSON" };
+    if (firstToken) params["cond[서비스명::LIKE]"] = firstToken;
+    if (opts.organization) params["cond[소관기관명::LIKE]"] = opts.organization;
+    const url = buildUrl(`${BASE}/serviceList`, params, { serviceKey: encodeServiceKey(key) });
+    const payload = await getJson(SOURCE, url, { secret: key, fetchImpl });
+    const pageRows = rowsOf(payload);
+    rows.push(...pageRows);
+    const t = Number(payload.matchCount ?? payload.totalCount);
+    if (Number.isFinite(t)) totalCount = t;
+    if (pageRows.length < perPage || (totalCount !== undefined && rows.length >= totalCount)) break;
+  }
+  return { items: rows.map((r) => normalizeGov24(r)).filter((i) => i.title), totalCount };
+}
+
+export async function searchGov24(opts = {}, env = process.env, fetchImpl) {
+  const limit = clamp(opts.limit ?? 20, 1, 100);
+  const { items: all, totalCount } = await fetchGov24Items(opts, env, fetchImpl);
+  const { kept: filtered, hidden } = applyCommonFilters(all.filter(
     (i) =>
       matchesKeyword(`${i.title} ${i.summary} ${i.target} ${i.content}`, opts.keyword) &&
       (!opts.userType || i.userType.includes(opts.userType)) &&
       (!opts.category || i.category.includes(opts.category)) &&
       (!opts.organization || i.organization.includes(opts.organization)),
-  );
+  ), opts);
   return {
+    hidden,
     source: SOURCE,
-    totalCount: payload.totalCount ?? payload.matchCount,
+    totalCount,
+    total: totalCount ?? all.length,
     fetched: all.length,
     matched: filtered.length,
     items: filtered.slice(0, limit),

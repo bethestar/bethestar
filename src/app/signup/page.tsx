@@ -5,7 +5,8 @@ import { getMe } from "@/lib/supabase/server";
 import NotReady from "@/components/auth/NotReady";
 import SignupChoices from "./SignupChoices";
 
-export const metadata = { title: "회원가입 | 세무인" };
+// 로그인·가입 화면은 검색에 올리지 않는다 (링크는 따라간다).
+export const metadata = { title: "회원가입 | 세무인", robots: { index: false } };
 
 export default async function SignupPage() {
   if (await getMe()) redirect("/me");

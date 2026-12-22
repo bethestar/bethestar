@@ -1,5 +1,6 @@
 "use client";
 
+import { settleAnchor } from "@/lib/lawScroll";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 // 법령 본문 안 조문 찾기.
@@ -89,8 +90,10 @@ export default function LawFind({ anchors, media }: { anchors: string[]; media: 
     let tries = 0;
     const go = () => {
       const el = document.getElementById(hash);
-      if (el) el.scrollIntoView({ block: "start" });
-      else if (tries++ < 40) setTimeout(go, 100);
+      if (el) {
+        el.scrollIntoView({ block: "start" });
+        settleAnchor(el);
+      } else if (tries++ < 40) setTimeout(go, 100);
     };
     // 상단 고정 영역 높이(--law-sticky-bottom)가 잡힌 뒤 옮긴다.
     setTimeout(go, 50);
@@ -132,7 +135,11 @@ export default function LawFind({ anchors, media }: { anchors: string[]; media: 
       if (!matches.length) return;
       const n = ((to % matches.length) + matches.length) % matches.length;
       setIdx(n);
-      document.getElementById(matches[n])?.scrollIntoView({ block: "start", behavior: "smooth" });
+      const el = document.getElementById(matches[n]);
+      if (el) {
+        el.scrollIntoView({ block: "start", behavior: "smooth" });
+        settleAnchor(el, { smooth: true });
+      }
     },
     [matches],
   );
@@ -149,7 +156,11 @@ export default function LawFind({ anchors, media }: { anchors: string[]; media: 
           const hay = squash(el?.textContent ?? "");
           return terms(v).map(squash).every((w) => hay.includes(w));
         });
-        if (first) document.getElementById(first)?.scrollIntoView({ block: "start", behavior: "smooth" });
+        const el = first ? document.getElementById(first) : null;
+        if (el) {
+          el.scrollIntoView({ block: "start", behavior: "smooth" });
+          settleAnchor(el, { smooth: true });
+        }
       });
     } else jump(idx + 1);
   };

@@ -1,5 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["icn1"],
-  "crons": [{ "path": "/api/cron/close-alerts", "schedule": "0 23 * * *" }]
+  "crons": [
+    { "path": "/api/cron/close-alerts", "schedule": "0 23 * * *" },
+    { "path": "/api/cron/law-change-alerts", "schedule": "0 23 * * 0" },
+    { "path": "/api/cron/biz-watch", "schedule": "0 22 * * *" }
+  ]
 }

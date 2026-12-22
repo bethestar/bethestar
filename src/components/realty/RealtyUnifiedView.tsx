@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
 import { useSearchParams } from "next/navigation";
+import PrintButton, { PrintNote } from "@/components/PrintButton";
 import RealtyShell, { Empty, Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import BuildingSection from "@/components/realty/BuildingSection";
+import AptTradesSection from "@/components/realty/AptTradesSection";
 import DateField from "@/components/realty/DateField";
+import { useRoadAddress } from "@/components/realty/RoadAddress";
 import { useAddressMap } from "@/components/realty/AddressMap";
 import { pickYears } from "@/lib/realty/pickYears";
 import UnitPicker from "@/components/realty/UnitPicker";
@@ -18,6 +20,9 @@ import { transferRateView } from "@/lib/realty/transferRates";
 import { speculationArea } from "@/lib/realty/speculation";
 import { overheatArea } from "@/lib/realty/overheat";
 
+/** 인쇄물 머리글 출처(화면 맨 아래 출처 문단과 같은 기관) */
+const PRINT_SOURCE = "국토교통부 공시가격·토지대장·건축물대장, 국세청 기준시가";
+
 /** /realty?pnu=…&date=2024-05-01&dong=101&ho=1203&cdong=&cfloor=3&cho=301 */
 export default function RealtyUnifiedView() {
   const params = useSearchParams();
@@ -29,6 +34,7 @@ export default function RealtyUnifiedView() {
   const house = useDetail("house", pnu);
   const commercial = useDetail("commercial", pnu, { unit: readDetailParams(sp, "commercial").unit });
   const map = useAddressMap(land?.address ?? "");
+  const road = useRoadAddress(isPnu(pnu) ? pnu : "", land?.address ?? "");
   if (!isPnu(pnu)) {
     return (
       <RealtyShell current="all">
@@ -66,15 +72,19 @@ export default function RealtyUnifiedView() {
     <RealtyShell current="all" pnu={pnu} address={land.address} date={asOf}>
       <SourceNote source={land.source} message={land.message} />
 
-      <section className="mt-5 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+      <PrintNote source={PRINT_SOURCE} />
+      <section className="mt-5 rounded-xl border border-gray-200 bg-white p-2 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
             <p className="text-sm text-gray-500">소재지</p>
             <h2 className="text-xl font-bold text-gray-900">
               {land.address} <span className="ml-1">{map.button}</span>
+              {road.inline}
             </h2>
+            {road.below}
           </div>
-          <div className="print:hidden">
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <PrintButton fileName={`부동산정보_${land.address}`.replace(/\s+/g, "_")} className="py-1.5" />
             <form method="get" className="flex flex-wrap items-center gap-2 text-sm">
               {[...keep].map(([k, v]) => (k !== "date" ? <input key={k} type="hidden" name={k} value={v} /> : null))}
               <span className="flex items-center gap-2 text-gray-600">
@@ -102,6 +112,9 @@ export default function RealtyUnifiedView() {
               return [`${year} (${tag})`, formatCell(r?.area ?? null, "area"), formatCell(r?.category ?? null), r ? formatCell(r.pricePerM2, "int") : "등록된 가격이 없음", r ? formatCell(r.landTotal, "int") : "-"];
             })}
           />
+        ) : land.source === "error" ? (
+          // 연결 실패를 "가격 없음"으로 보이지 않는다(화면 재발 오류 점검표 4)
+          <Empty>개별공시지가를 불러오지 못했습니다. 가격이 없다는 뜻이 아닙니다. 잠시 뒤 다시 시도해 주세요.</Empty>
         ) : (
           <Empty>등록된 개별공시지가가 없습니다.</Empty>
         )}
@@ -113,6 +126,10 @@ export default function RealtyUnifiedView() {
       {(apt.units.length > 0 || apt.source === "error") && (
         <Card title="공동주택가격" href={apt.units.length ? more("/realty/apt", ["dong", "ho"]) : undefined}>
           <UnitSection d={apt} prefix="" label="동·호" asOf={asOf} cols={["area", "price"]} head={["전용면적(㎡)", "공동주택가격(원)"]} />
+          {/* 공동주택가격 화면과 같은 실거래가 한 줄 요약(기본 접힘) */}
+          {apt.units.length > 0 && (
+            <AptTradesSection pnu={pnu} complex={typeof apt.rows[0]?.complex === "string" ? apt.rows[0].complex : ""} unitArea={typeof apt.rows[0]?.area === "number" ? apt.rows[0].area : null} className="mt-4" />
+          )}
         </Card>
       )}
 
@@ -124,7 +141,7 @@ export default function RealtyUnifiedView() {
 
       {(commercial.units.length > 0 || commercial.source === "error") && (
         <Card title="상업용건물 기준시가" href={commercial.units.length ? more("/realty/commercial", ["cdong", "cfloor", "cho"]) : undefined}>
-          <UnitSection d={commercial} prefix="c" label="동·층·호" asOf={asOf} cols={["buildingArea", "pricePerM2", "total"]} head={["건물면적(㎡)", "기준시가(원/㎡)", "총 기준시가(원)"]} />
+          <UnitSection d={commercial} prefix="c" label="동·층·호" asOf={asOf} cols={["buildingArea", "pricePerM2", "total"]} head={["건물면적(전용+공유, ㎡)", "기준시가(원/㎡)", "총 기준시가(원)"]} />
         </Card>
       )}
 
@@ -135,7 +152,7 @@ export default function RealtyUnifiedView() {
           !commercial.units.length && commercial.source !== "error" && "상업용건물 기준시가",
         ].filter(Boolean);
         return none.length ? (
-          <p className="mt-4 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600 sm:px-5">
+          <p className="mt-4 rounded-xl border border-gray-200 bg-white p-2 text-sm text-gray-600 sm:px-5 sm:py-3">
             <span className="font-semibold text-gray-900">{none.join(" · ")}</span>
             <span className="ml-2 text-gray-500">해당사항 없음</span>
           </p>
@@ -143,7 +160,7 @@ export default function RealtyUnifiedView() {
       })()}
 
       {/* 건축물대장이 비었거나 조회에 실패해도 칸은 남겨 그 사실을 보인다(전에는 칸 전체가 숨어 "건물 정보가 사라진" 것처럼 보였다) */}
-      <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+      <section className="mt-4 rounded-xl border border-gray-200 bg-white p-2 sm:p-5">
         {/* 나머지 건물·필지는 그 자리에서 펼친다(상세 화면으로 가면 기준일이 빠진다) */}
         <BuildingSection pnu={pnu} address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} recap={house.recap} lots={house.lots} lotsMessage={house.lotsMessage} asOf={asOf} limit={5} />
       </section>
@@ -177,12 +194,6 @@ const VERDICT: Record<RegionResult["verdict"], { text: string; cls: string }> = 
 };
 
 function RegionRows({ label, ldName, date }: { label: string; ldName: string; date: string }) {
-  // 인쇄·PDF 저장 때는 접힌 설명·근거도 모두 나오게 펼친다
-  useEffect(() => {
-    const open = () => document.querySelectorAll<HTMLDetailsElement>("details[data-region]").forEach((el) => (el.open = true));
-    window.addEventListener("beforeprint", open);
-    return () => window.removeEventListener("beforeprint", open);
-  }, []);
   const items = [
     { name: "조정대상지역", r: adjustmentArea(ldName, date) },
     { name: "투기지역", r: speculationArea(ldName, date) },
@@ -194,8 +205,9 @@ function RegionRows({ label, ldName, date }: { label: string; ldName: string; da
   return (
     <div className="mt-4">
       <p className="text-[13px] font-semibold text-gray-700">{label}</p>
-      {/* 판정만 한 줄씩 보이고, 설명·근거는 눌러서 펼친다(인쇄 때는 모두 펼친 것과 같게 보인다) */}
-      <div className="mt-1.5 grid gap-x-3 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+      {/* 판정만 한 줄씩 보이고, 설명·근거는 눌러서 펼친다. 인쇄는 화면에 접히고 펼쳐진 그대로 나온다.
+          items-start: 옆 칸을 펼쳐도 같은 줄의 접힌 칸이 따라 늘어나지 않게 */}
+      <div className="mt-1.5 grid items-start gap-x-3 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
         {items.map(({ name, r }) => (
           <details key={name} data-region className="group rounded-lg border border-gray-200 px-3 py-2">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm text-gray-700 [&::-webkit-details-marker]:hidden">
@@ -227,7 +239,8 @@ function TransferRatesCard({ keep, sale, today, acq, asset, live }: { keep: URLS
   const v = acq ? transferRateView({ acq, sale, housing, liveYears: housing ? live : undefined }) : null;
   const pct = (n: number | null | undefined) => (n === null || n === undefined ? "-" : `${n}%`);
   return (
-    <Card title="양도소득세율·장기보유특별공제율">
+    // 취득일을 넣지 않았으면 계산 결과가 없으니 인쇄물에서 뺀다(안내 문구만 남는 빈 카드)
+    <Card title="양도소득세율·장기보유특별공제율" className={v ? "" : "print:hidden"}>
       <form method="get" className="flex flex-wrap items-center gap-2 text-sm print:hidden">
         {[...keep].map(([k, val]) => (!["acq", "asset", "live"].includes(k) ? <input key={k} type="hidden" name={k} value={val} /> : null))}
         <span className="flex items-center gap-2 text-gray-600">
@@ -249,6 +262,13 @@ function TransferRatesCard({ keep, sale, today, acq, asset, live }: { keep: URLS
           계산
         </button>
       </form>
+      {/* 입력 칸은 종이에서 빠지므로 넣은 값을 한 줄로 남긴다 */}
+      {v && (
+        <p className="hidden text-[9pt] text-gray-600 print:block">
+          취득일 {fmt(acq)} · {housing ? "주택(딸린 토지 포함)" : "주택 외 토지·건물"}
+          {housing && live !== undefined ? ` · 거주 ${live}년` : ""}
+        </p>
+      )}
       {!acq ? (
         <p className="mt-3 text-sm text-gray-600">취득일을 넣으면 양도일({fmt(sale)}{sale === today ? ", 오늘" : ", 기준일"}) 기준 보유기간과 적용 세율·공제율을 보여 줍니다.</p>
       ) : !v ? (
@@ -279,9 +299,9 @@ function TransferRatesCard({ keep, sale, today, acq, asset, live }: { keep: URLS
   );
 }
 
-function Card({ title, href, children }: { title: string; href?: string; children: React.ReactNode }) {
+function Card({ title, href, className = "", children }: { title: string; href?: string; className?: string; children: React.ReactNode }) {
   return (
-    <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+    <section className={`mt-4 rounded-xl border border-gray-200 bg-white p-2 sm:p-5 ${className}`}>
       <div className="mb-2 flex items-center justify-between gap-3">
         <h3 className="text-base font-bold text-gray-900">{title}</h3>
         {href && (

@@ -13,9 +13,11 @@ import { BookmarkScope, BookmarkStar } from "@/components/bookmark/Bookmarks";
 import { PrintPickBox, PrintPickProvider } from "./PrintPick";
 import { HistoryBox, HistoryChip } from "./ArticleHistory";
 import { QnaBox, QnaChip } from "./ArticleQna";
+import UpcomingChip from "./changes/UpcomingChip";
 import { HideWhenSide, SideLayout, SideTocButton, SideViewToggle } from "./SideView";
 import { MemoBox, MemoChip, MemoGate, MemoOnlyToggle, MemoScope } from "@/components/memo/ArticleMemos";
 import LawAddenda, { ADDENDA_ANCHOR } from "./LawAddenda";
+import AnchorSettle from "./AnchorSettle";
 
 const HEADING_CLS = [
   "text-xl font-bold text-gray-900", // 편
@@ -24,7 +26,7 @@ const HEADING_CLS = [
   "text-sm font-semibold text-gray-700", // 관
 ];
 
-const LINE_INDENT = ["", "pl-5", "pl-10"];
+const LINE_INDENT = ["", "pl-5", "pl-10", "pl-14"];
 
 /** 법령 본문: 왼쪽 목차(장·조), 오른쪽 조문. 조문마다 #a{번호} 앵커가 있다. */
 export default function LawText({
@@ -106,6 +108,7 @@ export default function LawText({
       }
     >
       <article className="min-w-0">
+        <AnchorSettle />
         <LawFind media="mobile" anchors={articles.filter((a) => !a.deleted).map((a) => a.anchor)} />
         <LawRefProvider
           level={refs?.level ?? "law"}
@@ -157,6 +160,14 @@ export default function LawText({
   );
 }
 
+/**
+ * 법령ID(숫자)일 때만 조문 연혁·시행 예정·Q&A 칩을 단다. 행정규칙(고시)은 "admrul-…" id 라
+ * 법령 연혁 API 로 조회할 수 없고, Q&A 근거(/api/law-qna)도 법령 조문만 받는다 (회계 메뉴의 중소기업회계기준 등).
+ */
+function isLawId(id: string): boolean {
+  return /^\d+$/.test(id);
+}
+
 function Heading({ item }: { item: LawHeading }) {
   return <h2 className={`${HEADING_CLS[item.level] ?? HEADING_CLS[1]} mt-10 mb-4 first:mt-0`}>{item.text}</h2>;
 }
@@ -186,13 +197,14 @@ function Article({
     );
   }
   const section = (
-    <section id={item.anchor} className="scroll-mt-[calc(var(--law-sticky-bottom,8rem)+3.5rem)] lg:scroll-mt-[calc(var(--law-sticky-bottom,8rem)+1rem)] border-b border-gray-100 py-5">
+    <section id={item.anchor} className="law-article scroll-mt-[calc(var(--law-sticky-bottom,8rem)+3.5rem)] lg:scroll-mt-[calc(var(--law-sticky-bottom,8rem)+1rem)] border-b border-gray-100 py-5">
       <h3 className="mb-2 font-semibold text-gray-900">
         <PrintPickBox anchor={item.anchor} label={item.label} />
         <a href={`#${item.anchor}`} className="hover:text-brand-700">
           {item.label}
           {item.title && <span className="ml-1">({item.title})</span>}
         </a>
+        {isLawId(doc.id) && <UpcomingChip lawId={doc.id} anchor={item.anchor} />}
         <BookmarkStar
           item={{
             kind: "article",
@@ -203,22 +215,24 @@ function Article({
         />
         <MemoChip refKey={`${doc.id}:${item.anchor}`} label={item.label} />
         {precs && <PrecChip />}
-        {doc.id && <HistoryChip lawId={doc.id} anchor={item.anchor} />}
-        {doc.id && <QnaChip docId={doc.id} anchor={item.anchor} />}
+        {isLawId(doc.id) && <HistoryChip lawId={doc.id} anchor={item.anchor} />}
+        {isLawId(doc.id) && <QnaChip docId={doc.id} anchor={item.anchor} />}
       </h3>
       <MemoBox
         refKey={`${doc.id}:${item.anchor}`}
         title={`${doc.name} ${item.label}${item.title ? `(${item.title})` : ""}`}
         hash={item.anchor}
       />
-      {doc.id && <HistoryBox lawId={doc.id} anchor={item.anchor} label={item.label} />}
-      {doc.id && <QnaBox docId={doc.id} anchor={item.anchor} />}
+      {isLawId(doc.id) && <HistoryBox lawId={doc.id} anchor={item.anchor} label={item.label} />}
+      {isLawId(doc.id) && <QnaBox docId={doc.id} anchor={item.anchor} />}
       {/* 칩 바로 아래에 펼쳐 긴 조문에서도 누른 자리에서 바로 보이게 한다 */}
       {precs && <PrecBox target={precs.target} anchor={item.anchor} articleLabel={item.label} />}
       <div className="space-y-1.5 text-[15px] leading-relaxed text-gray-700 [overflow-wrap:anywhere]">
         {item.lines.map((line, i) => {
           // 첫 줄의 "제n조(제목)" 머리말은 위 제목과 겹치므로 뺀다
           const text = displayLineText(line, i);
+          // 머리말만 있던 첫 줄(①로 시작하는 조문)은 빈 문단이 되어 ① 위에 줄 간격만 더하므로 찍지 않는다. links[i] 짝을 지키려고 index는 그대로 둔다.
+          if (!text.trim() && !line.figs?.length) return null;
           const cls = `whitespace-pre-line ${LINE_INDENT[line.depth] ?? ""}`;
           return <DelegatedLine key={i} text={text} figs={line.figs} className={cls} links={links?.[i]} hrefs={hrefs} articleLabel={item.label} />;
         })}

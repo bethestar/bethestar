@@ -4,13 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import type { LawArticle } from "@/lib/lawGoKr";
 import type { ArticleHistory, HistoryEntry } from "@/lib/lawHistory";
 import { displayLineText } from "@/lib/lawDelegation";
-import { diffLines, type DiffLine } from "@/lib/textDiff";
+import { diffLawLines, sameLawLines, type DiffLine, type LawDiffInput } from "@/lib/textDiff";
+import DiffLines from "./DiffLines";
 import { Skeleton } from "./ArticleHistory";
 
 // 연혁 상자 안쪽. "연혁" 칩을 처음 눌렀을 때 이 파일(과 비교 코드)을 받는다.
 // 위: 판 고르기(◀ 목록 ▶)  가운데: 고른 판의 조문(직전 판과 바뀐 곳 표시)  아래: 출처.
-
-const INDENT = ["", "pl-5", "pl-10"];
 
 /** 응답 캐시: 같은 화면에서 접었다 다시 열거나 판을 오갈 때 다시 받지 않는다. */
 const cache = new Map<string, Promise<unknown>>();
@@ -34,15 +33,9 @@ const today = () => {
   return d.toISOString().slice(0, 10).replace(/-/g, "");
 };
 
-/** "<개정 2020. 8. 18., 2021. 12. 8.>" 같은 개정 표시. 판마다 달라 비교에서는 뺀다. */
-const AMEND_NOTE = /\s*<(?:개정|신설|전문개정|본조신설|제목개정|삭제|타법개정)[^>]*>/g;
-
-type Line = { depth: number; text: string };
-function linesOf(a: LawArticle, stripNotes: boolean): Line[] {
-  return a.lines
-    .map((l, i) => ({ depth: l.depth, text: displayLineText(l, i) }))
-    .map((l) => (stripNotes ? { ...l, text: l.text.replace(AMEND_NOTE, "").trim() } : l))
-    .filter((l) => l.text.trim() !== "");
+/** 비교할 줄: 화면에 보이는 글과 산식 이미지 자리. 개정 표시는 textDiff 가 글 조각에서만 뺀다. */
+function linesOf(a: LawArticle): LawDiffInput[] {
+  return a.lines.map((l, i) => ({ depth: l.depth, text: displayLineText(l, i), figs: l.figs }));
 }
 
 /** 목록 한 줄. 폰 폭에서도 끝의 "현행"까지 보이게 날짜를 붙여 쓴다(2021.12.8.). */
@@ -233,8 +226,8 @@ function VersionBody({ base, entry, prev }: { base: string; entry: HistoryEntry;
   const lines: DiffLine[] | null = useMemo(() => {
     const { now, before } = state;
     if (!now) return null;
-    if (prev && before) return diffLines(linesOf(before, true), linesOf(now, true));
-    return linesOf(now, false).map((l) => ({ depth: l.depth, kind: "same" as const, parts: [{ t: "same" as const, s: l.text }] }));
+    if (prev && before) return diffLawLines(linesOf(before), linesOf(now));
+    return sameLawLines(linesOf(now));
   }, [state, prev]);
 
   if (state.error) return <p className="mt-3 text-sm text-gray-500">이 판의 조문을 불러오지 못했습니다. ({state.error})</p>;
@@ -255,28 +248,7 @@ function VersionBody({ base, entry, prev }: { base: string; entry: HistoryEntry;
           <span className={`ml-1 ${titleChanged ? "rounded bg-emerald-100 px-0.5 text-emerald-800" : ""}`}>({now.title})</span>
         )}
       </p>
-      <div className="space-y-1.5 [overflow-wrap:anywhere]">
-        {lines.map((l, i) => (
-          <p
-            key={i}
-            className={`whitespace-pre-line ${INDENT[l.depth] ?? ""} ${l.kind === "add" ? "rounded bg-emerald-50" : l.kind === "del" ? "rounded bg-rose-50" : ""}`}
-          >
-            {l.parts.map((p, k) =>
-              p.t === "same" ? (
-                <span key={k}>{p.s}</span>
-              ) : p.t === "add" ? (
-                <ins key={k} className="rounded bg-emerald-100 px-0.5 text-emerald-900 no-underline">
-                  {p.s}
-                </ins>
-              ) : (
-                <del key={k} className="rounded bg-rose-100 px-0.5 text-rose-700 decoration-rose-400">
-                  {p.s}
-                </del>
-              ),
-            )}
-          </p>
-        ))}
-      </div>
+      <DiffLines lines={lines} />
       {now.note && <p className="mt-2 text-xs text-gray-400">{now.note}</p>}
     </div>
   );
