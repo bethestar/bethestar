@@ -42,13 +42,13 @@ export default function LawHub({ current }: { current: string }) {
     <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
       <StickyChips label="법령 분야" chips={lawHubChips(current)} />
       <h1 className="sr-only">법령 · {heading}</h1>
-      {/* 오른쪽: 개정 법령 시행 일정(/tax/changes)으로 가는 한 줄. 폰은 하단 탭 "법령"이 이 화면으로 온다. */}
+      {/* 오른쪽: 연도별 세법 개정(/tax/changes)으로 가는 한 줄. 폰은 하단 탭 "법령"이 이 화면으로 온다. */}
       <div className="mt-4 flex items-center justify-between gap-3 text-[13px]">
         <p className="text-gray-500">
           {heading} {rows.length}개
         </p>
         <Link href="/tax/changes" className="shrink-0 font-medium text-brand-700 hover:underline">
-          개정 법령 시행 일정 →
+          연도별 세법 개정 →
         </Link>
       </div>
       {/* 폰·태블릿(lg 미만): 한 줄에 하나씩 놓는 목록. PC(lg 이상): 세 칸 카드(계산기 화면과 같은 틀) */}

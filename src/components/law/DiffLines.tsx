@@ -2,7 +2,7 @@ import type { DiffBlock, DiffLine } from "@/lib/textDiff";
 import FigureImage from "./FigureImage";
 import { BoxTable, FormulaBox } from "./LawLineText";
 
-// 조문 두 판 비교 결과를 그린다 (연혁 상자·개정 법령 시행 일정 비교가 함께 쓴다).
+// 조문 두 판 비교 결과를 그린다 (연혁 상자·연도별 세법 개정 비교가 함께 쓴다).
 // 글은 지운 글 빨강 취소선·넣은 글 초록, 표·계산식·산식 이미지는 법령 본문과 같은 부품으로 통째로 그린다.
 
 const INDENT = ["", "pl-5", "pl-10"];

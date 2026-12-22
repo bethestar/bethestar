@@ -12,6 +12,7 @@ import { useAddressMap } from "@/components/realty/AddressMap";
 import { pickYears } from "@/lib/realty/pickYears";
 import UnitPicker from "@/components/realty/UnitPicker";
 import { useDetail } from "@/components/realty/useDetail";
+import { useBuildingData } from "@/components/realty/useBuildingData";
 import { isPnu } from "@/lib/realty/pnu";
 import { formatCell, readDetailParams, type Cell, type Detail } from "@/lib/realty/detail";
 import { adjustmentArea, fmt, overcrowdedArea, todayKst, type RegionResult } from "@/lib/realty/regions";
@@ -33,6 +34,7 @@ export default function RealtyUnifiedView() {
   const apt = useDetail("apt", pnu, { unit: readDetailParams(sp, "apt").unit });
   const house = useDetail("house", pnu);
   const commercial = useDetail("commercial", pnu, { unit: readDetailParams(sp, "commercial").unit });
+  const bld = useBuildingData(pnu, land?.ldName ?? "");
   const map = useAddressMap(land?.address ?? "");
   const road = useRoadAddress(isPnu(pnu) ? pnu : "", land?.address ?? "");
   if (!isPnu(pnu)) {
@@ -162,7 +164,7 @@ export default function RealtyUnifiedView() {
       {/* 건축물대장이 비었거나 조회에 실패해도 칸은 남겨 그 사실을 보인다(전에는 칸 전체가 숨어 "건물 정보가 사라진" 것처럼 보였다) */}
       <section className="mt-4 rounded-xl border border-gray-200 bg-white p-2 sm:p-5">
         {/* 나머지 건물·필지는 그 자리에서 펼친다(상세 화면으로 가면 기준일이 빠진다) */}
-        <BuildingSection pnu={pnu} address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} recap={house.recap} lots={house.lots} lotsMessage={house.lotsMessage} asOf={asOf} limit={5} />
+        <BuildingSection pnu={pnu} address={land.address} buildings={bld.buildings} buildingsMessage={bld.buildingsMessage} recap={bld.recap} lots={bld.lots} lotsMessage={bld.lotsMessage} loading={bld.loading} asOf={asOf} limit={5} />
       </section>
 
       <TransferRatesCard

@@ -157,6 +157,7 @@ export default function BuildingSection({
   moreHref,
   pnu,
   asOf,
+  loading = false,
 }: {
   address: string;
   /** 대표 지번의 PNU. 있으면 대표 지번 줄에도 토지정보 링크를 단다 */
@@ -172,6 +173,8 @@ export default function BuildingSection({
   moreHref?: string;
   /** 기준일(YYYY-MM-DD). 부수토지 표의 개별공시지가 연도를 고를 때 쓴다. 없으면 최근 연도 */
   asOf?: string;
+  /** 건축물대장을 아직 받는 중(화면 나머지는 먼저 보인다) */
+  loading?: boolean;
 }) {
   const [openBuildings, setOpenBuildings] = useState(false);
   const [openLots, setOpenLots] = useState(false);
@@ -211,6 +214,18 @@ export default function BuildingSection({
   const shownLots = limit && !openLots ? lots.slice(0, Math.max(limit - 1, 0)) : lots; // 대표 지번까지 합쳐 limit 줄
   const region = regionOf(address);
   const head = shortLot(address, region);
+  if (loading) {
+    return (
+      <>
+        <h3 className="text-[15px] font-bold text-gray-900">
+          건물 정보 <span className="font-normal text-gray-500">받는 중…</span>
+        </h3>
+        <p className="mt-2 animate-pulse rounded-xl border border-gray-200 bg-gray-50 px-3 py-3 text-sm text-gray-600 print:animate-none">
+          건축물대장(건물 정보·부수토지)을 받는 중입니다. 공공데이터포털이 늦으면 20초 넘게 걸릴 수 있습니다.
+        </p>
+      </>
+    );
+  }
   return (
     <>
       <h3 className="text-[15px] font-bold text-gray-900">
