@@ -566,7 +566,11 @@ let rental = 0;
   eqr([sur(six).verdict, sur(six).from, sur({ ...six, price: 400_000_001 }).verdict, sur({ ...six, apt: true }).verdict, sur({ ...six, adjusted: "yes" }).verdict], ["ok", "2031-06-04", "fail", "fail", "fail"], "6년 단기");
   // 입력이 어긋날 때
   eqr([j({ applied: "2020-08-18", bizReg: "2020-08-18", cancelled: "" }).errors.length, j({ ...six, applied: "2025-06-03" }).errors.length, j({ state: "active", cancelled: "", sold: "2026-01-01" }).errors.length], [1, 1, 1], "입력 오류");
-  eqr([sur({ sold: "2025-02-27" }).verdict, home({ homeSold: "2025-02-27" }).verdict], ["old", "old"], "옛 양도");
+  eqr([sur({ sold: "2016-12-31", applied: "2010-05-10", bizReg: "2010-05-10", acquired: "2010-04-10", state: "active", cancelled: "" }).verdict, home({ homeSold: "2025-02-27" }).verdict], ["old", "old"], "옛 양도");
+  // 옛 양도일의 중과 배제: 5% 요건은 2019.2.12.부터, 마목 1)은 2018.10.23. 양도분부터, 가목은 2018.3.31.까지 등록 기한 없음
+  const past = { applied: "2012-05-10", bizReg: "2012-05-10", acquired: "2012-04-10", state: "active", cancelled: "" } as const;
+  eqr([sur({ ...past, sold: "2018-03-20" }).verdict, sur({ ...past, sold: "2017-05-09" }).verdict, sur({ ...past, sold: "2019-02-11", overRaised: true }).verdict, sur({ ...past, sold: "2019-02-12", overRaised: true }).verdict], ["ok", "fail", "ok", "fail"], "옛 가목");
+  eqr(sur({ ...past, kind: "long", sold: "2018-03-20" }).clause, "가", "2018.3.31.까지는 마목 없음");
   eqr([sur({ applied: "", bizReg: "", cancelled: "" }).verdict, home({ overRaised: true }).verdict, home({ homeLived: "no" }).verdict], ["wait", "fail", "fail"], "빈칸·5%·거주");
 
   // ── 직전거주주택보유주택 (제161조)
@@ -789,7 +793,7 @@ let typed = 0;
 }
 
 // ─────────────────────────── 다주택 중과
-// 정답은 회신·판결의 결론이다(사용자 제공 신고 사례는 없음). 양도일은 지금 규정으로 보려고 2025.2.28. 이후로 옮겼고,
+// 정답은 회신·판결의 결론이다(사용자 제공 신고 사례는 없음). 양도일은 지금 규정으로 보려고 2025.2.28. 이후로 옮겼고(옛 양도일은 아래 따로),
 // 한시 배제가 끼어들지 않게 2026.6.10. 양도, 취득은 2015년을 기본으로 둔다.
 let multi = 0;
 {
@@ -819,7 +823,7 @@ let multi = 0;
   assert.deepEqual([j().ltdExcluded, j({ adjusted: false }).ltdExcluded, j().compareShortTerm, j({ home: { acquired: "2024-07-01" } }).compareShortTerm], [true, false, false, true]);
   // 상속: 단기 세율은 피상속인 취득일부터(제104조 제2항 제1호)
   assert.equal(j({ home: { acquired: "2025-05-01", rateFrom: "2010-01-01" } }).compareShortTerm, false);
-  eqm({ sold: "2025-02-27" }, "old - 0", "2025.2.28. 전 양도");
+  eqm({ sold: "2016-12-31" }, "old - 0", "2017.1.1. 전 양도");
 
   // ── 수에서 빼는 것
   eqm({ others: [H(cheap)] }, "none - 0", "지방 3억원");
@@ -926,6 +930,78 @@ let multi = 0;
   };
   assert.deepEqual([relief("2026-06-10", "2026-08-31"), relief("2026-12-10", "2027-01-01"), relief("2027-01-01"), relief("2027-12-31", undefined, [H(), H()]), relief("2028-06-10"), relief("2028-12-31", undefined, [H(), H()]), relief("2029-01-01")], [[20, false, 5], [5, true, null], [5, true, null], [10, true, null], [10, true, null], [15, true, null], [20, false, null]]);
   assert.equal(j({ sold: "2027-06-10", home: { acquired: "2025-06-12" } }).plus, 20, "2년 미만은 완화 없음(정부안)");
+
+  // ── 옛 양도일(2017.1.1.~2023.2.27.). 회신·심판례·판결의 결론과 부칙 경계
+  const T = (acquired: string, o: Partial<Holding> = {}) => H({ acquired, ...o });
+  // 두 집 모두 2009.3.16.~2012.12.31. 취득이라 더하는 세율은 0, 남는 쟁점은 장기보유특별공제
+  eqm({ sold: "2018-05-24", home: { acquired: "2012-05-10" }, others: [T("2006-05-10", cheap), T("2018-03-21")] }, "check 1 0", "서면-2018-부동산-1836(중과) 대 수원지법 2021구단14237(중과 아님)");
+  eqm({ sold: "2018-11-20", home: { acquired: "2009-05-12" }, others: [T("2011-03-02", cheap), T("2017-08-08")] }, "check 1 0", "수원지법 2021구단14237");
+  eqm({ sold: "2020-03-16", home: { acquired: "2018-09-06" }, others: [T("2020-01-29")] }, "none 1 0", "사전-2020-법령해석재산-0193: 2년 미만도 8호");
+  eqm({ sold: "2019-09-06", home: { acquired: "2017-08-29" }, others: [T("2018-03-28")] }, "none 1 0", "사전-2019-법령해석재산-0603");
+  eqm({ sold: "2021-11-15", home: { acquired: "2019-05-14" }, others: [T("2021-05-08")] }, "none 1 0", "사전-2021-법령해석재산-1728");
+  eqm({ sold: "2022-03-10", home: { acquired: "2011-06-10" }, others: [T("2020-02-10")] }, "none 1 0", "서면-2022-법규재산-4333");
+  eqm({ sold: "2020-04-10", home: { acquired: "2005-05-10", houseFrom: "2013-09-10" }, others: [R()] }, "apply 2 10", "사전-2020-법령해석재산-0434: 주택으로 쓴 지 10년 미만");
+  eqm({ sold: "2020-06-20", home: { acquired: "2005-05-10" }, others: [H(), H()] }, "none 3 0", "서면-2020-법규재산-1407: 10년 보유");
+  eqm({ sold: "2018-11-09", noticeOn: "2017-11-10", contracted: "2017-08-21", depositOn: "2017-08-21", others: [H(), H()] }, "none 3 0", "서면-2019-법규재산-4276");
+  eqm({ sold: "2019-09-10", others: [H(cheap), H(cheap), T("2014-01-10")] }, "apply 1 10", "서면-2019-부동산-4098");
+  eqm({ sold: "2020-07-01", home: { acquired: "2018-01-10" }, others: [T("2018-02-19", { tag: rental }), T("2019-08-28")] }, "apply 3 20", "조심 2022.11.14. 결정(2020.7.1. 양도)");
+  eqm({ sold: "2018-04-19", oneHome: true, oneHomeBy: "rental", home: { acquired: "1985-06-20" }, others: [T("2018-03-23", { tag: rental }), T("2018-03-01")] }, "apply 3 20", "조심 2022.3.14. 결정(2018.4.19. 양도)");
+  eqm({ sold: "2018-12-11", home: { acquired: "2006-04-26" }, others: [T("2010-07-14", { tag: { type: "inherited", on: "2010-07-14" } }), T("2018-06-01")] }, "apply 3 20", "서울고법 2021누75186");
+  assert.ok(j({ sold: "2018-12-11", home: { acquired: "2006-04-26" }, others: [H({ tag: rental }), T("2018-06-01")] }).notes.some((x) => x.includes("2010두27806")), "특별한 사정 안내");
+  {
+    const r = j({ sold: "2020-06-17", home: { acquired: "2012-03-19", houseFrom: "2012-03-19" }, others: [H(), H()] });
+    assert.deepEqual([r.verdict, r.plus, r.basePlus, r.ltdExcluded], ["apply", 0, 20, true], "서울행정법원 2023구단78036");
+  }
+  // 세율·장특·단기 비교의 경계
+  const shape = (o: Parameters<typeof j>[0]) => {
+    const r = j({ designated: true, others: [H(), H()], ...o });
+    return [r.verdict, r.plus, r.ltdExcluded, r.compareShortTerm];
+  };
+  assert.deepEqual([shape({ sold: "2018-03-31" }), shape({ sold: "2018-04-01" }), shape({ sold: "2021-05-31" }), shape({ sold: "2021-06-01" })], [["apply", 10, false, false], ["apply", 20, true, false], ["apply", 20, true, false], ["apply", 30, true, false]]);
+  assert.deepEqual([shape({ sold: "2021-05-31", home: { acquired: "2020-01-10" } })[3], shape({ sold: "2021-05-31", home: { acquired: "2020-06-02" } })[3], shape({ sold: "2021-06-01", home: { acquired: "2020-01-10" } })[3]], [false, true, true]);
+  eqm({ sold: "2018-03-31", designated: true }, "none - 0", "2018.3.31.까지 2주택");
+  eqm({ sold: "2018-03-31", designated: false, others: [H(), H()] }, "none - 0", "지정지역 밖");
+  eqm({ sold: "2018-03-31", others: [H(), H()] }, "check 3 10", "지정지역인지 모름");
+  eqm({ sold: "2018-03-31", designated: true, others: [H(), R()] }, "apply 4 10", "지정지역 주택+입주권");
+  eqm({ sold: "2018-03-31", designated: true, home: { acquired: "2010-01-10" }, others: [H(), H()] }, "check 3 10", "2009~2012년 취득 + 지정지역");
+  eqm({ sold: "2018-03-20", designated: true, home: { acquired: "2003-05-10", price: 40_000_000, oldSmall: true }, others: [H(), H()] }, "none 3 0", "소형주택");
+  // 배제가 생기고 없어진 날
+  const edge = (o: Parameters<typeof j>[0], days: string[]) => days.map((sold) => j({ others: [H(), H()], ...o, sold }).verdict);
+  const nt = { noticeOn: "2017-11-10", contracted: "2017-11-10", depositOn: "2017-11-10" };
+  assert.deepEqual(edge(nt, ["2018-08-27", "2018-08-28"]), ["apply", "none"], "공고일 계약");
+  assert.deepEqual(edge({ home: { acquired: "2005-01-10" } }, ["2019-12-16", "2019-12-17", "2020-06-30", "2020-07-01"]), ["apply", "none", "none", "apply"], "10년 보유");
+  assert.deepEqual([edge({ home: { acquired: "2010-01-11" } }, ["2020-01-09", "2020-01-10"]), edge({ home: { newHome: true, acquired: "2024-01-15" } }, ["2024-02-28", "2024-02-29"])], [["apply", "none"], ["apply", "none"]], "10년(초일 산입), 제12호 시작");
+  assert.deepEqual(edge({}, ["2022-05-09", "2022-05-10"]), ["apply", "none"], "한시 배제 시작");
+  assert.deepEqual(edge({ oneHome: true, oneHomeBy: "other" }, ["2021-02-16", "2021-02-17"]), ["apply", "none"], "사전-2021-법령해석재산-1719: 제13호 시작");
+  assert.deepEqual(edge({ oneHome: true, others: [H(), R()] }, ["2020-12-31", "2021-01-01", "2021-02-17"]), ["apply", "check", "none"], "제167조의4 제3항 제7호");
+  assert.deepEqual(edge({ home: { tag: { type: "reduced", art: "77" } } }, ["2021-02-16", "2021-02-17"]), ["apply", "none"], "조특법 제77조");
+  assert.deepEqual([edge({ designated: true, home: { tag: { type: "reduced", art: "other" } } }, ["2018-03-31", "2018-04-01"]), edge({ home: { tag: { type: "reduced" } } }, ["2021-02-16"])], [["apply", "none"], ["check"]], "그 밖의 감면주택");
+  assert.deepEqual(edge({ home: { tag: { type: "daycare", met: true, family: false } } }, ["2022-02-14", "2022-02-15"]), ["apply", "none"], "어린이집 종류");
+  // 분양권·소규모 정비사업 입주권을 세기 시작한 날
+  assert.deepEqual([v({ sold: "2020-12-31", others: [P({ acquired: undefined })] }), v({ sold: "2022-03-10", others: [R({ smallProjectRight: true, acquired: "2021-12-31" })] }), v({ sold: "2022-03-10", others: [R({ smallProjectRight: true, acquired: "2022-01-01" })] })], ["none - 0", "none - 0", "apply 2 20"]);
+  // 2주택·1주택+권리의 옛 호. 2년 미만 보유로 한시 배제를 피한다
+  const late = { acquired: "2021-06-10" };
+  eqm({ sold: "2023-02-27", home: late, others: [T("2022-03-10")] }, "none 1 0", "일시적 2주택 제8호 마지막 날");
+  eqm({ sold: "2023-02-28", home: late, others: [T("2022-03-10")] }, "apply 1 20", "2023.2.28.부터는 비과세 요건을 갖춰야 함");
+  eqm({ sold: "2023-02-28", home: late, others: [T("2022-03-10")], oneHome: true }, "none 1 0", "제15호");
+  eqm({ sold: "2021-03-10", others: [T("2018-03-10")] }, "none 1 0", "새집 3년");
+  eqm({ sold: "2021-03-11", others: [T("2018-03-10")] }, "apply 1 10", "새집 3년 지남");
+  eqm({ sold: "2021-03-11", others: [T("2018-03-10")], tempExtended: true }, "none 1 0", "제155조 제18항 사유");
+  eqm({ sold: "2021-03-10", home: { acquired: "2019-06-10" }, others: [T("2018-06-10")] }, "apply 1 10", "나중에 산 집을 먼저 팜");
+  eqm({ sold: "2021-03-10", eldersMergedOn: "2011-03-10", home: { acquired: "2008-03-10" }, others: [T("2005-03-10", { elder: true })] }, "none 1 0", "합가 10년");
+  eqm({ sold: "2021-03-10", eldersMergedOn: "2011-03-09", home: { acquired: "2010-03-10" }, others: [T("2005-03-10", { elder: true })] }, "apply 1 0", "합가 10년 지남");
+  eqm({ sold: "2021-03-10", marriedOn: "2016-03-10", others: [T("2010-03-10", { spouse: true })] }, "none 1 0", "혼인 5년");
+  eqm({ sold: "2021-03-10", marriedOn: "2016-03-09", others: [T("2010-03-10", { spouse: true })] }, "apply 1 10", "혼인 5년 지남");
+  eqm({ sold: "2021-03-10", marriedOn: "2018-03-10", others: [R({ acquired: "2010-03-10", spouse: true })] }, "none 2 0", "혼인: 1주택+입주권");
+  eqm({ sold: "2021-03-10", oneHome: true, oneHomeBy: "right", others: [R({ acquired: "2020-03-10" })] }, "none 2 0", "제167조의11 제1항 제1호");
+  eqm({ sold: "2021-03-10", oneHome: true, oneHomeBy: "other", others: [R({ acquired: "2020-03-10" })] }, "apply 2 10", "사전-2019-법령해석재산-0584: 농어촌주택 특례는 옛 제1호에 없음");
+  eqm({ sold: "2021-03-10", oneHome: true, others: [R({ acquired: "2020-03-10" })] }, "check 2 10", "어느 특례인지 모름");
+  for (const [sold, want] of [["2021-02-16", "apply 1 10"], ["2021-02-17", "none 1 0"]] as const) eqm({ sold, oneHome: true, oneHomeBy: "inherited", others: [T("2010-03-10")] }, want, "제13호 상속주택+일반주택");
+  // 권리 자체를 팔 때
+  eqm({ home: { kind: "right" }, others: [H(), H()] }, "none - 0", "입주권 양도");
+  assert.equal(j({ sold: "2021-05-31", home: { kind: "presale", acquired: "2019-01-10" }, others: [H()] }).notes.length, 1, "서면-2020-부동산-2546: 분양권 50%");
+  // 지방 지역: 2018.4.1. 전에는 세종시가 빠지지 않았다
+  assert.deepEqual([isLocalZone("세종특별자치시 나성동", "2018-03-31"), isLocalZone("세종특별자치시 나성동", "2018-04-01")], [true, false]);
 
   // ── 새 주택(제12호)
   const N = (o: Partial<NewHomeInput>) => {

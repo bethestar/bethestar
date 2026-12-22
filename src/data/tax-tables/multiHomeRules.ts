@@ -8,8 +8,44 @@
  * - 시행규칙 제82조(2026.7.1. 시행본), 대통령령 제31442호 부칙 제10조, 제34265호 부칙 제11조, 제36129호 부칙 제11조
  * - 법률 제9270호 부칙 제14조, 전남광주통합특별시 설치를 위한 특별법 제11조 제10항
  *
- * 2025.2.28. 이후 양도분에만 써요. 그 전 양도는 배제 주택 목록이 달라요.
+ * - 2018.4.1.~2025.2.27. 시행본(제167조의3 17개 판, 제167조의4·10·11 각 8개 판)과 그 부칙, 2016.8.12.~2018.2.9. 시행본
+ * - 법률 제15225호·제17477호·제18578호 부칙
+ *
+ * 2017.1.1. 이후 양도분에 써요. 호마다 언제 양도분부터 있었는지는 MULTI_HOME_PERIODS 에 있어요.
  */
+
+/** 호·목마다 적용되는 양도일. 시작·끝을 모두 포함해요. to 가 null 이면 지금도 있어요 */
+export const MULTI_HOME_PERIODS = {
+  /** 판정하는 첫 양도일 */
+  first: { from: "2017-01-01", to: null, source: "소득세법 제104조 제4항 제1호·제2호(2017.1.1. 시행본)" },
+  /** 조정대상지역 중과. 그 전에는 지정지역의 3주택 이상만 +10%p */
+  adjusted: { from: "2018-04-01", to: null, source: "법률 제15225호 부칙 제1조 제1호" },
+  /** 단기 세율과 비교하는 보유기간이 1년 미만에서 2년 미만으로 */
+  shortUnder2: { from: "2021-06-01", to: null, source: "법률 제17477호 부칙 제1조 단서·제3조" },
+  /** 공고일까지 계약하고 계약금을 받은 집 */
+  notice: { from: "2018-08-28", to: null, source: "대통령령 제29242호 부칙 제5조" },
+  /** 10년 이상 보유한 집 */
+  hold10: { from: "2019-12-17", to: "2020-06-30", source: "대통령령 제30395호 부칙 제18조" },
+  /** 주택 수에서 빼는 새 주택 */
+  newHome: { from: "2024-02-29", to: null, source: "대통령령 제34265호 부칙 제11조" },
+  /** 특례로 1세대 1주택이 되고 비과세 요건을 갖춘 집: 3주택 이상(제13호), 합이 3 이상(제7호) */
+  oneHomeMany: { from: "2021-02-17", to: null, source: "대통령령 제31442호 부칙 제2조 제2항" },
+  /** 같은 집: 2주택(제15호), 1주택+권리(제13호) */
+  oneHomePair: { from: "2023-02-28", to: null, source: "대통령령 제33267호(2023.2.28. 시행)" },
+  /** 제15호로 합쳐지기 전의 합가·혼인·일시적 2주택(제167조의10 제1항 제5호·제6호·제8호, 제167조의11 제1항 제1호·제6호·제7호) */
+  oldPair: { from: "2018-04-01", to: "2023-02-27", source: "제167조의10·제167조의11 2018.4.1.~2022.5.31. 시행본" },
+  /** 상속주택·장기임대주택과 함께 가진 일반주택(제167조의10 제1항 제13호·제14호) */
+  oldPairHome: { from: "2021-02-17", to: "2023-02-27", source: "대통령령 제31442호 부칙 제2조 제2항" },
+  /** 조특법 제77조 감면주택 */
+  reduced77: { from: "2021-02-17", to: null, source: "대통령령 제31442호 부칙 제2조 제2항" },
+  /** 가정어린이집이 아닌 어린이집 */
+  daycareAll: { from: "2022-02-15", to: null, source: "대통령령 제32420호 부칙 제2조 제2항" },
+} as const;
+
+export const periodOn = (k: keyof typeof MULTI_HOME_PERIODS, sold: string): boolean => {
+  const { from, to } = MULTI_HOME_PERIODS[k];
+  return from <= sold && (to === null || sold <= to);
+};
 
 export const MULTI_HOME = {
   /** 지방 주택·입주권·분양권을 수에서 빼는 가액 한도(각 조 제1호) */
@@ -24,6 +60,14 @@ export const MULTI_HOME = {
   studyYears: 3,
   marriageYears: 5,
   daycareMonths: 6,
+  /** 2022.1.1.부터 입주권에 들어간 자율주택정비·가로주택정비·소규모재개발사업(법률 제18578호 부칙 제7조 제1항) */
+  smallProjectRightFrom: "2022-01-01",
+  /** 2023.2.27.까지 양도: 동거봉양 합가, 일시적 2주택, 10년 보유 */
+  eldersYears: 10,
+  tempYears: 3,
+  hold10Years: 10,
+  /** 2018.3.31.까지 양도: 소형주택(시행규칙 제82조 제1항, 2018.3.21. 삭제) */
+  oldSmall: { acquiredTo: "2003-12-31", price: 40_000_000 },
   source: "소득세법 시행령 제167조의3·제167조의4·제167조의10·제167조의11",
 } as const;
 
@@ -67,8 +111,8 @@ export const CRISIS_ACQUISITION = {
   source: "법률 제9270호 부칙 제14조 제1항, 기획재정부 재산세제과-1422(2023.12.26.)",
 } as const;
 
-/** 가액 3억원 이하이면 수에서 빼는 지역인지. 동·읍·면이 없어 가릴 수 없으면 null */
-export function isLocalZone(ldName: string): boolean | null {
+/** 가액 3억원 이하이면 수에서 빼는 지역인지. 동·읍·면이 없어 가릴 수 없으면 null. sold 는 양도일(비우면 지금 규정) */
+export function isLocalZone(ldName: string, sold?: string): boolean | null {
   const t = ldName.trim().split(/\s+/);
   const [sido, second] = t;
   if (!sido) return null;
@@ -76,6 +120,8 @@ export function isLocalZone(ldName: string): boolean | null {
   // 읍·면은 광역시·특별자치시·경기도 안에서도 이 지역으로 본다. "~시·~구" 다음 첫 단위만 본다
   const town = t.slice(1).find((x) => /[읍면동가로]$/.test(x));
   if (sido === "경기도") return second?.endsWith("군") ? true : town ? /[읍면]$/.test(town) : null;
+  // 2018.4.1. 전에는 "수도권 및 광역시 외"라 세종시 전부가 들어간다
+  if (sido === "세종특별자치시" && sold && !periodOn("adjusted", sold)) return true;
   if (sido === "세종특별자치시") return second ? /[읍면]$/.test(second) : null;
   if (sido.endsWith("광역시")) return second ? second.endsWith("군") : null;
   // 자치구는 광역시, 시·군은 도에 적용되는 규정을 따른다(전남광주통합특별시 설치를 위한 특별법 제11조 제10항)

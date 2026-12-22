@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { SOLD_FROM, dutyOf, isAbolished, type YesNo } from "@/lib/calc/longTermRental";
+import { SOLD_FROM, SURCHARGE_SOLD_FROM, dutyOf, isAbolished, type YesNo } from "@/lib/calc/longTermRental";
 import { findRentalType, toRental, type RentalTypeInput, type TypeBenefit, type TypeReq } from "@/lib/calc/rentalType";
 import { fmtDate } from "@/lib/calc/winWinRental";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, ResultTools, Segmented, useSavedState } from "./CalcKit";
@@ -72,7 +72,7 @@ const HOME_LAW: Record<TypeBenefit["id"], string> = {
 function show(b: TypeBenefit, sold: string, today: string): { word: string; tone: string; line: string } {
   const stuck = b.reqs.find((q) => q.status === b.verdict);
   const why = stuck ? `${stuck.title}: ${stuck.detail}` : "";
-  if (b.verdict === "old") return { word: "판정 안 함", tone: "text-gray-400", line: `${fmtDate(SOLD_FROM)} 전 양도는 요건이 달라요` };
+  if (b.verdict === "old") return { word: "판정 안 함", tone: "text-gray-400", line: `${fmtDate(b.id === "surcharge" ? SURCHARGE_SOLD_FROM : SOLD_FROM)} 전 양도는 요건이 달라요` };
   if (b.verdict === "fail") return { word: "해당 안 됨", tone: "text-brand-700", line: why };
   if (b.verdict === "check") return { word: "확인 필요", tone: "text-amber-800", line: why };
   if (b.verdict === "wait") return { word: "입력 전", tone: "text-gray-400", line: why };
@@ -428,7 +428,7 @@ export default function RentalTypeFinder() {
           <li className="break-keep">
             세금은{" "}
             <Link href="/calculator/capital-gains-calc" className={LINK}>
-              양도소득세 계산기
+              양도소득세 시점별 비교계산기
             </Link>
             에서 볼 수 있어요. 임대주택 공제·감면은 아직 반영되지 않아요.
           </li>
@@ -456,7 +456,7 @@ export default function RentalTypeFinder() {
           { text: "여러 채면 가장 먼저 말소된 날부터 5년 — 국세청 서면-2023-법규재산-2340", href: nts("200000000000012107") },
         ]}
         notes={[
-          "2026년 12월 23일 국가법령정보센터 조문·부칙(2027.1.1. 시행 예정본 포함)과 국세청·기획재정부 회신으로 확인했습니다. 2025.2.28. 이후 양도만 판정합니다.",
+          "2026년 12월 23일 국가법령정보센터 조문·부칙(2027.1.1. 시행 예정본 포함)과 국세청·기획재정부 회신으로 확인했습니다. 다주택 중과 배제는 2017.1.1. 이후 양도, 나머지 혜택은 2025.2.28. 이후 양도를 판정합니다.",
           "제97조의3·제97조의5는 거주자만 받습니다. 제97조의4는 비거주자도 2028.12.31.까지 양도하면 받을 수 있습니다.",
           "2028년부터 일반 장기보유특별공제의 이름과 공제율이 바뀝니다. 여기 나온 비율은 임대주택 특례의 비율입니다.",
           "등록하지 않아도 중과에서 빠지는 집(지방 기준시가 3억원 이하, 소형 신축주택 등)은 여기서 판정하지 않습니다.",
