@@ -112,7 +112,7 @@ export default function CapitalGainsCalc() {
       ["합계", (c) => c.total],
     ];
     return [
-      `양도세 양도 시점 비교 · ${ASSET_LABEL[s.asset]} · 양도가액 ${s.price ?? 0}`,
+      `양도소득세 시점별 비교계산기 · ${ASSET_LABEL[s.asset]} · 양도가액 ${s.price ?? 0}`,
       ["항목", ...COL_TITLE].join("\t"),
       ...rows.map(([label, f]) => [label, ...cols.map((c) => (c.ok ? (c.exempt ? "비과세" : f(c)) : "-"))].join("\t")),
       "개정 내용은 소득세법 법률 제22151호(2026.12.22. 공포) 기준",
@@ -439,7 +439,7 @@ export default function CapitalGainsCalc() {
 
   return (
     <CalcPage
-      title="양도소득세 계산기"
+      title="양도소득세 시점별 비교계산기"
       lead="부동산을 2027년·2028년·2029년 이후에 팔 때 양도세를 나란히 계산합니다. 2028년부터 바뀌는 장기보유특별공제(장기거주 소득공제)를 반영했습니다."
       asOf="2026년 12월 19일 현행 소득세법 + 2026년 12월 22일 공포 개정법(법률 제22151호) 기준"
       inputs={inputs}
