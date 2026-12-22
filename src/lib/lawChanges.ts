@@ -9,6 +9,9 @@ import { diffLawLines } from "./textDiff";
 import {
   CHANGE_LAWS,
   LEVEL_SUFFIX,
+  pickChipDate,
+  shiftDay,
+  windowStart,
   type ChangeArticleMeta,
   type ChangeDate,
   type ChangeDetail,
@@ -19,10 +22,12 @@ import {
   type ChangePromulgation,
 } from "./lawChangeTargets";
 
-// 개정 법령 시행 일정: 공포됐지만 아직 시행되지 않은 개정을 시행일·조문 단위로 모은다.
+// 연도별 세법 개정: 2027년 이후 시행되는(된) 개정을 시행일·조문 단위로 모은다.
+// 시행일이 지나도 목록에서 빼지 않는다(화면이 "시행예정"·"YYYY 개정"으로 나눠 보인다, 2026-12-22 사용자 결정).
 //
 // 자료 (국가법령정보센터 Open API):
-// 1. 시행예정 판 목록: lawSearch.do?target=eflaw&query=<법령명>&efYd=<내일>~<마지막 날> (공포본×시행일 한 줄씩).
+// 1. 판 목록: lawSearch.do?target=eflaw&query=<법령명>&efYd=<창 시작일>~<마지막 날> (공포본×시행일 한 줄씩).
+//    창 시작일 = 2027-01-01 (그보다 내일이 이르면 내일: 2026년 남은 시행예정분도 시행 전에는 보인다).
 //    홈 "곧 시행"(src/lib/taxNews.ts)이 쓰는 목록과 같은 자료이고, 여기서는 법령명으로 좁혀 부른다.
 // 2. 그 시행일의 조문 전체: lawService.do?target=eflaw&MST=<법령일련번호>&efYd=<시행일>.
 // 3. 근거 부칙: 2의 응답에 든 부칙 중 그 시행일의 공포본(공포일·공포번호)과 같은 부칙.
@@ -30,7 +35,9 @@ import {
 // 견주는 기준 (2026-12-19 사용자 노트북 실호출로 확인한 사실에 맞춤):
 // - 현행본 조회(target=law)는 "오늘 시행 중인 글"이 아니라 공포된 시행예정 개정까지 반영한 글이다
 //   (민간임대주택법 시행령: 기본정보 시행일자 2027-04-28, eflaw 2027-04-28 판과 다른 조문 0 / 법인세법: 2028-01-01 판과 다른 조문 0).
-//   → 비교의 앞쪽은 eflaw 목록에서 오늘까지 시행된 가장 최근 판(오늘 시행 중인 판)으로 받는다.
+//   → 비교의 앞쪽은 eflaw 목록에서 창 시작 전날까지 시행된 가장 최근 판으로 받는다.
+//     (전에는 "오늘 시행 중인 판"이었다. 창 시작 전날로 고정해야 시행일이 지나도 견준 결과와 저장 키가 그대로다.
+//      창 시작일이 내일인 동안(2026-12-31까지)은 둘이 같은 판이다.)
 // - 계산식 표는 판마다 테두리 폭·줄바꿈이 달라 띄어쓰기·표 선 문자는 견주지 않는다.
 // - 조문의 개정 표시(<개정 …>) 날짜로 앞뒤를 가리지 않는다. 시행이 미뤄진 조문은 뒤 판의 표시 날짜가 더 이를 수 있다
 //   (조세특례제한법 제38조의2: 2027-01-01 판 표시는 [전문개정 2024.12.31] 하나, 오늘 판은 <개정 2025.12.23>까지 있음.
@@ -39,7 +46,7 @@ import {
 //   민간임대주택법 2027-03-09 7개 조문, 같은 법 시행령 2027-04-28 6개 조문.
 //
 // 2는 법령 전체(소득세법 1MB 남짓)라 한 번 견준 결과(바뀐 조문의 전·후 줄과 부칙)만 영구 저장소에 둔다.
-// 저장 키에 견준 판들(시행일·공포본, 오늘 시행 중인 판)을 넣어 판이 바뀌면 다시 견준다.
+// 저장 키에 견준 판들(시행일·공포본, 기준판)을 넣어 판이 바뀌면 다시 견준다.
 
 /** 이 날짜까지 시행되는 개정을 본다 (화면 묶음 2027·2028·2029). */
 export const LAST_DAY = "20291231";
@@ -53,12 +60,6 @@ const str = (v: unknown) => String(v ?? "").trim();
 export function koreaYmd(now = Date.now()): string {
   return new Date(now + 9 * HOUR).toISOString().slice(0, 10).replace(/-/g, "");
 }
-function nextDay(ymd: string): string {
-  const d = new Date(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6)}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10).replace(/-/g, "");
-}
-
 /** 같은 키는 ttl 동안 한 번만 (실패는 남기지 않음). */
 const memo = new Map<string, { at: number; value: Promise<unknown> }>();
 function remember<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
@@ -78,11 +79,11 @@ const QUERY: Record<string, string> = { "small-housing-renewal": "소규모주�
 
 /** 법령ID → 시행일 → 그날 시행되는 공포본들 (+ 시행일 기준 법령명) */
 type Upcoming = Map<string, Map<string, { names: string[]; proms: ChangePromulgation[] }>>;
-/** 법령ID → 오늘 시행 중인 판 (오늘까지 시행된 판 중 시행일이 가장 늦은 것, 같으면 늦게 공포된 것) */
+/** 법령ID → 기준판 (cutoff 날까지 시행된 판 중 시행일이 가장 늦은 것, 같으면 늦게 공포된 것) */
 type InForce = Map<string, { mst: string; date: string }>;
 
-async function searchInForce(lawKey: string, name: string, ids: Set<string>, today: string): Promise<InForce> {
-  const json = (await lawSearch({ target: "eflaw", query: QUERY[lawKey] ?? name, efYd: `19480101~${today}`, sort: "efdes", display: 100 })) as Raw;
+async function searchInForce(lawKey: string, name: string, ids: Set<string>, cutoff: string): Promise<InForce> {
+  const json = (await lawSearch({ target: "eflaw", query: QUERY[lawKey] ?? name, efYd: `19480101~${cutoff}`, sort: "efdes", display: 100 })) as Raw;
   const rows = asArray(((json?.["LawSearch"] ?? {}) as Raw)["law"] as Raw | Raw[]);
   const best = new Map<string, { mst: string; date: string; prom: string }>();
   for (const r of rows) {
@@ -90,7 +91,7 @@ async function searchInForce(lawKey: string, name: string, ids: Set<string>, tod
     const date = str(r["시행일자"]);
     const mst = str(r["법령일련번호"]);
     const prom = str(r["공포일자"]);
-    if (!ids.has(id) || !/^\d{8}$/.test(date) || date > today || !mst) continue;
+    if (!ids.has(id) || !/^\d{8}$/.test(date) || date > cutoff || !mst) continue;
     const cur = best.get(id);
     if (!cur || date > cur.date || (date === cur.date && (prom > cur.prom || (prom === cur.prom && Number(mst) > Number(cur.mst))))) {
       best.set(id, { mst, date, prom });
@@ -99,13 +100,13 @@ async function searchInForce(lawKey: string, name: string, ids: Set<string>, tod
   return new Map([...best].map(([id, v]) => [id, { mst: v.mst, date: v.date }]));
 }
 
-async function searchUpcoming(lawKey: string, name: string, ids: Set<string>, today: string): Promise<Upcoming> {
+async function searchUpcoming(lawKey: string, name: string, ids: Set<string>, start: string): Promise<Upcoming> {
   const out: Upcoming = new Map();
   for (let page = 1; page <= 5; page++) {
     const json = (await lawSearch({
       target: "eflaw",
       query: QUERY[lawKey] ?? name,
-      efYd: `${nextDay(today)}~${LAST_DAY}`,
+      efYd: `${start}~${LAST_DAY}`,
       sort: "efasc",
       display: 100,
       page,
@@ -116,7 +117,7 @@ async function searchUpcoming(lawKey: string, name: string, ids: Set<string>, to
       const id = str(r["법령ID"]);
       const date = str(r["시행일자"]);
       const mst = str(r["법령일련번호"]);
-      if (!ids.has(id) || !/^\d{8}$/.test(date) || date <= today || date > LAST_DAY || !mst) continue;
+      if (!ids.has(id) || !/^\d{8}$/.test(date) || date < start || date > LAST_DAY || !mst) continue;
       const byDate = out.get(id) ?? new Map();
       const cur = byDate.get(date) ?? { names: [], proms: [] };
       if (!cur.proms.some((p: ChangePromulgation) => p.mst === mst)) {
@@ -144,9 +145,10 @@ function upcomingFor(lawKey: string, today: string): Promise<{ upcoming: Upcomin
   const law = CHANGE_LAWS.find((l) => l.key === lawKey)!;
   const ids = new Set(Object.values(law.ids));
   return remember(`chg-search:${lawKey}:${today}`, 6 * HOUR, async () => {
-    const upcoming = await searchUpcoming(lawKey, law.name, ids, today);
-    // 시행예정 판이 없는 법은 오늘 시행 중인 판을 찾을 필요가 없다
-    const inForce = upcoming.size ? await searchInForce(lawKey, law.name, ids, today) : new Map();
+    const start = windowStart(today);
+    const upcoming = await searchUpcoming(lawKey, law.name, ids, start);
+    // 창 안에 판이 없는 법은 기준판을 찾을 필요가 없다
+    const inForce = upcoming.size ? await searchInForce(lawKey, law.name, ids, shiftDay(start, -1)) : new Map();
     return { upcoming, inForce };
   });
 }
@@ -371,10 +373,17 @@ export async function getChangeIndex(group: ChangeGroup, budgetMs: number, today
   return { group, today, dates, quiet, pending };
 }
 
-/** 법령 하나의 "시행예정" 칩: 조문 앵커 → 가장 가까운 시행일. */
-export async function getUpcomingChips(lawId: string, budgetMs: number, today = koreaYmd()): Promise<{ chips: Record<string, string>; pending: boolean }> {
+/**
+ * 법령 하나의 조문 칩: 조문 앵커 → 보여 줄 시행일.
+ * 시행 전 개정이 있으면 가장 가까운 시행예정일("시행예정"), 없으면 가장 최근에 시행된 날("YYYY 개정").
+ */
+export async function getUpcomingChips(
+  lawId: string,
+  budgetMs: number,
+  today = koreaYmd(),
+): Promise<{ chips: Record<string, string>; today: string; pending: boolean }> {
   const law = CHANGE_LAWS.find((l) => Object.values(l.ids).includes(lawId));
-  if (!law) return { chips: {}, pending: false };
+  if (!law) return { chips: {}, today, pending: false };
   const deadline = Date.now() + budgetMs;
   const doc = (await docPlans(law.key, today)).find((d) => d.lawId === lawId)!;
   const chips: Record<string, string> = {};
@@ -385,9 +394,9 @@ export async function getUpcomingChips(lawId: string, budgetMs: number, today = 
       pending = true;
       continue;
     }
-    for (const a of r.articles) if (!chips[a.anchor]) chips[a.anchor] = p.date;
+    for (const a of r.articles) chips[a.anchor] = pickChipDate(chips[a.anchor], p.date, today);
   }
-  return { chips, pending };
+  return { chips, today, pending };
 }
 
 /** 조문 하나의 개정 전·후 비교와 근거 부칙. */
@@ -425,7 +434,7 @@ export interface ChangedArticle {
   kind: ChangeArticleMeta["kind"];
 }
 
-/** 주간 알림용: 지켜보는 모든 법령에서 시행예정 개정으로 바뀌는 조문. */
+/** 주간 알림용: 지켜보는 모든 법령에서 시행예정 개정으로 바뀌는 조문 (이미 시행된 개정은 알리지 않는다). */
 export async function getAllChangedArticles(budgetMs: number, today = koreaYmd()) {
   const out: ChangedArticle[] = [];
   let pending = false;
@@ -433,6 +442,7 @@ export async function getAllChangedArticles(budgetMs: number, today = koreaYmd()
     const idx = await getChangeIndex(group, budgetMs, today);
     pending ||= idx.pending;
     for (const d of idx.dates) {
+      if (d.date <= today) continue;
       for (const doc of d.docs) {
         for (const a of doc.articles) {
           out.push({ group, lawId: doc.lawId, anchor: a.anchor, date: d.date, name: doc.name, label: a.label, title: a.title, kind: a.kind });
