@@ -42,7 +42,7 @@
  *    재정경제부 「2026년 세제개편안 문답자료」(2026.8.3.) 37쪽 사례 ②처럼 안분한 공제액에 한도를 적용했다
  *    (75억 양도·25억 취득·10년 거주: 공제 20억·10억, 산출세액 9.23억·13.73억). 개정 시행령이 나오면 다시 대조한다.
  * 3. 납세자별 연간 한도는 같은 해 다른 양도를 반영하지 않는다(이 한 건만).
- * 4. 나눠 산 기간을 몇 년으로 바꾸는 방법(연·월·일로 더하기 / 총일수 ÷ 365)을 정한 규정을 찾지 못했다.
+ * 4. 나눠 산 기간을 몇 년으로 바꾸는 방법(연·월·일로 더하기 / 2월 29일을 뺀 총일수 ÷ 365)을 정한 규정을 찾지 못했다.
  *    기간은 역에 따라 센다는 민법 제160조에 맞춰 연·월·일로 더하고(30일은 1개월, 해석), 연수가 달라지면 화면에 알린다.
  * 2028년 비사업용 토지 지방소득세는 지방세법 개정이 없어 현행 §103의3①8호 표(1.6~5.5%)를 쓴다.
  *
@@ -179,9 +179,18 @@ export interface Residence {
   days: number;
   /** 보유기간 안으로 자르고 겹친 날을 합친 기간 */
   spans: { from: string; to: string; y: number; m: number; d: number }[];
-  /** 총일수 ÷ 365로 센 연수가 years와 다르면 그 연수(머리말 기준 4) */
+  /** 2월 29일을 뺀 총일수 */
+  daysNoLeap: number;
+  /** daysNoLeap ÷ 365로 센 연수가 years와 다르면 그 연수(머리말 기준 4) */
   altYears: number | null;
 }
+
+/** 기간 안에 든 2월 29일 수 */
+const leapDays = (from: string, to: string) => {
+  let n = 0;
+  for (let y = +from.slice(0, 4); y <= +to.slice(0, 4); y++) if (lastDay(y, 2) === 29 && from <= `${y}-02-29` && `${y}-02-29` <= to) n++;
+  return n;
+};
 
 /** 여러 번 나눠 산 거주기간의 합계: 취득 전·양도 뒤는 빼고, 겹치거나 이어진 기간은 하나로 센다 */
 export function residenceOf(periods: ResPeriod[], acq: string, sale: string): Residence {
@@ -199,14 +208,15 @@ export function residenceOf(periods: ResPeriod[], acq: string, sale: string): Re
   }
   const spans = merged.map((p) => ({ ...p, ...spanYmd(p.from, p.to) }));
   const days = merged.reduce((n, p) => n + Math.round((Date.parse(p.to) - Date.parse(p.from)) / DAY) + 1, 0);
+  const daysNoLeap = days - merged.reduce((n, p) => n + leapDays(p.from, p.to), 0);
   if (spans.length < 2) {
     const o = spans[0] ?? { y: 0, m: 0, d: 0 };
-    return { years: o.y, y: o.y, m: o.m, d: o.d, days, spans, altYears: null };
+    return { years: o.y, y: o.y, m: o.m, d: o.d, days, daysNoLeap, spans, altYears: null };
   }
   const dSum = spans.reduce((n, p) => n + p.d, 0);
   const mSum = spans.reduce((n, p) => n + p.y * 12 + p.m, 0) + Math.floor(dSum / 30);
-  const y = Math.floor(mSum / 12), byDays = Math.floor(days / 365);
-  return { years: y, y, m: mSum % 12, d: dSum % 30, days, spans, altYears: y === byDays ? null : byDays };
+  const y = Math.floor(mSum / 12), byDays = Math.floor(daysNoLeap / 365);
+  return { years: y, y, m: mSum % 12, d: dSum % 30, days, daysNoLeap, spans, altYears: y === byDays ? null : byDays };
 }
 
 /** "8년 3개월 12일"(0인 단위는 뺀다) */
@@ -383,7 +393,7 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
     const dots = (s: string) => s.replaceAll("-", ".");
     steps.push(`거주기간 합계 = ${live.spans.map((p) => `${dots(p.from)}~${dots(p.to)}(${ymdText(p)})`).join(" + ")} = ${ymdText(live)} (총 ${live.days.toLocaleString("ko-KR")}일) → ${r}년`);
     if (live.altYears !== null)
-      notes.push(`나눠 산 기간은 연·월·일로 더하면 ${live.y}년, 총일수(${live.days.toLocaleString("ko-KR")}일)를 365로 나누면 ${live.altYears}년입니다. 연·월·일로 더한 ${r}년으로 계산했습니다. 연수에 따라 공제율이 달라지니 신고 전에 확인해 주세요.`);
+      notes.push(`나눠 산 기간을 연·월·일로 더해 ${r}년으로 계산함. 2월 29일을 뺀 총일수(${live.daysNoLeap.toLocaleString("ko-KR")}일)를 365로 나누면 ${live.altYears}년이라 공제율이 달라질 수 있으니 신고 전 확인 필요.`);
   }
 
   const dr = deductionRate(i.asset, rg, h, r);
