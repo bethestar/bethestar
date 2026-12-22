@@ -18,7 +18,8 @@ const year = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v 
 export async function POST(req: NextRequest) {
   const raw = await req.text();
   if (raw.length > MAX_BODY) return new Response("too large", { status: 413 });
-  let body: { kind?: unknown; from?: unknown; to?: unknown; detail?: Partial<Detail> };
+  // 건물 정보·부수토지(buildings·lots)는 Detail 밖에서 받아 화면이 붙여 보낸다
+  let body: { kind?: unknown; from?: unknown; to?: unknown; detail?: Partial<Detail> & { buildings?: unknown; buildingsMessage?: unknown; lots?: unknown; lotsMessage?: unknown } };
   try {
     body = JSON.parse(raw);
   } catch {
