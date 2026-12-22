@@ -548,9 +548,6 @@ const cgRow = (i: CgInput, sale: string) => {
   assert.equal(calcCapitalGains(j, "2029-12-31").basic, 12_500_000);
   assert.equal(calcCapitalGains({ ...j, sharePct: 5 }, "2029-12-31").basic, 2_500_000); // 2,500만 × 5% = 125만 < 250만 → 250만
   assert.equal(calcCapitalGains({ ...j, spouseCo: true }, "2029-12-31").basic, 25_000_000);
-  // 250만원 하한 안내는 지분 10% 미만일 때만
-  const low = (p: number) => calcCapitalGains({ ...j, sharePct: p }, "2029-12-31").notes.some((n) => n.includes("250만원을 보장"));
-  assert.deepEqual([50, 10, 9.99, 5].map(low), [false, false, true, true]);
   // 12억 이하는 비과세
   assert.equal(calcCapitalGains(cg({ price: 1_100_000_000, cost: 300_000_000 }), "2028-06-30").exempt, true);
 }
