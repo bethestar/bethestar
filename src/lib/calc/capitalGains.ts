@@ -36,8 +36,9 @@
  * 확실하지 않음(화면에 안내):
  * 1. 2028년~ "대통령령으로 정하는 1세대 1주택"의 거주 요건은 시행령 미정 → 현행 시행령 제159조의4처럼
  *    거주 2년 미만이면 일반 주택 공제율을 적용했다.
- * 2. 고가주택에서 한도(20억·10억)를 안분 전·후 어느 금액에 적용하는지 → 개정 §95⑤가 "제2항에 따른 공제액"을
- *    대상으로 하고 시행령 §160①2호가 "제2항에 따른 공제액 × 비율"이므로 안분 전 금액에 적용한 뒤 안분했다.
+ * 2. 고가주택에서 한도(20억·10억)를 안분 전·후 어느 금액에 적용하는지 → 법·현행 시행령에 순서가 없어
+ *    재정경제부 「2026년 세제개편안 문답자료」(2026.8.3.) 37쪽 사례 ②처럼 안분한 공제액에 한도를 적용했다
+ *    (75억 양도·25억 취득·10년 거주: 공제 20억·10억, 산출세액 9.23억·13.73억). 개정 시행령이 나오면 다시 대조한다.
  * 3. 납세자별 연간 한도는 같은 해 다른 양도를 반영하지 않는다(이 한 건만).
  * 4. 배우자 외 공동소유 장기거주주택 기본공제 안분(개정 §103④ 시행령 위임) → 지분 비율, 250만원 하한.
  * 2028년 비사업용 토지 지방소득세는 지방세법 개정이 없어 현행 §103의3①8호 표(1.6~5.5%)를 쓴다.
@@ -92,12 +93,12 @@ export interface CgResult {
   ratePct: number;
   /** 공제 이름 */
   dedName: string;
-  /** 한도 적용 전 공제액 */
+  /** 한도 적용 전 공제액(고가주택이면 안분 후) */
   dedRaw: number;
   /** 한도 */
   cap: number | null;
-  /** 안분 전 공제액이 한도를 넘었는지(확실하지 않음 2) */
-  capPreExceeds: boolean;
+  /** 안분 전 공제액이 한도를 넘어, 한도를 안분 전·후 어디에 대느냐로 세액이 달라지는지(확실하지 않음 2) */
+  capOrderMatters: boolean;
   ded: number;
   income: number;
   basic: number;
@@ -262,7 +263,7 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   const rg = regimeOf(sale);
   const empty = (error: string): CgResult => ({
     ok: false, error, regime: rg ?? "now", sale, holdYears: 0, resYears: 0, exempt: false, gainAll: 0, gain: 0, highRatio: null,
-    rateParts: [], ratePct: 0, dedName: "", dedRaw: 0, cap: null, capPreExceeds: false, ded: 0, income: 0, basic: 0, basicLong: false,
+    rateParts: [], ratePct: 0, dedName: "", dedRaw: 0, cap: null, capOrderMatters: false, ded: 0, income: 0, basic: 0, basicLong: false,
     base: 0, rateLabel: "", tax: 0, local: 0, total: 0, notes: [], steps: [],
   });
   if (!rg) return empty("양도 예정일을 넣어 주세요.");
@@ -319,9 +320,8 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   res.dedName = dr.name;
   res.rateParts = dr.parts;
   res.ratePct = pct;
-  // 공제액: 차익 × 공제율(안분 전, 법 §95②) → 한도(개정 §95⑤) → 고가주택이면 × (양도가−12억)/양도가(시행령 §160①2호)
+  // 공제액: 차익 × 공제율(안분 전, 법 §95②) → 고가주택이면 × (양도가−12억)/양도가(시행령 §160①2호) → 한도(개정 §95⑤, 확실하지 않음 2)
   const dedPre = mulDiv(gainAll, pct, 100);
-  res.dedRaw = dedPre;
   if (pct === 0) {
     if (i.asset === "landNb" && rg !== "now") steps.push("비사업용 토지는 2028년부터 장기보유 소득공제를 받지 못합니다 (개정법 §95④3호)");
     else steps.push(`${dr.name}: 보유 ${h}년·거주 ${r}년이라 공제율 0% (보유 3년 이상부터, 거주 공제는 2년 이상부터)`);
@@ -329,21 +329,21 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
     const how = dr.parts.map((p) => `${p.label} ${p.pct}%`).join(" + ");
     steps.push(`${dr.name} = 양도차익 ${w(gainAll)} × ${pct}% (${how}) = ${w(dedPre)}`);
   }
-  let capped = dedPre;
+  let ded = dedPre;
+  if (high && dedPre > 0) {
+    ded = Number((BigInt(dedPre) * BigInt(i.price - HIGH)) / BigInt(i.price));
+    steps.push(`고가주택 공제액 = ${w(dedPre)} × ${res.highRatio} = ${w(ded)} (소득세법 시행령 §160①2호${rg === "now" ? "" : ", 개정 후 법 §95⑨"})`);
+  }
+  res.dedRaw = ded;
   if (isHouse && rg !== "now" && pct > 0) {
     const capWhole = rg === "y2028" ? 2_000_000_000 : 1_000_000_000;
     const cap = share >= 100 ? capWhole : mulDiv(capWhole, Math.round(share * 100), 10_000);
     res.cap = cap;
-    if (dedPre > cap) {
+    res.capOrderMatters = high && dedPre > cap;
+    if (ded > cap) {
       steps.push(`한도 ${man(cap)}${share < 100 ? `(주택별 ${man(capWhole)} × 지분 ${share}%)` : ""} 적용 → ${w(cap)} (개정법 §95⑤)`);
-      capped = cap;
-      if (high) res.capPreExceeds = true;
+      ded = cap;
     }
-  }
-  let ded = capped;
-  if (high && capped > 0) {
-    ded = Number((BigInt(capped) * BigInt(i.price - HIGH)) / BigInt(i.price));
-    steps.push(`고가주택 공제액 = ${w(capped)} × ${res.highRatio} = ${w(ded)} (소득세법 시행령 §160①2호${rg === "now" ? "" : ", 개정 후 법 §95⑨"})`);
   }
   res.ded = ded;
 
@@ -394,7 +394,7 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
 
   // 안내
   if (i.asset === "house1" && r < 2) notes.push("거주 2년 미만이라 1세대 1주택 특례 공제율 대신 일반 공제율을 적용했습니다(현행 시행령 §159의4). 2028년 이후의 거주 요건은 시행령이 아직 없어 확실하지 않습니다.");
-  if (res.capPreExceeds) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"}: 한도(${man(rg === "y2028" ? 2_000_000_000 : 1_000_000_000)})를 고가주택 안분 전 공제액에 적용했습니다(개정법 §95⑤ "제2항에 따른 공제액" 문언·시행령 §160①2호 산식 기준). 시행령이 나오기 전이라 확실하지 않습니다.`);
+  if (res.capOrderMatters) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"}: 한도(${man(res.cap ?? 0)})는 12억원 초과분 비율을 곱한 뒤의 공제액에 적용했습니다. 재정경제부 세제개편안 문답자료(2026.8.3.) 37쪽 계산 사례와 같은 순서입니다. 순서를 정한 시행령이 아직 없어 확실하지 않습니다.`);
   if (isHouse && rg !== "now" && res.cap !== null && res.ded === res.cap) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"} 공제 한도(${man(rg === "y2028" ? 2_000_000_000 : 1_000_000_000)})에 걸렸습니다. 이 한도는 납세자별 연간 한도이기도 해서, 같은 해 다른 주택을 팔면 더 줄어들 수 있습니다.`);
   if (i.asset === "landNb" && rg !== "now") notes.push("2028년 이후 비사업용 토지 지방소득세는 현행 지방세법 §103의3①8호(1.6~5.5%)로 계산했습니다. 국세처럼 올리는 지방세법 개정은 확인되지 않았습니다.");
   if (res.basicLong && share < 100 && !i.spouseCo) notes.push("배우자 외 공동소유의 2,500만원 안분 방법은 시행령에 맡겨져 있어 확실하지 않습니다(지분 비율로 나누고 250만원보다 작으면 250만원).");

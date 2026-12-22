@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { DEFAULT_SALES, REGIME_LABEL, SALE_RANGE, calcCapitalGains, regimeOf, type Asset, type CgResult, type Regime } from "@/lib/calc/capitalGains";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Steps, lawUrl, useSavedState, won } from "./CalcKit";
 
@@ -33,6 +33,13 @@ const COL_REGIME: Regime[] = ["now", "y2028", "y2029"];
 /** 소득세법 법률 제22151호(2026.12.22. 공포) 판 — 국가법령정보센터 (시행일,공포번호,공포일)/조문 주소. 제95조·제104조①8호는 2028.1.1. 시행판에 있다 */
 const law22151 = (from: "20270101" | "20280101", jo: string) => `https://www.law.go.kr/법령/소득세법/(${from},22151,20261222)/${jo}`;
 const dot = (d: string) => d.replaceAll("-", ".");
+/** 비교표 금액: 폰은 세 칸이 한 화면에 들어오게 만원 단위(반올림), sm 이상은 원 단위 */
+const Amt = ({ n }: { n: number }) => (
+  <>
+    <span className="sm:hidden">{n > 0 && n < 10_000 ? `${won(n)}원` : Math.round(n / 10_000).toLocaleString("ko-KR")}</span>
+    <span className="hidden sm:inline">{won(n)}</span>
+  </>
+);
 /** 폰 아래 막대용 짧은 금액: 1억 이상 "1.44억", 그 아래 "870만" */
 const short = (n: number) => (n >= 100_000_000 ? `${(Math.round(n / 1_000_000) / 100).toLocaleString("ko-KR")}억` : n >= 10_000 ? `${Math.round(n / 10_000).toLocaleString("ko-KR")}만` : won(n));
 
@@ -270,6 +277,7 @@ export default function CapitalGainsCalc() {
 
         {okCols.some((c) => !c.exempt) && (
           <div className="mt-4 -mx-1 overflow-x-auto">
+            <p className="px-1 text-right text-[11px] text-gray-400 sm:hidden">단위: 만원(반올림)</p>
             <table className="w-full text-[12px] tabular-nums sm:text-[13px]">
               <thead>
                 <tr className="border-b border-gray-200 text-xs text-gray-500">
@@ -285,14 +293,15 @@ export default function CapitalGainsCalc() {
                 {(
                   [
                     ["보유 · 거주", (c) => `${c.holdYears}년 · ${c.resYears}년`],
-                    ["과세 양도차익", (c) => won(c.gain)],
+                    ["과세 양도차익", (c) => <Amt n={c.gain} />],
                     ["공제율", (c) => `${c.ratePct}%`],
-                    ["공제액", (c) => won(c.ded)],
-                    ["기본공제", (c) => won(c.basic)],
-                    ["과세표준", (c) => won(c.base)],
-                    ["양도소득세", (c) => won(c.tax)],
-                    ["지방소득세", (c) => won(c.local)],
-                  ] as [string, (c: CgResult) => string][]
+                    ["공제액", (c) => <Amt n={c.ded} />],
+                    ["양도소득금액", (c) => <Amt n={c.income} />],
+                    ["기본공제", (c) => <Amt n={c.basic} />],
+                    ["과세표준", (c) => <Amt n={c.base} />],
+                    ["양도소득세", (c) => <Amt n={c.tax} />],
+                    ["지방소득세", (c) => <Amt n={c.local} />],
+                  ] as [string, (c: CgResult) => ReactNode][]
                 ).map(([label, f]) => (
                   <tr key={label} className="border-b border-gray-100">
                     <td className="whitespace-nowrap px-1 py-2 text-left text-gray-600">{label}</td>
@@ -307,7 +316,7 @@ export default function CapitalGainsCalc() {
                   <td className="px-1 py-2 text-left">합계</td>
                   {cols.map((c, k) => (
                     <td key={k} className="px-1 py-2 text-right">
-                      {c.ok ? (c.exempt ? "0" : won(c.total)) : "-"}
+                      {c.ok ? (c.exempt ? "0" : <Amt n={c.total} />) : "-"}
                     </td>
                   ))}
                 </tr>
