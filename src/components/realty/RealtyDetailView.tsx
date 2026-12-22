@@ -17,6 +17,8 @@ import { useDetail } from "@/components/realty/useDetail";
 import { isPnu } from "@/lib/realty/pnu";
 import { BUILDING_KINDS } from "@/lib/realty/menu";
 import { useBuildingKinds } from "@/components/realty/useBuildingKinds";
+import { useBuildingData } from "@/components/realty/useBuildingData";
+import { getBuildingData } from "@/lib/realty/remote";
 import { KIND_LABEL, KIND_SOURCE, formatCell, readDetailParams, type Detail, type Kind } from "@/lib/realty/detail";
 
 
@@ -35,6 +37,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
   const sp: Record<string, string> = Object.fromEntries(params);
   const { pnu, from, to, unit } = readDetailParams(sp, kind);
   const d = useDetail(kind, isPnu(pnu) ? pnu : "", { from, to, unit });
+  const bld = useBuildingData(kind !== "land" && isPnu(pnu) && d ? pnu : "", d?.ldName ?? "");
   const map = useAddressMap(d?.address ?? "");
   const road = useRoadAddress(isPnu(pnu) ? pnu : "", d?.address ?? "");
   /** 공동주택·개별주택·상업용은 위쪽 탭에서 "건물정보" 하나로 묶인다 */
@@ -193,9 +196,9 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
           <AptTradesSection pnu={pnu} complex={typeof d.rows[0]?.complex === "string" ? d.rows[0].complex : ""} unitArea={typeof d.rows[0]?.area === "number" ? d.rows[0].area : null} ld={d.ldName} />
         )}
 
-        {kind !== "land" && (hasRows || d.lots.length > 0 || d.buildings.length > 0) && (
+        {kind !== "land" && (hasRows || bld.loading || bld.lots.length > 0 || bld.buildings.length > 0) && (
           <div className="mt-6">
-            <BuildingSection pnu={pnu} address={d.address} buildings={d.buildings} buildingsMessage={d.buildingsMessage} recap={d.recap} lots={d.lots} lotsMessage={d.lotsMessage} asOf={asOf} limit={5} />
+            <BuildingSection pnu={pnu} address={d.address} buildings={bld.buildings} buildingsMessage={bld.buildingsMessage} recap={bld.recap} lots={bld.lots} lotsMessage={bld.lotsMessage} loading={bld.loading} asOf={asOf} limit={5} />
           </div>
         )}
         <p className="mt-6 text-xs text-gray-400">출처: {KIND_SOURCE[kind]}</p>
@@ -242,7 +245,13 @@ function ExcelButton({ kind, d, from, to }: { kind: Kind; d: Detail; from?: numb
   const download = async () => {
     setState("busy");
     try {
-      const res = await fetch("/api/realty/excel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, from, to, detail: d }) });
+      // 건물 정보·부수토지는 화면과 따로 받으므로(useBuildingData), 같은 요청(기억해 둔 값)을 받아 붙여 보낸다
+      let bld = {};
+      if (kind !== "land") {
+        const b = await getBuildingData(d.pnu, d.ldName);
+        bld = { buildings: b.buildings.data, buildingsMessage: b.buildings.source === "live" ? "" : (b.buildings.message ?? ""), lots: b.lots.data, lotsMessage: b.lots.source === "live" ? "" : (b.lots.message ?? "") };
+      }
+      const res = await fetch("/api/realty/excel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, from, to, detail: { ...d, ...bld } }) });
       if (!res.ok) throw new Error(String(res.status));
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement("a");
