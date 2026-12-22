@@ -30,7 +30,9 @@ const ASSET_LABEL: Record<Asset, string> = {
 };
 const COL_TITLE = ["2027년에 팔면", "2028년에 팔면", "2029년 이후 팔면"];
 const COL_REGIME: Regime[] = ["now", "y2028", "y2029"];
-const BILL = "https://opinion.lawmaking.go.kr/gcom/nsmLmSts/out/2223414/detailRP";
+/** 소득세법 법률 제22151호(2026.12.22. 공포) 판 — 국가법령정보센터 (시행일,공포번호,공포일) 주소. 제95조·제104조①8호는 2028.1.1. 시행판에 있다 */
+const LAW_22151_2027 = "https://www.law.go.kr/법령/소득세법/(20270101,22151,20261222)";
+const LAW_22151_2028 = "https://www.law.go.kr/법령/소득세법/(20280101,22151,20261222)";
 const dot = (d: string) => d.replaceAll("-", ".");
 /** 폰 아래 막대용 짧은 금액: 1억 이상 "1.44억", 그 아래 "870만" */
 const short = (n: number) => (n >= 100_000_000 ? `${(Math.round(n / 1_000_000) / 100).toLocaleString("ko-KR")}억` : n >= 10_000 ? `${Math.round(n / 10_000).toLocaleString("ko-KR")}만` : won(n));
@@ -89,7 +91,7 @@ export default function CapitalGainsCalc() {
       `양도세 양도 시점 비교 · ${ASSET_LABEL[s.asset]} · 양도가액 ${s.price ?? 0}`,
       ["항목", ...COL_TITLE].join("\t"),
       ...rows.map(([label, f]) => [label, ...cols.map((c) => (c.ok ? (c.exempt ? "비과세" : f(c)) : "-"))].join("\t")),
-      "개정 내용은 국회 통과 소득세법 개정안(의안 2223414, 공포 전) 기준",
+      "개정 내용은 소득세법 법률 제22151호(2026.12.22. 공포) 기준",
     ].join("\n");
   };
 
@@ -226,7 +228,7 @@ export default function CapitalGainsCalc() {
     <>
       <Card
         title="양도 시점별 내야 할 세금"
-        aside={<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">개정안 · 공포 전</span>}
+        aside={<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">2027·2028년 시행 · 공포됨</span>}
       >
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {cols.map((c, k) => {
@@ -263,7 +265,7 @@ export default function CapitalGainsCalc() {
         <p className="mt-2 text-xs text-gray-400">양도소득세 + 지방소득세. 칸을 누르면 아래에 계산 과정이 나옵니다.</p>
         {isHouse && (
           <p className="mt-1 text-xs leading-relaxed text-gray-400">
-            2028년부터 공제 한도(2028년 20억원, 2029년부터 10억원)는 한 사람이 한 해에 받는 합계 기준입니다. 같은 해에 주택을 두 채 이상 팔면 공제가 이 결과보다 줄 수 있습니다(개정안 §95⑤).
+            2028년부터 공제 한도(2028년 20억원, 2029년부터 10억원)는 한 사람이 한 해에 받는 합계 기준입니다. 같은 해에 주택을 두 채 이상 팔면 공제가 이 결과보다 줄 수 있습니다(개정법 §95⑤).
           </p>
         )}
 
@@ -322,7 +324,7 @@ export default function CapitalGainsCalc() {
         ))}
         <div className="mt-3">
           <Notice>
-            2028년·2029년 칸은 2026년 12월 2일 국회를 통과한 소득세법 개정안 기준입니다. 공포 전이고, 거주 판정 등 세부 기준은 시행령이 정해야 확정됩니다.
+            2028년·2029년 칸은 2026년 12월 22일 공포된 소득세법(법률 제22151호) 기준입니다. 거주 판정 등 세부 기준은 아직 시행령이 개정되지 않아 결과가 바뀔 수 있습니다.
           </Notice>
         </div>
         <div className="mt-4 border-t border-gray-100 pt-4">
@@ -338,9 +340,10 @@ export default function CapitalGainsCalc() {
 
       <Basis
         items={[
-          { text: "국회 통과 소득세법 개정안(대안, 의안 2223414) — 안 제95조(장기거주·장기보유 소득공제), 제103조①단서(장기거주주택 기본공제 2,500만원), 제104조①8호, 부칙 제1·11·13·23조", href: BILL },
+          { text: "2028년 양도분부터: 장기거주·장기보유 소득공제, 비사업용 토지 세율 — 소득세법 법률 제22151호(2026.12.22. 공포, 2028.1.1. 시행) 제95조, 제104조①8호, 부칙 제1·11·23조", href: LAW_22151_2028 },
+          { text: "2027년 양도분부터: 장기거주주택 기본공제 2,500만원 — 소득세법 법률 제22151호(2027.1.1. 시행) 제103조①단서·④, 부칙 제13조", href: LAW_22151_2027 },
           { text: "1세대 1주택 비과세·고가주택 12억원 — 소득세법 제89조①3호", href: lawUrl("소득세법", "제89조") },
-          { text: "장기보유 특별공제 표 1·표 2, 보유기간 계산 — 같은 법 제95조②④", href: lawUrl("소득세법", "제95조") },
+          { text: "장기보유 특별공제 표 1·표 2, 보유기간 계산 — 같은 법 제95조②④(개정 후 ⑩)", href: lawUrl("소득세법", "제95조") },
           { text: "표 2의 1세대 1주택(보유기간 중 거주 2년 이상) — 같은 법 시행령 제159조의4", href: lawUrl("소득세법시행령", "제159조의4") },
           { text: "고가주택 양도차익·공제액 안분 — 같은 법 제95조③(개정 후 ⑨), 시행령 제160조①", href: lawUrl("소득세법시행령", "제160조") },
           { text: "양도소득 기본공제 250만원 — 같은 법 제103조①", href: lawUrl("소득세법", "제103조") },
@@ -350,7 +353,7 @@ export default function CapitalGainsCalc() {
           { text: "거주기간도 전입일을 첫날로 넣어 계산 — 서면4팀-82(2006.1.19.)", href: "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=010000000000027245" },
         ]}
         notes={[
-          "2027년 칸: 부칙 제11조에 따라 2027년까지 양도분은 현행 장기보유 특별공제를 그대로 씁니다. 장기거주주택 기본공제 2,500만원(안 제103조①단서)은 2027년 1월 1일 양도분부터 적용됩니다.",
+          "2027년 칸: 법률 제22151호 부칙 제11조에 따라 2027년까지 양도분은 종전 장기보유 특별공제를 그대로 씁니다. 장기거주주택 기본공제 2,500만원(개정 제103조①단서)은 2027년 1월 1일 양도분부터 적용됩니다.",
           "계산하지 않는 것: 조정대상지역 중과 주택(2027·2028년 한시 완화 포함), 미등기, 분양권·조합원입주권, 감면, 같은 해 여러 건 합산, 임대주택·어린이집·재건축 공사기간 특례, 부득이한 사유의 거주기간 의제.",
           "세액은 원 미만을 버린 산출세액입니다. 실제 납부는 10원 미만을 버립니다(국고금 관리법 제47조①).",
         ]}
@@ -374,7 +377,7 @@ export default function CapitalGainsCalc() {
     <CalcPage
       title="양도소득세 계산기"
       lead="부동산을 2027년·2028년·2029년 이후에 팔 때 양도세를 나란히 계산합니다. 2028년부터 바뀌는 장기보유특별공제(장기거주 소득공제)를 반영했습니다."
-      asOf="2026년 12월 19일 현행 소득세법 + 국회 통과 개정안(공포 전) 기준"
+      asOf="2026년 12월 19일 현행 소득세법 + 2026년 12월 22일 공포 개정법(법률 제22151호) 기준"
       inputs={inputs}
       result={result}
       mobileBar={bar}
