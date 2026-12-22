@@ -25,7 +25,6 @@ const STATIC_PATHS = [
   "/accounting",
   "/accounting/accounts",
   "/calculator",
-  "/tools",
   "/close",
   "/yearend",
   "/biz-status",

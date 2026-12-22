@@ -13,6 +13,7 @@ import { loadOne } from "@/components/realty/LotsLandTable";
 import { isPnu, lotLabel } from "@/lib/realty/pnu";
 import { getLandLedger } from "@/lib/realty/vworld";
 import { getBuildingData } from "@/lib/realty/remote";
+import { useRealtyReload } from "@/lib/realty/reload";
 import { todayKst } from "@/lib/realty/regions";
 import type { BuildingInfo, DataSource, FloorInfo } from "@/lib/realty/types";
 import {
@@ -79,7 +80,8 @@ export default function BuildingStdView() {
   const rawDate = params.get("date") ?? "";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : today;
   const ok = isPnu(pnu);
-  const key = `${pnu}|${date}`;
+  const reload = useRealtyReload();
+  const key = `${pnu}|${date}|${reload}`;
   const [state, setState] = useState<{ key: string; data: Loaded | null }>({ key: "", data: null });
   const year = Number(date.slice(0, 4));
   const needHist = year >= HIST_FROM_YEAR && year <= HIST_TO_YEAR;

@@ -1,8 +1,11 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { DEFAULT_SALES, REGIME_LABEL, SALE_RANGE, calcCapitalGains, regimeOf, type Asset, type CgResult, type Regime } from "@/lib/calc/capitalGains";
+import { DEFAULT_SALES, REGIME_LABEL, SALE_RANGE, calcCapitalGains, regimeOf, residenceOf, ymdText, type Asset, type CgResult, type Regime } from "@/lib/calc/capitalGains";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Steps, lawUrl, useSavedState, won } from "./CalcKit";
+
+/** 거주기간 한 줄. 가장 늦게 시작한 기간의 to를 비우면 양도일까지 거주 */
+type Period = { from: string; to: string };
 
 const INITIAL = {
   asset: "house1" as Asset,
@@ -12,8 +15,9 @@ const INITIAL = {
   acq: "2016-03-15",
   lived: true,
   resFrom: "2016-03-15",
-  resStill: true,
   resTo: "",
+  /** 두 번째부터의 거주기간(첫 번째는 resFrom·resTo) */
+  resMore: [] as Period[],
   share: false,
   sharePct: 50 as number | null,
   spouseCo: true,
@@ -48,6 +52,19 @@ export default function CapitalGainsCalc() {
   const [open, setOpen] = useState(0);
   const isHouse = s.asset === "house1" || s.asset === "house";
 
+  /** 지금 고른 칸의 양도일(끝난 날을 비웠을 때 회색으로 보이는 날) */
+  const lastSale = s.sales[open] ?? "";
+  const periods = useMemo<Period[]>(() => [{ from: s.resFrom, to: s.resTo }, ...s.resMore], [s.resFrom, s.resTo, s.resMore]);
+  const setPeriods = ([a, ...more]: Period[]) => set({ resFrom: a.from, resTo: a.to, resMore: more });
+  const patchPeriod = (k: number, p: Partial<Period>) => setPeriods(periods.map((o, n) => (n === k ? { ...o, ...p } : o)));
+  // 끝난 날이 비면 양도일까지로 본다. 단, 뒤에 다시 들어와 산 기간이 있으면 그 전에 나간 날이 있어야 하므로 빼고 안내한다
+  const lastFrom = periods.reduce((m, p) => (p.from > m ? p.from : m), "");
+  const needsEnd = (p: Period) => !p.to && p.from !== "" && p.from < lastFrom;
+  const residences = useMemo(
+    () => (isHouse && s.lived ? periods.filter((p) => p.from && (p.to || p.from === lastFrom)).map((p) => ({ from: p.from, to: p.to || null })) : []),
+    [isHouse, s.lived, periods, lastFrom],
+  );
+
   const cols: CgResult[] = useMemo(
     () =>
       s.sales.map((sale, k) => {
@@ -58,8 +75,7 @@ export default function CapitalGainsCalc() {
             cost: s.cost ?? 0,
             expense: s.expense ?? 0,
             acq: s.acq,
-            resFrom: isHouse && s.lived ? s.resFrom || null : null,
-            resTo: isHouse && s.lived && !s.resStill ? s.resTo || null : null,
+            residences,
             sharePct: s.share ? (s.sharePct ?? 0) : 100,
             spouseCo: s.spouseCo,
             inheritAcq: s.inherit ? s.inheritAcq || null : null,
@@ -72,8 +88,10 @@ export default function CapitalGainsCalc() {
         }
         return r;
       }),
-    [s, isHouse],
+    [s, residences],
   );
+
+  const live = residences.length && s.acq && lastSale ? residenceOf(residences, s.acq, lastSale) : null;
 
   const okCols = cols.filter((c) => c.ok);
   const min = okCols.length ? Math.min(...okCols.map((c) => c.total)) : 0;
@@ -105,7 +123,7 @@ export default function CapitalGainsCalc() {
     <>
       <Card title="1. 무엇을 파나요">
         <div className="space-y-3">
-          <div role="radiogroup" aria-label="자산 종류" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div role="radiogroup" aria-label="자산 종류" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-[repeat(4,auto)]">
             {(Object.keys(ASSET_LABEL) as Asset[]).map((v) => (
               <button
                 key={v}
@@ -113,7 +131,7 @@ export default function CapitalGainsCalc() {
                 role="radio"
                 aria-checked={s.asset === v}
                 onClick={() => set({ asset: v })}
-                className={`min-h-11 rounded-xl border px-2 text-[14px] font-medium transition ${s.asset === v ? "border-gray-900 bg-gray-900 text-white" : "border-gray-300 bg-white text-gray-700 hover:border-gray-400"}`}
+                className={`min-h-11 break-keep rounded-xl border px-1.5 text-[14px] font-medium transition ${s.asset === v ? "border-gray-900 bg-gray-900 text-white" : "border-gray-300 bg-white text-gray-700 hover:border-gray-400"}`}
               >
                 {ASSET_LABEL[v]}
               </button>
@@ -133,7 +151,7 @@ export default function CapitalGainsCalc() {
           <Field label={s.share ? "주택(자산) 전체 양도가액" : "양도가액"}>
             <MoneyInput ariaLabel="양도가액" value={s.price} onChange={(v) => set({ price: v })} />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="취득가액">
               <MoneyInput ariaLabel="취득가액" value={s.cost} onChange={(v) => set({ cost: v })} />
             </Field>
@@ -142,21 +160,40 @@ export default function CapitalGainsCalc() {
             </Field>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Chip on={s.share} onClick={() => set({ share: !s.share })}>
-              공동소유(지분)
+            <Chip on={!s.share} onClick={() => set({ share: false })}>
+              단독 소유
             </Chip>
-            {s.share && (
-              <div className="w-32">
-                <NumberInput ariaLabel="내 지분" value={s.sharePct} onChange={(v) => set({ sharePct: v })} unit="%" min={0.01} max={100} step={0.01} />
-              </div>
-            )}
-            {s.share && s.asset === "house1" && (
-              <Chip on={s.spouseCo} onClick={() => set({ spouseCo: !s.spouseCo })}>
-                배우자와 공동소유
+            {s.asset === "house1" ? (
+              <>
+                <Chip on={s.share && s.spouseCo} onClick={() => set({ share: true, spouseCo: true })}>
+                  부부 공동소유
+                </Chip>
+                <Chip on={s.share && !s.spouseCo} onClick={() => set({ share: true, spouseCo: false })}>
+                  부부 외 공동소유
+                </Chip>
+              </>
+            ) : (
+              <Chip on={s.share} onClick={() => set({ share: true })}>
+                공동소유
               </Chip>
             )}
           </div>
-          {s.share && <p className="text-xs leading-relaxed text-gray-400">금액은 전체로 넣으면 내 지분만큼 나눠 계산합니다. 12억원 판정은 전체 양도가액으로 합니다.</p>}
+          {s.share && (
+            <Field label="내 지분">
+              <div className="w-32">
+                <NumberInput ariaLabel="내 지분" value={s.sharePct} onChange={(v) => set({ sharePct: v })} unit="%" min={0.01} max={100} step={0.01} />
+              </div>
+            </Field>
+          )}
+          {s.share && (
+            <p className="text-xs leading-relaxed text-gray-400">
+              금액은 전체로 넣으면 내 지분만큼 나눠 내 세금만 계산합니다. 12억원 판정은 전체 양도가액으로 합니다.
+              {s.asset === "house1" &&
+                (s.spouseCo
+                  ? " 10년 이상 거주한 30억원 이하 주택의 기본공제는 부부가 각각 2,500만원입니다."
+                  : " 10년 이상 거주한 30억원 이하 주택의 기본공제 2,500만원은 지분 비율로 나눕니다.")}
+            </p>
+          )}
         </div>
       </Card>
 
@@ -165,45 +202,62 @@ export default function CapitalGainsCalc() {
           <Field label="취득일" hint="상속은 상속개시일, 증여는 증여받은 날(이월과세 대상이면 증여자 취득일)">
             <DateInput ariaLabel="취득일" value={s.acq} onChange={(v) => set({ acq: v })} />
           </Field>
-          <Chip on={s.inherit} onClick={() => set({ inherit: !s.inherit })}>
-            상속받은 자산
-          </Chip>
+          <div className="flex flex-wrap gap-2">
+            <Chip on={s.inherit} onClick={() => set({ inherit: !s.inherit })}>
+              상속받은 자산
+            </Chip>
+            {isHouse && (
+              <Chip on={s.lived} onClick={() => set({ lived: !s.lived })}>
+                이 집에 살았음
+              </Chip>
+            )}
+          </div>
           {s.inherit && (
             <Field label="피상속인이 취득한 날" hint="2년 안에 팔 때 단기 보유 세율은 이 날부터 셉니다(소득세법 §104②1호). 공제용 보유기간은 상속개시일부터.">
               <DateInput ariaLabel="피상속인 취득일" value={s.inheritAcq} onChange={(v) => set({ inheritAcq: v })} />
             </Field>
           )}
-          {isHouse && (
+          {isHouse && s.lived && (
             <>
-              <Chip on={s.lived} onClick={() => set({ lived: !s.lived })}>
-                이 집에 살았음
-              </Chip>
-              {s.lived && (
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="거주 시작일">
-                    <DateInput ariaLabel="거주 시작일" value={s.resFrom} onChange={(v) => set({ resFrom: v })} />
-                  </Field>
-                  <Field label="거주 끝난 날">
-                    {s.resStill ? (
-                      <button
-                        type="button"
-                        onClick={() => set({ resStill: false })}
-                        className="w-full rounded-xl border border-dashed border-gray-300 px-3 py-2.5 text-left text-[15px] text-gray-500 hover:border-gray-400"
-                      >
-                        팔 때까지 거주
-                      </button>
-                    ) : (
-                      <DateInput ariaLabel="거주 끝난 날" value={s.resTo} onChange={(v) => set({ resTo: v })} />
-                    )}
-                  </Field>
-                </div>
+              <div className="space-y-1">
+                {periods.map((p, k) => {
+                  const nth = periods.length > 1 ? `${k + 1}번째 ` : "";
+                  return (
+                    <div key={k}>
+                      <div className="grid grid-cols-1 gap-3 min-[340px]:grid-cols-2">
+                        <Field label={`${nth}거주 시작일`}>
+                          <DateInput ariaLabel={`${nth}거주 시작일`} value={p.from} onChange={(v) => patchPeriod(k, { from: v })} />
+                        </Field>
+                        <Field label="거주 끝난 날">
+                          <DateInput ariaLabel={`${nth}거주 끝난 날`} value={p.to} onChange={(v) => patchPeriod(k, { to: v })} emptyDate={p.from === lastFrom ? lastSale : undefined} />
+                        </Field>
+                      </div>
+                      {periods.length > 1 && (
+                        <div className="flex justify-end text-xs print:hidden">
+                          <button type="button" aria-label={`${nth}거주기간 빼기`} onClick={() => setPeriods(periods.filter((_, n) => n !== k))} className="py-1.5 text-gray-500 hover:text-gray-900 hover:underline">
+                            빼기
+                          </button>
+                        </div>
+                      )}
+                      {needsEnd(p) && <p className="text-xs text-amber-700">뒤에 다시 산 기간이 있어요. 이 기간에서 나간 날을 넣어야 합계에 들어갑니다.</p>}
+                      {p.from && p.to && p.to < p.from && <p className="text-xs text-amber-700">끝난 날이 시작일보다 앞섭니다.</p>}
+                    </div>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPeriods([...periods, { from: "", to: "" }])}
+                className="min-h-10 w-full rounded-xl border border-dashed border-gray-300 text-sm font-medium text-gray-600 hover:border-gray-400 print:hidden"
+              >
+                + 거주기간 추가
+              </button>
+              {live && periods.length > 1 && (
+                <p className="rounded-xl bg-gray-50 px-3 py-2 text-[13px] text-gray-600">
+                  거주 합계 <b className="tabular-nums text-gray-900">{ymdText(live)}</b> <span className="text-xs text-gray-400">({dot(lastSale)} 양도 기준)</span>
+                </p>
               )}
-              {s.lived && !s.resStill && (
-                <button type="button" onClick={() => set({ resStill: true, resTo: "" })} className="text-xs text-brand-700 hover:underline">
-                  팔 때까지 계속 거주로 바꾸기
-                </button>
-              )}
-              <p className="text-xs leading-relaxed text-gray-400">거주는 한 번의 기간만 넣습니다. 여러 번 나눠 살았다면 가장 긴 기간이나 합계에 맞춰 넣어 주세요.</p>
+              <p className="text-xs leading-relaxed text-gray-400">끝난 날을 비우면 양도일까지 산 것으로 봅니다. 여러 번 나눠 살았으면 기간을 추가하세요. 취득 전·양도 후 기간은 빼고, 겹친 날은 한 번만 셉니다.</p>
             </>
           )}
         </div>
@@ -359,6 +413,7 @@ export default function CapitalGainsCalc() {
           { text: "세율(기본세율·단기 보유·비사업용 토지), 상속 자산 단기 보유기간 — 같은 법 제104조①②, 제55조①", href: lawUrl("소득세법", "제104조") },
           { text: "양도소득 개인지방소득세 세율(비사업용 토지 1.6~5.5%) — 지방세법 제103조의3①", href: lawUrl("지방세법", "제103조의3") },
           { text: "보유기간은 취득일을 첫날로 넣어 계산 — 재산46014-205(2002.12.18.)", href: "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=010000000000017528" },
+          { text: "여러 번 나눠 산 거주기간은 모두 더해 계산 — 재산세과-646(2009.2.24.)", href: "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=010000000000077506" },
           { text: "거주기간도 전입일을 첫날로 넣어 계산 — 서면4팀-82(2006.1.19.)", href: "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=010000000000027245" },
         ]}
         notes={[
