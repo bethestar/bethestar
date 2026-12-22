@@ -269,6 +269,78 @@ assert.equal(yearsHeld("2021-06-02", "2026-06-01"), 4);
   }
 }
 
+// ── 원천징수 세액·간이지급명세서 기한 (src/lib/calc/withholding.ts)
+import { calcWithholding, type WhInput } from "../src/lib/calc/withholding.ts";
+{
+  const w = (p: Partial<WhInput>) => calcWithholding({ kind: "biz", payDate: "2027-01-25", amount: 1_000_000, half: false, actualCost: 0, filedDate: "", ...p });
+  // 1) 사업소득 2027.1.25 지급 100만원: 2%(법률 제22151호 제129조①3호) 20,000 + 지방 2,000 = 22,000, 실지급 978,000, 3%였다면 33,000
+  //    간이지급명세서 2027.2.28(일) → 3.1 삼일절 → 3.2
+  {
+    const r = w({});
+    assert.equal(r.ratePct, 2);
+    assert.equal(r.incomeTax, 20_000);
+    assert.equal(r.localTax, 2_000);
+    assert.equal(r.net, 978_000);
+    assert.equal(r.oldTotal, 33_000);
+    assert.equal(r.slip!.raw, "2027-02-28");
+    assert.equal(r.slip!.date, "2027-03-02");
+    assert.equal(r.pay!.raw, "2027-02-10");
+  }
+  // 2) 2026.12.31 지급 1,234,567원: 3% = 37,037.01 → 37,030, 지방 3,703 → 3,700, 실지급 1,193,837
+  {
+    const r = w({ payDate: "2026-12-31", amount: 1_234_567 });
+    assert.equal(r.ratePct, 3);
+    assert.equal(r.incomeTax, 37_030);
+    assert.equal(r.localTax, 3_700);
+    assert.equal(r.net, 1_193_837);
+    assert.equal(r.oldTotal, null);
+  }
+  // 3) 보험모집·방문판매·음료배달, 의료보건 용역은 2027년에도 3%(소득세법 제129조①3호 가목·나목)
+  assert.equal(w({ kind: "biz-yearend" }).incomeTax, 30_000);
+  assert.equal(w({ kind: "biz-medical" }).incomeTax, 30_000);
+  // 4) 인적용역 기타소득 50만원: 필요경비 30만, 소득금액 20만 × 20% = 40,000, 지방 4,000
+  {
+    const r = w({ kind: "other", payDate: "2027-03-15", amount: 500_000 });
+    assert.equal(r.incomeAmount, 200_000);
+    assert.equal(r.incomeTax, 40_000);
+    assert.equal(r.localTax, 4_000);
+  }
+  // 5) 기타소득 12만원: 소득금액 48,000 ≤ 5만 → 과세최저한
+  {
+    const r = w({ kind: "other", amount: 120_000 });
+    assert.equal(r.belowThreshold, true);
+    assert.equal(r.incomeTax, 0);
+  }
+  // 6) 상용 근로소득 2027.1 지급, 2027.7.30 제출: 월 기한 3.2는 넘었지만 반기 기한 7.31(토)→8.2 안이라 가산세 면제
+  {
+    const r = w({ kind: "wage", amount: 3_000_000, filedDate: "2027-07-30" });
+    assert.equal(r.penalty!.status, "waived");
+    assert.equal(r.penalty!.amount, 0);
+  }
+  // 7) 상용 근로소득 2026.3 지급분은 반기 제출: 2026.7.31(금)
+  {
+    const r = w({ kind: "wage", payDate: "2026-03-25" });
+    assert.equal(r.slipHalfWage, true);
+    assert.equal(r.slip!.date, "2026-07-31");
+  }
+  // 8) 사업소득 2027.5.20 지급 100만원, 7.10 제출: 기한 6.30, 1개월 이내 → 100만 × 0.125% = 1,250
+  {
+    const r = w({ payDate: "2027-05-20", filedDate: "2027-07-10" });
+    assert.equal(r.slip!.date, "2027-06-30");
+    assert.equal(r.penalty!.status, "late1m");
+    assert.equal(r.penalty!.amount, 1_250);
+  }
+  // 9) 같은 건 8.10 제출: 1개월 넘음 → 0.25% = 2,500
+  assert.equal(w({ payDate: "2027-05-20", filedDate: "2027-08-10" }).penalty!.amount, 2_500);
+  // 10) 반기납부자 2027.3.5 지급 → 원천세 7.10(토) → 7.12
+  {
+    const r = w({ payDate: "2027-03-05", half: true });
+    assert.equal(r.pay!.raw, "2027-07-10");
+    assert.equal(r.pay!.date, "2027-07-12");
+  }
+  console.log("withholding ok");
+}
+
 /* ── 종부세 2027년(법률 제22153호, 2026.12.22. 공포) ── */
 const e = (n: number, res: boolean[], resYears: number | null = null) => ({ prices: Array(n).fill(null) as (number | null)[], resident: res, resYears, ratio: 70 });
 {
