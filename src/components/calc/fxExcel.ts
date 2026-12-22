@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { FX_COMMON_BASIS, cleanNum, type FxUse } from "@/lib/calc/fx";
+import { CURRENCIES, FX_COMMON_BASIS, MAX_ROWS, cellText, cleanNum, type FxUse } from "@/lib/calc/fx";
 
 export interface FxExcelRow {
   memo: string;
@@ -64,13 +64,74 @@ export function buildFxWorkbook(use: FxUse, rows: FxExcelRow[]): ExcelJS.Workboo
   return wb;
 }
 
-export async function saveFxExcel(use: FxUse, rows: FxExcelRow[]): Promise<void> {
-  const buf = await buildFxWorkbook(use, rows).xlsx.writeBuffer();
-  const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+/** 빈 서식. 첫 시트를 채워 그대로 올리거나 복사해 붙여 넣는다(열 순서는 parsePaste 와 같다). */
+export function buildFxTemplate(): ExcelJS.Workbook {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("입력", { views: [{ state: "frozen", ySplit: 1 }] });
+  const head = ws.addRow(["날짜", "통화", "외화 금액", "메모(선택)"]);
+  head.font = { bold: true };
+  head.eachCell((c) => {
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3F4F6" } };
+    c.border = { bottom: { style: "thin" } };
+  });
+  [14, 10, 20, 28].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+  for (let n = 2; n <= MAX_ROWS + 1; n++) {
+    ws.getCell(n, 1).numFmt = "yyyy-mm-dd";
+    ws.getCell(n, 2).dataValidation = {
+      type: "list",
+      allowBlank: true,
+      formulae: [`'통화 목록'!$A$2:$A$${CURRENCIES.length + 1}`],
+      showErrorMessage: true,
+      errorTitle: "통화",
+      error: "통화 목록 시트에 있는 코드를 골라 주세요.",
+    };
+    ws.getCell(n, 3).numFmt = "#,##0.00####";
+  }
+  const guide = wb.addWorksheet("작성 방법");
+  guide.addRow(["작성 방법"]).font = { bold: true, size: 13 };
+  for (const t of [
+    `"입력" 시트에 한 줄에 한 건씩 적습니다(${MAX_ROWS}줄까지).`,
+    "날짜: 환율 기준일. 용도별 기준일은 세무인 외화 환산 화면에서 용도를 고르면 나옵니다.",
+    "통화: 칸을 누르면 목록에서 고를 수 있습니다.",
+    "저장한 뒤 외화 환산 화면의 여러 건·엑셀 탭에서 파일을 올리면 환율과 원화 금액이 계산됩니다.",
+  ])
+    guide.addRow([t]);
+  guide.addRow([]);
+  guide.addRow(["예시"]).font = { bold: true };
+  guide.addRow(["날짜", "통화", "외화 금액", "메모(선택)"]).font = { bold: true };
+  guide.addRow(["2026-12-21", "USD", 12500, "취득"]);
+  guide.addRow(["2026-12-21", "JPY", 1000000, "경비"]);
+  [16, 10, 16, 16].forEach((w, i) => (guide.getColumn(i + 1).width = w));
+  const cur = wb.addWorksheet("통화 목록");
+  cur.addRow(["통화", "이름"]).font = { bold: true };
+  for (const c of CURRENCIES) cur.addRow([c.code, c.name]);
+  cur.getColumn(2).width = 24;
+  return wb;
+}
+
+/** 채운 서식의 첫 시트 → 붙여넣기 글자(A~D열). 줄 번호가 엑셀과 같게 빈 줄도 남긴다. */
+export async function readFxExcel(data: ArrayBuffer): Promise<string> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(data);
+  const lines: string[] = [];
+  wb.worksheets[0]?.eachRow({ includeEmpty: true }, (row) => {
+    lines.push([1, 2, 3, 4].map((c) => cellText(row.getCell(c).value)).join("\t"));
+  });
+  return lines.join("\n");
+}
+
+async function saveWorkbook(wb: ExcelJS.Workbook, name: string): Promise<void> {
+  const url = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   const a = document.createElement("a");
   a.href = url;
-  const d = new Date();
-  a.download = `외화환산_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}.xlsx`;
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export const saveFxTemplate = () => saveWorkbook(buildFxTemplate(), "외화환산_기본서식.xlsx");
+
+export function saveFxExcel(use: FxUse, rows: FxExcelRow[]): Promise<void> {
+  const d = new Date();
+  return saveWorkbook(buildFxWorkbook(use, rows), `외화환산_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}.xlsx`);
 }

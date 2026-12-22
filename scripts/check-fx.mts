@@ -1,6 +1,6 @@
 /** 외화 환산 점검(npm run fx:check): 환산·붙여넣기·API 응답 읽기. 환율 숫자는 계산 확인용 예시이며 실제 고시값이 아니다(명세 예시 1건 제외). */
 import assert from "node:assert/strict";
-import { FX_USES, addDays, commaNum, currencyCode, isWeekend, parseDate, parseEximRows, parsePaste, rateOf, defaultUnit, toKrw, typeNum } from "../src/lib/calc/fx.ts";
+import { FX_USES, addDays, cellText, commaNum, currencyCode, isWeekend, parseDate, parseEximRows, parsePaste, rateOf, defaultUnit, toKrw, typeNum } from "../src/lib/calc/fx.ts";
 
 let n = 0;
 const eq = (a: unknown, b: unknown) => {
@@ -53,6 +53,8 @@ eq(p.bad, [5, 6]);
 
 // 입력칸
 eq([typeNum("0012a3.4.56", 6), typeNum(".5", 6), typeNum("1.1234567", 6), commaNum("1234567.50"), commaNum("12."), commaNum("")], ["123.456", "0.5", "1.123456", "1,234,567.50", "12.", ""]);
+// 서식 파일 칸 값: 날짜 셀·숫자·수식·서식 있는 글자
+eq([cellText(new Date("2026-12-21T00:00:00Z")), cellText(20261221), cellText(0.1 + 0.2), cellText({ formula: "A1*2", result: 12500.5 }), cellText({ richText: [{ text: "US" }, { text: "D" }] }), cellText("취득\t1차\n"), cellText(null), cellText({ error: "#REF!" })], ["2026-12-21", "20261221", "0.3", "12500.5", "USD", "취득 1차", "", ""]);
 eq(new Set(FX_USES.map((u) => u.id)).size, FX_USES.length);
 
 console.log(`외화 환산 점검 통과: ${n}건(무작위 5,000건 대조 포함)`);

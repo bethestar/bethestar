@@ -7,12 +7,12 @@
  * 공휴일: 직전일 환율(소득세법 기본통칙 39-97…1, 법인세법 기본통칙 42-76…2). 두 통칙은 외화자산·부채의 발생일에 관한 것이라
  *   다른 세목에도 같은 방법을 쓰는 것은 해석이다(화면에 적는다).
  * 조문은 2026-12-23 국가법령정보센터 현행본(korean-law 도구)으로 확인했다.
- * 해외주식: 현행 소득세법 제118조의2에서 주식(3호)이 빠져(2019.12.31. 삭제) 시행령 제178조의5가 그대로 적용되는지 조문으로 확인하지 못했다.
- *   그래서 "국외자산 양도"는 부동산 등으로 적고 해외주식은 용도에 넣지 않았다.
+ * 해외주식: 국세청 해석 국제세원-229(2010.5.10.)를 따른다. 해석 당시 해외주식은 소득세법 제118조의2 3호(국외자산)였고 2019.12.31. 삭제돼
+ *   지금은 제94조①3호다목의 양도소득이다. 시행령 제178조의5를 준용한다는 조문은 찾지 못해, 화면에 이 해석을 적용 기준으로 밝힌다.
  * 관세 과세가격은 관세청 과세환율을 쓰므로 이 도구의 범위가 아니다.
  */
 
-export type FxUseId = "vat" | "overseas" | "wage" | "ftc-income" | "ftc-corp" | "corp-fx" | "inherit" | "account" | "etc";
+export type FxUseId = "vat" | "overseas" | "stock" | "wage" | "ftc-income" | "ftc-corp" | "corp-fx" | "inherit" | "account" | "etc";
 
 export interface FxUse {
   id: FxUseId;
@@ -50,6 +50,18 @@ export const FX_USES: FxUse[] = [
     basis: [
       { text: "국외자산 양도차익의 외화환산 — 소득세법 시행령 제178조의5", href: income("enforcement-decree", "a178-5") },
       { text: "위임 규정 — 소득세법 제118조의4②", href: income("law", "a118-4") },
+    ],
+  },
+  {
+    id: "stock",
+    label: "해외주식 양도",
+    dateLabel: "결제대금 입금일·출금일",
+    dateHint: "체결일이 아니라 계좌에서 돈이 나가고 들어온 날",
+    note: "계좌 입출금일 환율, 2010년 국세청 해석(국제세원-229) 기준이에요. 취득가액은 매수대금이 나간 날, 양도가액은 매도대금이 들어온 날 환율로 각각 환산해요.",
+    basis: [
+      { text: "해외주식 양도차익의 환율 — 국세청 국제세원-229(2010.5.10.)", href: "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=010000000000143498" },
+      { text: "해외주식의 양도소득 — 소득세법 제94조①3호다목", href: income("law", "a94") },
+      { text: "해석이 근거로 든 외화환산 규정 — 소득세법 시행령 제178조의5", href: income("enforcement-decree", "a178-5") },
     ],
   },
   {
@@ -282,4 +294,18 @@ export function parsePaste(text: string): { rows: Omit<FxRow, "id">[]; bad: numb
       else if (!(rows.length === 0 && bad.length === 0 && !/\d/.test(line))) bad.push(i + 1);
     });
   return { rows, bad };
+}
+
+/** 서식 파일에서 읽은 칸 값 → 붙여넣기와 같은 글자. 날짜 칸은 엑셀이 UTC 자정으로 준다 */
+export function cellText(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? "" : v.toISOString().slice(0, 10);
+  // 수식 계산에서 생긴 0.30000000000000004 같은 꼬리를 없앤다
+  if (typeof v === "number") return Number.isFinite(v) ? String(Number(v.toFixed(6))) : "";
+  if (typeof v === "object") {
+    const o = v as { result?: unknown; richText?: { text: string }[]; text?: unknown };
+    if (o.richText) return o.richText.map((t) => t.text).join("");
+    return cellText(o.result ?? o.text);
+  }
+  return String(v).replace(/[\t\r\n]+/g, " ").trim();
 }
