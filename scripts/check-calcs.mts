@@ -694,6 +694,17 @@ const cgRow = (i: CgInput, sale: string) => {
   // 상속받은 주택: 피상속인이 2010년 취득 → 단기 세율 없음(§104②1호). 1억 − 250만 = 9,750만 → 1,536만 + 950만 × 35% = 18,685,000
   assert.equal(calcCapitalGains({ ...i, inheritAcq: "2010-01-01" }, "2027-03-01").tax, 18_685_000);
 }
+{
+  // 1세대 1주택 보유 2년 미만은 전액 과세(시행령 §154①). 예외면 비과세, 세율 근거는 실제 적용한 호를 적는다
+  const i = cg({ price: 1_800_000_000, cost: 700_000_000, expense: 20_000_000, acq: "2026-06-01", residences: [{ from: "2026-06-01", to: null }] });
+  const a = calcCapitalGains(i, "2027-12-31");
+  assert.deepEqual([a.exempt, a.holdShort, a.gain, a.total], [false, true, 1_080_000_000, 711_150_000]);
+  assert.equal(calcCapitalGains({ ...i, price: 1_100_000_000 }, "2027-12-31").exempt, false);
+  assert.equal(calcCapitalGains({ ...i, price: 1_100_000_000 }, "2028-05-31").exempt, true); // 초일 산입으로 만 2년
+  assert.equal(calcCapitalGains({ ...i, price: 1_100_000_000, holdWaived: true }, "2027-12-31").exempt, true);
+  const nb = calcCapitalGains({ ...i, asset: "landNb", price: 900_000_000 }, "2027-05-01").steps.join("\n");
+  assert.ok(nb.includes("소득세법 §104①3호") && nb.includes("지방세법 §103의3①3호") && !nb.includes("거주"));
+}
 
 // 임대주택 유형 찾기: 국세청·기재부 회신의 날짜 사례(정답은 회신 결론) + 경계 날짜. 날짜가 달만 적힌 회신은 1일로 넣었다
 let typed = 0;
@@ -1094,4 +1105,4 @@ let relief = 0;
   eqr(calcs({ sold: "" }), [undefined, undefined, undefined], "양도일 없음");
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 8건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
