@@ -203,8 +203,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
 // ───────────── 공통 ─────────────
 
 /** 검색어와 이름이 맞는 계산기·실무 도구를 통합검색 맨 위 한 줄로 보여 준다 (예: "업무용승용차" → 업무용승용차 비용 계산기). */
-const TOOL_ITEMS = [
-  ...readyCalculators.map((c) => ({ label: c.label, href: `/calculator/${c.id}` })),
+const TOOL_ITEMS: { label: string; href: string; alias?: string }[] = [
+  ...readyCalculators.map((c) => ({ label: c.label, href: `/calculator/${c.id}`, alias: c.alias })),
   ...WORK_TOOLS.map((t) => ({ label: t.label, href: t.href })),
 ];
 const squash = (s: string) => s.replace(/\s/g, "").toLowerCase();
@@ -217,9 +217,11 @@ function ToolMatches({ q, terms }: { q: string; terms: string[] }) {
   const nq = squash(q);
   const words = terms.map(squash).filter((t) => t.length >= 3 && !GENERIC.has(t));
   const hits = TOOL_ITEMS.filter((t) => {
-    const label = squash(t.label);
-    const stem = toolStem(t.label);
-    return label.includes(nq) || (stem.length >= 3 && nq.includes(stem)) || words.some((w) => label.includes(w));
+    return [t.label, ...(t.alias ? [t.alias] : [])].some((name) => {
+      const label = squash(name);
+      const stem = toolStem(name);
+      return label.includes(nq) || (stem.length >= 3 && nq.includes(stem)) || words.some((w) => label.includes(w));
+    });
   }).slice(0, 4);
   if (hits.length === 0) return null;
   return (

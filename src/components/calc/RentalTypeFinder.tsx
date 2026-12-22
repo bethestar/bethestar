@@ -428,7 +428,7 @@ export default function RentalTypeFinder() {
           <li className="break-keep">
             세금은{" "}
             <Link href="/calculator/capital-gains-calc" className={LINK}>
-              양도소득세 계산기
+              양도소득세 시점별 비교계산기
             </Link>
             에서 볼 수 있어요. 임대주택 공제·감면은 아직 반영되지 않아요.
           </li>

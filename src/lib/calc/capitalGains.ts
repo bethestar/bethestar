@@ -35,14 +35,14 @@
  *   (개정 §103④, 재정경제부 문답자료 48쪽), 안분액이 250만원보다 작으면 제103조① 본문의 250만원(해석).
  * - 개정 제104조①8호: 비사업용 토지 세율 26%~65%(2028.1.1. 이후 양도, 부칙 제23조).
  *
- * 확실하지 않음(화면에 안내):
+ * 법령에 직접 정한 내용이 없어 기준을 정한 것(화면에 안내):
  * 1. 2028년~ "대통령령으로 정하는 1세대 1주택"의 거주 요건은 시행령 미정 → 현행 시행령 제159조의4처럼
  *    거주 2년 미만이면 일반 주택 공제율을 적용했다.
  * 2. 고가주택에서 한도(20억·10억)를 안분 전·후 어느 금액에 적용하는지 → 법·현행 시행령에 순서가 없어
  *    재정경제부 「2026년 세제개편안 문답자료」(2026.8.3.) 37쪽 사례 ②처럼 안분한 공제액에 한도를 적용했다
  *    (75억 양도·25억 취득·10년 거주: 공제 20억·10억, 산출세액 9.23억·13.73억). 개정 시행령이 나오면 다시 대조한다.
  * 3. 납세자별 연간 한도는 같은 해 다른 양도를 반영하지 않는다(이 한 건만).
- * 4. 나눠 산 기간을 몇 년으로 바꾸는 방법(연·월·일로 더하기 / 총일수 ÷ 365)을 정한 규정을 찾지 못했다.
+ * 4. 나눠 산 기간을 몇 년으로 바꾸는 방법(연·월·일로 더하기 / 2월 29일을 뺀 총일수 ÷ 365)을 정한 규정을 찾지 못했다.
  *    기간은 역에 따라 센다는 민법 제160조에 맞춰 연·월·일로 더하고(30일은 1개월, 해석), 연수가 달라지면 화면에 알린다.
  * 2028년 비사업용 토지 지방소득세는 지방세법 개정이 없어 현행 §103의3①8호 표(1.6~5.5%)를 쓴다.
  *
@@ -104,7 +104,7 @@ export interface CgResult {
   dedRaw: number;
   /** 한도 */
   cap: number | null;
-  /** 안분 전 공제액이 한도를 넘어, 한도를 안분 전·후 어디에 대느냐로 세액이 달라지는지(확실하지 않음 2) */
+  /** 안분 전 공제액이 한도를 넘어, 한도를 안분 전·후 어디에 대느냐로 세액이 달라지는지(머리말 기준 2) */
   capOrderMatters: boolean;
   ded: number;
   income: number;
@@ -179,9 +179,18 @@ export interface Residence {
   days: number;
   /** 보유기간 안으로 자르고 겹친 날을 합친 기간 */
   spans: { from: string; to: string; y: number; m: number; d: number }[];
-  /** 총일수 ÷ 365로 센 연수가 years와 다르면 그 연수(확실하지 않음 4) */
+  /** 2월 29일을 뺀 총일수 */
+  daysNoLeap: number;
+  /** daysNoLeap ÷ 365로 센 연수가 years와 다르면 그 연수(머리말 기준 4) */
   altYears: number | null;
 }
+
+/** 기간 안에 든 2월 29일 수 */
+const leapDays = (from: string, to: string) => {
+  let n = 0;
+  for (let y = +from.slice(0, 4); y <= +to.slice(0, 4); y++) if (lastDay(y, 2) === 29 && from <= `${y}-02-29` && `${y}-02-29` <= to) n++;
+  return n;
+};
 
 /** 여러 번 나눠 산 거주기간의 합계: 취득 전·양도 뒤는 빼고, 겹치거나 이어진 기간은 하나로 센다 */
 export function residenceOf(periods: ResPeriod[], acq: string, sale: string): Residence {
@@ -199,14 +208,15 @@ export function residenceOf(periods: ResPeriod[], acq: string, sale: string): Re
   }
   const spans = merged.map((p) => ({ ...p, ...spanYmd(p.from, p.to) }));
   const days = merged.reduce((n, p) => n + Math.round((Date.parse(p.to) - Date.parse(p.from)) / DAY) + 1, 0);
+  const daysNoLeap = days - merged.reduce((n, p) => n + leapDays(p.from, p.to), 0);
   if (spans.length < 2) {
     const o = spans[0] ?? { y: 0, m: 0, d: 0 };
-    return { years: o.y, y: o.y, m: o.m, d: o.d, days, spans, altYears: null };
+    return { years: o.y, y: o.y, m: o.m, d: o.d, days, daysNoLeap, spans, altYears: null };
   }
   const dSum = spans.reduce((n, p) => n + p.d, 0);
   const mSum = spans.reduce((n, p) => n + p.y * 12 + p.m, 0) + Math.floor(dSum / 30);
-  const y = Math.floor(mSum / 12), byDays = Math.floor(days / 365);
-  return { years: y, y, m: mSum % 12, d: dSum % 30, days, spans, altYears: y === byDays ? null : byDays };
+  const y = Math.floor(mSum / 12), byDays = Math.floor(daysNoLeap / 365);
+  return { years: y, y, m: mSum % 12, d: dSum % 30, days, daysNoLeap, spans, altYears: y === byDays ? null : byDays };
 }
 
 /** "8년 3개월 12일"(0인 단위는 뺀다) */
@@ -246,7 +256,7 @@ function deductionRate(asset: Asset, rg: Regime, h: number, r: number): { name: 
     if (rg === "now") return { name: "장기보유 특별공제", parts: [{ label: `보유 ${h}년`, pct: holdT1(h) }] };
     return { name: "장기보유 소득공제(비사업용 토지 제외)", parts: [] };
   }
-  // 1세대 1주택 특례 공제율은 거주 2년 이상(현행 시행령 §159의4, 2028~는 확실하지 않음 1)
+  // 1세대 1주택 특례 공제율은 거주 2년 이상(현행 시행령 §159의4, 2028~는 머리말 기준 1)
   const one = asset === "house1" && r >= 2;
   if (rg === "now") {
     if (one) return { name: "장기보유 특별공제(1세대 1주택 표 2)", parts: [{ label: `보유 ${h}년`, pct: curT2Hold(h) }, { label: `거주 ${r}년`, pct: curT2Res(h, r) }] };
@@ -383,7 +393,7 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
     const dots = (s: string) => s.replaceAll("-", ".");
     steps.push(`거주기간 합계 = ${live.spans.map((p) => `${dots(p.from)}~${dots(p.to)}(${ymdText(p)})`).join(" + ")} = ${ymdText(live)} (총 ${live.days.toLocaleString("ko-KR")}일) → ${r}년`);
     if (live.altYears !== null)
-      notes.push(`나눠 산 기간은 연·월·일로 더하면 ${live.y}년, 총일수(${live.days.toLocaleString("ko-KR")}일)를 365로 나누면 ${live.altYears}년입니다. 어느 방법인지 정한 규정을 찾지 못해 연·월·일로 더한 ${r}년으로 계산했습니다(확실하지 않음).`);
+      notes.push(`나눠 산 기간을 연·월·일로 더해 ${r}년으로 계산함. 2월 29일을 뺀 총일수(${live.daysNoLeap.toLocaleString("ko-KR")}일)를 365로 나누면 ${live.altYears}년이라 공제율이 달라질 수 있으니 신고 전 확인 필요.`);
   }
 
   const dr = deductionRate(i.asset, rg, h, r);
@@ -391,7 +401,7 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   res.dedName = dr.name;
   res.rateParts = dr.parts;
   res.ratePct = pct;
-  // 공제액: 차익 × 공제율(안분 전, 법 §95②) → 고가주택이면 × (양도가−12억)/양도가(시행령 §160①2호) → 한도(개정 §95⑤, 확실하지 않음 2)
+  // 공제액: 차익 × 공제율(안분 전, 법 §95②) → 고가주택이면 × (양도가−12억)/양도가(시행령 §160①2호) → 한도(개정 §95⑤, 머리말 기준 2)
   const dedPre = mulDiv(gainAll, pct, 100);
   if (pct === 0) {
     if (i.asset === "landNb" && rg !== "now") steps.push("비사업용 토지는 2028년부터 장기보유 소득공제를 받지 못합니다 (개정법 §95④3호)");
@@ -464,8 +474,8 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   steps.push(`지방소득세 = ${w(res.local)} (지방세법 §103의3①${i.asset === "landNb" && rg !== "now" ? "8호 현행 세율 1.6~5.5%" : ""})`);
 
   // 안내
-  if (i.asset === "house1" && r < 2) notes.push("거주 2년 미만이라 1세대 1주택 특례 공제율 대신 일반 공제율을 적용했습니다(현행 시행령 §159의4). 2028년 이후의 거주 요건은 시행령이 아직 없어 확실하지 않습니다.");
-  if (res.capOrderMatters) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"}: 한도(${man(res.cap ?? 0)})는 12억원 초과분 비율을 곱한 뒤의 공제액에 적용했습니다. 재정경제부 세제개편안 문답자료(2026.8.3.) 37쪽 계산 사례와 같은 순서입니다. 순서를 정한 시행령이 아직 없어 확실하지 않습니다.`);
+  if (i.asset === "house1" && r < 2) notes.push("거주 2년 미만이라 1세대 1주택 특례 공제율 대신 일반 공제율을 적용했습니다(현행 시행령 §159의4). 2028년 이후도 같은 거주 요건으로 계산했으며, 개정 시행령이 공포되면 결과가 바뀔 수 있습니다.");
+  if (res.capOrderMatters) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"}: 재정경제부 세제개편안 문답자료(2026.8.3.) 계산 사례에 따라, 12억원 초과분 비율을 곱한 뒤의 공제액에 한도를 적용함. 개정 시행령이 공포되면 결과가 바뀔 수 있음.`);
   if (isHouse && rg !== "now" && res.cap !== null && res.ded === res.cap) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"} 공제 한도(${man(rg === "y2028" ? 2_000_000_000 : 1_000_000_000)})에 걸렸습니다. 이 한도는 납세자별 연간 한도이기도 해서, 같은 해 다른 주택을 팔면 더 줄어들 수 있습니다.`);
   if (i.asset === "landNb" && rg !== "now") notes.push("2028년 이후 비사업용 토지 지방소득세는 현행 지방세법 §103의3①8호(1.6~5.5%)로 계산했습니다. 국세처럼 올리는 지방세법 개정은 확인되지 않았습니다.");
   return res;

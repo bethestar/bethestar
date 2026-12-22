@@ -68,7 +68,7 @@ export default function LawFind({ anchors, media }: { anchors: string[]; media: 
     return () => mq.removeEventListener("change", update);
   }, [media]);
 
-  // 주소의 ?hl= 과 #조문
+  // 주소의 ?hl=
   useEffect(() => {
     if (!active) return;
     const hl = new URLSearchParams(window.location.search).get("hl")?.trim() ?? "";
@@ -85,18 +85,7 @@ export default function LawFind({ anchors, media }: { anchors: string[]; media: 
         if (at >= 0) setIdx(at);
       }, 0);
     }
-    const hash = decodeURIComponent(window.location.hash.slice(1));
-    if (!hash) return;
-    let tries = 0;
-    const go = () => {
-      const el = document.getElementById(hash);
-      if (el) {
-        el.scrollIntoView({ block: "start" });
-        settleAnchor(el);
-      } else if (tries++ < 40) setTimeout(go, 100);
-    };
-    // 상단 고정 영역 높이(--law-sticky-bottom)가 잡힌 뒤 옮긴다.
-    setTimeout(go, 50);
+    // #조문으로 옮기는 일은 AnchorSettle 이 한다
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 처음 한 번만 (anchors 는 문서마다 고정)
   }, [active]);
 

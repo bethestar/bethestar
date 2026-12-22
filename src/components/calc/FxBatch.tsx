@@ -89,6 +89,29 @@ export default function FxBatch() {
     }
   };
 
+  const template = async () => {
+    try {
+      const { saveFxTemplate } = await import("./fxExcel");
+      await saveFxTemplate();
+      setMsg("서식을 채운 뒤 '엑셀 가져오기'로 올려 주세요.");
+    } catch {
+      setMsg("서식 파일을 만들지 못했어요. 다시 눌러 주세요.");
+    }
+  };
+  const upload = async (file: File) => {
+    if (!/\.xlsx$/i.test(file.name)) return setMsg("xlsx 파일만 읽을 수 있어요. 엑셀에서 xlsx로 저장해 다시 올려 주세요.");
+    if (file.size > 5_000_000) return setMsg("파일이 너무 커요(5MB까지). 입력 시트만 남겨 다시 올려 주세요.");
+    try {
+      const { readFxExcel } = await import("./fxExcel");
+      const text = await readFxExcel(await file.arrayBuffer());
+      if (!text.split("\n").some((l, i) => i > 0 && l.trim())) return setMsg("파일의 첫 시트에 내용이 없어요. 날짜·통화·금액을 채웠는지 확인해 주세요.");
+      setUndo(null);
+      if (append(text)) setPasteOpen(false);
+    } catch {
+      setMsg("파일을 읽지 못했어요. 암호가 걸렸거나 엑셀 파일이 아닌지 확인해 주세요.");
+    }
+  };
+
   return (
     <>
       <Card>
@@ -109,11 +132,14 @@ export default function FxBatch() {
 
       <Card>
         <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
+          <button type="button" onClick={template} className={btn}>
+            기본 서식 받기
+          </button>
           <button type="button" onClick={() => setPasteOpen((o) => !o)} aria-expanded={pasteOpen} className={btn}>
-            엑셀에서 붙여넣기
+            엑셀 가져오기
           </button>
           <button type="button" onClick={download} disabled={!done.length || saving} className="min-h-10 rounded-xl bg-gray-900 px-4 text-sm font-medium text-white hover:bg-gray-800 disabled:bg-gray-300">
-            {saving ? "만드는 중…" : "엑셀 받기"}
+            {saving ? "만드는 중…" : "결과 엑셀 받기"}
           </button>
           {failed && (
             <button type="button" onClick={retry} className={btn}>
@@ -121,7 +147,7 @@ export default function FxBatch() {
             </button>
           )}
           <span role="status" className="min-w-0 text-[13px] text-gray-600">
-            {msg}
+            {msg || (done.length ? "" : "날짜와 금액을 넣으면 결과를 받을 수 있어요.")}
           </span>
           <button
             type="button"
@@ -142,7 +168,22 @@ export default function FxBatch() {
           </button>
         </div>
         {pasteOpen && (
-          <div className="mb-4 print:hidden">
+          <div className="mb-4 grid grid-cols-[13rem_minmax(0,1fr)] gap-3 print:hidden">
+            <label className="relative flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 bg-gray-50 px-3 text-center text-sm text-gray-700 focus-within:border-brand-500 hover:bg-gray-100">
+              채운 파일 올리기
+              <span className="mt-0.5 text-xs text-gray-500">xlsx, 서버로 보내지 않아요</span>
+              <input
+                type="file"
+                accept=".xlsx"
+                aria-label="채운 엑셀 파일 올리기"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void upload(f);
+                }}
+              />
+            </label>
             <textarea
               aria-label="엑셀 붙여넣는 칸"
               rows={3}
@@ -153,7 +194,7 @@ export default function FxBatch() {
                 setUndo(null);
                 if (append(e.clipboardData.getData("text/plain"))) setPasteOpen(false);
               }}
-              placeholder="엑셀에서 날짜 · 통화 · 금액 · 메모(선택) 순서로 된 칸을 복사해 여기에 붙여 넣으세요"
+              placeholder="또는 날짜 · 통화 · 금액 · 메모(선택) 순서로 된 칸을 복사해 여기에 붙여 넣으세요"
               className="w-full rounded-xl border border-dashed border-gray-300 bg-gray-50 px-3 py-2.5 text-sm outline-none focus:border-brand-500"
             />
           </div>
