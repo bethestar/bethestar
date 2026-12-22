@@ -1072,19 +1072,29 @@ export function lawPublicUrl(name: string): string {
 
 export type CaseCourt = "supreme" | "lower";
 
-/** 판례 본문 검색. court: 대법원 / 하위법원. 선고일자 최신순. */
-export function searchCasesByCourt(query: string, court: CaseCourt, page = 1, perPage = 20): Promise<CaseList> {
-  return cached(`precsearch:${court}:${query}:${page}:${perPage}`, 6 * 60 * 60 * 1000, () =>
-    searchCasesByCourtShared(query, court, page, perPage),
+/**
+ * 판례 검색. court: 대법원 / 하위법원. 선고일자 최신순.
+ * scope: body 는 본문검색(search=2), title 은 판례명(사건명) 검색(search=1).
+ * 본문검색만으로는 사건명으로 찾을 수 없다: "기초노령연금및급여결정처분취소"는 판례명 검색 3건, 본문검색 0건 (2026-12-22 조회).
+ */
+export function searchCasesByCourt(
+  query: string,
+  court: CaseCourt,
+  page = 1,
+  perPage = 20,
+  scope: "body" | "title" = "body",
+): Promise<CaseList> {
+  return cached(`precsearch:${scope}:${court}:${query}:${page}:${perPage}`, 6 * 60 * 60 * 1000, () =>
+    searchCasesByCourtShared(query, court, page, perPage, scope),
   );
 }
 
 const searchCasesByCourtShared = unstable_cache(
-  async (query: string, court: CaseCourt, page: number, perPage: number): Promise<CaseList> => {
+  async (query: string, court: CaseCourt, page: number, perPage: number, scope: "body" | "title"): Promise<CaseList> => {
     const json = (await drf("lawSearch.do", {
       target: "prec",
       query,
-      search: 2,
+      search: scope === "title" ? 1 : 2,
       org: court === "supreme" ? "400201" : "400202",
       sort: "ddes",
       display: perPage,
