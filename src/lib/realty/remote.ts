@@ -2,9 +2,21 @@ import type { AttachedLot, BuildingInfo, BuildingRecap, CommercialPrice, Fetched
 
 /**
  * 서버를 거쳐야 하는 자료(공공데이터포털 건축물대장, DB의 상업용 기준시가)를 브라우저에서 받아 온다.
- * 같은 요청은 화면을 떠날 때까지 한 번만 한다.
+ * 같은 요청은 화면을 떠날 때까지 한 번만 한다. 다만 조회 실패가 섞인 응답은 기억하지 않아, 다시 검색하면 새로 받는다.
  */
 const cache = new Map<string, Promise<unknown>>();
+
+/** 응답(또는 그 안의 칸)에 source "error" 가 있는가 */
+function hasError(v: unknown): boolean {
+  if (!v || typeof v !== "object") return false;
+  if ((v as { source?: unknown }).source === "error") return true;
+  return Object.values(v as Record<string, unknown>).some((x) => !!x && typeof x === "object" && (x as { source?: unknown }).source === "error");
+}
+
+/** 기억해 둔 응답을 모두 지운다(주소 검색창의 조회 단추). */
+export function clearRemoteCache() {
+  cache.clear();
+}
 
 function get<T>(url: string): Promise<T> {
   let hit = cache.get(url) as Promise<T> | undefined;
@@ -14,7 +26,13 @@ function get<T>(url: string): Promise<T> {
       return r.json() as Promise<T>;
     });
     cache.set(url, hit);
-    hit.catch(() => cache.delete(url));
+    const mine = hit;
+    hit.then(
+      (v) => {
+        if (hasError(v) && cache.get(url) === mine) cache.delete(url);
+      },
+      () => cache.delete(url),
+    );
   }
   return hit;
 }
