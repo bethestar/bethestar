@@ -1,5 +1,5 @@
 import "server-only";
-import { addDays, isIsoDate, isWeekend, parseEximRows, type FxErrorCode, type FxRates, type FxResponse } from "./calc/fx";
+import { ECOS_FROM, addDays, isIsoDate, isWeekend, parseEcos, parseEximRows, type FxErrorCode, type FxRates, type FxResponse } from "./calc/fx";
 import { later, readStored, writeStored } from "./lawStore";
 import { todayKst } from "./realty/regions";
 import { HOLIDAY_YEARS, holidayName } from "@/data/tax-tables/holidays";
@@ -88,6 +88,40 @@ async function ratesOf(date: string, today: string): Promise<FxRates | null> {
   return job;
 }
 
+// 수출입은행 API에 없는 통화(대만 달러·필리핀 페소·베트남 동·인도 루피)는 한국은행 ECOS에서 받는다.
+// 이용 조건: 출처를 ECOS로 적는다. 작성기관이 서울외국환중개라 유료·광고 등 상업적으로 쓰려면 그 기관의 승인이 필요하다(ECOS 통계정보이용지침).
+const ECOS_KEY = (process.env.ECOS_API_KEY ?? "").replace(/\s+/g, "");
+const bokMemory = new Map<string, FxRates>();
+
+/** 그날의 ECOS 환율. 보조 자료라 실패해도 오류를 내지 않고 null 을 준다(그 통화만 직접 입력). */
+async function bokRatesOf(date: string): Promise<FxRates | null> {
+  if (!ECOS_KEY || date < ECOS_FROM) return null;
+  const hit = bokMemory.get(date);
+  if (hit) return hit;
+  try {
+    const saved = await readStored<{ rates: FxRates }>(`fx-bok/${date}`);
+    let rates = saved?.value.rates ?? null;
+    if (!rates) {
+      const d = date.replaceAll("-", "");
+      const res = await fetch(`https://ecos.bok.or.kr/api/StatisticSearch/${ECOS_KEY}/json/kr/1/100/731Y001/D/${d}/${d}`, { cache: "no-store", signal: AbortSignal.timeout(4000) });
+      const json: unknown = res.ok ? await res.json() : null;
+      const parsed = parseEcos(json, date);
+      if (parsed === undefined) console.error("[fx] ecos:", date, res.status, (json as { RESULT?: { CODE?: string } } | null)?.RESULT?.CODE ?? "");
+      rates = parsed ?? null;
+      if (rates) {
+        const value = { rates };
+        later(() => writeStored(`fx-bok/${date}`, value));
+      }
+    }
+    if (rates) bokMemory.set(date, rates);
+    return rates;
+  } catch (e) {
+    // 주소에 인증키가 있어 오류 종류만 적는다
+    console.error("[fx] ecos failed:", date, e instanceof Error ? e.name : "unknown");
+    return null;
+  }
+}
+
 /** 쉬는 날로 알려진 날인가. 공휴일 표가 없는 해는 판단하지 않는다(null) */
 const knownClosed = (d: string): boolean | null => (isWeekend(d) ? true : HOLIDAY_YEARS.includes(Number(d.slice(0, 4))) ? Boolean(holidayName(d)) : null);
 
@@ -102,10 +136,11 @@ export async function lookupFx(date: string): Promise<FxResponse> {
     let gap = false;
     for (let i = 0, cur = date; i <= MAX_BACK; i++, cur = addDays(cur, -1)) {
       if (isWeekend(cur)) continue;
-      const rates = await ratesOf(cur, today);
-      if (rates) return { ok: true, date, applied: cur, rates, ...(gap ? { gap } : {}) };
-      if (cur === today && !knownClosed(cur)) return fail("pending", "오늘 환율은 아직 고시 전이에요. 영업일 오전 11시쯤 나와요.");
-      if (knownClosed(cur) === false) gap = true;
+      const closed = knownClosed(cur);
+      const [rates, bok] = await Promise.all([ratesOf(cur, today), closed ? null : bokRatesOf(cur)]);
+      if (rates) return { ok: true, date, applied: cur, rates: { ...bok, ...rates }, ...(gap ? { gap } : {}), ...(!bok && cur >= ECOS_FROM ? { partial: true } : {}) };
+      if (cur === today && !closed) return fail("pending", "오늘 환율은 아직 고시 전이에요. 영업일 오전 11시쯤 나와요.");
+      if (closed === false) gap = true;
     }
     return fail("none", "이 날짜의 환율 자료가 없어요. 환율을 직접 넣어 주세요.");
   } catch (e) {
