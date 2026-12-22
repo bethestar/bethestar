@@ -1,6 +1,6 @@
 /** 외화 환산 점검(npm run fx:check): 환산·붙여넣기·API 응답 읽기. 환율 숫자는 계산 확인용 예시이며 실제 고시값이 아니다(명세 예시 1건 제외). */
 import assert from "node:assert/strict";
-import { FX_USES, addDays, commaNum, currencyCode, isWeekend, parseDate, parseEximRows, parsePaste, toKrw, typeNum } from "../src/lib/calc/fx.ts";
+import { FX_USES, addDays, commaNum, currencyCode, isWeekend, parseDate, parseEximRows, parsePaste, rateOf, defaultUnit, toKrw, typeNum } from "../src/lib/calc/fx.ts";
 
 let n = 0;
 const eq = (a: unknown, b: unknown) => {
@@ -35,6 +35,10 @@ const row = { result: 1, cur_unit: "USD", cur_nm: "미국 달러", deal_bas_r: "
 eq(parseEximRows([row, { cur_unit: "JPY(100)", kftc_deal_bas_r: "949.11" }, { cur_unit: "KRW", kftc_deal_bas_r: "1" }]), { USD: { rate: "1071.4", unit: 1 }, JPY: { rate: "949.11", unit: 100 } });
 eq(parseEximRows([{ CUR_UNIT: "EUR", KFTC_DEAL_BAS_R: "1,280.50" }]), { EUR: { rate: "1280.50", unit: 1 } });
 for (const empty of [null, [], {}, [{ cur_unit: "USD", deal_bas_r: "1,066.9", kftc_deal_bas_r: "0" }], [{ cur_unit: "USD", deal_bas_r: "1,066.9" }]]) eq(parseEximRows(empty), null);
+
+// 위안: 2016년 전 자료는 CNY. 둘 다 있으면 CNH
+eq([rateOf({ CNY: { rate: "179.1", unit: 1 } }, "CNH")?.rate, rateOf({ CNY: { rate: "1", unit: 1 }, CNH: { rate: "2", unit: 1 } }, "CNH")?.rate, rateOf({}, "USD")], ["179.1", "2", undefined]);
+eq(["USD", "JPY", "IDR", "VND"].map(defaultUnit), [1, 100, 100, 100]);
 
 // 날짜·통화 읽기
 for (const d of ["2026-12-09", "2026.12.9", "2026. 12. 9.", "20261209", "2026/12/9", "2026년 12월 9일"]) eq(parseDate(d), "2026-12-09");

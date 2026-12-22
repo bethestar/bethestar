@@ -145,7 +145,15 @@ export const CURRENCIES: { code: string; name: string }[] = [
   { code: "KWD", name: "쿠웨이트 디나르" },
   { code: "BHD", name: "바레인 디나르" },
   { code: "BND", name: "브루나이 달러" },
+  // 아래는 수출입은행 API가 주지 않아 환율을 직접 넣어야 하는 통화(서울외국환중개는 고시한다, 2026-12-21 확인)
+  { code: "TWD", name: "대만 달러" },
+  { code: "VND", name: "베트남 동" },
+  { code: "PHP", name: "필리핀 페소" },
+  { code: "INR", name: "인도 루피" },
 ];
+/** 100단위로 고시하는 통화 */
+const PER_100 = new Set(["JPY", "IDR", "VND"]);
+export const defaultUnit = (cur: string) => (PER_100.has(cur) ? 100 : 1);
 const CODES = new Set(CURRENCIES.map((c) => c.code));
 const ALIAS: Record<string, string> = { CNY: "CNH", RMB: "CNH", 달러: "USD", 미국달러: "USD", 유로: "EUR", 엔: "JPY", 엔화: "JPY", 위안: "CNH", 위안화: "CNH", 파운드: "GBP" };
 
@@ -164,6 +172,9 @@ export interface FxRate {
   unit: number;
 }
 export type FxRates = Record<string, FxRate>;
+
+/** 통화의 고시 환율. 위안은 2016년부터 CNH로 고시하고 그 전 자료에는 CNY로 들어 있다(서울외국환중개 안내) */
+export const rateOf = (rates: FxRates, cur: string): FxRate | undefined => rates[cur] ?? (cur === "CNH" ? rates.CNY : undefined);
 
 /** 수출입은행 응답 → 통화별 서울외국환중개 매매기준율. 값이 없으면 null(비영업일·고시 전). */
 export function parseEximRows(rows: unknown): FxRates | null {

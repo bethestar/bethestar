@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FX_COMMON_BASIS, commaNum, fmtDate, fxUse, isAmount, toKrw, typeNum, type FxUseId } from "@/lib/calc/fx";
+import { FX_COMMON_BASIS, commaNum, defaultUnit, fmtDate, fxUse, isAmount, rateOf, toKrw, typeNum, type FxUseId } from "@/lib/calc/fx";
 import { Basis, CalcPage, Card, DateInput, Field, Notice, ResultTools, Select, Steps, useSavedState } from "./CalcKit";
 import FxBatch from "./FxBatch";
 import { CUR_OPTIONS, FX_NOTES, USE_OPTIONS } from "./fxShared";
@@ -19,9 +19,9 @@ export default function FxCalc() {
   const { got, retry } = useFxRates(batch || !s.date ? [] : [s.date]);
   const use = fxUse(s.use);
   const day = s.date ? got[s.date] : undefined;
-  const official = day?.ok ? day.rates[s.cur] : undefined;
+  const official = day?.ok ? rateOf(day.rates, s.cur) : undefined;
   // 직접 넣은 환율도 고시단위(엔·루피아는 100)로 받는다
-  const unit = official?.unit ?? (s.cur === "JPY" || s.cur === "IDR" ? 100 : 1);
+  const unit = official?.unit ?? defaultUnit(s.cur);
   const manual = isAmount(s.manual);
   const rate = manual ? s.manual : official?.rate;
   const krw = rate ? toKrw(s.amount, rate, unit) : null;
@@ -96,7 +96,7 @@ export default function FxCalc() {
         ) : !day ? (
           <p className="text-sm text-gray-500">환율을 불러오는 중이에요…</p>
         ) : day.ok ? (
-          <Notice tone="warn">이 날짜에는 {s.cur} 고시 환율이 없어요. 환율을 직접 넣어 주세요.</Notice>
+          <Notice tone="warn">{s.cur} 환율은 조회 자료에 없어요. 서울외국환중개에서 확인해 직접 넣어 주세요.</Notice>
         ) : (
           <Notice tone="warn">
             {day.message}

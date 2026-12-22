@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ClipboardEvent } from "react";
-import { FX_COMMON_BASIS, MAX_ROWS, commaNum, fmtDate, fxUse, isAmount, parsePaste, toKrw, typeNum, type FxRow, type FxUseId } from "@/lib/calc/fx";
+import { FX_COMMON_BASIS, MAX_ROWS, commaNum, defaultUnit, fmtDate, fxUse, isAmount, parsePaste, rateOf, toKrw, typeNum, type FxRow, type FxUseId } from "@/lib/calc/fx";
 import { Basis, Card, DateInput, Field, Notice, Select, useSavedState } from "./CalcKit";
 import { CUR_OPTIONS, FX_NOTES, USE_OPTIONS } from "./fxShared";
 import { useFxRates } from "./useFxRates";
@@ -26,8 +26,8 @@ export default function FxBatch() {
 
   const lines = s.rows.map((r) => {
     const day = r.date ? got[r.date] : undefined;
-    const official = day?.ok ? day.rates[r.cur] : undefined;
-    const unit = official?.unit ?? (r.cur === "JPY" || r.cur === "IDR" ? 100 : 1);
+    const official = day?.ok ? rateOf(day.rates, r.cur) : undefined;
+    const unit = official?.unit ?? defaultUnit(r.cur);
     const manual = isAmount(r.manual);
     const rate = manual ? r.manual : official?.rate;
     const krw = r.date && rate ? toKrw(r.amount, rate, unit) : null;
@@ -37,7 +37,7 @@ export default function FxBatch() {
     if (manual) state = "직접 넣은 환율";
     else if (r.date && !day) state = "불러오는 중…";
     else if (day && !day.ok) [state, bad] = [day.message, true];
-    else if (day?.ok && !official) [state, bad] = [`${r.cur} 고시 환율 없음`, true];
+    else if (day?.ok && !official) [state, bad] = [`${r.cur} 자료 없음, 직접 입력`, true];
     else if (day?.ok && day.gap) [state, bad] = [`${fmtDate(applied)} 환율, 확인 필요`, true];
     else if (applied && applied !== r.date) state = `직전 고시일 ${fmtDate(applied)}`;
     return { r, unit, rate, manual, krw, applied, state, bad };
