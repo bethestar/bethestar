@@ -301,6 +301,16 @@ body {
   .calc-print li[data-benefit] {
     break-inside: avoid;
   }
+  /* 양도소득세 계산기의 펼친 칸(다른 집·비사업용 등)은 길어서 카드는 나누고, 집 한 채·칸 한 줄은 안 쪼갠다 */
+  .calc-print .rounded-2xl:has(section[data-extra]) {
+    break-inside: auto;
+  }
+  .calc-print section[data-extra] > div > * {
+    break-inside: avoid;
+  }
+  .calc-print section[data-extra] > div > p.font-semibold {
+    break-after: avoid;
+  }
   /* 접어 둔 근거 상자는 제목 한 줄만 남아 쪽을 늘리므로 뺀다(펼쳐 둔 것은 그대로 인쇄). 접혀도 결론이 보이는 결과 카드(data-benefit)는 남긴다 */
   .calc-print details:not([open]):not([data-benefit]) {
     display: none !important;

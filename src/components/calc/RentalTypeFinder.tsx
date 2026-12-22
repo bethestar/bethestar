@@ -3,42 +3,12 @@
 import Link from "next/link";
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { SOLD_FROM, SURCHARGE_SOLD_FROM, dutyOf, isAbolished, type YesNo } from "@/lib/calc/longTermRental";
-import { findRentalType, toRental, type RentalTypeInput, type TypeBenefit, type TypeReq } from "@/lib/calc/rentalType";
+import { findRentalType, toRental, type TypeBenefit, type TypeReq } from "@/lib/calc/rentalType";
 import { fmtDate } from "@/lib/calc/winWinRental";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, ResultTools, Segmented, useSavedState } from "./CalcKit";
-
-/** 화면 상태. 단기는 등록일로 4년(옛 매입임대 포함)과 6년을 가른다 */
-const INITIAL = {
-  supply: "buy" as "buy" | "build",
-  apt: true,
-  capital: true,
-  area85: true,
-  twoUnits: true,
-  areaOk: true,
-  acquired: "",
-  contracted: "",
-  sold: "",
-  hadHome: "" as YesNo,
-  adjusted: "" as YesNo,
-  kind: "long" as "long" | "short" | "none",
-  applied: "",
-  bizReg: "",
-  state: "active" as "active" | "auto" | "self",
-  cancelled: "",
-  changed: false,
-  converted: "",
-  later: false,
-  leaseStart: "",
-  overRaised: false,
-  price: null as number | null,
-  homeAcquired: "",
-  homeLived: "" as YesNo,
-  others: false,
-  firstCancelled: "",
-};
+import { RENTAL_TYPE_INITIAL, RENTAL_TYPE_KEY, rentalInput } from "./rentalTypeState";
 
 const TWO = "grid grid-cols-[repeat(auto-fit,minmax(8.25rem,1fr))] gap-3";
-const SHORT6_FROM = "2025-06-04";
 const LINK = "font-medium text-brand-700 underline decoration-brand-200 underline-offset-2 hover:text-brand-800";
 const REF = "shrink-0 text-xs text-gray-400 underline decoration-gray-300 underline-offset-2 hover:text-brand-700";
 
@@ -167,22 +137,10 @@ function Ask({ q, children }: { q: ReactNode; children: ReactNode }) {
 }
 
 export default function RentalTypeFinder() {
-  const [s, set, reset] = useSavedState("semuin-calc-rental-type-v1", INITIAL);
+  const [s, set, reset] = useSavedState(RENTAL_TYPE_KEY, RENTAL_TYPE_INITIAL);
   const today = useToday();
 
-  // 끈 칩에 남은 값은 판정에 넣지 않는다
-  const input = useMemo<RentalTypeInput>(() => {
-    const kind = s.kind === "short" ? (s.applied >= SHORT6_FROM ? "short6" : "short4") : s.kind;
-    return {
-      ...s,
-      kind,
-      converted: kind === "short4" && s.changed ? s.converted : "",
-      leaseStart: s.later ? s.leaseStart : "",
-      cancelled: s.state === "active" ? "" : s.cancelled,
-      firstCancelled: s.others && s.state !== "active" ? s.firstCancelled : "",
-      homeSold: "",
-    };
-  }, [s]);
+  const input = useMemo(() => rentalInput(s), [s]);
   const r = useMemo(() => findRentalType(input), [input]);
   const rental = toRental(input);
   const gone = !!rental && isAbolished(rental);

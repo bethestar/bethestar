@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { STD_NAME, stdAt, stdBeforeFirst, type StdPlace } from "@/lib/realty/stdAt";
+import { todayKst } from "@/lib/realty/regions";
 import { Field, MoneyInput, won } from "./CalcKit";
 
 /**
@@ -113,7 +114,11 @@ export function StdPriceField({
           <button type="button" onClick={() => put({ other: !e.other })} className={link}>{alt.y}년 {won(alt.p)}원으로</button>
         </p>
       )}
-      {hit.stale && <p className="mt-1 text-xs leading-relaxed text-amber-700">이 날짜까지 새로 공시될 가격은 아직 없어요.</p>}
+      {hit.stale && (
+        <p data-stale className="mt-1 text-xs leading-relaxed text-amber-700">
+          {date > todayKst() ? "그 전에 새로 공시되는 가격이 있으면 그 가격으로 바꿔 넣으세요." : `${row.y}년 뒤 공시 자료가 없어요. 멸실·재건축 등으로 공시가 끊긴 곳이면 그날의 기준시가를 직접 넣으세요.`}
+        </p>
+      )}
       {landOnly && (
         <div className="mt-3">
           <Field label={`${label} (건물)`} hint={<>국세청 고시가격이 없는 건물이에요. <Link href="/realty/std" className={link}>건물 기준시가 계산</Link></>}>

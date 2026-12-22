@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { calcCapitalGains, type Asset } from "../src/lib/calc/capitalGains.ts";
 import { calcLtcg, giftCarry, holdFullDate, holdYears, validateLtcg, valuationPeriod, type Gift, type LtcgInput } from "../src/lib/calc/ltcg.ts";
+import { houseSiteTimes, judgeNonBiz, nonBizPlus, type NonBizInput } from "../src/lib/calc/nonBusinessLand.ts";
 import { judgeOneHouse, type OneHouseFacts } from "../src/lib/calc/oneHouse.ts";
 import { stdAt, stdBeforeFirst, stdRows } from "../src/lib/realty/stdAt.ts";
 
@@ -286,6 +287,90 @@ eq([valuationPeriod("inherit", "2024-08-31"), valuationPeriod("gift", "2019-02-1
 }
 eq([stdBeforeFirst(300_000_000, 100_000_000, 150_000_001), stdBeforeFirst(300_000_000, 0, 1)], [199_999_998, null]);
 
+// ── 비사업용 토지 ──
+{
+  const j = (acqDate: string, saleDate: string, used: [string, string | null][], p: Partial<NonBizInput> = {}, inheritAcq?: string) =>
+    judgeNonBiz({ mode: "spans", spans: used.map(([from, to]) => ({ from, to })), ...p }, { acqDate, saleDate, inheritAcq, inherited: inheritAcq !== undefined });
+  // [공개 정답] 집행기준 104의3-168의6-2~5의 사례 4개: 모두 비사업용 토지가 아님
+  eq([
+    j("1991-01-01", "2008-12-31", [["1991-01-01", "2005-12-31"]]).nonBiz,
+    j("2005-07-01", "2008-12-31", [["2005-07-01", "2008-02-28"]]).nonBiz,
+    j("2006-07-01", "2008-12-31", [["2006-12-01", null]]).nonBiz,
+    j("2007-07-01", "2008-12-31", [["2007-12-01", null]]).nonBiz,
+  ], [false, false, false, false]);
+  // 같은 집행기준의 일수: 소유 549일 가운데 사업용 396일, 비사업용 153일
+  const t = j("2007-07-01", "2008-12-31", [["2007-12-01", null]]).tests[0];
+  eq([t.days, 549 - t.days, Math.round(t.limit * 2.5)], [153, 396, 549]);
+  // 내내 놀린 땅, 40% 경계
+  eq([j("2015-01-01", "2026-01-01", []).nonBiz, j("2024-01-01", "2025-01-01", [["2024-01-01", "2024-08-07"]]).nonBiz, j("2024-01-01", "2025-01-01", [["2024-01-01", "2024-08-08"]]).nonBiz], [true, true, false]);
+  // 영 제168조의14③: 수용은 고시일 5년 전(2021.5.3.까지 고시는 2년 전) 취득, 상속은 피상속인 취득일
+  const taken = (acq: string, noticeOn: string, from?: string) => j(acq, "2026-06-30", [], { mode: "all", exempt: { type: "taken", noticeOn } }, from).nonBiz;
+  eq([taken("2018-05-04", "2021-05-04"), taken("2016-05-04", "2021-05-04"), taken("2019-05-03", "2021-05-03"), taken("2023-05-04", "2024-01-02", "1999-01-01"), taken("2006-12-01", "2006-12-31")], [true, false, false, false, false]);
+  const ex = (type: "parents8", city: boolean) => j("2015-01-01", "2026-06-30", [], { mode: "all", exempt: { type, city } }).nonBiz;
+  eq([ex("parents8", false), ex("parents8", true)], [false, true]);
+  eq([nonBizPlus("2009-03-15", "2026-06-30"), nonBizPlus("2012-12-31", "2026-06-30"), nonBizPlus("2013-01-01", "2028-01-01")].map((x) => [x.plus, x.localPlus]), [[10, 10], [0, 0], [20, 10]]);
+  // 제104조①8호 표: 과세표준 1억 5천만원이면 2027년까지 3,706만 + 1,500만, 2028년부터 3,706만 + 3,000만. 지방세는 1%포인트만
+  const nb = (saleDate: string) => { const r = run({ asset: "land", saleDate, acqDate: "2024-01-02", salePrice: 152_500_000, cost: { kind: "actual", amount: 0 }, nonBiz: { mode: "all" } }); return [r.ltdRate, r.taxBase, r.tax, r.localTax]; };
+  eq([nb("2026-06-30"), nb("2028-06-30")], [[0, 150_000_000, 52_060_000, 5_206_000], [0, 150_000_000, 67_060_000, 5_206_000]]);
+}
+
+// ── 토지·건물 나누기 ──
+{
+  // [공개 정답] 집행기준 100-166-12: 토지 양도차익 2억, 건물 양도차익 2억
+  const a = run({ salePrice: 1_000_000_000, cost: { kind: "actual", amount: 600_000_000 }, split: { saleStd: { land: 300_000_000, building: 200_000_000 }, acqStd: { land: 200_000_000, building: 100_000_000 } } });
+  eq(a.parts.map((p) => [p.kind, p.gain]), [["land", 200_000_000], ["building", 200_000_000]]);
+  // 제100조③: 기준시가로 나눈 금액과 30% 이상 다르면 기준시가로 다시 나눈다
+  const price = (landPrice: number) => run({ salePrice: 1_000_000_000, split: { landPrice, saleStd: { land: 500_000_000, building: 500_000_000 }, land: { acqDate: "2010-01-02", cost: { kind: "actual", amount: 1 }, capex: 0 } } }).parts[0].sale;
+  eq([price(649_999_999), price(650_000_000), price(350_000_001), price(350_000_000)], [649_999_999, 500_000_000, 350_000_001, 500_000_000]);
+  // 나대지를 9년 갖다가 집을 지어 1년 안에 팔면 토지도 70%(사전-2023-법규재산-0389), 상가면 토지는 기본세율
+  const built = (asset: "house" | "building", prior?: { from: string; to: string }) =>
+    run({ asset, acqDate: "2025-09-01", cost: { kind: "actual", amount: 300_000_000 }, split: { saleStd: { land: 1, building: 1 }, land: { acqDate: "2016-01-04", cost: { kind: "actual", amount: 100_000_000 }, capex: 0 }, prior } }).parts.map((p) => p.rateLabel);
+  eq([built("house"), built("building")[1]], [["보유 1년 미만 70%", "보유 1년 미만 70%"], "보유 1년 미만 50%"]);
+  // 헌 집에 딸렸던 기간을 더해 2년이 되면 토지는 단기세율이 아니다(사전-2023-법규재산-0097)
+  eq(built("house", { from: "2016-01-04", to: "2024-08-01" })[0].startsWith("보유"), false);
+  // 배율을 넘는 토지: 1세대 1주택이어도 과세하고 비사업용 세율
+  const wide = run({ asset: "house", oneHouse: true, oneFacts: { adjusted: false }, salePrice: 1_000_000_000, split: { saleStd: { land: 800, building: 200 }, acqStd: { land: 2, building: 1 }, excess: { total: 800, footprint: 100, times: 5 } } });
+  eq([wide.exempt, wide.parts.map((p) => p.rateLabel.split(" ")[0]), wide.taxedGain], [false, ["비과세", "비과세", "비사업용"], 300_000_000 - 150_000_000]);
+  eq([houseSiteTimes("capital", "2021-12-31"), houseSiteTimes("capital", "2022-01-01"), houseSiteTimes("city", "2026-01-01"), houseSiteTimes("out", "2026-01-01")], [5, 3, 5, 10]);
+  eq([bad({ split: {} }) > 0, bad({ asset: "land", split: { saleStd: { land: 1, building: 1 }, acqStd: { land: 1, building: 1 } } })], [true, 1]);
+}
+
+// ── 다주택 중과 연결 ──
+{
+  const multi = (p: Partial<LtcgInput>, others = 1, adjusted: boolean | undefined = true) =>
+    run({ asset: "house", acqDate: "2016-03-02", multi: { adjusted, home: { local: false, price: 900_000_000 }, others: Array.from({ length: others }, () => ({ kind: "house" as const, local: false, acquired: "2010-01-02" })) }, ...p });
+  const row = (r: ReturnType<typeof run>) => [r.multi!.verdict, r.multi!.plus, r.ltd, r.rateLabel];
+  // 과세표준 3억 9,750만원: 2주택 +20%p, 3주택 +30%p, 공제 없음(제95조②·제104조⑦)
+  eq([row(multi({ saleDate: "2026-06-30" })), row(multi({ saleDate: "2026-06-30" }, 2))], [["apply", 20, 0, "다주택 중과 60% 구간"], ["apply", 30, 0, "다주택 중과 70% 구간"]]);
+  // 한시 배제(2026.5.9.까지)
+  eq(row(multi({ saleDate: "2026-05-09" })), ["none", 0, 80_000_000, "기본세율 40% 구간"]);
+  // 2027년 완화는 국세만: 5%p, 지방소득세는 2%p 그대로
+  const y27 = multi({ saleDate: "2027-06-30" });
+  eq([y27.multi!.plus, y27.tax, y27.localTax], [5, 397_500_000 * 0.4 - 25_940_000 + 397_500_000 * 0.05, (397_500_000 * 0.4 - 25_940_000 + 397_500_000 * 0.2) / 10]);
+  // 2026.5.10.~12.31. 양도는 2027년에 신고할 때의 세액도 함께
+  const late = multi({ saleDate: "2026-06-30" });
+  eq([late.multi!.plusIfFiled2027, late.total - late.multi!.filed2027!], [5, 397_500_000 * 0.15]);
+  // 조정대상지역인지 모르면 중과한 세액을 기본으로, 아닐 때 세액도 함께
+  const ask = multi({ saleDate: "2026-06-30", multi: { home: { local: false, price: 900_000_000 }, others: [{ kind: "house", local: false, acquired: "2010-01-02" }] } });
+  eq([ask.multi!.verdict, ask.multi!.without, ask.multi!.without! < ask.total], ["check", run({ asset: "house", acqDate: "2016-03-02", saleDate: "2026-06-30" }).total, true]);
+  // 지정지역(2018.3.31.까지) 3주택은 10%p, 지방소득세도 1%p. 2009~2012년 취득도 같다
+  const old = multi({ acqDate: "2010-03-02", saleDate: "2017-06-30", multi: { designated: true, home: { local: false, price: 900_000_000 }, others: Array.from({ length: 2 }, () => ({ kind: "house" as const, local: false, acquired: "2005-01-02" })) } });
+  eq([old.multi!.plus, old.tax === old.localTax * 10], [10, true]);
+}
+
+// ── 임대주택 특례 연결 ──
+{
+  const std = { acquired: 100, rentStart: 200, rentEnd: 400, sale: 500 };
+  const r = (kind: "973" | "974" | "975", rate: number) => run({ asset: "house", rental: { kind, rate, std } });
+  // 양도차익 4억, 보유 10년 20%: 임대기간분 2억 × 70% + 2억 × 20%
+  eq([r("973", 70).ltd, r("974", 10).ltd], [180_000_000, 120_000_000]);
+  // 제97조의5: 소득 3억 2천만원 × 3/4이 감면소득, 감면세액 = 산출세액 × (감면소득 − 남은 기본공제) ÷ 과세표준, 농특세 20%
+  const f = r("975", 100);
+  eq([f.rental!.special, f.rental!.reduced, f.rental!.ruralTax], [240_000_000, Math.floor((f.tax * 240_000_000) / f.taxBase), Math.floor(Math.floor((f.tax * 240_000_000) / f.taxBase) / 5)]);
+  eq(f.total, f.tax + f.localTax - f.rental!.reduced - f.rental!.localReduced + f.rental!.ruralTax);
+  eq(bad({ asset: "house", rental: { kind: "973", rate: 70, std }, split: { saleStd: { land: 1, building: 1 }, acqStd: { land: 1, building: 1 } } }), 1);
+}
+
 // ── 받지 않는 입력 ──
 eq([bad({ asset: "house", saleDate: "2028-01-01", residences: [{ from: "", to: null }] }), bad({ asset: "house", saleDate: "2028-01-01", residences: [{ from: "2020-01-02", to: "2020-01-01" }] }), bad({ inheritAcq: "2016-03-03" }), bad({ inheritAcq: "2010-01-01", cost: conv })], [1, 1, 1, 1]);
 eq([bad({}), bad({ saleDate: "2016-12-31" }) > 0, bad({ saleDate: "2100-01-01" }), bad({ acqDate: "1984-12-31" }), bad({ acqDate: "2025-02-30" }), bad({ acqDate: "2026-07-01" })], [0, true, 1, 1, 1, 1]);
@@ -297,4 +382,4 @@ if (process.argv.includes("--json")) {
   const { readFileSync } = await import("node:fs");
   const list = JSON.parse(readFileSync(0, "utf8")) as LtcgInput[];
   console.log(JSON.stringify(list.map((x) => { const r = calcLtcg(x); return [r.gain, r.ltd, r.taxBase, r.tax, r.localTax, r.penalty, r.localPenalty, r.total]; })));
-} else console.log(`양도세 엔진 1단계 점검 통과: ${n}건 (공개 정답 7건 포함, 사용자 사례 0건)`);
+} else console.log(`양도세 엔진 1단계 점검 통과: ${n}건 (공개 정답 13건 포함, 사용자 사례 0건)`);
