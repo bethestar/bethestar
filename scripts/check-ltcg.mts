@@ -7,7 +7,8 @@
  */
 import assert from "node:assert/strict";
 import { calcCapitalGains, type Asset } from "../src/lib/calc/capitalGains.ts";
-import { calcLtcg, holdFullDate, holdYears, validateLtcg, type LtcgInput } from "../src/lib/calc/ltcg.ts";
+import { calcLtcg, giftCarry, holdFullDate, holdYears, validateLtcg, valuationPeriod, type Gift, type LtcgInput } from "../src/lib/calc/ltcg.ts";
+import { stdAt, stdBeforeFirst, stdRows } from "../src/lib/realty/stdAt.ts";
 
 let n = 0;
 const eq = (a: unknown, b: unknown, m?: string) => {
@@ -193,6 +194,48 @@ const one = (p: Partial<LtcgInput>) => run({ asset: "house", oneHouse: true, ...
   const hp = { cost: conv, newBuilding: { kind: "new", date: "2022-01-10", value: 100_000_000 } } as const;
   eq([one({ ...hp, salePrice: 2_000_000_000 }).penalty, one(hp).penalty], [5_000_000, 0]);
 }
+
+// ── 증여 이월과세(제97조의2) ──
+const giver = (p: Partial<Gift> = {}): Gift => ({ from: "lineal", dead: false, taken: false, acqDate: "2010-01-01", cost: { kind: "actual", amount: 100_000_000 }, capex: 0, tax: 0, ...p });
+const gift = (g: Partial<Gift> = {}, p: Partial<LtcgInput> = {}) => run({ acqDate: "2023-03-02", gift: giver(g), ...p });
+{
+  // 증여자 취득가액 1억, 취득일 2010.1.1. → 보유 16년 30%. 양도차익 9억 − 증여세 5천만
+  const r = gift({ tax: 50_000_000 });
+  eq([r.carry?.applied, r.giftTax, r.gain, r.ltdRate], [true, 50_000_000, 850_000_000, 30]);
+  // 증여세는 잔액까지만(시행령 제163조의2②)
+  const z = gift({ tax: 2_000_000_000 }, { cost: { kind: "actual", amount: 1_000_000_000 } });
+  eq([z.carry?.applied, z.giftTax, z.gain, z.tax], [true, 900_000_000, 0, 0]);
+  // 세액이 더 적으면 적용하지 않음(②3호): 증여자가 더 비싸게 삼
+  const h = gift({ cost: { kind: "actual", amount: 900_000_000 } });
+  eq([h.carry?.applied, h.acquisition, h.ltdRate, h.tax], [false, 600_000_000, 6, run({ acqDate: "2023-03-02" }).tax]);
+  // 지분은 취득가액에만 곱하고 증여세는 낸 금액 그대로
+  const half = gift({ tax: 50_000_000 }, { share: { num: 1, den: 2 } });
+  eq([half.acquisition, half.giftTax, half.gain], [50_000_000, 50_000_000, 400_000_000]);
+  // 증여자의 자본적지출액은 2024년 양도부터
+  eq([gift({ capex: 30_000_000 }).gain, gift({ capex: 30_000_000 }, { saleDate: "2023-12-31" }).gain], [870_000_000, 900_000_000]);
+  // 단기세율도 증여자 취득일부터(제104조②2호). 비교하는 일반 계산은 증여일부터
+  eq([gift({}, { acqDate: "2026-01-02" }).rateLabel, gift({ from: "other" }, { acqDate: "2026-01-02" }).rateLabel], ["기본세율 42% 구간", "보유 1년 미만 50%"]);
+}
+{
+  const why = (p: Partial<Gift>, giftDate: string, sale: string, one = false) => giftCarry(giver(p), giftDate, sale, one).carry;
+  // 10년(2023년 증여부터), 그 전은 5년
+  eq([why({}, "2023-01-01", "2033-01-01"), why({}, "2023-01-01", "2033-01-02"), why({}, "2022-12-31", "2027-12-31"), why({}, "2022-12-31", "2028-01-01"), why({}, "2020-02-29", "2025-02-28"), why({}, "2020-02-29", "2025-03-01")], [true, false, true, false, true, false]);
+  // 사망: 배우자는 언제나, 직계존비속은 2026년 양도부터 제외
+  eq([why({ from: "spouse", dead: true }, "2023-03-02", "2024-01-01"), why({ dead: true }, "2023-03-02", "2025-12-31"), why({ dead: true }, "2023-03-02", "2026-01-01")], [false, true, false]);
+  eq([why({ from: "other" }, "2023-03-02", "2026-01-01"), why({ taken: true }, "2023-03-02", "2026-01-01"), why({}, "2023-03-02", "2026-01-01", true)], [false, false, false]);
+  eq([bad({ acqDate: "2023-03-02", gift: giver({ acqDate: "" }) }), bad({ acqDate: "2023-03-02", gift: giver({ acqDate: "2023-03-03" }) }), bad({ acqDate: "2023-03-02", gift: giver({ from: "other", acqDate: "" }) }), bad({ acqDate: "2023-03-02", cost: conv, gift: giver() })], [1, 1, 0, 1]);
+}
+eq([valuationPeriod("inherit", "2024-08-31"), valuationPeriod("gift", "2019-02-12"), valuationPeriod("gift", "2019-02-11"), valuationPeriod("gift", "2018-03-31")], [{ from: "2024-02-29", to: "2025-02-28" }, { from: "2018-08-12", to: "2019-05-12" }, { from: "2018-11-11", to: "2019-05-11" }, null]);
+
+// ── 날짜에 맞는 공시가격(시행령 제164조③) ──
+{
+  const apt = stdRows("apt", [{ year: 2026, date: "2026-04-30", price: 30 }, { year: 2024, date: "2024-04-30", price: 10 }, { year: 2025, date: "2025-04-30", price: 20 }, { year: 2023, date: "2023-04-28", price: null }]);
+  const at = (rows: typeof apt, d: string) => { const r = stdAt(rows, d); return r === null ? null : "before" in r ? `전 ${r.before.y}` : [r.row.p, r.maybe?.p ?? 0, r.stale]; };
+  eq([at(apt, "2025-04-29"), at(apt, "2025-04-30"), at(apt, "2026-12-22"), at(apt, "2027-08-01"), at(apt, "2024-04-29"), at([], "2025-01-01"), at(apt, "")], [[10, 0, false], [20, 0, false], [30, 0, false], [30, 0, true], "전 2024", null, null]);
+  const house = stdRows("house", [{ year: 2024, price: 10 }, { year: 2025, price: 20 }]);
+  eq([at(house, "2025-03-30"), at(house, "2025-04-10"), at(house, "2025-05-10"), at(house, "2025-06-01")], [[10, 0, false], [10, 20, false], [20, 10, false], [20, 0, false]]);
+}
+eq([stdBeforeFirst(300_000_000, 100_000_000, 150_000_001), stdBeforeFirst(300_000_000, 0, 1)], [199_999_998, null]);
 
 // ── 받지 않는 입력 ──
 eq([bad({ asset: "house", saleDate: "2028-01-01", residences: [{ from: "", to: null }] }), bad({ asset: "house", saleDate: "2028-01-01", residences: [{ from: "2020-01-02", to: "2020-01-01" }] }), bad({ inheritAcq: "2016-03-03" }), bad({ inheritAcq: "2010-01-01", cost: conv })], [1, 1, 1, 1]);

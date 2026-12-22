@@ -5,7 +5,7 @@
  *   장기보유특별공제(2028년부터 장기거주·장기보유 소득공제), 상속 자산의 단기 보유 판정, 단기 보유 세율, 미등기, 신축·증축 건물 가산세, 지방소득세.
  *   1세대 1주택(비과세 요건을 갖춘 것으로 보고): 기준금액까지 비과세, 넘으면 고가주택 계산·표 2·기본공제 2,500만원.
  * 다루지 않는 것(결과 cautions 에 알림): 1세대 1주택 비과세 요건 판정, 분양권·조합원입주권, 다주택 중과·비사업용 토지,
- *   증여 이월과세, 감면, 같은 해 여러 건 합산, 토지와 건물의 취득일이 다른 경우, 신고·납부 가산세.
+ *   증여의 부당행위계산(제101조②), 감면, 같은 해 여러 건 합산, 토지와 건물의 취득일이 다른 경우, 신고·납부 가산세.
  *
  * 근거(2026-12-22 국가법령정보센터 연혁본·부칙, 법률 제22151호 공포본 확인. 양도일 2017.1.1.~)
  * - 소득세법 제97조①: 취득가액은 실지거래가액, 확인할 수 없을 때만 매매사례가액·감정가액·환산취득가액을 순서대로.
@@ -24,6 +24,12 @@
  *   2028년~ 한도는 비율을 곱한 뒤 적용(재정경제부 문답자료 2026.8.3. 37쪽 사례를 따름, 개정 시행령이 공포되면 다시 대조),
  *   제103조①단서·④(2027.1.1.~, 거주 10년·30억 이하 2,500만원). 미등기는 비과세 없음(제91조①).
  * - 상속: 상속개시일 현재 상증법 평가액이 취득 당시 실지거래가액(시행령 제163조⑨), 단기 보유 세율은 피상속인 취득일부터(제104조②1호).
+ *   신고·결정가액이 있으면 그 가액이라는 괄호는 2020.2.11. 이후 양도분부터(대통령령 제30395호 부칙 제2조②).
+ * - 증여: 증여일 현재 상증법 평가액(시행령 제163조⑨). 배우자·직계존비속에게 받고 10년 안에 팔면 이월과세(제97조의2):
+ *   증여자의 취득가액·취득일(제95조④, 제104조②2호), 증여세 상당액(시행령 제163조의2②, 양도차익 한도).
+ *   2022.12.31.까지 증여분은 5년(법률 제19196호 부칙 제18조), 증여자의 자본적지출액은 2024.1.1. 이후 양도분(제19933호 부칙 제8조),
+ *   직계존비속 사망 제외는 2026.1.1. 이후 양도분(제21221호 부칙 제7조). 사별한 배우자는 처음부터 제외.
+ *   수용(②1호), 적용하면 1세대 1주택 양도가 되는 경우(②2호), 세액이 더 적어지는 경우(②3호)는 적용하지 않는다.
  * - 제95조②·④, 제103조①(연 250만원, 미등기 제외), 제104조①(둘 이상이면 큰 세액)·③.
  * - 보유기간은 취득일을 넣어(초일 산입) 센다: 재산46014-205(2002.12.18., 제95조·제104조 보유기간),
  *   서면4팀-2482(2006.7.27., 장기보유특별공제), 국심1994경6005(1995.7.7.: 1990.1.10. 취득 → 1년 만료일 1991.1.9.).
@@ -83,6 +89,10 @@ export interface LtcgInput {
   relatedBuyer?: boolean;
   /** 상속받은 자산이면 피상속인의 취득일. acqDate 는 상속개시일, 취득가액은 상속 때 평가액 */
   inheritAcq?: string;
+  /** 증여받은 자산이면. acqDate 는 증여일, cost 는 증여 때 평가액 */
+  gift?: Gift;
+  /** 상속·증여 취득가액을 무엇으로 넣었는지(안내용) */
+  valuation?: Valuation;
   /** 같은 해 다른 양도에서 이미 쓴 기본공제 */
   basicUsed: number;
   /** 5년 안에 신축·증축한 건물이 있으면 */
@@ -97,6 +107,22 @@ export interface LtcgInput {
     /** 2020.1.1. 전에 매매계약을 하고 계약금을 받았는지 */
     contractBefore2020?: boolean;
   };
+}
+
+export type Valuation = "filed" | "std" | "appraisal" | "sale" | "similar" | "taken";
+export interface Gift {
+  /** 준 사람: 배우자, 직계존비속, 그 밖 */
+  from: "spouse" | "lineal" | "other";
+  /** 준 사람이 양도 전에 사망 */
+  dead: boolean;
+  /** 사업인정고시일 2년 전에 증여받아 협의매수·수용됨(제97조의2②1호) */
+  taken: boolean;
+  /** 준 사람의 취득일·취득가액·자본적지출액(자산 전체 금액) */
+  acqDate: string;
+  cost: Cost;
+  capex: number;
+  /** 이 자산에 대해 내가 낸(낼) 증여세 산출세액 */
+  tax: number;
 }
 
 export interface RateCandidate {
@@ -118,6 +144,10 @@ export interface LtcgResult {
   otherExpense: number;
   /** 제97조②2호 단서로 자본적지출액 + 양도비만 필요경비로 했는지 */
   usedActualExpense: boolean;
+  /** 이월과세로 필요경비에 넣은 증여세 상당액 */
+  giftTax: number;
+  /** 배우자·직계존비속 증여로 이월과세를 비교했으면 두 산출세액과 고른 쪽 */
+  carry: { applied: boolean; withCarry: number; without: number } | null;
   gain: number;
   ltdName: string;
   /** 공제율의 근거 기간: "보유 10년"·"거주 5년" */
@@ -226,12 +256,60 @@ export function validateLtcg(i: LtcgInput): string[] {
     else if (validDate(i.acqDate) && i.inheritAcq > i.acqDate) e.push("돌아가신 분의 취득일이 상속개시일보다 늦어요.");
     if (i.cost.kind !== "actual") e.push("상속받은 자산은 상속 때 평가한 금액을 취득가액으로 넣어 주세요.");
   }
+  if (i.gift && giftCarry(i.gift, i.acqDate, i.saleDate, isExemptKind(i)).carry) {
+    const g = i.gift;
+    if (!validDate(g.acqDate)) e.push("증여한 분의 취득일을 넣어 주세요.");
+    else if (g.acqDate < DEEMED_ACQ) e.push("증여한 분이 1985.1.1. 전에 취득한 자산은 아직 계산하지 않아요.");
+    else if (validDate(i.acqDate) && g.acqDate > i.acqDate) e.push("증여한 분의 취득일이 증여일보다 늦어요.");
+    if (g.cost.kind === "converted") {
+      amount(g.cost.stdAcq, "증여한 분의 취득 당시 기준시가", 1);
+      amount(g.cost.stdSale, "양도 당시 기준시가", 1);
+    } else amount(g.cost.amount, "증여한 분의 취득가액");
+    amount(g.capex, "증여한 분의 자본적지출액");
+    amount(g.tax, "증여세");
+  }
+  if (i.gift && i.cost.kind !== "actual") e.push("증여받은 자산은 증여 때 평가한 금액을 취득가액으로 넣어 주세요.");
   if (i.newBuilding) {
     amount(i.newBuilding.value, "건물분 가액");
     if (!validDate(i.newBuilding.date)) e.push("신축·증축일을 넣어 주세요.");
     else if (validDate(i.saleDate) && i.newBuilding.date > i.saleDate) e.push("신축·증축일이 양도일보다 늦어요.");
   }
   return e;
+}
+
+/** 비과세 요건을 갖춘 1세대 1주택(고가주택 포함). 미등기는 비과세가 없다(제91조①) */
+const isExemptKind = (i: Pick<LtcgInput, "asset" | "oneHouse" | "unregistered">) => i.asset === "house" && Boolean(i.oneHouse) && !i.unregistered;
+
+/** 이월과세 기간(년). 2022.12.31.까지 증여받은 것은 5년(법률 제19196호 부칙 제18조) */
+export const carryYears = (giftDate: string) => (giftDate < "2023-01-01" ? 5 : 10);
+
+/**
+ * 상속·증여 재산을 시가로 평가하는 기간(상증법 시행령 제49조①): 상속은 전후 6개월, 증여는 전 6개월~후 3개월.
+ * 2019.2.11.까지 증여는 전후 3개월(대통령령 제29533호 개정 전). 2018.4.1. 시행본부터 확인해, 그 전 날짜면 null
+ */
+export function valuationPeriod(kind: "inherit" | "gift", date: string): { from: string; to: string } | null {
+  if (!validDate(date) || date < "2018-04-01") return null;
+  const old = kind === "gift" && date < "2019-02-12";
+  return { from: addMonths(date, old ? -3 : -6), to: addMonths(date, kind === "gift" ? 3 : 6) };
+}
+function addMonths(date: string, n: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m + n, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+/** 이월과세(제97조의2①)를 비교해야 하는 증여인지와 아니면 그 까닭. 세액 비교(②3호)는 calcLtcg 가 한다 */
+export function giftCarry(g: Pick<Gift, "from" | "dead" | "taken">, giftDate: string, saleDate: string, oneHouse: boolean): { carry: boolean; why: string } {
+  if (g.from === "other") return { carry: false, why: "배우자·직계존비속의 증여가 아님" };
+  if (!validDate(giftDate) || !validDate(saleDate)) return { carry: true, why: "" };
+  const n = carryYears(giftDate);
+  const end = sameDayAfter(giftDate, n);
+  if (saleDate > (end.date ?? end.monthEnd)) return { carry: false, why: `증여받고 ${n}년이 지남` };
+  if (g.dead && g.from === "spouse") return { carry: false, why: "증여한 배우자와 사별함" };
+  if (g.dead && saleDate >= "2026-01-01") return { carry: false, why: "증여한 직계존비속이 양도 전에 사망함" };
+  if (g.taken) return { carry: false, why: "사업인정고시 2년 전에 증여받아 수용됨" };
+  if (oneHouse) return { carry: false, why: "1세대 1주택 양도" };
+  return { carry: true, why: "" };
 }
 
 /** 제114조의2 가산세 대상 여부와 경계일 안내 */
@@ -255,6 +333,48 @@ function newBuildingPenalty(i: LtcgInput): { applies: boolean; caution?: string 
 export function calcLtcg(i: LtcgInput): LtcgResult {
   const errors = validateLtcg(i);
   if (errors.length) throw new Error(errors.join(" "));
+  const extra = valuationCautions(i);
+  const g = i.gift;
+  const plain = calcOne(i);
+  if (!g) return { ...plain, cautions: [...extra, ...plain.cautions] };
+  const n = carryYears(i.acqDate);
+  const c = giftCarry(g, i.acqDate, i.saleDate, isExemptKind(i));
+  if (!c.carry) {
+    const near = c.why.endsWith("지남");
+    if (!near && !plain.exempt) plain.steps.unshift(`이월과세 적용 안 함: ${c.why}${g.from === "other" ? "" : ` (소득세법 제97조의2 제${g.dead ? 1 : 2}항)`}`);
+    // 그 밖의 특수관계인, 이월과세를 받지 않는 배우자·직계존비속은 부당행위계산 대상이 될 수 있다. 기간 경과규정도 같다(제19196호 부칙 제18조)
+    const end = sameDayAfter(i.acqDate, n);
+    if (!near && i.saleDate <= (end.date ?? end.monthEnd)) extra.push(`특수관계인에게 증여받고 ${n}년 안에 팔아, 증여한 분이 직접 판 것으로 보고 과세될 수 있어요. 판 돈이 실제로 내 것이면 제외돼요(소득세법 제101조 제2항).`);
+    return { ...plain, cautions: [...extra, ...plain.cautions] };
+  }
+  // 제95조④·제104조②2호: 보유기간은 증여자의 취득일부터
+  const capex = i.capex + (i.saleDate >= "2024-01-01" ? g.capex : 0);
+  const moved = calcOne({ ...i, acqDate: g.acqDate, cost: g.cost, capex }, g.tax);
+  const applied = moved.tax >= plain.tax;
+  const pick = applied ? moved : plain;
+  pick.steps.unshift(
+    `이월과세 비교: 증여한 분의 취득가액으로 계산한 산출세액 ${won(moved.tax)}, 증여 때 평가액으로 계산한 산출세액 ${won(plain.tax)}. ${applied ? "이월과세를 적용" : "이월과세 세액이 더 적어 적용하지 않음"} (소득세법 제97조의2 제1항·제2항 제3호)`,
+  );
+  if (g.capex > 0 && i.saleDate < "2024-01-01") extra.push("증여한 분이 쓴 자본적지출액은 2024.1.1. 이후 양도분부터 필요경비에 들어가요. 넣은 금액은 빼고 계산했어요.");
+  if (applied && i.asset === "house" && i.saleDate >= RESIDENCE_FROM && (i.residences ?? []).some((x) => x.from < i.acqDate))
+    extra.push("증여받기 전에 산 기간도 증여한 분의 보유기간 안이면 거주기간에 넣었어요. 개정 시행령이 공포되면 결과가 바뀔 수 있어요.");
+  return { ...pick, carry: { applied, withCarry: moved.tax, without: plain.tax }, cautions: [...extra, ...pick.cautions] };
+}
+
+/** 상속·증여 취득가액으로 고른 가격에 따른 안내 */
+function valuationCautions(i: LtcgInput): string[] {
+  if (!i.valuation || i.valuation === "filed" || (isExemptKind(i) && i.salePrice <= highPriceThresholdOn(i.saleDate)!)) return [];
+  const when = i.gift ? "증여" : "상속";
+  const out: string[] = [];
+  if (i.saleDate >= "2020-02-11") out.push(`${when}세를 결정받은 가액이 있으면 그 가액을 써요(소득세법 시행령 제163조 제9항).`);
+  if (i.valuation === "std") out.push(`공시가격은 시가를 알기 어려울 때 써요. 임대했거나 담보·전세권이 있던 재산은 임대료 환산액·채권액과 비교해 큰 금액이에요(상증법 제60조·제61조·제66조).`);
+  if (i.valuation === "appraisal")
+    out.push("평가기간이 지나 소급해 감정한 가액은 다툼이 있을 수 있어요. 대법원 2022두67357(2026.8.12.)은 상속세 0원 결정 사안에서 인정했고, 조심 2025인1629(2025.11.25.)는 인정하지 않았어요.");
+  return out;
+}
+
+/** 자산 1건을 한 가지 취득가액으로 계산. giftTax 는 이월과세로 계산할 때의 증여세 */
+function calcOne(i: LtcgInput, giftTaxPaid = 0): LtcgResult {
   const steps: string[] = [];
   const cautions: string[] = [];
   const mine = (n: number) => mulDiv(n, i.share.num, i.share.den);
@@ -290,8 +410,11 @@ export function calcLtcg(i: LtcgInput): LtcgResult {
       cautions.push("실지거래가액이 아닌 취득가액에는 개산공제만 더해요. 넣은 자본적지출액과 양도비는 필요경비에 들어가지 않았어요.");
     }
   }
-  const gain = sale - acquisition - otherExpense;
-  steps.push(`양도차익 = ${won(sale)} − ${won(acquisition)} − ${won(otherExpense)} = ${won(gain)} (소득세법 제95조 제1항·제97조)`);
+  // 증여세 상당액은 다른 필요경비를 뺀 잔액까지만(시행령 제163조의2②)
+  const giftTax = Math.min(giftTaxPaid, Math.max(0, sale - acquisition - otherExpense));
+  if (giftTaxPaid > giftTax) steps.push(`증여세 ${won(giftTaxPaid)} 가운데 필요경비를 뺀 잔액 ${won(giftTax)}까지만 뺌 (소득세법 시행령 제163조의2 제2항)`);
+  const gain = sale - acquisition - otherExpense - giftTax;
+  steps.push(`양도차익 = ${won(sale)} − ${won(acquisition)} − ${won(otherExpense)}${giftTax ? ` − 증여세 ${won(giftTax)}` : ""} = ${won(gain)} (소득세법 제95조 제1항·제97조)`);
 
   // 1세대 1주택: 기준금액 이하는 비과세, 넘으면 넘는 비율만 과세. 미등기는 비과세 없음(제91조①)
   const isHouse = i.asset === "house";
@@ -416,7 +539,7 @@ export function calcLtcg(i: LtcgInput): LtcgResult {
         : "건물과 딸린 토지의 취득일이 같다고 보고 계산했어요. 다르면 보유기간과 공제가 달라져요.",
   );
   return {
-    holdYears: years, liveYears, exempt, high: highGain === null ? null : { limit, gain: highGain }, sale, acquisition, otherExpense, usedActualExpense, gain, ltdName, ltdBasis, ltdRate, ltd, ltdCapped, income, basic, taxBase,
+    holdYears: years, liveYears, exempt, high: highGain === null ? null : { limit, gain: highGain }, sale, acquisition, otherExpense, usedActualExpense, giftTax, carry: null, gain, ltdName, ltdBasis, ltdRate, ltd, ltdCapped, income, basic, taxBase,
     candidates: all.map((x) => ({ label: x.label, tax: Number(x.value / BigInt(100)) })),
     rateLabel: best.label, tax, penalty, localTax, localPenalty, total: tax + penalty + localTax + localPenalty, steps, cautions,
   };

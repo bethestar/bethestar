@@ -6,18 +6,22 @@
  * 누르지 않은 항목은 넣어 둔 값이 있어도 계산에 넣지 않는다.
  */
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { man } from "@/lib/calc/capitalGains";
 import { readyCalculators } from "@/lib/menuData";
-import { highPriceThresholdOn, ltdTable2ResidenceYearsOn } from "@/data/tax-tables/residenceExemption";
-import { calcLtcg, RESIDENCE_FROM, validateLtcg, type AssetKind, type Cost, type LtcgInput, type LtcgResult } from "@/lib/calc/ltcg";
+import { highPriceThresholdOn, ltdTable2ResidenceYearsOn, residenceRequirement } from "@/data/tax-tables/residenceExemption";
+import { calcLtcg, giftCarry, RESIDENCE_FROM, validateLtcg, valuationPeriod, type AssetKind, type Cost, type Gift, type LtcgInput, type LtcgResult, type Valuation } from "@/lib/calc/ltcg";
+import { adjustmentArea, adjustmentAreaForResidence } from "@/lib/realty/regions";
+import type { StdPlace } from "@/lib/realty/stdAt";
+import { NO_STD, StdPriceField, stdValue, type StdEntry } from "./StdPriceField";
+import StdPriceFinder from "./StdPriceFinder";
 import { ResidenceFields, usedPeriods, type Period } from "./ResidenceFields";
-import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Segmented, signed, Steps, useSavedState, won } from "./CalcKit";
+import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Segmented, Select, signed, Steps, useSavedState, won } from "./CalcKit";
 
 /** 임대주택 유형 찾기 화면이 메뉴에 올라온 뒤에만 링크를 보인다(그 전에는 없는 주소) */
 const rentalTypeReady = readyCalculators.some((c) => c.id === "rental-type");
 
-type Extra = "related" | "inherit" | "expense" | "share" | "newBuilding" | "depreciation" | "basicUsed" | "unregistered";
+type Extra = "related" | "inherit" | "gift" | "expense" | "share" | "newBuilding" | "depreciation" | "basicUsed" | "unregistered";
 const INITIAL = {
   asset: "house" as AssetKind,
   /** 비과세 요건을 갖춘 1세대 1주택 */
@@ -30,9 +34,25 @@ const INITIAL = {
   substitute: "converted" as Exclude<Cost["kind"], "actual">,
   actual: null as number | null,
   estimated: null as number | null,
-  stdAcq: null as number | null,
-  stdSale: null as number | null,
-  on: { related: false, inherit: false, expense: false, share: false, newBuilding: false, depreciation: false, basicUsed: false, unregistered: false } as Record<Extra, boolean>,
+  /** 주소로 찾은 해마다의 기준시가 */
+  place: null as StdPlace | null,
+  stdAcq: NO_STD,
+  stdSale: NO_STD,
+  /** 상속·증여 취득가액: 고른 가격 종류와 종류마다 넣은 금액 */
+  valuation: "filed" as Valuation,
+  val: { filed: null, appraisal: null, sale: null, similar: null, taken: null } as Record<Exclude<Valuation, "std">, number | null>,
+  stdVal: NO_STD,
+  /** 증여 이월과세 */
+  giver: "lineal" as Gift["from"],
+  giverDead: false,
+  giftTaken: false,
+  giverAcq: "",
+  giverKnown: true,
+  giverActual: null as number | null,
+  giverStd: NO_STD,
+  giverCapex: null as number | null,
+  giftTax: null as number | null,
+  on: { related: false, inherit: false, gift: false, expense: false, share: false, newBuilding: false, depreciation: false, basicUsed: false, unregistered: false } as Record<Extra, boolean>,
   lived: false,
   resFrom: "",
   resTo: "",
@@ -58,8 +78,16 @@ const DECREE = "/tax/income-tax/enforcement-decree";
 const COMPARE = "/calculator/capital-gains-calc";
 const two = "grid grid-cols-[repeat(auto-fit,minmax(8.25rem,1fr))] gap-3";
 
-/** 상속은 상속 때 평가액이 취득가액이라 환산 등을 고르지 않는다(시행령 제163조⑨) */
-const known = (s: State) => s.known || s.on.inherit;
+const free = (s: State) => s.on.inherit || s.on.gift;
+/** 상속·증여는 그때 평가액이 취득가액이라 환산 등을 고르지 않는다(시행령 제163조⑨) */
+const known = (s: State) => s.known || free(s);
+/** 자산을 바꾸면 그 자산의 주소만 쓴다 */
+const placeOf = (s: State) => (s.place && { apt: "house", house: "house", commercial: "building", landOnly: "building", land: "land" }[s.place.kind] === s.asset ? s.place : null);
+/** 고른 종류의 상속·증여 취득가액 */
+const valueOf = (s: State) => (s.valuation === "std" ? stdValue(s.stdVal, placeOf(s), s.acq, false) : s.val[s.valuation]);
+const giftOf = (s: State) => ({ from: s.giver, dead: s.giverDead, taken: s.giftTaken });
+/** 증여한 분의 취득가액을 물어야 하는지(이월과세를 비교하는 증여) */
+const askGiver = (s: State) => s.on.gift && giftCarry(giftOf(s), s.acq, s.sale, isOne(s)).carry;
 const isOne = (s: State) => s.asset === "house" && s.oneHouse && !s.on.unregistered;
 /** 고가주택 기준금액(9억, 2021.12.8. 양도부터 12억). 양도일을 넣기 전에는 지금 기준 */
 const limitOf = (s: State) => highPriceThresholdOn(s.sale || "2026-12-22") ?? 0;
@@ -72,6 +100,43 @@ const askLive = (s: State) =>
 const longLiveEra = (s: State) => isOne(s) && s.sale >= "2027-01-01" && !exemptOf(s);
 
 /** 신축·증축 가산세 칸을 볼 필요가 있는지: 건물이 있고 감정가액·환산취득가액을 쓸 때만(소득세법 제114조의2) */
+const VALUATIONS: { value: Valuation; label: string }[] = [
+  { value: "filed", label: "신고·결정가액" },
+  { value: "std", label: "공시가격" },
+  { value: "appraisal", label: "감정가액" },
+  { value: "sale", label: "그 재산의 매매가" },
+  { value: "similar", label: "유사매매사례가액" },
+  { value: "taken", label: "수용·경매·공매가" },
+];
+const day = (d: string) => `${d.replaceAll("-", ".")}.`;
+function valuationHint(s: State): string {
+  const tax = s.on.gift ? "증여세" : "상속세";
+  if (s.valuation === "filed") return `${tax}를 신고하거나 결정받은 평가액. 있으면 이 금액을 쓰세요`;
+  if (s.valuation === "std") return `${s.on.gift ? "증여일" : "상속개시일"} 현재 공시가격`;
+  const p = valuationPeriod(s.on.gift ? "gift" : "inherit", s.acq);
+  const when = p ? `${day(p.from)}~${day(p.to)}` : "평가기간";
+  if (s.valuation === "appraisal") return `${when} 안에 감정한 2곳 이상의 평균. 기준시가 10억원 이하는 1곳도 됨`;
+  if (s.valuation === "sale") return `${when} 안에 이 재산을 사고판 계약 금액`;
+  if (s.valuation === "similar") return `${when} 안에 면적·위치·용도·기준시가가 비슷한 재산을 사고판 금액`;
+  return `${when} 안에 정해진 보상가·경매가·공매가`;
+}
+/** 주소로 아는 조정대상지역 참고 한 줄. 계산은 막지 않는다(사용자 결정 2026-12-23) */
+function regionNote(s: State): string {
+  const at = placeOf(s);
+  if (!at || s.asset !== "house" || !s.sale) return "";
+  if (!isOne(s)) {
+    const v = adjustmentArea(at.ldName, s.sale).verdict;
+    return v === "yes" ? "양도일 기준 조정대상지역. 다주택이면 중과 대상인지 확인하세요." : v === "check" ? "일부만 조정대상지역인 곳. 다주택이면 지정 여부를 확인하세요." : "";
+  }
+  if (!s.acq) return "";
+  const v = adjustmentAreaForResidence(at.ldName, s.acq).verdict;
+  if (v === "unknown") return "";
+  if (v === "check") return "취득 당시 일부만 조정대상지역이던 곳. 2년 거주 요건이 있는지 확인하세요.";
+  const need = residenceRequirement({ saleDate: s.sale, acqDate: s.acq, adjustedAtAcq: v === "yes" });
+  if (!need) return "";
+  return need.required ? `취득 당시 조정대상지역, 2년 거주 요건 있음.${free(s) ? "" : " 지정 전에 계약한 무주택 세대는 없음."}` : `2년 거주 요건 없음. ${need.reason}`;
+}
+
 const penaltyPossible = (s: State) => s.asset !== "land" && !known(s) && s.substitute !== "comparable";
 
 function read(s: State): { missing: string[]; input: LtcgInput } {
@@ -83,15 +148,25 @@ function read(s: State): { missing: string[]; input: LtcgInput } {
   if (!s.acq) missing.push("취득일");
   if (!s.sale) missing.push("양도일");
   const salePrice = need(s.price || null, "양도가액");
+  const at = placeOf(s);
+  const stdAcq = () => need(stdValue(s.stdAcq, at, s.acq) || null, "취득 때 기준시가");
+  const stdSale = () => need(stdValue(s.stdSale, at, s.sale) || null, "양도 때 기준시가");
   let cost: Cost;
   if (exemptOf(s)) cost = { kind: "actual", amount: 0 };
-  else if (known(s)) cost = { kind: "actual", amount: need(s.actual, "취득가액") };
-  else if (s.substitute === "converted") cost = { kind: "converted", stdAcq: need(s.stdAcq || null, "취득 때 기준시가"), stdSale: need(s.stdSale || null, "양도 때 기준시가") };
-  else cost = { kind: s.substitute, amount: need(s.estimated, s.substitute === "appraisal" ? "감정가액" : "매매사례가액"), stdAcq: need(s.stdAcq || null, "취득 때 기준시가") };
+  else if (known(s)) cost = { kind: "actual", amount: need(free(s) ? valueOf(s) : s.actual, "취득가액") };
+  else if (s.substitute === "converted") cost = { kind: "converted", stdAcq: stdAcq(), stdSale: stdSale() };
+  else cost = { kind: s.substitute, amount: need(s.estimated, s.substitute === "appraisal" ? "감정가액" : "매매사례가액"), stdAcq: stdAcq() };
   const live = askLive(s) && s.lived;
   if (live && !s.resFrom) missing.push("거주 시작일");
   const inherit = s.on.inherit && !exemptOf(s);
   if (inherit && !s.inheritAcq) missing.push("돌아가신 분의 취득일");
+  const giver = askGiver(s) && !exemptOf(s);
+  if (giver && !s.giverAcq) missing.push("증여한 분의 취득일");
+  const giverCost: Cost = !giver
+    ? { kind: "actual", amount: 0 }
+    : s.giverKnown
+      ? { kind: "actual", amount: need(s.giverActual, "증여한 분의 취득가액") }
+      : { kind: "converted", stdAcq: need(stdValue(s.giverStd, at, s.giverAcq) || null, "증여한 분의 취득 때 기준시가"), stdSale: stdSale() };
   const nb = s.on.newBuilding && penaltyPossible(s) && !exemptOf(s);
   if (nb && !s.nbDate) missing.push(s.nbKind === "new" ? "신축 건물 취득일" : "증축일");
   const nbValue = nb ? need(s.nbValue, s.nbKind === "new" ? "건물분 가액" : "증축분 가액") : 0;
@@ -113,6 +188,8 @@ function read(s: State): { missing: string[]; input: LtcgInput } {
       spouseCo: s.on.share && s.spouseCo && longLiveEra(s),
       relatedBuyer: s.on.related && longLiveEra(s),
       ...(inherit && { inheritAcq: s.inheritAcq }),
+      ...(s.on.gift && !exemptOf(s) && { gift: { ...giftOf(s), acqDate: s.giverAcq, cost: giverCost, capex: s.giverCapex ?? 0, tax: s.giftTax ?? 0 } }),
+      ...(free(s) && !exemptOf(s) && { valuation: s.valuation }),
       basicUsed: s.on.basicUsed ? (s.basicUsed ?? 0) : 0,
       ...(nb && { newBuilding: { kind: s.nbKind, date: s.nbDate, value: nbValue, over85: s.nbOver85, contractBefore2020: s.nbOldContract } }),
     },
@@ -123,13 +200,15 @@ function read(s: State): { missing: string[]; input: LtcgInput } {
 const minus = (n: number) => (n ? -n : 0);
 type Row = { label: string; sub?: string; value: number; strong?: boolean };
 function rowsOf(r: LtcgResult, i: LtcgInput): Row[] {
-  const basis = { actual: "", converted: "환산", appraisal: "감정가액", comparable: "매매사례가액" }[i.cost.kind];
+  const cost = r.carry?.applied && i.gift ? i.gift.cost : i.cost;
+  const basis = { actual: "", converted: "환산", appraisal: "감정가액", comparable: "매매사례가액" }[cost.kind];
   if (r.exempt) return [{ label: "양도가액", sub: `${man(highPriceThresholdOn(i.saleDate)!)} 이하`, value: i.salePrice }];
-  const lump = i.cost.kind !== "actual" && !r.usedActualExpense;
+  const lump = cost.kind !== "actual" && !r.usedActualExpense;
   return [
     { label: "양도가액", sub: i.share.num !== i.share.den ? `지분 ${i.share.num}/${i.share.den}` : "", value: r.sale },
-    { label: "취득가액", sub: r.usedActualExpense ? "실제 경비가 더 커서 뺌" : basis, value: minus(r.acquisition) },
+    { label: "취득가액", sub: r.usedActualExpense ? "실제 경비가 더 커서 뺌" : [r.carry?.applied && "증여한 분", basis].filter(Boolean).join(" · "), value: minus(r.acquisition) },
     { label: lump ? "개산공제" : "필요경비", sub: lump ? `기준시가 ${i.unregistered ? "0.3" : "3"}%` : "", value: minus(r.otherExpense) },
+    ...(r.giftTax ? [{ label: "증여세", sub: "이월과세 필요경비", value: minus(r.giftTax) }] : []),
     { label: "양도차익", value: r.gain, strong: true },
     ...(r.high ? [{ label: "과세 양도차익", sub: `${man(r.high.limit)} 초과분`, value: r.high.gain, strong: true }] : []),
     { label: r.ltdName, sub: i.unregistered ? "미등기는 없음" : `${r.ltdBasis} · ${r.ltdRate}%${r.ltdCapped === null ? "" : ` · 한도 ${man(r.ltdCapped)}`}`, value: minus(r.ltd) },
@@ -142,7 +221,7 @@ function rowsOf(r: LtcgResult, i: LtcgInput): Row[] {
 }
 
 export default function LtcgCalc() {
-  const [s, set, reset] = useSavedState("semuin-calc-ltcg-v1", INITIAL);
+  const [s, set, reset] = useSavedState("semuin-calc-ltcg-v2", INITIAL);
   const { missing, input } = useMemo(() => read(s), [s]);
   // 빈칸이 남아 있으면 금액 오류 대신 날짜 오류만 먼저 알린다
   const errors = useMemo(() => {
@@ -151,8 +230,25 @@ export default function LtcgCalc() {
   }, [input, missing]);
   const r = useMemo(() => (missing.length || errors.length ? null : calcLtcg(input)), [input, missing, errors]);
   const rows = r ? rowsOf(r, input) : [];
-  const flip = (k: Extra) => set({ on: { ...s.on, [k]: !s.on[k] } });
-  const money = (k: "price" | "actual" | "estimated" | "stdAcq" | "stdSale" | "capex" | "selling" | "nbValue" | "depreciation" | "basicUsed", label: string, hint?: string) => (
+  const [finding, setFinding] = useState(false);
+  const at = placeOf(s);
+  const region = regionNote(s);
+  // 상속·증여는 하나만. 주소를 찾아 뒀고 신고·결정가액을 안 넣었으면 공시가격부터 보인다
+  const toStd = (place: StdPlace | null) => place && s.valuation === "filed" && s.val.filed === null && { valuation: "std" as const };
+  const flip = (k: Extra) =>
+    set({
+      on: { ...s.on, ...(k === "inherit" && { gift: false }), ...(k === "gift" && { inherit: false }), [k]: !s.on[k] },
+      ...((k === "inherit" || k === "gift") && !s.on[k] && toStd(at)),
+    });
+  // 다른 집을 찾으면 앞 집에 맞춰 넣은 기준시가를 지운다
+  const setPlace = (place: StdPlace | null) => {
+    setFinding(false);
+    set({ place, stdAcq: NO_STD, stdSale: NO_STD, stdVal: NO_STD, giverStd: NO_STD, ...(free(s) && toStd(place)) });
+  };
+  const std = (k: "stdAcq" | "stdSale" | "stdVal" | "giverStd", label: string, date: string) => (
+    <StdPriceField label={label} value={s[k]} onChange={(v: StdEntry) => set({ [k]: v })} place={at} date={date} purchase={k !== "stdVal"} />
+  );
+  const money = (k: "price" | "actual" | "estimated" | "giverActual" | "giverCapex" | "giftTax" | "capex" | "selling" | "nbValue" | "depreciation" | "basicUsed", label: string, hint?: string) => (
     <Field label={label} hint={hint}>
       <MoneyInput ariaLabel={label} value={s[k]} onChange={(v) => set({ [k]: v })} />
     </Field>
@@ -167,6 +263,7 @@ export default function LtcgCalc() {
           ["취득일", s.acq].join("\t"),
           ["양도일", s.sale].join("\t"),
           ...rows.map((x) => [x.label, x.value, x.sub ?? ""].join("\t")),
+          ...(r.carry ? [["이월과세", r.carry.applied ? "적용" : "적용 안 함"].join("\t")] : []),
           ["합계", r.exempt ? "비과세" : r.total].join("\t"),
           ...r.cautions,
         ].join("\n")
@@ -198,18 +295,39 @@ export default function LtcgCalc() {
                 ]}
               />
               <p className="mt-1 text-xs leading-relaxed text-gray-400">
-                {s.oneHouse ? `2년 보유 등 비과세 요건을 갖춘 주택, ${man(limitOf(s))}까지 비과세` : "비과세가 안 되는 주택"}
+                {s.oneHouse ? `비과세 요건을 갖춘 주택(일시적 2주택 포함), ${man(limitOf(s))}까지 비과세` : "비과세가 안 되는 주택"}
               </p>
+              {s.oneHouse && s.sale >= "2026-10-01" && (
+                <p className="mt-1 text-xs leading-relaxed text-gray-400">
+                  일시적 2주택은 새 집을 산 날부터 3년 안에 팔아야 함. 두 집 다 조정대상지역이면 2년(새 집을 2026.8.3.까지 샀거나 계약했으면 3년).
+                </p>
+              )}
             </div>
           )}
           <div className={two}>
-            <Field label={s.on.inherit ? "상속개시일" : "취득일"}>
+            <Field label={s.on.inherit ? "상속개시일" : s.on.gift ? "증여일" : "취득일"}>
               <DateInput ariaLabel="취득일" value={s.acq} onChange={(v) => set({ acq: v })} />
             </Field>
             <Field label="양도일">
               <DateInput ariaLabel="양도일" value={s.sale} onChange={(v) => set({ sale: v })} />
             </Field>
           </div>
+          {at && !finding ? (
+            <div className="rounded-xl bg-gray-50 px-3 py-2.5 text-[13px] leading-relaxed text-gray-700">
+              <p>
+                {at.label}{" "}
+                <button type="button" onClick={() => setFinding(true)} className="font-medium text-brand-700 hover:underline print:hidden">바꾸기</button>{" "}
+                <button type="button" onClick={() => setPlace(null)} className="font-medium text-gray-500 hover:underline print:hidden">지우기</button>
+              </p>
+              {region && <p className="mt-0.5 text-xs text-gray-500">{region}</p>}
+            </div>
+          ) : finding ? (
+            <StdPriceFinder key={s.asset} asset={s.asset} onFound={setPlace} />
+          ) : (
+            <button type="button" onClick={() => setFinding(true)} className="min-h-11 w-full rounded-xl border border-dashed border-gray-300 px-3 text-sm text-gray-600 hover:border-gray-400 hover:text-gray-900 print:hidden">
+              주소로 {s.asset === "house" ? "공시가격·조정대상지역" : "기준시가"} 찾기
+            </button>
+          )}
           {money("price", "양도가액", s.on.share ? "지분을 나누기 전 전체 금액" : undefined)}
           {askLive(s) && (
             <div className="space-y-3">
@@ -224,16 +342,16 @@ export default function LtcgCalc() {
           <p className="text-xs leading-relaxed text-gray-400">
             파는 시기를 고르는 중이면{" "}
             <Link href={COMPARE} className="font-medium text-brand-700 hover:underline">
-              양도 시점 비교
+              양도소득세 시점별 비교계산기
             </Link>
             를 쓰세요.
           </p>
         </div>
       </Card>
 
-      {!exemptOf(s) && <Card title="2. 얼마에 샀나요">
+      {!exemptOf(s) && <Card title={free(s) ? "2. 얼마로 평가했나요" : "2. 얼마에 샀나요"}>
         <div className="space-y-3">
-          {!s.on.inherit && (
+          {!free(s) && (
             <Segmented
               ariaLabel="산 금액"
               value={s.known ? "known" : "unknown"}
@@ -244,8 +362,22 @@ export default function LtcgCalc() {
               ]}
             />
           )}
-          {s.on.inherit ? (
-            money("actual", "취득가액", "상속세를 신고하거나 결정받은 평가액")
+          {free(s) ? (
+            <>
+              <Field label={s.on.gift ? "증여 때 가액" : "상속 때 가액"} hint={valuationHint(s)}>
+                <span className="relative block">
+                  <Select ariaLabel="평가 방법" value={s.valuation} onChange={(v) => set({ valuation: v })} options={VALUATIONS} />
+                  <span aria-hidden className="pointer-events-none absolute right-3 top-2 text-gray-400">⌄</span>
+                </span>
+              </Field>
+              {s.valuation === "std" ? (
+                <div className="grid gap-3">{std("stdVal", s.on.gift ? "증여 때 공시가격" : "상속 때 공시가격", s.acq)}</div>
+              ) : (
+                <Field label="취득가액">
+                  <MoneyInput ariaLabel="취득가액" value={s.val[s.valuation]} onChange={(v) => set({ val: { ...s.val, [s.valuation]: v } })} />
+                </Field>
+              )}
+            </>
           ) : s.known ? (
             money("actual", "취득가액", "산 금액에 취득세·법무사 비용 등을 더한 금액")
           ) : (
@@ -265,8 +397,8 @@ export default function LtcgCalc() {
               </div>
               <div className={two}>
                 {s.substitute !== "converted" && money("estimated", s.substitute === "appraisal" ? "감정가액" : "매매사례가액")}
-                {money("stdAcq", "취득 때 기준시가")}
-                {s.substitute === "converted" && money("stdSale", "양도 때 기준시가")}
+                {std("stdAcq", "취득 때 기준시가", s.acq)}
+                {s.substitute === "converted" && std("stdSale", "양도 때 기준시가", s.sale)}
               </div>
             </>
           )}
@@ -279,6 +411,7 @@ export default function LtcgCalc() {
           {!exemptOf(s) && (
             <>
               <Chip on={s.on.inherit} onClick={() => flip("inherit")}>상속받음</Chip>
+              <Chip on={s.on.gift} onClick={() => flip("gift")}>증여받음</Chip>
               <Chip on={s.on.expense} onClick={() => flip("expense")}>수리비·중개수수료</Chip>
               <Chip on={s.on.share} onClick={() => flip("share")}>공동소유</Chip>
               {askPenalty && <Chip on={s.on.newBuilding} onClick={() => flip("newBuilding")}>5년 안에 신축·증축</Chip>}
@@ -301,6 +434,59 @@ export default function LtcgCalc() {
             <Field label="돌아가신 분의 취득일" hint="2년 안에 팔 때 세율은 이 날부터 세요">
               <DateInput ariaLabel="돌아가신 분의 취득일" value={s.inheritAcq} onChange={(v) => set({ inheritAcq: v })} />
             </Field>
+          )}
+          {s.on.gift && (
+            <div className="space-y-3">
+              <Segmented
+                ariaLabel="증여한 분"
+                value={s.giver}
+                onChange={(v) => set({ giver: v })}
+                options={[
+                  { value: "lineal", label: "부모·자녀 등" },
+                  { value: "spouse", label: "배우자" },
+                  { value: "other", label: "그 밖" },
+                ]}
+              />
+              {s.giver !== "other" && (
+                <div className="flex flex-wrap gap-2">
+                  {(s.giver === "spouse" || s.sale >= "2026-01-01") && <Chip on={s.giverDead} onClick={() => set({ giverDead: !s.giverDead })}>팔기 전 사망</Chip>}
+                  <Chip on={s.giftTaken} onClick={() => set({ giftTaken: !s.giftTaken })}>사업인정고시 2년 전 증여, 수용됨</Chip>
+                </div>
+              )}
+              {askGiver(s) ? (
+                <>
+                  <p className="text-xs leading-relaxed text-gray-400">증여한 분의 취득가액으로 다시 계산해 세금이 더 많은 쪽을 적용해요(이월과세).</p>
+                  <Field label="증여한 분의 취득일">
+                    <DateInput ariaLabel="증여한 분의 취득일" value={s.giverAcq} onChange={(v) => set({ giverAcq: v })} />
+                  </Field>
+                  <Segmented
+                    ariaLabel="증여한 분이 산 금액"
+                    value={s.giverKnown ? "known" : "unknown"}
+                    onChange={(v) => set({ giverKnown: v === "known" })}
+                    options={[
+                      { value: "known", label: "산 금액을 알아요" },
+                      { value: "unknown", label: "몰라요(환산)" },
+                    ]}
+                  />
+                  <div className={two}>
+                    {s.giverKnown ? (
+                      money("giverActual", "증여한 분의 취득가액")
+                    ) : (
+                      <>
+                        {std("giverStd", "증여한 분 취득 때 기준시가", s.giverAcq)}
+                        {std("stdSale", "양도 때 기준시가", s.sale)}
+                      </>
+                    )}
+                  </div>
+                  <div className={two}>
+                    {money("giftTax", "증여세 산출세액", "이 자산 몫, 공제 전 금액")}
+                    {s.sale >= "2024-01-01" && money("giverCapex", "증여한 분의 큰 수리비", "자본적지출액")}
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs leading-relaxed text-gray-400">이월과세 없음: {giftCarry(giftOf(s), s.acq, s.sale, isOne(s)).why}</p>
+              )}
+            </div>
           )}
           {s.on.expense && (
             <div className={two}>
@@ -377,6 +563,11 @@ export default function LtcgCalc() {
                 </div>
               ))}
             </dl>
+            {r.carry && (
+              <p data-carry className="mt-3 text-[13px] leading-relaxed text-gray-600">
+                {r.carry.applied ? "이월과세를 적용했어요." : "이월과세로 계산하면 세금이 더 적어 적용하지 않아요."} 양도소득세는 이월과세 {won(r.carry.withCarry)}원, 증여 때 가액 {won(r.carry.without)}원이에요.
+              </p>
+            )}
           </>
         ) : (
           <>
@@ -420,6 +611,11 @@ export default function LtcgCalc() {
           { text: "세율(기본·단기 보유·미등기), 상속 자산의 보유기간 — 같은 법 제104조", href: `${LAW}#a104` },
           { text: "신축·증축 건물 가산세 — 같은 법 제114조의2", href: `${LAW}#a114-2` },
           { text: "개산공제, 상속 자산의 취득가액 — 같은 법 시행령 제163조 제6·9항", href: `${DECREE}#a163` },
+          { text: "증여 이월과세 — 소득세법 제97조의2, 증여세 상당액 — 같은 법 시행령 제163조의2", href: `${LAW}#a97-2` },
+          { text: "증여 뒤 양도의 부당행위계산 — 같은 법 제101조 제2항", href: `${LAW}#a101` },
+          { text: "취득·양도 때 기준시가(공시 전 취득 포함) — 같은 법 시행령 제164조", href: `${DECREE}#a164` },
+          { text: "상속·증여 재산의 평가기간·감정가액·유사매매사례 — 상속세 및 증여세법 시행령 제49조", href: "/tax/inheritance-gift-tax/enforcement-decree#a49" },
+          { text: "소급감정가액을 인정한 판결 — 대법원 2022두67357(2026.8.12.)" },
           { text: "환산취득가액 — 같은 영 제176조의2 제2항", href: `${DECREE}#a176-2` },
           { text: "지방소득세 세율·가산세 — 지방세법 제103조의3, 제103조의9" },
           { text: "보유기간은 취득일을 첫날로 넣어 계산 — 재산46014-205(2002.12.18.)", href: "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=010000000000017528" },
@@ -429,8 +625,10 @@ export default function LtcgCalc() {
         notes={[
           "세율과 공제율은 양도일에 시행 중이던 규정으로 계산합니다. 조문 링크는 따로 적은 것 말고는 현행 조문입니다.",
           "1세대 1주택은 비과세 요건을 갖춘 것으로 보고 계산하며, 요건은 판정하지 않습니다. 상가가 섞인 겸용주택과 한도를 넘는 딸린 토지는 나눠 계산하지 않습니다.",
-          "계산하지 않는 것: 다주택 중과, 비사업용 토지, 분양권·입주권, 증여 이월과세, 임대주택·어린이집·재건축 공사기간의 거주기간 특례, 주택을 상가 등으로 바꾼 건물, 감면, 같은 해 여러 건 합산, 1985년 전에 취득한 자산.",
-          "기준시가가 고시되기 전에 상속받은 자산은 취득가액을 따로 비교합니다(시행령 제163조 제9항 단서). 비교한 금액을 넣어 주세요.",
+          "계산하지 않는 것: 다주택 중과, 비사업용 토지, 분양권·입주권, 부담부증여, 증여의 부당행위계산, 임대주택·어린이집·재건축 공사기간의 거주기간 특례, 주택을 상가 등으로 바꾼 건물, 감면, 같은 해 여러 건 합산, 1985년 전에 취득한 자산.",
+          "공시가격은 국토교통부(브이월드)와 국세청 자료이며 면적은 현재 토지대장 기준입니다. 분할·합병된 토지, 이의신청으로 조정된 가격은 다를 수 있습니다.",
+          "증여한 분이 신축·증축한 지 5년 안에 판 건물을 환산할 때의 가산세(소득세법 제114조의2)는 계산하지 않습니다.",
+          "기준시가가 고시되기 전에 상속·증여받은 자산은 취득가액을 따로 비교합니다(시행령 제163조 제9항 단서). 비교한 금액을 넣어 주세요.",
           "세액은 원 미만을 버린 산출세액입니다.",
         ]}
       />

@@ -1,6 +1,6 @@
 "use client";
 
-/** 거주기간 여러 번 넣기. 양도소득세 계산기와 양도 시점 비교가 같이 쓴다 */
+/** 거주기간 여러 번 넣기. 양도소득세 계산기와 양도소득세 시점별 비교계산기가 같이 쓴다 */
 import { residenceOf, ymdText, type ResPeriod } from "@/lib/calc/capitalGains";
 import { DateInput, Field } from "./CalcKit";
 
