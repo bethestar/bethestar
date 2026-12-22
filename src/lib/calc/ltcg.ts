@@ -438,7 +438,7 @@ function calcOne(i: LtcgInput, giftTaxPaid = 0): LtcgResult {
   const liveYears = res && res.years;
   if (res && res.spans.length > 1) {
     steps.push(`거주기간 합계 = ${res.spans.map(ymdText).join(" + ")} = ${ymdText(res)}`);
-    if (res.altYears !== null) cautions.push(`나눠 산 기간을 연·월·일로 더하면 ${res.years}년, 총일수를 365로 나누면 ${res.altYears}년이에요. 연·월·일로 더한 ${res.years}년으로 계산했어요. 연수에 따라 공제율이 달라지니 신고 전에 확인해 주세요.`);
+    if (res.altYears !== null) cautions.push(`나눠 산 기간을 연·월·일로 더하면 ${res.years}년, 2월 29일을 뺀 총일수를 365로 나누면 ${res.altYears}년이에요. 연·월·일로 더한 ${res.years}년으로 계산했어요. 연수에 따라 공제율이 달라지니 신고 전에 확인해 주세요.`);
   }
   // 표 2: 2020.1.1. 이후 양도는 거주 2년 이상일 때만(시행령 제159조의4)
   const table2 = one && !exempt && (liveYears ?? 0) >= ltdTable2ResidenceYearsOn(i.saleDate)!;
