@@ -6,8 +6,8 @@ import { CHANGE_GROUPS, type ChangeGroup } from "@/lib/lawChangeTargets";
 import { createClient, getMe } from "@/lib/supabase/server";
 
 export const metadata = {
-  title: "개정 법령 시행 일정 | 세무인",
-  description: "공포됐지만 아직 시행 전인 세법·부동산 법령 개정을 시행일과 조문별로 보고, 개정 전·후 조문을 비교해요.",
+  title: "연도별 세법 개정 · 시행일 | 세무인",
+  description: "2027년 이후 공포된 세법·부동산 법령 개정을 연도·시행일·조문별로 보고, 개정 전·후 조문을 비교해요. 시행된 개정도 남겨 둬요.",
 };
 
 type Search = Promise<{ g?: string; d?: string; law?: string; a?: string }>;
@@ -15,8 +15,8 @@ type Search = Promise<{ g?: string; d?: string; law?: string; a?: string }>;
 export default function LawChangesPage({ searchParams }: { searchParams: Search }) {
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-14 pt-6 sm:px-6 sm:pt-8">
-      <h1 className="text-2xl font-extrabold text-gray-900">개정 법령 시행 일정</h1>
-      <p className="mt-1 text-sm text-gray-500">공포됐고 아직 시행 전인 개정을 시행일·조문별로 모았어요. 조문을 누르면 개정 전·후를 비교해요.</p>
+      <h1 className="text-2xl font-extrabold text-gray-900">연도별 세법 개정 · 시행일</h1>
+      <p className="mt-1 text-sm text-gray-500">2027년부터 공포된 개정을 연도·시행일·조문별로 모았어요. 시행된 개정도 접어서 남겨 두고, 조문을 누르면 개정 전·후를 비교해요.</p>
       <Suspense fallback={<div className="mt-5 h-10" />}>
         <Body searchParams={searchParams} />
       </Suspense>

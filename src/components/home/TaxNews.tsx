@@ -211,7 +211,7 @@ export function LawChangeItems({ today, recent, upcoming }: { today: string; rec
         <div className="flex items-baseline justify-between">
           <Label>곧 시행</Label>
           <Link href="/tax/changes" className="text-xs text-gray-500 hover:text-brand-700">
-            시행 일정 전체 →
+            연도별 개정 전체 →
           </Link>
         </div>
         {groups.length === 0 ? (

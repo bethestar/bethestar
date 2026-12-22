@@ -3,9 +3,9 @@ import { lawApiConfigured } from "@/lib/lawGoKr";
 import { getChangeDetail, getChangeIndex, getUpcomingChips } from "@/lib/lawChanges";
 import { TRACKED_LAW_IDS, type ChangeGroup } from "@/lib/lawChangeTargets";
 
-// 개정 법령 시행 일정 (화면을 연 뒤에만 부른다: 첫 화면 HTML 에는 넣지 않는다).
+// 연도별 세법 개정 (화면을 연 뒤에만 부른다: 첫 화면 HTML 에는 넣지 않는다).
 // GET /api/law-changes?g=tax|realty              → 탭 하나의 시행일별 바뀐 조문 목록
-// GET /api/law-changes?id=<법령ID>                → 법령 화면 "시행예정" 칩 (조문 앵커 → 시행일)
+// GET /api/law-changes?id=<법령ID>                → 법령 화면 조문 칩 (조문 앵커 → 시행일, 시행 전은 가장 가까운 날·모두 지났으면 가장 최근 날)
 // GET /api/law-changes?id=<법령ID>&d=<시행일>&a=<앵커> → 조문 하나의 개정 전·후 비교와 근거 부칙
 // 처음 견주는 판은 오래 걸려(법령 전체를 받음) 시간 안에 못 끝낸 판은 pending 으로 돌려주고 CDN 에 짧게만 둔다.
 
