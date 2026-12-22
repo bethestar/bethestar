@@ -51,6 +51,7 @@ export const metadata = { title: "검색 | 세무인", robots: { index: false, f
 const PREVIEW = 5; // 통합검색에서 분야별로 보여 줄 개수
 const PER_PAGE = 20;
 const TITLE_TOP = 3; // 판례 첫 쪽 맨 위에 보일 제목(사건명) 일치 개수
+const TITLE_FETCH = 10; // 제목 일치를 고르려고 받아 보는 개수
 /** 판례 결과 아래 발췌 분량 (검색어 앞뒤 글자 수·줄 수). */
 const SNIPPET = SNIPPET_SIZES.two;
 
@@ -577,11 +578,23 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
   let titleHits: CaseList | undefined;
   try {
     if (court !== "tribunal" && page === 1) {
-      const titleQ = caseQueryGroups(q).join(" ") || q;
-      [data, titleHits] = await Promise.all([
+      // 가운뎃점이 든 사건명("건물인도·손해배상(기)")은 그대로 보내면 0건이고 빈칸으로 바꾸면 찾는다 (2026-12-22 실호출).
+      const words = caseQueryGroups(q.replace(/[·ㆍ]/g, " "));
+      const [body, title] = await Promise.all([
         searchCasesByCourt(apiQ, court, page, perPage),
-        searchCasesByCourt(titleQ, court, 1, TITLE_TOP, "title"),
+        // 제목 검색만 실패하면 본문 결과는 그대로 보인다.
+        searchCasesByCourt(words.join(" ") || q, court, 1, TITLE_FETCH, "title").catch(() => undefined),
       ]);
+      data = body;
+      // 판례명 검색은 사건번호가 맞은 판례·낱말이 일부만 맞은 판례도 돌려준다. 사건명에 낱말이 모두 든 것만 "제목 일치"로 둔다.
+      const flat = (t: string) => t.replace(/[\s·ㆍ]/g, "");
+      const keys = words.map(flat).filter(Boolean);
+      const hits = title && keys.length ? title.items.filter((c) => keys.every((k) => flat(c.name).includes(k))) : [];
+      if (title && hits.length) {
+        // 걸러 낸 것이 있으면 법제처가 준 건수는 제목 일치 건수가 아니라서 건수를 적지 않는다 (total 0).
+        const exact = hits.length === title.items.length;
+        titleHits = { ...title, items: hits.slice(0, TITLE_TOP), total: exact ? title.total : 0 };
+      }
     } else if (court !== "tribunal") {
       data = await searchCasesByCourt(apiQ, court, page, perPage);
     } else {
@@ -642,7 +655,7 @@ function CaseListBody({ court, q, terms, page, perPage, paged = false, data, pen
         {label} {pending ? "제목 일치 " : ""}
         {top.length ? (
           <>
-            제목 일치 {titleHits!.total.toLocaleString("ko-KR")}건
+            제목 일치{titleHits!.total ? ` ${titleHits!.total.toLocaleString("ko-KR")}건` : ""}
             {titleHits!.total > top.length ? `(최신 ${top.length}건 표시)` : ""} · 본문 {data.total.toLocaleString("ko-KR")}건
           </>
         ) : (
