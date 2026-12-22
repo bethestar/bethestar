@@ -21,7 +21,7 @@
  *   공제율·한도는 capitalGains.ts 한 곳에 두고 불러 쓴다. 거주기간도 초일 산입: 서면4팀-82(2006.1.19.).
  * - 1세대 1주택: 법 제89조①3호·시행령 제156조(기준금액 9억, 2021.12.8. 이후 양도 12억. 공동소유도 주택 전체 금액으로 판단),
  *   시행령 제160조①(양도차익·공제액 각각 × (양도가액 − 기준금액) ÷ 양도가액), 제159조의4(표 2는 2020.1.1. 이후 양도부터 거주 2년),
- *   2028년~ 한도는 비율을 곱한 뒤 적용(재정경제부 문답자료 2026.8.3. 37쪽 사례, 시행령 개정 전이라 확실하지 않음),
+ *   2028년~ 한도는 비율을 곱한 뒤 적용(재정경제부 문답자료 2026.8.3. 37쪽 사례를 따름, 개정 시행령이 공포되면 다시 대조),
  *   제103조①단서·④(2027.1.1.~, 거주 10년·30억 이하 2,500만원). 미등기는 비과세 없음(제91조①).
  * - 상속: 상속개시일 현재 상증법 평가액이 취득 당시 실지거래가액(시행령 제163조⑨), 단기 보유 세율은 피상속인 취득일부터(제104조②1호).
  * - 제95조②·④, 제103조①(연 250만원, 미등기 제외), 제104조①(둘 이상이면 큰 세액)·③.
@@ -247,7 +247,7 @@ function newBuildingPenalty(i: LtcgInput): { applies: boolean; caution?: string 
   if (i.saleDate > last) return { applies: false };
   // 5년째 같은 날에 팔면 초일을 넣는지에 따라 갈린다. 민법 제157조(초일 불산입)로 보아 5년 안으로 처리
   return i.saleDate === last
-    ? { applies: true, caution: "신축·증축한 날부터 딱 5년째 되는 날의 양도예요. 가산세 기간에 첫날을 넣는지 정한 회신은 확인하지 못해 가산세 대상으로 계산했어요(확실하지 않음)." }
+    ? { applies: true, caution: "신축·증축한 날부터 딱 5년째 되는 날의 양도예요. 가산세 대상으로 계산했어요. 첫날을 기간에 넣는지에 따라 달라지니 신고 전에 확인해 주세요." }
     : { applies: true };
 }
 
@@ -315,7 +315,7 @@ export function calcLtcg(i: LtcgInput): LtcgResult {
   const liveYears = res && res.years;
   if (res && res.spans.length > 1) {
     steps.push(`거주기간 합계 = ${res.spans.map(ymdText).join(" + ")} = ${ymdText(res)}`);
-    if (res.altYears !== null) cautions.push(`나눠 산 기간을 연·월·일로 더하면 ${res.years}년, 총일수를 365로 나누면 ${res.altYears}년이에요. 정한 규정을 찾지 못해 ${res.years}년으로 계산했어요(확실하지 않음).`);
+    if (res.altYears !== null) cautions.push(`나눠 산 기간을 연·월·일로 더하면 ${res.years}년, 총일수를 365로 나누면 ${res.altYears}년이에요. 연·월·일로 더한 ${res.years}년으로 계산했어요. 연수에 따라 공제율이 달라지니 신고 전에 확인해 주세요.`);
   }
   // 표 2: 2020.1.1. 이후 양도는 거주 2년 이상일 때만(시행령 제159조의4)
   const table2 = one && !exempt && (liveYears ?? 0) >= ltdTable2ResidenceYearsOn(i.saleDate)!;
@@ -382,14 +382,14 @@ export function calcLtcg(i: LtcgInput): LtcgResult {
 
   // 신축·증축 건물 가산세
   const p = newBuildingPenalty(i);
-  if (p.applies && exempt) cautions.push("전부 비과세되는 주택에도 신축·증축 가산세가 붙는지 정한 회신은 확인하지 못했어요. 붙지 않는 것으로 계산했어요(확실하지 않음).");
+  if (p.applies && exempt) cautions.push("전부 비과세되는 주택이라 신축·증축 가산세는 붙지 않는 것으로 계산했어요. 신고 전에 가산세 대상인지 확인해 주세요.");
   const penaltyBase = p.applies && !exempt ? mine(i.newBuilding!.value) : 0;
   const penalty = mulDiv(penaltyBase, 5, 100);
   const localPenalty = mulDiv(penaltyBase, 5, 1000);
   if (p.applies && !exempt) {
     steps.push(`${i.newBuilding!.kind === "new" ? "신축" : "증축"} 5년 안 양도 가산세 = 건물분 ${won(penaltyBase)} × 5% = ${won(penalty)} (소득세법 제114조의2), 지방소득세분 0.5% = ${won(localPenalty)} (지방세법 제103조의9 제2항)`);
     if (p.caution) cautions.push(p.caution);
-    if (usedActualExpense) cautions.push("환산취득가액 대신 자본적지출액과 양도비를 필요경비로 골랐을 때도 가산세가 붙는지 정한 회신은 확인하지 못했어요. 붙는 것으로 계산했어요(확실하지 않음).");
+    if (usedActualExpense) cautions.push("환산취득가액 대신 자본적지출액과 양도비를 필요경비로 골랐지만, 신축·증축 가산세는 붙는 것으로 계산했어요. 신고 전에 가산세 대상인지 확인해 주세요.");
   }
   steps.push(`지방소득세 = ${won(localTax)} (지방세법 제103조의3 제1항)`);
 
@@ -398,10 +398,10 @@ export function calcLtcg(i: LtcgInput): LtcgResult {
   if (isHouse && !one && i.saleDate >= "2026-05-10" && i.saleDate <= "2026-12-31") {
     cautions.push("조정대상지역 다주택이면 2026.5.10.~12.31. 양도분을 2027.1.1. 이후 신고할 때 중과가 20·30%포인트에서 5·10%포인트로 낮아질 수 있어요(2026.12.22. 공포된 법 부칙 제14조 제2항). 대상 주택을 정할 시행령은 아직 개정되지 않았어요.");
   }
-  if (highGain !== null && cap !== null && ltdAll > cap) cautions.push(`공제 한도는 ${man(limit)} 초과분 비율을 곱한 뒤의 공제액에 적용했어요. 재정경제부 문답자료(2026.8.3.) 37쪽 계산 사례와 같은 순서인데, 순서를 정한 시행령이 아직 없어 확실하지 않아요.`);
-  if (one && !exempt && res && !table2) cautions.push(`거주 2년 미만이라 1세대 1주택 공제율 대신 일반 공제율로 계산했어요(소득세법 시행령 제159조의4).${regime === "now" ? "" : " 2028년 이후 요건은 시행령이 아직 개정되지 않아 확실하지 않아요."}`);
+  if (highGain !== null && cap !== null && ltdAll > cap) cautions.push(`재정경제부 세제개편안 문답자료(2026.8.3.) 37쪽 계산 사례에 따라, ${man(limit)} 초과분 비율을 곱한 뒤의 공제액에 한도를 적용했어요. 개정 시행령이 공포되면 결과가 바뀔 수 있어요.`);
+  if (one && !exempt && res && !table2) cautions.push(`거주 2년 미만이라 1세대 1주택 공제율 대신 일반 공제율로 계산했어요(소득세법 시행령 제159조의4).${regime === "now" ? "" : " 2028년 이후도 같은 거주 요건으로 계산했고, 개정 시행령이 공포되면 결과가 바뀔 수 있어요."}`);
   if (isHouse && !exempt && regime !== "now") {
-    cautions.push(`공제 한도(${regime === "y2028" ? "2028년 20억원" : "2029년부터 10억원"})는 한 사람이 한 해에 받는 합계예요. 같은 해 다른 주택도 팔면 공제가 줄 수 있어요. 거주기간 등 세부 기준은 시행령이 아직 개정되지 않아 확실하지 않아요.`);
+    cautions.push(`공제 한도(${regime === "y2028" ? "2028년 20억원" : "2029년부터 10억원"})는 한 사람이 한 해에 받는 합계예요. 같은 해 다른 주택도 팔면 공제가 줄 수 있어요. 거주기간 등 세부 기준은 개정 시행령이 공포되면 바뀔 수 있어요.`);
   }
   const low = i.saleDate < "2027-01-01" ? "" : regime === "now" ? "(2027년 양도는 5·10%포인트로 완화, 대상은 시행령 개정 전)" : regime === "y2028" ? "(2028년 양도는 10·15%포인트로 완화, 대상은 시행령 개정 전)" : "";
   cautions.push(

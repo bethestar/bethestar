@@ -189,7 +189,7 @@ const one = (p: Partial<LtcgInput>) => run({ asset: "house", oneHouse: true, ...
   eq([b({ share: { num: 1, den: 2 } }), b({ share: { num: 1, den: 2 }, spouseCo: true })], [12_500_000, 25_000_000]);
 }
 {
-  // 고가주택의 신축 가산세는 환산취득가액 전체의 5%(재산세제과-939), 전부 비과세면 0(확실하지 않음)
+  // 고가주택의 신축 가산세는 환산취득가액 전체의 5%(재산세제과-939), 전부 비과세면 0(계산기 기준)
   const hp = { cost: conv, newBuilding: { kind: "new", date: "2022-01-10", value: 100_000_000 } } as const;
   eq([one({ ...hp, salePrice: 2_000_000_000 }).penalty, one(hp).penalty], [5_000_000, 0]);
 }
