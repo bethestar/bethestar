@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { getAptRents, getAptTrades, type AptRentRow, type AptTradeRow } from "@/lib/realty/remote";
+import { useRealtyReload } from "@/lib/realty/reload";
 import type { Fetched } from "@/lib/realty/types";
 
 const SHOW = 10;
@@ -227,7 +228,8 @@ export default function AptTradesSection({
   ld?: string;
   className?: string;
 }) {
-  const key = `${pnu}|${complex}|${ld}`;
+  const reload = useRealtyReload();
+  const key = `${pnu}|${complex}|${ld}|${reload}`;
   const sale = useFetched(key, () => getAptTrades(pnu, complex, undefined, ld));
   const rent = useFetched(key, () => getAptRents(pnu, complex, ld));
   const [open, setOpen] = useState(false);

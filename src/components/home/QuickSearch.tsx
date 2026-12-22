@@ -36,7 +36,7 @@ const entries: Entry[] = [
     c.laws.map((l) => ({ kind: c.label, label: l.label, href: `/other-laws/${c.id}/${l.id}` })),
   ),
   ...readyCalculators.map((c) => ({ kind: "계산기", label: c.label, href: `/calculator/${c.id}` })),
-  ...WORK_TOOLS.map((t) => ({ kind: "실무 도구", label: t.label, href: t.href })),
+  ...WORK_TOOLS.map((t) => ({ kind: "도구", label: t.label, href: t.href })),
   ...communityCategories.map((c) => ({ kind: "커뮤니티", label: c.label, href: `/community/${c.id}` })),
 ];
 

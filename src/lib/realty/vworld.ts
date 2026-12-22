@@ -28,6 +28,11 @@ type Row = Record<string, unknown>;
 const cache = new Map<string, Promise<unknown>>();
 let seq = 0;
 
+/** 기억해 둔 응답을 모두 지운다(주소 검색창의 조회 단추). */
+export function clearVworldCache() {
+  cache.clear();
+}
+
 /** JSONP: script 태그로 부르고, 브이월드가 callback(자료) 꼴로 돌려준 값을 받는다. */
 function jsonp(url: string): Promise<unknown> {
   if (typeof window === "undefined") return Promise.reject(new Error("브이월드 조회는 브라우저에서만 됩니다."));

@@ -4,10 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AddressCandidate } from "@/lib/realty/types";
 import { searchAddress } from "@/lib/realty/vworld";
+import { refreshRealty } from "@/lib/realty/reload";
 
 /**
  * 주소 검색창. 입력하는 동안 아래로 후보 필지를 띄우고, 입력한 지번과 정확히 같은 필지를 맨 위에 올린다.
  * 하나를 고르면 필지고유번호(PNU)로 확정해 basePath?pnu=… 로 간다.
+ * 오른쪽 "조회" 단추와 Enter 는 누를 때마다 새로 조회한다: 목록에서 고른 필지가 있으면 그 필지로, 지금 보는 주소 그대로면
+ * 같은 필지를 브라우저에 기억해 둔 응답 없이 처음부터 다시 받는다(공공데이터포털 일시 오류 뒤 다시 받기).
  */
 export default function AddressSearch({ basePath, initial = "", date }: { basePath: string; initial?: string; date?: string }) {
   const router = useRouter();
@@ -54,7 +57,38 @@ export default function AddressSearch({ basePath, initial = "", date }: { basePa
   const pick = (c: AddressCandidate) => {
     setOpen(false);
     setQ(c.jibun);
+    refreshRealty();
     router.push(`${basePath}?${new URLSearchParams({ pnu: c.pnu, ...(date ? { date } : {}) })}`);
+  };
+
+  /** 조회 단추·Enter */
+  const submit = async () => {
+    const text = q.trim();
+    if (open && items[active]) return pick(items[active]);
+    if (!text) return;
+    if (text === initial.trim()) {
+      // 지금 보는 필지 그대로: 같은 필지를 처음부터 다시 받는다
+      setOpen(false);
+      refreshRealty();
+      return;
+    }
+    // 목록이 아직 안 떴으면 바로 찾는다. 정확히 같은 필지가 하나면 그 필지로 가고, 아니면 목록을 띄운다.
+    const my = ++seq.current;
+    setState("loading");
+    try {
+      const r = await searchAddress(text);
+      if (my !== seq.current) return;
+      setItems(r.data);
+      setNote(r.source === "error" ? `주소 검색 오류: ${r.message ?? ""}` : r.source === "demo" ? "예시 주소만 검색됩니다(인증키 연결 전)." : "");
+      setActive(0);
+      const exact = r.data.filter((c) => c.exact);
+      if (exact.length === 1) pick(exact[0]);
+      else setOpen(true);
+    } catch {
+      if (my === seq.current) setNote("주소 검색에 실패했습니다. 잠시 뒤 다시 시도해 주세요.");
+    } finally {
+      if (my === seq.current) setState("done");
+    }
   };
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -68,7 +102,7 @@ export default function AddressSearch({ basePath, initial = "", date }: { basePa
       setActive((a) => Math.max(a - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (open && items[active]) pick(items[active]);
+      void submit();
     } else if (e.key === "Escape") setOpen(false);
   };
 
@@ -89,7 +123,7 @@ export default function AddressSearch({ basePath, initial = "", date }: { basePa
         aria-autocomplete="list"
         autoComplete="off"
         placeholder="지번 또는 도로명 주소 (예: 대치동 316, 삼성로 212)"
-        className="w-full rounded-xl border-2 border-brand-600 bg-white px-4 py-3 text-base text-gray-900 outline-none placeholder:text-gray-400 focus:ring-2 focus:ring-brand-200"
+        className="w-full rounded-xl border-2 border-brand-600 bg-white py-3 pl-4 pr-[5.5rem] text-base text-gray-900 outline-none placeholder:text-gray-400 focus:ring-2 focus:ring-brand-200"
       />
       {open && (
         <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
@@ -117,7 +151,14 @@ export default function AddressSearch({ basePath, initial = "", date }: { basePa
           </p>
         </div>
       )}
-      {state === "loading" && <span className="absolute right-4 top-3.5 text-sm text-gray-400">찾는 중…</span>}
+      <button
+        type="button"
+        onClick={() => void submit()}
+        className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-brand-600 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-700"
+      >
+        조회
+      </button>
+      {state === "loading" && <span className="absolute right-[5.5rem] top-1/2 -translate-y-1/2 text-sm text-gray-400">찾는 중…</span>}
     </div>
   );
 }
