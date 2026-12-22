@@ -23,6 +23,8 @@ const INITIAL = {
   spouseCo: true,
   inherit: false,
   inheritAcq: "",
+  /** 보유 2년을 안 채워도 비과세되는 예외 */
+  holdWaived: false,
   sales: [...DEFAULT_SALES] as string[],
 };
 
@@ -78,6 +80,7 @@ export default function CapitalGainsCalc() {
             residences,
             sharePct: s.share ? (s.sharePct ?? 0) : 100,
             spouseCo: s.spouseCo,
+            holdWaived: s.holdWaived,
             inheritAcq: s.inherit ? s.inheritAcq || null : null,
           },
           sale,
@@ -95,6 +98,8 @@ export default function CapitalGainsCalc() {
 
   const okCols = cols.filter((c) => c.ok);
   const min = okCols.length ? Math.min(...okCols.map((c) => c.total)) : 0;
+  /** 보유 2년 예외 단추는 2년을 못 채운 칸이 있을 때만 보인다 */
+  const askWaive = s.asset === "house1" && okCols.some((c) => c.holdYears < 2);
   const allSame = okCols.length > 1 && okCols.every((c) => c.total === okCols[0].total);
   const notes = Array.from(new Set(okCols.flatMap((c) => c.notes)));
 
@@ -211,7 +216,17 @@ export default function CapitalGainsCalc() {
                 이 집에 살았음
               </Chip>
             )}
+            {askWaive && (
+              <Chip on={s.holdWaived} onClick={() => set({ holdWaived: !s.holdWaived })}>
+                보유 2년 예외
+              </Chip>
+            )}
           </div>
+          {askWaive && (
+            <p className="text-xs leading-relaxed text-gray-400">
+              보유 2년 미만이면 1세대 1주택도 전액 과세됩니다. 수용, 해외이주, 1년 이상 거주 후 근무·취학·요양 등 부득이한 양도, 같은 세대 피상속인과 합쳐 2년 이상이면 &quot;보유 2년 예외&quot;를 누르세요(소득세법 시행령 §154①⑧).
+            </p>
+          )}
           {s.inherit && (
             <Field label="피상속인이 취득한 날" hint="2년 안에 팔 때 단기 보유 세율은 이 날부터 셉니다(소득세법 §104②1호). 공제용 보유기간은 상속개시일부터.">
               <DateInput ariaLabel="피상속인 취득일" value={s.inheritAcq} onChange={(v) => set({ inheritAcq: v })} />
@@ -406,6 +421,7 @@ export default function CapitalGainsCalc() {
           { text: "2028년 양도분부터 비사업용 토지 세율 26~65% — 같은 법률 제104조①8호, 부칙 제1·23조", href: law22151("20280101", "제104조") },
           { text: "2027년 양도분부터 장기거주주택 기본공제 2,500만원 — 같은 법률(2027.1.1. 시행) 제103조①단서·④, 부칙 제13조", href: law22151("20270101", "제103조") },
           { text: "1세대 1주택 비과세·고가주택 12억원 — 소득세법 제89조①3호", href: lawUrl("소득세법", "제89조") },
+          { text: "1세대 1주택 비과세 보유 2년·거주 요건과 예외 — 같은 법 시행령 제154조①⑧", href: lawUrl("소득세법시행령", "제154조") },
           { text: "장기보유 특별공제 표 1·표 2, 보유기간 계산 — 같은 법 제95조②④(개정 후 ⑩)", href: lawUrl("소득세법", "제95조") },
           { text: "표 2의 1세대 1주택(보유기간 중 거주 2년 이상) — 같은 법 시행령 제159조의4", href: lawUrl("소득세법시행령", "제159조의4") },
           { text: "고가주택 양도차익·공제액 안분 — 같은 법 제95조③(개정 후 ⑨), 시행령 제160조①", href: lawUrl("소득세법시행령", "제160조") },
