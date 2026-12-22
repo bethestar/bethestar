@@ -43,7 +43,7 @@ const OTHER_TAX_LAWS = OTHER_TAX_CATS.flatMap((cid) =>
 
 /** 세법 메뉴 맨 위 "예규·판례 검색" 줄이 가는 곳: 검색 화면의 판례 탭. */
 const RULINGS_SEARCH_HREF = "/search?type=case";
-/** 세법 메뉴 둘째 줄 "개정 법령 시행 일정": 공포됐고 아직 시행 전인 개정을 시행일별로 모은 화면. */
+/** 세법 메뉴 둘째 줄 "연도별 세법 개정": 2027년 이후 공포된 개정을 연도·시행일별로 모은 화면(시행된 개정도 남김). */
 const LAW_CHANGES_HREF = "/tax/changes";
 const CALENDAR_ICON = (
   <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 3v3m8-3v3M4 9h16M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z" /></svg>
@@ -127,7 +127,7 @@ function TaxMegaMenu() {
             className="flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-brand-700 hover:bg-gray-50 transition-colors"
           >
             {CALENDAR_ICON}
-            개정 법령 시행 일정
+            연도별 세법 개정
           </Link>
         </li>
         {MAIN_TAX_LAWS.map((law) => (
@@ -481,7 +481,7 @@ function MobileMenu({
                     className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-brand-700"
                   >
                     {CALENDAR_ICON}
-                    개정 법령 시행 일정
+                    연도별 세법 개정
                   </Link>
                   {MAIN_TAX_LAWS.map((law) => (
                     <Link
