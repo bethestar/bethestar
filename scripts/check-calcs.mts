@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { calcCar, type CarInput } from "../src/lib/calc/carExpense.ts";
 import { calcSettle, defaultWorkMonths } from "../src/lib/calc/retireSettle.ts";
 import { calcAcq, houseRateBp, type AcqInput } from "../src/lib/calc/acquisitionTax.ts";
-import { calcCapitalGains, fullYears, type CgInput } from "../src/lib/calc/capitalGains.ts";
+import { calcCapitalGains, fullYears, residenceOf, type CgInput } from "../src/lib/calc/capitalGains.ts";
 import { calcHouseTax, calcHouseTax2027, calcLandTax, housePropTax, ageAt, yearsHeld, type HouseIn } from "../src/lib/calc/comprehensiveRealEstateTax.ts";
 import { increase, judgeWinWin, leaseMonths, saleDeadline, type WinWinInput } from "../src/lib/calc/winWinRental.ts";
 import { BOK_BASE_RATES, bokBaseRateOn } from "../src/data/tax-tables/bokBaseRates.ts";
@@ -483,7 +483,7 @@ const eq = (a: unknown, b: unknown) => {
 }
 
 // ── 양도소득세 양도 시점 비교 (현행 §95 / 법률 제22151호 §95·§103·§104) ──
-const cg = (p: Partial<CgInput>): CgInput => ({ asset: "house1", price: 0, cost: 0, expense: 0, acq: "2016-01-01", resFrom: null, resTo: null, sharePct: 100, spouseCo: false, ...p });
+const cg = (p: Partial<CgInput>): CgInput => ({ asset: "house1", price: 0, cost: 0, expense: 0, acq: "2016-01-01", residences: [], sharePct: 100, spouseCo: false, ...p });
 const cgRow = (i: CgInput, sale: string) => {
   const r = calcCapitalGains(i, sale);
   assert.ok(r.ok, r.error);
@@ -506,6 +506,23 @@ const cgRow = (i: CgInput, sale: string) => {
   assert.equal(fullYears("2025-03-01", "2028-02-29"), 3);
 }
 {
+  // 거주기간 여러 번: 재산01254-1556(1989.4.27.) 질의의 사실관계 — 1985.12.5~1988.11.24 전입 뒤 1989.4.9 재전입, "11일이 부족" → 11일 더 살면 3년
+  const back = (to: string) => residenceOf([{ from: "1985-12-05", to: "1988-11-24" }, { from: "1989-04-09", to }], "1985-12-01", "1990-12-31");
+  assert.equal(back("1989-04-17").years, 2);
+  assert.equal(back("1989-04-19").years, 3);
+  // 겹친 날은 한 번만, 이어진 기간은 한 기간, 취득 전·양도 뒤는 제외, 순서 무관
+  const one = residenceOf([{ from: "2020-01-01", to: "2021-12-31" }], "2015-01-01", "2028-06-30");
+  assert.deepEqual([one.years, one.y, one.m, one.d, one.days], [2, 2, 0, 0, 731]);
+  assert.deepEqual(residenceOf([{ from: "2021-03-01", to: "2021-12-31" }, { from: "2020-01-01", to: "2021-05-31" }], "2015-01-01", "2028-06-30"), one);
+  assert.deepEqual(residenceOf([{ from: "2020-07-01", to: "2021-12-31" }, { from: "2020-01-01", to: "2020-06-30" }], "2015-01-01", "2028-06-30"), one);
+  assert.deepEqual(residenceOf([{ from: "2018-01-01", to: "2021-12-31" }, { from: "2029-01-01", to: null }], "2020-01-01", "2028-06-30"), one);
+  // 네 번: 2년 + 1년 6개월 + 3년 + 1년 6개월 = 8년(총 2,919일이라 ÷365로는 7년 → 안내)
+  const four = [{ from: "2010-01-01", to: "2011-12-31" }, { from: "2013-01-01", to: "2014-06-30" }, { from: "2016-01-01", to: "2018-12-31" }, { from: "2020-01-01", to: "2021-06-30" }];
+  const f = residenceOf(four, "2009-05-01", "2028-06-30");
+  assert.deepEqual([f.years, f.y, f.m, f.d, f.altYears], [8, 8, 0, 0, 7]);
+  assert.deepEqual(cgRow(cg({ price: 2_000_000_000, cost: 800_000_000, acq: "2009-05-01", residences: four }), "2028-06-30").slice(0, 4), [19, 8, 480_000_000, 68]);
+}
+{
   // 1세대 1주택 25억, 취득 9억, 경비 3천만, 2016.6.1 취득, 2020.6.1부터 거주
   // 차익 15.7억 × (25억 − 12억)/25억 = 8.164억
   // 2027.12.31: 보유 11년 40% + 거주 7년 28% = 68% → 15.7억 × 68% × 0.52 = 555,152,000
@@ -513,7 +530,7 @@ const cgRow = (i: CgInput, sale: string) => {
   // 2028.12.31: 보유 12년 20% + 거주 8년 48% = 68% (같은 세액)
   // 2029.12.31: 거주 9년 72% → 15.7억 × 72% × 0.52 = 587,808,000 (한도 10억은 비율을 곱한 뒤 적용 → 안 걸림)
   //   과세표준 816,400,000 − 587,808,000 − 2,500,000 = 226,092,000 → 3,706만 + 76,092,000 × 38% = 65,974,960
-  const i = cg({ price: 2_500_000_000, cost: 900_000_000, expense: 30_000_000, acq: "2016-06-01", resFrom: "2020-06-01" });
+  const i = cg({ price: 2_500_000_000, cost: 900_000_000, expense: 30_000_000, acq: "2016-06-01", residences: [{ from: "2020-06-01", to: null }] });
   assert.deepEqual(cgRow(i, "2027-12-31"), [11, 7, 816_400_000, 68, 555_152_000, 2_500_000, 258_748_000, 78_384_240, 7_838_424]);
   assert.deepEqual(cgRow(i, "2028-12-31"), [12, 8, 816_400_000, 68, 555_152_000, 2_500_000, 258_748_000, 78_384_240, 7_838_424]);
   assert.deepEqual(cgRow(i, "2029-12-31"), [13, 9, 816_400_000, 72, 587_808_000, 2_500_000, 226_092_000, 65_974_960, 6_597_496]);
@@ -522,7 +539,7 @@ const cgRow = (i: CgInput, sale: string) => {
   // 재정경제부 「2026년 세제개편안 문답자료」(2026.8.3.) 37쪽 적용 사례 — 공제액·산출세액(억원, 소수 둘째 자리)
   const eok = (n: number) => Math.round(n / 1_000_000) / 100;
   const moef = (price: number, cost: number, lived: number, y: number) => {
-    const r = calcCapitalGains(cg({ price, cost, acq: `${y - 10}-06-01`, resFrom: `${y - lived}-06-01` }), `${y}-12-31`);
+    const r = calcCapitalGains(cg({ price, cost, acq: `${y - 10}-06-01`, residences: [{ from: `${y - lived}-06-01`, to: null }] }), `${y}-12-31`);
     return [r.ratePct, eok(r.ded), eok(r.tax)];
   };
   // 사례 ①: 양도 32억·취득 12억, 2년 거주·10년 보유 (한도 안 걸림)
@@ -533,7 +550,7 @@ const cgRow = (i: CgInput, sale: string) => {
 {
   // 1세대 1주택 20억인데 거주 1년: 2027 표 1 보유 9년 18%, 2028 보유 10년 10%(거주 0 vs 보유 10% 중 높은 것), 2029 0%
   // 차익 12억 × 8억/20억 = 4.8억 → 2029 과세표준 4.775억 → 9,406만 + 1.775억 × 40% = 165,060,000
-  const i = cg({ price: 2_000_000_000, cost: 800_000_000, acq: "2018-01-10", resFrom: "2018-01-10", resTo: "2019-05-01" });
+  const i = cg({ price: 2_000_000_000, cost: 800_000_000, acq: "2018-01-10", residences: [{ from: "2018-01-10", to: "2019-05-01" }] });
   assert.deepEqual(cgRow(i, "2027-12-31").slice(3, 5), [18, 86_400_000]);
   assert.deepEqual(cgRow(i, "2028-12-31").slice(3, 5), [10, 48_000_000]);
   assert.deepEqual(cgRow(i, "2029-12-31").slice(3, 8), [0, 0, 2_500_000, 477_500_000, 165_060_000]);
@@ -541,10 +558,10 @@ const cgRow = (i: CgInput, sale: string) => {
 {
   // 1세대 1주택 15억, 거주 12년 이상: 공제 80%·장기거주주택 기본공제 2,500만(개정법 §103①단서)
   // 차익 9.8억 × 0.2 = 1.96억, 공제 1.568억 → 소득 3,920만 − 2,500만 = 1,420만 → 84만 + 20만 × 15% = 870,000
-  const i = cg({ price: 1_500_000_000, cost: 500_000_000, expense: 20_000_000, acq: "2015-03-15", resFrom: "2015-03-15" });
+  const i = cg({ price: 1_500_000_000, cost: 500_000_000, expense: 20_000_000, acq: "2015-03-15", residences: [{ from: "2015-03-15", to: null }] });
   for (const d of ["2027-12-31", "2028-12-31", "2029-12-31"]) assert.deepEqual(cgRow(i, d).slice(3), [80, 156_800_000, 25_000_000, 14_200_000, 870_000, 87_000]);
   // 공동 50%(배우자 아님) 18억: 기본공제 2,500만 × 50% = 1,250만(개정법 §103④)
-  const j = cg({ price: 1_800_000_000, cost: 400_000_000, acq: "2013-01-01", resFrom: "2013-01-01", sharePct: 50 });
+  const j = cg({ price: 1_800_000_000, cost: 400_000_000, acq: "2013-01-01", residences: [{ from: "2013-01-01", to: null }], sharePct: 50 });
   assert.equal(calcCapitalGains(j, "2029-12-31").basic, 12_500_000);
   assert.equal(calcCapitalGains({ ...j, sharePct: 5 }, "2029-12-31").basic, 2_500_000); // 2,500만 × 5% = 125만 < 250만 → 250만
   assert.equal(calcCapitalGains({ ...j, spouseCo: true }, "2029-12-31").basic, 25_000_000);
@@ -554,7 +571,7 @@ const cgRow = (i: CgInput, sale: string) => {
 {
   // 그 밖의 주택 100억, 2005년 취득·계속 거주: 2028 한도 20억, 2029 한도 10억 (개정법 §95⑤)
   // 차익 90억: 2027 30% = 27억, 2028 max(거주 23년 30%, 보유 15%) = 27억 → 20억, 2029 거주 30% = 27억 → 10억
-  const i = cg({ asset: "house", price: 10_000_000_000, cost: 1_000_000_000, acq: "2005-01-01", resFrom: "2005-01-01" });
+  const i = cg({ asset: "house", price: 10_000_000_000, cost: 1_000_000_000, acq: "2005-01-01", residences: [{ from: "2005-01-01", to: null }] });
   assert.equal(calcCapitalGains(i, "2027-12-31").ded, 2_700_000_000);
   assert.equal(calcCapitalGains(i, "2028-12-31").ded, 2_000_000_000);
   assert.equal(calcCapitalGains(i, "2029-12-31").ded, 1_000_000_000);
@@ -577,4 +594,4 @@ const cgRow = (i: CgInput, sale: string) => {
   assert.equal(calcCapitalGains({ ...i, inheritAcq: "2010-01-01" }, "2027-03-01").tax, 18_685_000);
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건, 양도세 시점 비교 8건(재정경제부 계산 사례 2건 포함)`);
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건, 양도세 시점 비교 8건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);

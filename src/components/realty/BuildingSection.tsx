@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import LotsLandTable from "@/components/realty/LotsLandTable";
 import { floorLabel, floorsOf, isAreaExcluded, isUnderFloor, sortFloors } from "@/lib/realty/floors";
 import { getFloorsData } from "@/lib/realty/remote";
@@ -175,9 +175,9 @@ export default function BuildingSection({
 }) {
   const [openBuildings, setOpenBuildings] = useState(false);
   const [openLots, setOpenLots] = useState(false);
-  // 층별 현황: 필지 하나의 층별개요를 한 번 받아 동마다 나눠 보인다. 1동이면 처음부터 펼치고, 여러 동이면 누를 때 받는다.
+  // 층별 현황: 필지 하나의 층별개요를 한 번 받아 동마다 나눠 보인다. 동 수와 관계없이 처음엔 접어 두고, 처음 누를 때 받는다(사용자 12/23 "깔끔하게").
   const [floorsState, setFloorsState] = useState<FloorsState>({ status: "idle", data: [], message: "" });
-  /** 이용자가 누른 줄. 1동이면 누른 줄이 접힌 줄, 여러 동이면 누른 줄이 펼친 줄 */
+  /** 이용자가 펼친 줄 */
   const [toggled, setToggled] = useState<Set<number>>(() => new Set());
   const reload = useRealtyReload();
   const floorsKey = `${pnu ?? ""}|${reload}`;
@@ -193,11 +193,7 @@ export default function BuildingSection({
     const forPnu = pnu;
     getFloorsData(forPnu).then((r) => setFloorsState({ status: "done", data: r.data, message: r.source === "error" ? (r.message ?? "조회 실패") : "" }));
   }, [pnu]);
-  const single = buildings.length === 1;
-  const isOpen = (i: number) => (single ? !toggled.has(i) : toggled.has(i));
-  useEffect(() => {
-    if (single && pnu && floorsState.status === "idle") fetchFloors();
-  }, [single, pnu, floorsState.status, fetchFloors]);
+  const isOpen = (i: number) => toggled.has(i);
   const toggleFloors = (i: number) => {
     setToggled((cur) => {
       const next = new Set(cur);

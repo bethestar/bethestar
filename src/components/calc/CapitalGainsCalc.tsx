@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { DEFAULT_SALES, REGIME_LABEL, SALE_RANGE, calcCapitalGains, regimeOf, type Asset, type CgResult, type Regime } from "@/lib/calc/capitalGains";
+import { ResidenceFields, usedPeriods, type Period } from "./ResidenceFields";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Steps, lawUrl, useSavedState, won } from "./CalcKit";
 
 const INITIAL = {
@@ -14,8 +15,9 @@ const INITIAL = {
   acq: "2016-03-15",
   lived: true,
   resFrom: "2016-03-15",
-  resStill: true,
   resTo: "",
+  /** 두 번째부터의 거주기간(첫 번째는 resFrom·resTo) */
+  resMore: [] as Period[],
   share: false,
   sharePct: 50 as number | null,
   spouseCo: true,
@@ -53,6 +55,13 @@ export default function CapitalGainsCalc() {
   const [open, setOpen] = useState(0);
   const isHouse = s.asset === "house1" || s.asset === "house";
 
+  /** 지금 고른 칸의 양도일(끝난 날을 비웠을 때 회색으로 보이는 날) */
+  const lastSale = s.sales[open] ?? "";
+  const residences = useMemo(
+    () => (isHouse && s.lived ? usedPeriods({ resFrom: s.resFrom, resTo: s.resTo, resMore: s.resMore }) : []),
+    [isHouse, s.lived, s.resFrom, s.resTo, s.resMore],
+  );
+
   const cols: CgResult[] = useMemo(
     () =>
       s.sales.map((sale, k) => {
@@ -63,8 +72,7 @@ export default function CapitalGainsCalc() {
             cost: s.cost ?? 0,
             expense: s.expense ?? 0,
             acq: s.acq,
-            resFrom: isHouse && s.lived ? s.resFrom || null : null,
-            resTo: isHouse && s.lived && !s.resStill ? s.resTo || null : null,
+            residences,
             sharePct: s.share ? (s.sharePct ?? 0) : 100,
             spouseCo: s.spouseCo,
             inheritAcq: s.inherit ? s.inheritAcq || null : null,
@@ -78,7 +86,7 @@ export default function CapitalGainsCalc() {
         }
         return r;
       }),
-    [s, isHouse, moved],
+    [s, residences, moved],
   );
 
   const okCols = cols.filter((c) => c.ok);
@@ -196,47 +204,22 @@ export default function CapitalGainsCalc() {
           <Field label="취득일" hint="상속은 상속개시일, 증여는 증여받은 날(이월과세 대상이면 증여자 취득일)">
             <DateInput ariaLabel="취득일" value={s.acq} onChange={(v) => set({ acq: v })} />
           </Field>
-          <Chip on={s.inherit} onClick={() => set({ inherit: !s.inherit })}>
-            상속받은 자산
-          </Chip>
+          <div className="flex flex-wrap gap-2">
+            <Chip on={s.inherit} onClick={() => set({ inherit: !s.inherit })}>
+              상속받은 자산
+            </Chip>
+            {isHouse && (
+              <Chip on={s.lived} onClick={() => set({ lived: !s.lived })}>
+                이 집에 살았음
+              </Chip>
+            )}
+          </div>
           {s.inherit && (
             <Field label="피상속인이 취득한 날" hint="2년 안에 팔 때 단기 보유 세율은 이 날부터 셉니다(소득세법 §104②1호). 공제용 보유기간은 상속개시일부터.">
               <DateInput ariaLabel="피상속인 취득일" value={s.inheritAcq} onChange={(v) => set({ inheritAcq: v })} />
             </Field>
           )}
-          {isHouse && (
-            <>
-              <Chip on={s.lived} onClick={() => set({ lived: !s.lived })}>
-                이 집에 살았음
-              </Chip>
-              {s.lived && (
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="거주 시작일">
-                    <DateInput ariaLabel="거주 시작일" value={s.resFrom} onChange={(v) => set({ resFrom: v })} />
-                  </Field>
-                  <Field label="거주 끝난 날">
-                    {s.resStill ? (
-                      <button
-                        type="button"
-                        onClick={() => set({ resStill: false })}
-                        className="w-full rounded-xl border border-dashed border-gray-300 px-3 py-2.5 text-left text-[15px] text-gray-500 hover:border-gray-400"
-                      >
-                        팔 때까지 거주
-                      </button>
-                    ) : (
-                      <DateInput ariaLabel="거주 끝난 날" value={s.resTo} onChange={(v) => set({ resTo: v })} />
-                    )}
-                  </Field>
-                </div>
-              )}
-              {s.lived && !s.resStill && (
-                <button type="button" onClick={() => set({ resStill: true, resTo: "" })} className="text-xs text-brand-700 hover:underline">
-                  팔 때까지 계속 거주로 바꾸기
-                </button>
-              )}
-              <p className="text-xs leading-relaxed text-gray-400">거주는 한 번의 기간만 넣습니다. 여러 번 나눠 살았다면 가장 긴 기간이나 합계에 맞춰 넣어 주세요.</p>
-            </>
-          )}
+          {isHouse && s.lived && <ResidenceFields value={s} set={set} acq={s.acq} sale={lastSale} />}
         </div>
       </Card>
 
@@ -390,6 +373,7 @@ export default function CapitalGainsCalc() {
           { text: "세율(기본세율·단기 보유·비사업용 토지), 상속 자산 단기 보유기간 — 같은 법 제104조①②, 제55조①", href: lawUrl("소득세법", "제104조") },
           { text: "양도소득 개인지방소득세 세율(비사업용 토지 1.6~5.5%) — 지방세법 제103조의3①", href: lawUrl("지방세법", "제103조의3") },
           { text: "보유기간은 취득일을 첫날로 넣어 계산 — 재산46014-205(2002.12.18.)", href: "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=010000000000017528" },
+          { text: "여러 번 나눠 산 거주기간은 모두 더해 계산 — 재산세과-646(2009.2.24.)", href: "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=010000000000077506" },
           { text: "거주기간도 전입일을 첫날로 넣어 계산 — 서면4팀-82(2006.1.19.)", href: "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=010000000000027245" },
         ]}
         notes={[

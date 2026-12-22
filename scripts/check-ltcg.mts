@@ -107,7 +107,7 @@ eq(nb({}, { cost: { kind: "comparable", amount: 1, stdAcq: 1 } }).penalty, 0);
 // ── 2027년 이후 양도 (법률 제22151호) ──
 {
   // 주택 100억, 취득 10억(차익 90억), 2005년 취득·계속 거주 → 30% = 27억. 2027 한도 없음, 2028 한도 20억, 2029 한도 10억
-  const big = { asset: "house", acqDate: "2005-01-01", salePrice: 10_000_000_000, cost: { kind: "actual", amount: 1_000_000_000 }, residence: { from: "2005-01-01" } } as const;
+  const big: Partial<LtcgInput> = { asset: "house", acqDate: "2005-01-01", salePrice: 10_000_000_000, cost: { kind: "actual", amount: 1_000_000_000 }, residences: [{ from: "2005-01-01", to: null }] };
   const at = (saleDate: string, p: Partial<LtcgInput> = {}) => { const r = run({ ...big, saleDate, ...p }); return [r.ltdRate, r.ltd, r.ltdCapped]; };
   eq([at("2027-12-31"), at("2028-01-01"), at("2028-12-31"), at("2029-01-01")], [[30, 2_700_000_000, null], [30, 2_000_000_000, 2_000_000_000], [30, 2_000_000_000, 2_000_000_000], [30, 1_000_000_000, 1_000_000_000]]);
   // 공동소유는 한도도 지분만큼(제95조⑤2호)
@@ -115,16 +115,16 @@ eq(nb({}, { cost: { kind: "comparable", amount: 1, stdAcq: 1 } }).penalty, 0);
   // 상가·토지는 한도 없음(제95조③), 미등기는 공제 없음(④1호)
   eq([at("2029-06-30", { asset: "building" }), at("2029-06-30", { asset: "land" }), at("2029-06-30", { unregistered: true })], [[30, 2_700_000_000, null], [30, 2_700_000_000, null], [0, 0, null]]);
   // 한도와 똑같으면 걸리지 않은 것: 차익 100억 × 20%(거주 10년) = 20억
-  eq(at("2028-06-30", { salePrice: 11_000_000_000, residence: { from: "2010-01-01", to: "2019-12-31" } }), [20, 2_000_000_000, null]);
+  eq(at("2028-06-30", { salePrice: 11_000_000_000, residences: [{ from: "2010-01-01", to: "2019-12-31" }] }), [20, 2_000_000_000, null]);
 }
 {
   // 2028년 표 1: 거주 2년 4%와 보유 10년 10% 중 높은 것. 2029년부터 거주만. 살지 않았으면 2029년부터 0%
-  const h = (saleDate: string, residence?: LtcgInput["residence"]) => run({ asset: "house", acqDate: "2018-06-01", saleDate, residence }).ltdRate;
+  const h = (saleDate: string, p?: { from: string; to: string | null }) => run({ asset: "house", acqDate: "2018-06-01", saleDate, residences: p ? [p] : [] }).ltdRate;
   const two = { from: "2018-06-01", to: "2020-05-31" }; // 첫날을 넣어 딱 2년
   eq([h("2027-12-31", two), h("2028-05-31", two), h("2028-05-30", two), h("2029-01-01", two), h("2029-01-01", { ...two, to: "2020-05-30" }), h("2028-05-31"), h("2029-01-01")], [18, 10, 9, 4, 0, 10, 0]);
-  eq([h("2028-06-30", { from: "2018-06-01", to: "2024-05-31" }), h("2029-06-30", { from: "2010-01-01" })], [12, 22]); // 거주 6년 12% > 보유 10%, 취득 전 거주는 빼고 11년
+  eq([h("2028-06-30", { from: "2018-06-01", to: "2024-05-31" }), h("2029-06-30", { from: "2010-01-01", to: null })], [12, 22]); // 거주 6년 12% > 보유 10%, 취득 전 거주는 빼고 11년
   // 보유 3년 미만이면 거주 2년이어도 없음
-  eq(run({ asset: "house", acqDate: "2026-07-01", saleDate: "2029-06-29", residence: { from: "2026-07-01" } }).ltdRate, 0);
+  eq(run({ asset: "house", acqDate: "2026-07-01", saleDate: "2029-06-29", residences: [{ from: "2026-07-01", to: null }] }).ltdRate, 0);
 }
 {
   // 상속: 단기 세율은 피상속인 취득일부터(제104조②1호), 공제용 보유기간은 상속개시일부터
@@ -134,21 +134,68 @@ eq(nb({}, { cost: { kind: "comparable", amount: 1, stdAcq: 1 } }).penalty, 0);
 {
   // 두 계산기 전수 대조: 같은 거래면 양도 시점 비교와 세액이 같아야 한다
   const D = ["2027-01-01", "2027-12-31", "2028-01-01", "2028-02-29", "2028-12-31", "2029-01-01", "2033-07-15"];
+  const lives = [[], [["2013-01-01", "2015-12-31"]], [["2013-05-01", null]], [["2024-02-29", "2026-02-28"]], [["2014-03-01", "2015-02-10"], ["2017-06-05", "2025-01-20"]]] as const;
   let same = 0;
   for (const saleDate of D) for (const acqDate of ["2003-02-28", "2013-01-01", "2024-02-29", "2025-12-31", "2026-12-30"])
-    for (const asset of ["house", "land", "building"] as const) for (const live of [null, ["2013-01-01", "2015-12-31"], ["2020-03-01", ""], ["2024-02-29", "2026-02-28"]])
-      for (const [salePrice, cost] of [[900_000_000, 400_000_000], [9_876_543_211, 123_456_789], [500_000_000, 600_000_000]]) for (const pct of [100, 50, 25]) for (const inheritAcq of [undefined, "2001-05-05"]) {
-        const a = run({ asset, acqDate, saleDate, salePrice, cost: { kind: "actual", amount: cost }, share: { num: pct, den: 100 }, inheritAcq, residence: live && (live[1] || saleDate) >= live[0] ? { from: live[0], to: live[1] || undefined } : undefined });
-        const b = calcCapitalGains({ asset: (asset === "house" ? "house" : "land") as Asset, price: salePrice, cost, expense: 0, acq: acqDate, resFrom: live ? live[0] : null, resTo: live?.[1] || null, sharePct: pct, spouseCo: false, inheritAcq }, saleDate);
-        // 단기 주택·상가 구분은 asset 으로 같다
-        assert.deepEqual([a.ltd, a.taxBase, a.tax, a.localTax], [b.ded, b.base, b.tax, b.local], `${asset} ${acqDate} ${saleDate} ${live} ${salePrice} ${pct}`);
-        same++;
-      }
-  eq(same, 7 * 5 * 3 * 4 * 3 * 3 * 2);
+    for (const asset of ["house1", "house", "land", "building"] as const) for (const live of lives)
+      for (const [salePrice, cost] of [[900_000_000, 400_000_000], [1_200_000_000, 1], [1_200_000_001, 1], [3_000_000_000, 700_000_000], [9_876_543_211, 123_456_789], [500_000_000, 600_000_000]])
+        for (const [pct, spouseCo] of [[100, false], [50, true], [50, false], [5, false]] as const) for (const inheritAcq of [undefined, "2001-05-05"]) {
+          const residences = live.map(([from, to]) => ({ from, to }));
+          const a = run({ asset: asset === "house1" ? "house" : asset, oneHouse: asset === "house1", acqDate, saleDate, salePrice, cost: { kind: "actual", amount: cost }, share: { num: pct, den: 100 }, spouseCo, inheritAcq, residences });
+          const b = calcCapitalGains({ asset: (asset === "building" ? "land" : asset) as Asset, price: salePrice, cost, expense: 0, acq: acqDate, residences, sharePct: pct, spouseCo, inheritAcq }, saleDate);
+          assert.deepEqual([a.exempt, a.ltd, a.taxBase, a.tax, a.localTax], [b.exempt, b.ded, b.base, b.tax, b.local], `${asset} ${acqDate} ${saleDate} ${live} ${salePrice} ${pct}`);
+          same++;
+        }
+  eq(same, 7 * 5 * 4 * 5 * 6 * 4 * 2);
+}
+
+// ── 1세대 1주택 ──
+const one = (p: Partial<LtcgInput>) => run({ asset: "house", oneHouse: true, ...p });
+{
+  // [공개 정답] 집행기준 100-160-1: 2007.1.1. 취득, 2022.2.1. 양도, 15억 − 6억 − 1억 = 8억 → 과세 양도차익 1.6억
+  const r = one({ acqDate: "2007-01-01", saleDate: "2022-02-01", salePrice: 1_500_000_000, cost: { kind: "actual", amount: 600_000_000 }, capex: 100_000_000 });
+  eq([r.gain, r.high], [800_000_000, { limit: 1_200_000_000, gain: 160_000_000 }]);
+}
+{
+  // [공개 정답] 재정경제부 「2026년 세제개편안 문답자료」(2026.8.3.) 37쪽: 공제액·산출세액(억원)
+  const eok = (x: number) => Math.round(x / 1_000_000) / 100;
+  const moef = (salePrice: number, cost: number, lived: number, y: number) => {
+    const r = one({ salePrice, cost: { kind: "actual", amount: cost }, acqDate: `${y - 10}-06-01`, saleDate: `${y}-12-31`, residences: [{ from: `${y - lived}-06-01`, to: null }] });
+    return [r.ltdRate, eok(r.ltd), eok(r.tax)];
+  };
+  eq([2027, 2028, 2029].map((y) => moef(3_200_000_000, 1_200_000_000, 2, y)), [[48, 6, 2.36], [32, 4, 3.2], [16, 2, 4.05]]);
+  eq([2027, 2028, 2029].map((y) => moef(7_500_000_000, 2_500_000_000, 10, y)), [[80, 33.6, 3.16], [80, 20, 9.23], [80, 10, 13.73]]);
+}
+{
+  // 기준금액: 2021.12.7.까지 9억, 12.8. 양도부터 12억. 딱 기준금액이면 비과세. 공동소유도 주택 전체 금액으로 판단
+  const ex = (saleDate: string, salePrice: number, p: Partial<LtcgInput> = {}) => { const r = one({ saleDate, salePrice, ...p }); return [r.exempt, r.high?.limit ?? null]; };
+  eq([ex("2021-12-07", 900_000_000), ex("2021-12-07", 900_000_001), ex("2021-12-08", 900_000_001), ex("2021-12-08", 1_200_000_000), ex("2026-06-30", 1_200_000_001)], [[true, null], [false, 900_000_000], [true, null], [true, null], [false, 1_200_000_000]]);
+  eq(ex("2026-06-30", 1_600_000_000, { share: { num: 1, den: 2 } }), [false, 1_200_000_000]);
+  const z = one({ salePrice: 1_100_000_000 });
+  eq([z.taxBase, z.basic, z.tax, z.localTax, z.total], [0, 0, 0, 0, 0]);
+  // 미등기는 비과세 없음(제91조①)
+  eq([one({ unregistered: true }).exempt, one({ unregistered: true }).tax], [false, 280_000_000]);
+}
+{
+  // 표 2: 2019년까지 보유만 연 8%, 2020년부터 거주 2년 이상일 때만, 2021년부터 보유 4% + 거주 4%
+  const rate = (saleDate: string, residences: LtcgInput["residences"] = []) => one({ acqDate: "2010-01-01", saleDate, salePrice: 2_000_000_000, residences }).ltdRate;
+  const two = [{ from: "2010-01-01", to: "2011-12-31" }], short = [{ from: "2010-01-01", to: "2011-12-30" }];
+  eq([rate("2019-12-31"), rate("2020-01-01"), rate("2020-01-01", short), rate("2020-01-01", two), rate("2020-12-31", two), rate("2021-01-01", two), rate("2021-01-01"), rate("2026-06-30", [{ from: "2010-01-01", to: null }])], [80, 20, 20, 80, 80, 48, 22, 80]);
+}
+{
+  // 장기거주주택 기본공제 2,500만원: 2027년 양도부터, 30억 이하, 특수관계인 제외. 이미 쓴 공제는 뺀다
+  const b = (p: Partial<LtcgInput>) => one({ acqDate: "2010-01-01", saleDate: "2027-01-01", salePrice: 3_000_000_000, residences: [{ from: "2010-01-01", to: null }], ...p }).basic;
+  eq([b({}), b({ saleDate: "2026-12-31" }), b({ salePrice: 3_000_000_001 }), b({ relatedBuyer: true }), b({ basicUsed: 2_500_000 }), b({ oneHouse: false }), b({ residences: [{ from: "2010-01-01", to: "2019-12-30" }] }), b({ residences: [{ from: "2010-01-01", to: "2019-12-31" }] })], [25_000_000, 2_500_000, 2_500_000, 2_500_000, 22_500_000, 2_500_000, 2_500_000, 25_000_000]);
+  eq([b({ share: { num: 1, den: 2 } }), b({ share: { num: 1, den: 2 }, spouseCo: true })], [12_500_000, 25_000_000]);
+}
+{
+  // 고가주택의 신축 가산세는 환산취득가액 전체의 5%(재산세제과-939), 전부 비과세면 0(확실하지 않음)
+  const hp = { cost: conv, newBuilding: { kind: "new", date: "2022-01-10", value: 100_000_000 } } as const;
+  eq([one({ ...hp, salePrice: 2_000_000_000 }).penalty, one(hp).penalty], [5_000_000, 0]);
 }
 
 // ── 받지 않는 입력 ──
-eq([bad({ asset: "house", saleDate: "2028-01-01", residence: { from: "" } }), bad({ asset: "house", saleDate: "2028-01-01", residence: { from: "2020-01-02", to: "2020-01-01" } }), bad({ inheritAcq: "2016-03-03" }), bad({ inheritAcq: "2010-01-01", cost: conv })], [1, 1, 1, 1]);
+eq([bad({ asset: "house", saleDate: "2028-01-01", residences: [{ from: "", to: null }] }), bad({ asset: "house", saleDate: "2028-01-01", residences: [{ from: "2020-01-02", to: "2020-01-01" }] }), bad({ inheritAcq: "2016-03-03" }), bad({ inheritAcq: "2010-01-01", cost: conv })], [1, 1, 1, 1]);
 eq([bad({}), bad({ saleDate: "2016-12-31" }) > 0, bad({ saleDate: "2100-01-01" }), bad({ acqDate: "1984-12-31" }), bad({ acqDate: "2025-02-30" }), bad({ acqDate: "2026-07-01" })], [0, true, 1, 1, 1, 1]);
 eq([bad({ share: { num: 3, den: 2 } }), bad({ salePrice: 0 }), bad({ cost: { kind: "converted", stdAcq: 1, stdSale: 0 } }), bad({ capex: -1 }), bad({ salePrice: 1.5 })], [1, 1, 1, 1, 1]);
 assert.throws(() => run({ salePrice: 0 }));
@@ -158,4 +205,4 @@ if (process.argv.includes("--json")) {
   const { readFileSync } = await import("node:fs");
   const list = JSON.parse(readFileSync(0, "utf8")) as LtcgInput[];
   console.log(JSON.stringify(list.map((x) => { const r = calcLtcg(x); return [r.gain, r.ltd, r.taxBase, r.tax, r.localTax, r.penalty, r.localPenalty, r.total]; })));
-} else console.log(`양도세 엔진 1단계 점검 통과: ${n}건 (공개 정답 4건 포함, 사용자 사례 0건)`);
+} else console.log(`양도세 엔진 1단계 점검 통과: ${n}건 (공개 정답 7건 포함, 사용자 사례 0건)`);

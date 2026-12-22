@@ -9,6 +9,7 @@
  * - 시행령 제159조의4: 표 2의 1세대 1주택은 보유기간 중 거주기간 2년 이상.
  * - 제95조④: 보유기간은 취득일부터 양도일까지. 민법 제157조와 달리 첫날을 넣어 센다
  *   (재산46014-205, 사전-2020-법령해석재산-0604, 국심1994경6005). 거주기간도 첫날을 넣는다(서면4팀-82). 만료일은 민법 제160조.
+ *   여러 번 나눠 산 기간은 보유기간 중 거주기간을 모두 더한다(재산세과-646(2009.2.24.), 재산01254-1556(1989.4.27.), 비과세 거주요건 회신).
  * - 제95조③, 시행령 제160조①: 고가주택 양도차익·공제액 × (양도가액 − 12억원) ÷ 양도가액.
  * - 제103조① 양도소득 기본공제 연 250만원.
  * - 제104조①1호 → 제55조① 누진세율, 2호(1년 이상 2년 미만 40%, 주택 60%), 3호(1년 미만 50%, 주택 70%),
@@ -41,6 +42,8 @@
  *    재정경제부 「2026년 세제개편안 문답자료」(2026.8.3.) 37쪽 사례 ②처럼 안분한 공제액에 한도를 적용했다
  *    (75억 양도·25억 취득·10년 거주: 공제 20억·10억, 산출세액 9.23억·13.73억). 개정 시행령이 나오면 다시 대조한다.
  * 3. 납세자별 연간 한도는 같은 해 다른 양도를 반영하지 않는다(이 한 건만).
+ * 4. 나눠 산 기간을 몇 년으로 바꾸는 방법(연·월·일로 더하기 / 총일수 ÷ 365)을 정한 규정을 찾지 못했다.
+ *    기간은 역에 따라 센다는 민법 제160조에 맞춰 연·월·일로 더하고(30일은 1개월, 해석), 연수가 달라지면 화면에 알린다.
  * 2028년 비사업용 토지 지방소득세는 지방세법 개정이 없어 현행 §103의3①8호 표(1.6~5.5%)를 쓴다.
  *
  * 계산하지 않는 것: 중과 주택(제104조⑦, 개정 제104조⑧ 한시 완화), 미등기, 분양권·조합원입주권, 주식,
@@ -50,6 +53,12 @@
 
 export type Asset = "house1" | "house" | "land" | "landNb";
 export type Regime = "now" | "y2028" | "y2029";
+
+/** 거주기간 한 번. to가 null이면 양도일까지 계속 거주 */
+export interface ResPeriod {
+  from: string;
+  to: string | null;
+}
 
 export interface CgInput {
   asset: Asset;
@@ -61,10 +70,8 @@ export interface CgInput {
   expense: number;
   /** 취득일 YYYY-MM-DD */
   acq: string;
-  /** 거주 시작일(주택만). 없으면 거주 안 함 */
-  resFrom: string | null;
-  /** 거주 끝난 날. null이면 양도일까지 계속 거주 */
-  resTo: string | null;
+  /** 거주기간(주택만, 여러 번 가능). 빈 배열이면 거주 안 함 */
+  residences: ResPeriod[];
   /** 내 지분(%) */
   sharePct: number;
   /** 상속받은 자산이면 피상속인 취득일 — 단기 보유 세율(1·2년 미만) 판정용(소득세법 §104②1호) */
@@ -124,6 +131,7 @@ function parse(d: string): { y: number; m: number; d: number } | null {
   return { y, m: mo, d: da };
 }
 const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+const DAY = 86_400_000;
 const key = (p: { y: number; m: number; d: number }) => p.y * 10000 + p.m * 100 + p.d;
 
 /**
@@ -144,6 +152,66 @@ export function fullYears(from: string, to: string): number {
   while (n > 0 && key(end(n)) > key(b)) n--;
   return Math.max(0, n);
 }
+
+/** 기간의 연·월·일(첫날 산입). n개월의 만료일은 fullYears와 같은 규칙 */
+function spanYmd(from: string, to: string): { y: number; m: number; d: number } {
+  const a = parse(from), b = parse(to);
+  if (!a || !b || key(b) < key(a)) return { y: 0, m: 0, d: 0 };
+  /** k개월 만료일의 다음 날(0개월이면 첫날) */
+  const after = (k: number) => {
+    const t = a.y * 12 + a.m - 1 + k;
+    const y = Math.floor(t / 12), m = (t % 12) + 1;
+    return a.d > lastDay(y, m) ? Date.UTC(y, m, 1) : Date.UTC(y, m - 1, a.d);
+  };
+  const end = Date.UTC(b.y, b.m - 1, b.d) + DAY;
+  let k = (b.y - a.y) * 12 + b.m - a.m + 1;
+  while (k > 0 && after(k) > end) k--;
+  return { y: Math.floor(k / 12), m: k % 12, d: Math.round((end - after(k)) / DAY) };
+}
+
+export interface Residence {
+  /** 계산에 쓰는 만 연수 */
+  years: number;
+  /** 연·월·일 합계(30일을 1개월로 올림) */
+  y: number;
+  m: number;
+  d: number;
+  days: number;
+  /** 보유기간 안으로 자르고 겹친 날을 합친 기간 */
+  spans: { from: string; to: string; y: number; m: number; d: number }[];
+  /** 총일수 ÷ 365로 센 연수가 years와 다르면 그 연수(확실하지 않음 4) */
+  altYears: number | null;
+}
+
+/** 여러 번 나눠 산 거주기간의 합계: 취득 전·양도 뒤는 빼고, 겹치거나 이어진 기간은 하나로 센다 */
+export function residenceOf(periods: ResPeriod[], acq: string, sale: string): Residence {
+  const cut = periods
+    .filter((p) => parse(p.from) && (p.to === null || parse(p.to)))
+    .map((p) => ({ from: p.from < acq ? acq : p.from, to: p.to !== null && p.to < sale ? p.to : sale }))
+    .filter((p) => p.from <= p.to)
+    .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+  const merged: { from: string; to: string }[] = [];
+  for (const p of cut) {
+    const last = merged[merged.length - 1];
+    if (last && Date.parse(p.from) <= Date.parse(last.to) + DAY) {
+      if (p.to > last.to) last.to = p.to;
+    } else merged.push({ ...p });
+  }
+  const spans = merged.map((p) => ({ ...p, ...spanYmd(p.from, p.to) }));
+  const days = merged.reduce((n, p) => n + Math.round((Date.parse(p.to) - Date.parse(p.from)) / DAY) + 1, 0);
+  if (spans.length < 2) {
+    const o = spans[0] ?? { y: 0, m: 0, d: 0 };
+    return { years: o.y, y: o.y, m: o.m, d: o.d, days, spans, altYears: null };
+  }
+  const dSum = spans.reduce((n, p) => n + p.d, 0);
+  const mSum = spans.reduce((n, p) => n + p.y * 12 + p.m, 0) + Math.floor(dSum / 30);
+  const y = Math.floor(mSum / 12), byDays = Math.floor(days / 365);
+  return { years: y, y, m: mSum % 12, d: dSum % 30, days, spans, altYears: y === byDays ? null : byDays };
+}
+
+/** "8년 3개월 12일"(0인 단위는 뺀다) */
+export const ymdText = (p: { y: number; m: number; d: number }) =>
+  [p.y && `${p.y}년`, p.m && `${p.m}개월`, p.d && `${p.d}일`].filter(Boolean).join(" ") || "0일";
 
 export function regimeOf(sale: string): Regime | null {
   const p = parse(sale);
@@ -279,12 +347,8 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
 
   const isHouse = i.asset === "house1" || i.asset === "house";
   const h = fullYears(i.acq, sale);
-  let r = 0;
-  if (isHouse && i.resFrom && parse(i.resFrom)) {
-    const from = i.resFrom < i.acq ? i.acq : i.resFrom;
-    const to = i.resTo && parse(i.resTo) && i.resTo < sale ? i.resTo : sale;
-    r = to >= from ? fullYears(from, to) : 0;
-  }
+  const live = residenceOf(isHouse ? i.residences : [], i.acq, sale);
+  const r = live.years;
   const share = i.sharePct;
   const notes: string[] = [];
   const steps: string[] = [];
@@ -317,6 +381,13 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   if (high) {
     res.highRatio = `(${w(i.price)} − 12억원) ÷ ${w(i.price)}`;
     steps.push(`고가주택 과세 양도차익 = ${w(gainAll)} × ${res.highRatio} = ${w(gain)} (소득세법 시행령 §160①1호)`);
+  }
+
+  if (live.spans.length > 1) {
+    const dots = (s: string) => s.replaceAll("-", ".");
+    steps.push(`거주기간 합계 = ${live.spans.map((p) => `${dots(p.from)}~${dots(p.to)}(${ymdText(p)})`).join(" + ")} = ${ymdText(live)} (총 ${live.days.toLocaleString("ko-KR")}일) → ${r}년`);
+    if (live.altYears !== null)
+      notes.push(`나눠 산 기간은 연·월·일로 더하면 ${live.y}년, 총일수(${live.days.toLocaleString("ko-KR")}일)를 365로 나누면 ${live.altYears}년입니다. 어느 방법인지 정한 규정을 찾지 못해 연·월·일로 더한 ${r}년으로 계산했습니다(확실하지 않음).`);
   }
 
   const dr = deductionRate(i.asset, rg, h, r);

@@ -27,12 +27,16 @@ function DueRow({ label, due, basis }: { label: string; due: Deadline; basis: st
   return (
     <div className="flex items-start justify-between gap-3 py-2.5">
       <div className="min-w-0">
-        <p className="text-sm text-gray-700">{label}</p>
+        <p className="break-keep text-sm text-gray-700">{label}</p>
         <p className="text-xs text-gray-400">{basis}</p>
       </div>
       <div className="shrink-0 text-right">
         <p className="text-[15px] font-semibold tabular-nums text-gray-900">{fmt(due.date)}</p>
-        {due.reasons.length > 0 && <p className="text-xs text-gray-400">{fmt(due.raw)} {due.reasons.join("·")} → 다음 날</p>}
+        {due.reasons.length > 0 && (
+          <p className="text-xs text-gray-400">
+            <span className="block sm:inline">{fmt(due.raw)}</span> {due.reasons.join("·")} → 다음 날
+          </p>
+        )}
       </div>
     </div>
   );
