@@ -58,7 +58,7 @@ export function transferRateView(opt: { acq: string; sale: string; housing: bool
     if (b) rate = { text: `기본세율 ${b[0].rate}~${b[b.length - 1].rate}% 누진`, basis: "소득세법 제104조 제1항 제1호(양도일 당시 세율표)" };
   }
   const p = ltdPeriodOn(opt.sale);
-  const ltdGeneral = p ? ltdRateOn(opt.sale, { holdYears: hold.years }) : null;
+  const ltdGeneral = p ? ltdRateOn(opt.sale, { holdYears: hold.years, housing: opt.housing, liveYears: opt.liveYears }) : null;
   let ltdOneHouse: TransferRateView["ltdOneHouse"] = null;
   if (opt.housing && p && (p.oneHouseHold || p.oneHouseLive)) {
     const holdOnly = ltdRateOn(opt.sale, { holdYears: hold.years, oneHouse: true, liveYears: 0 }) ?? 0;
