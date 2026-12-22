@@ -255,9 +255,9 @@ export default function CapitalGainsCalc() {
                   c.exempt ? (
                     <p className="mt-2 text-2xl font-bold text-gray-900">비과세</p>
                   ) : (
-                    <p className="mt-2 text-2xl font-bold tabular-nums text-gray-900">
+                    <p className="mt-2 whitespace-nowrap text-2xl font-bold tabular-nums text-gray-900 sm:text-[17px] sm:leading-[26px] sm:tracking-[-0.02em] xl:text-xl">
                       {won(c.total)}
-                      <span className="ml-0.5 text-sm font-medium text-gray-400">원</span>
+                      <span className="ml-0.5 text-sm font-medium text-gray-400 sm:text-xs">원</span>
                     </p>
                   )
                 ) : (
