@@ -591,8 +591,9 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
       const keys = words.map(flat).filter(Boolean);
       const hits = title && keys.length ? title.items.filter((c) => keys.every((k) => flat(c.name).includes(k))) : [];
       if (title && hits.length) {
-        // 걸러 낸 것이 있으면 법제처가 준 건수는 제목 일치 건수가 아니라서 건수를 적지 않는다 (total 0).
-        const exact = hits.length === title.items.length;
+        // 법제처가 준 건수에는 사건명에 낱말이 다 들지 않은 판례도 섞인다("부당행위계산" 하급심 428건 중 앞 100건에 3건, 2026-12-22 실호출).
+        // 받은 것을 모두 확인했고 걸러 낸 것이 없을 때만 건수를 적는다 (아니면 total 0).
+        const exact = hits.length === title.items.length && title.total <= title.items.length;
         titleHits = { ...title, items: hits.slice(0, TITLE_TOP), total: exact ? title.total : 0 };
       }
     } else if (court !== "tribunal") {
@@ -655,7 +656,7 @@ function CaseListBody({ court, q, terms, page, perPage, paged = false, data, pen
         {label} {pending ? "제목 일치 " : ""}
         {top.length ? (
           <>
-            제목 일치{titleHits!.total ? ` ${titleHits!.total.toLocaleString("ko-KR")}건` : ""}
+            제목 일치 {titleHits!.total ? `${titleHits!.total.toLocaleString("ko-KR")}건` : `최신 ${top.length}건`}
             {titleHits!.total > top.length ? `(최신 ${top.length}건 표시)` : ""} · 본문 {data.total.toLocaleString("ko-KR")}건
           </>
         ) : (
