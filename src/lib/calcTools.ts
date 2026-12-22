@@ -19,11 +19,11 @@ const tool = (href: (typeof WORK_TOOLS)[number]["href"]): CalcToolItem => {
   return { href: t.href, label: t.label, desc: t.desc };
 };
 
-export const CALC_TOOL_GROUPS: CalcToolGroup[] = [
+const GROUPS: CalcToolGroup[] = [
   {
     id: "tax",
     title: "세금 계산",
-    items: [calc("acquisition-tax-calc"), calc("comprehensive-real-estate-tax-calc"), calc("car-expense")],
+    items: [calc("capital-gains-calc"), calc("acquisition-tax-calc"), calc("comprehensive-real-estate-tax-calc"), calc("car-expense")],
   },
   {
     id: "judge",
@@ -38,9 +38,17 @@ export const CALC_TOOL_GROUPS: CalcToolGroup[] = [
   {
     id: "office",
     title: "경리 업무",
-    items: [tool("/close"), tool("/biz-status"), tool("/accounting/accounts")],
+    items: [calc("withholding-tax-calc"), tool("/close"), tool("/biz-status"), tool("/accounting/accounts")],
   },
 ];
+
+/**
+ * 묶음에 아직 안 넣은 계산기(ready: true)는 메뉴에서 빠지지 않게 "세금 계산" 끝에 붙인다.
+ * (12/22: 이 PR을 올린 뒤 양도세·원천징수 계산기가 main에서 ready가 되어 메뉴에서 빠질 뻔한 일이 있었음)
+ */
+const placed = new Set(GROUPS.flatMap((g) => g.items.map((it) => it.href)));
+const unplaced = calculatorCategories.filter((c) => c.ready && !placed.has(`/calculator/${c.id}`)).map((c) => calc(c.id));
+export const CALC_TOOL_GROUPS: CalcToolGroup[] = GROUPS.map((g) => (g.id === "tax" ? { ...g, items: [...g.items, ...unplaced] } : g));
 
 /** 하단 탭 "계산기·도구"가 켜지는 주소 */
 export const isCalcToolPath = (p: string) =>

@@ -4,7 +4,7 @@ import { CALC_TOOL_GROUPS } from "@/lib/calcTools";
 
 /**
  * 계산기·도구 목록(2026-12-22 계산기와 실무 도구를 합침). 묶음 4개(세금 계산·판정·급여·4대보험·경리 업무)를
- * PC 메뉴·폰 서랍과 같은 순서로 보이고, 세금 계산 끝에 준비 중 계산기를 누를 수 없는 카드로 알린다.
+ * PC 메뉴·폰 서랍과 같은 순서로 보이고, 세금 계산 끝에 준비 중 계산기가 있으면 누를 수 없는 카드로 알린다.
  */
 export default function CalculatorPage() {
   return (
