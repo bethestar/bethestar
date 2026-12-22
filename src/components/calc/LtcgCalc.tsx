@@ -8,10 +8,14 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { man } from "@/lib/calc/capitalGains";
+import { readyCalculators } from "@/lib/menuData";
 import { highPriceThresholdOn, ltdTable2ResidenceYearsOn } from "@/data/tax-tables/residenceExemption";
 import { calcLtcg, RESIDENCE_FROM, validateLtcg, type AssetKind, type Cost, type LtcgInput, type LtcgResult } from "@/lib/calc/ltcg";
 import { ResidenceFields, usedPeriods, type Period } from "./ResidenceFields";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Segmented, signed, Steps, useSavedState, won } from "./CalcKit";
+
+/** 임대주택 유형 찾기 화면이 메뉴에 올라온 뒤에만 링크를 보인다(그 전에는 없는 주소) */
+const rentalTypeReady = readyCalculators.some((c) => c.id === "rental-type");
 
 type Extra = "related" | "inherit" | "expense" | "share" | "newBuilding" | "depreciation" | "basicUsed" | "unregistered";
 const INITIAL = {
@@ -285,6 +289,13 @@ export default function LtcgCalc() {
           )}
           <Chip on={s.on.unregistered} onClick={() => flip("unregistered")}>미등기</Chip>
         </div>
+        {rentalTypeReady && s.asset === "house" && (
+          <p className="mt-3 text-xs leading-relaxed text-gray-500 print:hidden">
+            임대등록한 집인가요?{" "}
+            <Link href="/calculator/rental-type" className="inline-block font-medium text-brand-700 hover:underline">유형과 혜택 확인</Link>
+            <span className="block text-gray-400">세액에는 아직 반영 안 돼요.</span>
+          </p>
+        )}
         {!exemptOf(s) && <div className="space-y-3 *:first:mt-4">
           {s.on.inherit && (
             <Field label="돌아가신 분의 취득일" hint="2년 안에 팔 때 세율은 이 날부터 세요">
