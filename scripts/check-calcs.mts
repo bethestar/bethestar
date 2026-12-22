@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { calcCar, type CarInput } from "../src/lib/calc/carExpense.ts";
 import { calcSettle, defaultWorkMonths } from "../src/lib/calc/retireSettle.ts";
 import { calcAcq, houseRateBp, type AcqInput } from "../src/lib/calc/acquisitionTax.ts";
-import { calcHouseTax, calcLandTax, housePropTax, ageAt, yearsHeld, type HouseIn } from "../src/lib/calc/comprehensiveRealEstateTax.ts";
+import { calcHouseTax, calcHouseTax2027, calcLandTax, housePropTax, ageAt, yearsHeld, type HouseIn } from "../src/lib/calc/comprehensiveRealEstateTax.ts";
 import { increase, judgeWinWin, leaseMonths, saleDeadline, type WinWinInput } from "../src/lib/calc/winWinRental.ts";
 import { BOK_BASE_RATES, bokBaseRateOn } from "../src/data/tax-tables/bokBaseRates.ts";
 
@@ -268,6 +268,59 @@ assert.equal(yearsHeld("2021-06-02", "2026-06-01"), 4);
   }
 }
 
+/* ── 종부세 2027년(법률 제22153호, 2026.12.22. 공포) ── */
+const e = (n: number, res: boolean[], resYears: number | null = null) => ({ prices: Array(n).fill(null) as (number | null)[], resident: res, resYears, ratio: 70 });
+{
+  // 1주택 거주 20억, 비율 70%: (20억 − 14억) × 70% = 4.2억 → 150만 + 1.2억 × 0.7% = 234만
+  // 재산세(2027년은 1주택 특례비율 없음 → 60%) 12억 → 417만, 공제 = 4.2억 × 60% × 0.4% = 1,008,000 → 1,332,000
+  // 세액공제: 2027.6.1. 만 69세 30% + max(거주 14년 40%, 보유 14년 20%) = 70% → 932,400 → 399,600
+  // 상한: 2026년 공시가격·법령 재산세 297만 + 종부세 568,800 = 3,538,800 × 150% > 4,569,600
+  const [d] = crtOne(calcHouseTax2027({ who: "person", status: "one", houses: [crtH(2e9, { propOne: true })], birth: "1958-03-02", acquired: "2012-07-01", prevTotal: null }, e(1, [true], 14)));
+  assert.deepEqual([d.deduct, d.base, d.gross, d.propTotal, d.propCredit, d.creditRate, d.credit, d.prevTotal, d.capExcess, d.crt, d.farm], [1_400_000_000, 420_000_000, 2_340_000, 4_170_000, 1_008_000, 70, 932_400, 3_538_800, 0, 399_600, 79_920]);
+}
+{
+  // 비거주면 12억 공제: 8억 × 70% = 5.6억 → 150만 + 2.6억 × 0.7% = 332만, 재산세 공제 5.6억 × 0.24% = 1,344,000
+  //   세액공제 30% + 보유 20%(거주 0) = 50% → (3,320,000 − 1,344,000) × 50% = 988,000 → 988,000
+  const [d] = crtOne(calcHouseTax2027({ who: "person", status: "one", houses: [crtH(2e9, { propOne: true })], birth: "1958-03-02", acquired: "2012-07-01", prevTotal: null }, e(1, [false], 0)));
+  assert.deepEqual([d.deduct, d.base, d.gross, d.propCredit, d.creditRate, d.credit, d.crt], [1_200_000_000, 560_000_000, 3_320_000, 1_344_000, 50, 988_000, 988_000]);
+}
+{
+  // 세액공제 한도 800만원(개정법 제9조⑤): 60억 거주 → (60억 − 14억) × 70% = 32.2억 → 3,090만 + 7.2억 × 2% = 4,530만
+  //   재산세 36억 → 57만 + 33억 × 0.4% = 1,377만, 공제 32.2억 × 0.24% = 7,728,000 → 37,572,000 × 80% = 30,057,600 → 800만
+  const [d] = crtOne(calcHouseTax2027({ who: "person", status: "one", houses: [crtH(6e9, { propOne: true })], birth: "1950-01-01", acquired: "2005-01-01", prevTotal: null }, e(1, [true], 20)));
+  assert.deepEqual([d.gross, d.propCredit, d.creditRate, d.credit], [45_300_000, 7_728_000, 80, 8_000_000]);
+}
+{
+  // 그 밖(2주택 10억 거주 + 10억): 공제 4억 + 5억 × 10/20 = 6.5억 → 13.5억 × 70% = 9.45억
+  //   → 150만 + 210만 + 3.45억 × 1.3% = 8,085,000, 재산세 177만 × 2 = 354만, 공제 354만 × 2,268,000 ÷ 417만 = 1,925,352
+  //   상한: 2026년 9억 공제 6.6억 → 420만 − 1,344,690 = 2,855,310, + 354만 = 6,395,310 × 150% = 9,592,965
+  //   올해 354만 + 6,159,648 = 9,699,648 → 초과 106,683 → 6,052,960, 농특 1,210,590
+  const [d] = crtOne(calcHouseTax2027({ who: "person", status: "other", houses: [crtH(1e9), crtH(1e9)], birth: "", acquired: "", prevTotal: null }, e(2, [true, false])));
+  assert.deepEqual([d.deduct, d.base, d.gross, d.propCredit, d.prevTotal, d.capExcess, d.crt, d.farm], [650_000_000, 945_000_000, 8_085_000, 1_925_352, 6_395_310, 106_683, 6_052_960, 1_210_590]);
+}
+{
+  // 법인 2주택 3억 + 3억: 6억 × 70% = 4.2억 × 3.5% = 14,700,000
+  const [d] = crtOne(calcHouseTax2027({ who: "corp", status: "other", houses: [crtH(3e8), crtH(3e8)], birth: "", acquired: "", prevTotal: null }, e(2, [false, false])));
+  assert.deepEqual([d.deduct, d.base, d.gross], [0, 420_000_000, 14_700_000]);
+}
+{
+  // 부부 공동 20억 50:50 거주: 각자 10억 − 9억 = 1억 × 70% × 0.5% = 35만, 재산세 2,085,000, 공제 2,085,000 × 168,000 ÷ 177만 = 197,898
+  //   → 152,100 + 농특 30,420 = 182,520 × 2 = 365,040. 특례(1주택자 14억)는 첫 사례와 같아 479,520 → 각자가 유리
+  const r = crtOne(calcHouseTax2027({ who: "person", status: "couple", houses: [crtH(2e9, { propOne: true, sharePct: 50 })], birth: "1958-03-02", acquired: "2012-07-01", prevTotal: null }, e(1, [true], 14)));
+  assert.deepEqual(r.map((x) => x.total), [365_040, 479_520]);
+}
+{
+  // 재산세 1주택 43~45% 유지로 고르면: 재산세 9억 과표 297만, 공제 4.2억 × 45% × 0.4% = 756,000
+  //   → 2,340,000 − 756,000 = 1,584,000 × (1 − 70%) = 475,200
+  const [d] = crtOne(calcHouseTax2027({ who: "person", status: "one", houses: [crtH(2e9, { propOne: true })], birth: "1958-03-02", acquired: "2012-07-01", prevTotal: null }, { ...e(1, [true], 14), propSpecial: true }));
+  assert.deepEqual([d.propTotal, d.propCredit, d.credit, d.crt], [2_970_000, 756_000, 1_108_800, 475_200]);
+}
+{
+  // 공정시장가액비율 범위 밖이면 계산하지 않음
+  const r = calcHouseTax2027({ who: "person", status: "one", houses: [crtH(2e9)], birth: "", acquired: "", prevTotal: null }, { prices: [null], resident: [true], resYears: null, ratio: 60 });
+  assert.equal(r.ok, false);
+}
+
 /* ── 상생임대주택 판정(소득세법 시행령 제155조의3). 사용자 제공 사례 없음: 정부 공개 계산 예시 2건, 국세청 회신에 나온 기간, 조문 경계값으로 본다 ── */
 let ww = 0;
 const eq = (a: unknown, b: unknown) => {
@@ -356,4 +409,4 @@ const eq = (a: unknown, b: unknown) => {
   }
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 상생임대주택 ${ww}건`);
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건`);
