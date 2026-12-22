@@ -78,11 +78,34 @@ export interface AptTradeRow {
   floor: string;
   area: number | null;
   amount: number | null;
+  /** 아파트·연립·다세대 */
+  type?: string;
 }
 
-export async function getAptTrades(pnu: string, name = "", range?: { from: string; to: string }): Promise<Fetched<AptTradeRow[]>> {
+export interface AptRentRow {
+  date: string;
+  complex: string;
+  floor: string;
+  area: number | null;
+  deposit: number | null;
+  monthly: number | null;
+  contract: string;
+  term: string;
+  renewRight: boolean;
+}
+
+/** ld: 법정동 이름(연립다세대·전월세를 고르는 데 쓴다) */
+export async function getAptTrades(pnu: string, name = "", range?: { from: string; to: string }, ld = ""): Promise<Fetched<AptTradeRow[]>> {
   try {
-    return await get(`/api/realty/trades?${new URLSearchParams({ pnu, ...(name ? { name } : {}), ...(range ?? {}) })}`);
+    return await get(`/api/realty/trades?${new URLSearchParams({ pnu, ...(name ? { name } : {}), ...(ld ? { ld } : {}), ...(range ?? {}) })}`);
+  } catch (e) {
+    return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
+  }
+}
+
+export async function getAptRents(pnu: string, name = "", ld = ""): Promise<Fetched<AptRentRow[]>> {
+  try {
+    return await get(`/api/realty/trades?${new URLSearchParams({ pnu, kind: "rent", ...(name ? { name } : {}), ...(ld ? { ld } : {}) })}`);
   } catch (e) {
     return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
   }
