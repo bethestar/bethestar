@@ -10,6 +10,8 @@ import { calcAcq, houseRateBp, type AcqInput } from "../src/lib/calc/acquisition
 import { calcCapitalGains, fullYears, residenceOf, type CgInput } from "../src/lib/calc/capitalGains.ts";
 import { calcHouseTax, calcHouseTax2027, calcLandTax, housePropTax, ageAt, yearsHeld, type HouseIn } from "../src/lib/calc/comprehensiveRealEstateTax.ts";
 import { increase, judgeWinWin, leaseMonths, saleDeadline, type WinWinInput } from "../src/lib/calc/winWinRental.ts";
+import { judgeMultiHome, judgeNewHome, type Holding, type MultiHomeInput, type NewHomeInput } from "../src/lib/calc/multiHomeSurcharge.ts";
+import { isGraceListed, isLocalZone } from "../src/data/tax-tables/multiHomeRules.ts";
 import { BOK_BASE_RATES, bokBaseRateOn } from "../src/data/tax-tables/bokBaseRates.ts";
 
 const base: CarInput = { biz: "corp", car: "passenger", special: false, months: 12, insured: true, nth: 1, plate: "na", logPct: null, buy: null, lease: null, rent: null };
@@ -785,4 +787,166 @@ let typed = 0;
   }
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 양도세 시점 비교 8건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
+// ─────────────────────────── 다주택 중과
+// 정답은 회신·판결의 결론이다(사용자 제공 신고 사례는 없음). 양도일은 지금 규정으로 보려고 2025.2.28. 이후로 옮겼고,
+// 한시 배제가 끼어들지 않게 2026.6.10. 양도, 취득은 2015년을 기본으로 둔다.
+let multi = 0;
+{
+  const H = (o: Partial<Holding> = {}): Holding => ({ kind: "house", acquired: "2015-03-10", price: 800_000_000, ...o });
+  const R = (o: Partial<Holding> = {}) => H({ kind: "right", ...o });
+  const P = (o: Partial<Holding> = {}) => H({ kind: "presale", acquired: "2022-03-10", ...o });
+  const j = (o: Omit<Partial<MultiHomeInput>, "home"> & { home?: Partial<MultiHomeInput["home"]> } = {}) => {
+    multi++;
+    return judgeMultiHome({ sold: "2026-06-10", adjusted: true, others: [H()], ...o, home: { kind: "house", acquired: "2015-03-10", price: 900_000_000, redevZone: false, ...o.home } });
+  };
+  const v = (o: Parameters<typeof j>[0]) => {
+    const r = j(o);
+    return `${r.verdict} ${r.item ?? "-"} ${r.plus}`;
+  };
+  const eqm = (o: Parameters<typeof j>[0], want: string, msg: string) => assert.equal(v(o), want, msg);
+  const rental = { type: "rental" } as const;
+  const cheap = { local: true, price: 300_000_000 };
+
+  // ── 호별 기본
+  eqm({}, "apply 1 20", "2주택");
+  eqm({ others: [R()] }, "apply 2 20", "1주택+입주권");
+  eqm({ others: [P()] }, "apply 2 20", "1주택+분양권");
+  eqm({ others: [H(), H()] }, "apply 3 30", "3주택");
+  eqm({ others: [H(), R()] }, "apply 4 30", "2주택+입주권(서면4팀-921, 서면-2019-부동산-509)");
+  eqm({ others: [] }, "none - 0", "1주택");
+  eqm({ adjusted: false, others: [H(), H()] }, "none - 0", "조정대상지역 밖(서면-2024-법규재산-5081)");
+  assert.deepEqual([j().ltdExcluded, j({ adjusted: false }).ltdExcluded, j().compareShortTerm, j({ home: { acquired: "2024-07-01" } }).compareShortTerm], [true, false, false, true]);
+  // 상속: 단기 세율은 피상속인 취득일부터(제104조 제2항 제1호)
+  assert.equal(j({ home: { acquired: "2025-05-01", rateFrom: "2010-01-01" } }).compareShortTerm, false);
+  eqm({ sold: "2025-02-27" }, "old - 0", "2025.2.28. 전 양도");
+
+  // ── 수에서 빼는 것
+  eqm({ others: [H(cheap)] }, "none - 0", "지방 3억원");
+  eqm({ others: [H({ local: true, price: 300_000_001 })] }, "apply 1 20", "지방 3억원 초과");
+  eqm({ others: [H({ local: false, price: 100_000_000 })] }, "apply 1 20", "수도권 저가는 수에 들어감");
+  eqm({ others: [R(cheap)] }, "none - 0", "지방 입주권");
+  eqm({ others: [P(cheap)] }, "none - 0", "지방 분양권");
+  eqm({ others: [P({ acquired: "2020-12-31" })] }, "none - 0", "2020년 분양권");
+  eqm({ others: [P({ acquired: "2021-01-01" })] }, "apply 2 20", "2021년 분양권");
+  eqm({ others: [H({ minorShare: true }), H()] }, "apply 1 20", "공동상속 소수지분은 빼고 셈");
+  eqm({ others: [R({ minorShare: true }), R({ minorShare: true })] }, "none - 0", "재산세제과-1407: 공동상속 입주권 소수지분 2개");
+  eqm({ home: { minorShare: true }, others: [H(), H()] }, "none - 0", "사전-2020-법규재산-0566·서면-2022-부동산-6821: 소수지분 양도");
+  eqm({ others: [H(cheap), H()] }, "apply 1 20", "서면-2019-부동산-4098·사전-2022-법규재산-0321: 지방 저가를 빼면 2주택");
+  eqm({ others: [H({ newHome: true })] }, "none - 0", "제12호 주택은 수에서 뺌");
+  eqm({ home: { newHome: true }, others: [H(), H()] }, "none 3 0", "제12호 주택 양도");
+  eqm({ others: [R({ oldRight: true })] }, "none - 0", "2005년까지 인가된 입주권");
+  eqm({ others: [H({ local: true, price: undefined })] }, "check 1 20", "지방 기준시가 모름");
+
+  // ── 배제 사유
+  eqm({ others: [H({ tag: rental }), H(cheap)] }, "none 1 0", "사전-2021-법규재산-1074: 임대 + 지방 저가 + 일반 1채");
+  eqm({ others: [H({ tag: rental }), H({ tag: rental })] }, "none 3 0", "임대 2채 + 일반 1채(부동산거래관리과-517, 재산세과-2195)");
+  eqm({ others: [H({ tag: rental }), H()] }, "apply 3 30", "임대 1채 + 일반 2채");
+  eqm({ others: [H({ tag: rental }), R()] }, "none 4 0", "임대 1채 + 입주권: 제167조의4 제3항 제4호");
+  eqm({ others: [P(), P()] }, "none 4 0", "1주택 + 분양권 2개: 제167조의4 제3항 제4호 문언");
+  eqm({ home: { tag: { type: "rental", met: true } }, others: [H(), H()] }, "none 3 0", "장기임대주택 양도");
+  eqm({ home: { tag: { type: "rental", met: false } }, others: [H(), H()] }, "apply 3 30", "기간 못 채운 임대주택 양도");
+  eqm({ home: { tag: rental }, others: [H(), H()] }, "check 3 30", "임대 요건 모름");
+  eqm({ home: { tag: { type: "inherited", on: "2021-06-10" } }, others: [H(), H(), H()] }, "none 3 0", "부동산거래관리과-362: 상속 5년 안이면 집 수와 상관없음");
+  eqm({ home: { tag: { type: "inherited", on: "2021-06-09" } }, others: [H(), H()] }, "apply 3 30", "상속 5년 지남");
+  eqm({ others: [H({ tag: { type: "inherited", on: "2015-03-10" } })] }, "apply 1 20", "서면-2021-법규재산-6941·사전-2022-법규재산-0426: 5년 지난 상속주택이 있으면 중과");
+  eqm({ others: [H({ tag: { type: "inherited", on: "2023-03-10" } })] }, "none 1 0", "상속 5년 안 + 일반 1채");
+  eqm({ home: { tag: { type: "foreclosure", on: "2023-06-10" } } }, "none 1 0", "저당권 3년");
+  eqm({ home: { tag: { type: "foreclosure", on: "2023-06-09" } } }, "apply 1 20", "저당권 3년 지남");
+  eqm({ home: { tag: { type: "daycare", met: true, ended: "2025-12-10" } }, others: [H(), H()] }, "none 3 0", "어린이집 6개월");
+  eqm({ home: { tag: { type: "daycare", met: true, ended: "2025-12-09" } }, others: [H(), H()] }, "apply 3 30", "어린이집 6개월 지남");
+  for (const type of ["reduced", "heritage"] as const) {
+    eqm({ home: { tag: { type } }, others: [H(), H()] }, "none 3 0", type);
+    eqm({ others: [H({ tag: { type } }), H({ tag: rental })] }, "none 3 0", type);
+  }
+  eqm({ home: { tag: { type: "employee", met: true } }, others: [R()] }, "none 2 0", "사원용");
+  eqm({ home: { tag: { type: "legacyRental", met: true } }, others: [H(), P()] }, "none 4 0", "감면 임대");
+  // 2주택·1주택+권리에만 있는 사유
+  const study = { type: "study", met: true, resolved: "2023-06-10" } as const;
+  eqm({ others: [H({ tag: study })] }, "none 1 0", "취학 주택이 있을 때 일반 주택");
+  eqm({ home: { tag: study }, others: [R()] }, "none 2 0", "취학 주택");
+  eqm({ home: { tag: { ...study, resolved: "2023-06-09" } } }, "apply 1 20", "해소 3년 지남");
+  eqm({ home: { tag: study }, others: [H(), H()] }, "apply 3 30", "3주택에는 취학 사유가 없음");
+  eqm({ others: [H({ tag: { type: "outsideCapital" } })] }, "none 1 0", "수도권 밖");
+  eqm({ others: [R({ tag: { type: "outsideCapital" } })] }, "apply 2 20", "1주택+권리에는 '남는 한 채' 규정이 없음");
+  eqm({ home: { tag: { type: "lawsuit" } } }, "none 1 0", "소송 중");
+  eqm({ home: { tag: { type: "lawsuit", judged: "2023-06-09" } } }, "apply 1 20", "확정판결 3년 지남");
+  eqm({ home: { price: 100_000_000 } }, "none 1 0", "1억원");
+  eqm({ home: { price: 100_000_000, redevZone: true } }, "apply 1 20", "정비구역 1억원");
+  eqm({ home: { price: 100_000_000 }, others: [H(), H()] }, "apply 3 30", "3주택에는 1억원 규정이 없음");
+  eqm({ others: [H({ price: 90_000_000 })] }, "apply 1 20", "다른 집이 1억원 이하인 것은 소용없음");
+  eqm({ others: [H({ newHome: true }), H({ tag: rental })] }, "check 1 20", "제12호 + 임대 + 일반");
+
+  // ── 계약·한시 배제
+  const c = (contracted: string, sold: string, o: Partial<MultiHomeInput> = {}) => ({ contracted, depositOn: contracted, sold, permitArea: false, ...o });
+  eqm({ sold: "2026-05-09" }, "none 1 0", "2026.5.9.까지");
+  eqm({ sold: "2026-05-09", home: { acquired: "2024-05-11" } }, "apply 1 20", "2년 미만");
+  eqm({ sold: "2026-05-09", home: { acquired: "2024-05-10" } }, "none 1 0", "2년(초일 산입)");
+  eqm(c("2026-05-09", "2026-09-09"), "none 1 0", "다목 4개월");
+  eqm(c("2026-05-09", "2026-09-10"), "apply 1 20", "다목 4개월 지남");
+  eqm(c("2026-05-09", "2026-11-09", { graceListed: true }), "none 1 0", "다목 6개월");
+  eqm(c("2026-05-10", "2026-05-20"), "apply 1 20", "다목 5.10. 계약");
+  const p = { permitArea: true, permitApplied: "2026-05-09", permitted: true };
+  eqm(c("2026-05-28", "2026-09-09", p), "none 1 0", "나목 뒤늦은 계약");
+  eqm(c("2026-05-28", "2026-09-10", p), "apply 1 20", "나목 기한 지남");
+  eqm(c("2026-05-28", "2026-11-09", { ...p, graceListed: true }), "none 1 0", "나목 표 지역");
+  eqm(c("2026-04-20", "2026-08-21", p), "apply 1 20", "나목 5.9.까지 계약은 계약일부터 4개월");
+  eqm(c("2026-05-28", "2026-06-28", { ...p, permitApplied: "2026-05-10" }), "apply 1 20", "나목 늦은 신청");
+  eqm({ ...c("2026-04-20", "2026-06-28"), permitArea: undefined }, "check 1 20", "허가 대상 모름");
+  // 공고일: 당일 계약 포함(사전-2026-법규재산-1125), 잔금은 늦어도 됨(1206), 계약금을 공고일까지 받아야 함(사전-2019-법령해석재산-0067)
+  const n = { sold: "2026-10-10", noticeOn: "2026-07-01" };
+  eqm({ ...n, contracted: "2026-07-01", depositOn: "2026-07-01" }, "none 1 0", "1125·1206");
+  eqm({ ...n, contracted: "2026-06-30", depositOn: "2026-07-02", permitArea: false }, "apply 1 20", "0067");
+  eqm({ ...n, contracted: "2026-07-02", depositOn: "2026-07-02", permitArea: false }, "apply 1 20", "서면-2021-법규재산-7563");
+  // 서면-2021-법규재산-8497: 거주주택 + 입주권 특례가 겹쳐 비과세 요건을 갖춤
+  eqm({ oneHome: true, others: [H({ tag: rental }), H(), R()] }, "none 4 0", "8497");
+
+  // ── 혼인
+  const m = { marriedOn: "2021-06-10" };
+  eqm({ ...m, others: [H({ spouse: true }), H({ spouse: true })] }, "none - 0", "재산세제과-1400·서면-2023-법규재산-0831: 배우자 세대원 집까지 뺌");
+  eqm({ marriedOn: "2021-06-09", others: [H({ spouse: true }), H({ spouse: true })] }, "apply 3 30", "5년 지남");
+  eqm({ ...m, boughtAfterMarriage: "2023-01-10", others: [H({ spouse: true }), H({ spouse: true })] }, "apply 3 30", "혼인 뒤 새 집");
+  eqm({ ...m, others: [H(), H({ spouse: true })] }, "check 1 20", "빼면 2채");
+  eqm({ ...m, others: [H({ spouse: true }), P({ acquired: "2021-02-01", spouse: true })] }, "none - 0", "제167조의4 제5항");
+  eqm({ ...m, others: [H({ spouse: true })] }, "apply 1 20", "2주택에는 혼인 규정이 없음");
+  eqm({ ...m, others: [H(), H(), H(), H({ spouse: true })] }, "apply 3 30", "빼도 3채");
+
+  // ── 2009.3.16.~2012.12.31. 취득(재산세제과-1422, 서면-2026-부동산-1543, 수원고법 2022누13943, 대법원 2025두33460)
+  for (const [acquired, want] of [["2009-03-15", 30], ["2009-03-16", 0], ["2012-12-31", 0], ["2013-01-01", 30]] as const) {
+    const r = j({ home: { acquired }, others: [H(), H()] });
+    assert.deepEqual([r.verdict, r.plus, r.ltdExcluded], ["apply", want, true], acquired);
+  }
+  assert.equal(j({ home: { acquired: "2010-01-10", tag: { type: "rental", met: true } }, others: [H(), H()] }).ltdExcluded, false, "배제 주택이면 공제도 됨");
+  eqm({ home: { acquired: "2010-01-10", giftedOn: "2020-01-10" } }, "check 1 0", "이월과세");
+
+  // ── 한시 완화
+  const relief = (sold: string, filed?: string, others = [H()]) => {
+    const r = j({ sold, filed, others });
+    return [r.plus, r.relief, r.plusIfFiled2027];
+  };
+  assert.deepEqual([relief("2026-06-10", "2026-08-31"), relief("2026-12-10", "2027-01-01"), relief("2027-01-01"), relief("2027-12-31", undefined, [H(), H()]), relief("2028-06-10"), relief("2028-12-31", undefined, [H(), H()]), relief("2029-01-01")], [[20, false, 5], [5, true, null], [5, true, null], [10, true, null], [10, true, null], [15, true, null], [20, false, null]]);
+  assert.equal(j({ sold: "2027-06-10", home: { acquired: "2025-06-12" } }).plus, 20, "2년 미만은 완화 없음(정부안)");
+
+  // ── 새 주택(제12호)
+  const N = (o: Partial<NewHomeInput>) => {
+    multi++;
+    return judgeNewHome({ type: "small", sold: "2026-06-10", acquired: "2024-05-10", capital: true, area: 60, price: 600_000_000, builtOn: "2024-03-10", apt: false, ruleMet: true, inArea: true, sameDistrict: false, metro: false, border: false, ...o }).verdict;
+  };
+  assert.deepEqual([N({}), N({ area: 60.1 }), N({ price: 600_000_001 }), N({ capital: false }), N({ capital: false, price: 300_000_000 }), N({ apt: true }), N({ builtOn: "2024-01-09" }), N({ acquired: "2024-01-09" }), N({ acquired: "2027-12-31" }), N({ ruleMet: false }), N({ ruleMet: undefined })], ["ok", "fail", "fail", "fail", "ok", "fail", "fail", "fail", "ok", "fail", "check"]);
+  const u = { type: "unsold", capital: false, area: 85, price: 700_000_000 } as const;
+  assert.deepEqual([N({ ...u, acquired: "2026-02-27" }), N({ ...u, acquired: "2026-02-26" }), N({ ...u, acquired: "2026-02-26", price: 600_000_000 }), N({ ...u, acquired: "2026-02-27", capital: true })], ["ok", "fail", "ok", "fail"]);
+  const d = { type: "decline", acquired: "2026-01-01", capital: false, price: 900_000_000 } as const;
+  assert.deepEqual([N(d), N({ ...d, acquired: "2025-12-31" }), N({ ...d, price: 900_000_001 }), N({ ...d, metro: true }), N({ ...d, sameDistrict: true }), N({ ...d, capital: true, border: true, price: 400_000_000 }), N({ ...d, capital: true, border: true }), N({ ...d, capital: true, price: 400_000_000 }), N({ ...d, sold: "2026-02-26" })], ["ok", "fail", "fail", "fail", "fail", "ok", "fail", "fail", "check"]);
+  const w = { type: "watch", acquired: "2026-01-01", capital: false, price: 400_000_000 } as const;
+  assert.deepEqual([N(w), N({ ...w, price: 400_000_001 }), N({ ...w, capital: true }), N({ ...w, metro: true })], ["ok", "fail", "fail", "fail"]);
+
+  // ── 지역
+  for (const [name, want] of [
+    ["서울특별시 강남구 역삼동", false], ["인천광역시 강화군 강화읍", true], ["인천광역시 연수구 송도동", false], ["대구광역시 군위군 군위읍", true], ["부산광역시 기장군 기장읍", true],
+    ["경기도 양평군 양평읍", true], ["경기도 화성시 봉담읍 상리", true], ["경기도 용인시 처인구 포곡읍", true], ["경기도 용인시 처인구 김량장동", false], ["경기도 과천시 별양동", false], ["경기도 과천시", null],
+    ["세종특별자치시 조치원읍 원리", true], ["세종특별자치시 나성동", false], ["강원특별자치도 춘천시 퇴계동", true], ["제주특별자치도 제주시 노형동", true], ["충청북도 청주시 흥덕구 복대동", true],
+    ["전남광주통합특별시 광산구 수완동", false], ["전남광주통합특별시 순천시 조례동", true], ["전남광주통합특별시 담양군 담양읍", true], ["광주광역시 서구 치평동", false], ["", null],
+  ] as const) assert.equal(isLocalZone(name), want, name);
+  assert.deepEqual(["서울특별시 강남구 역삼동", "서울특별시 중구 신당동", "서울특별시 중랑구 면목동", "경기도 용인시 수지구 풍덕천동", "경기도 용인시 기흥구 보정동", "경기도 하남시 망월동"].map(isGraceListed), [false, true, true, true, false, true]);
+}
+
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 다주택 중과 ${multi}건, 양도세 시점 비교 8건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
