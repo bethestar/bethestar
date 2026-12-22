@@ -77,16 +77,17 @@ export function buildFxTemplate(): ExcelJS.Workbook {
   [14, 10, 20, 28].forEach((w, i) => (ws.getColumn(i + 1).width = w));
   for (let n = 2; n <= MAX_ROWS + 1; n++) {
     ws.getCell(n, 1).numFmt = "yyyy-mm-dd";
-    ws.getCell(n, 2).dataValidation = {
-      type: "list",
-      allowBlank: true,
-      formulae: [`'통화 목록'!$A$2:$A$${CURRENCIES.length + 1}`],
-      showErrorMessage: true,
-      errorTitle: "통화",
-      error: "통화 목록 시트에 있는 코드를 골라 주세요.",
-    };
     ws.getCell(n, 3).numFmt = "#,##0.00####";
   }
+  // 칸마다 넣으면 exceljs가 겹치는 범위로 저장해 한 범위로 넣는다(형식 정의에는 없는 속성)
+  (ws as unknown as { dataValidations: { add(range: string, v: ExcelJS.DataValidation): void } }).dataValidations.add(`B2:B${MAX_ROWS + 1}`, {
+    type: "list",
+    allowBlank: true,
+    formulae: [`'통화 목록'!$A$2:$A$${CURRENCIES.length + 1}`],
+    showErrorMessage: true,
+    errorTitle: "통화",
+    error: "통화 목록 시트에 있는 코드를 골라 주세요.",
+  });
   const guide = wb.addWorksheet("작성 방법");
   guide.addRow(["작성 방법"]).font = { bold: true, size: 13 };
   for (const t of [
