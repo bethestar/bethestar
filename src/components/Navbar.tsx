@@ -318,7 +318,8 @@ function ToolsMegaMenu() {
 
 /** 지원사업 하위 줄. PC 펼침 메뉴와 폰 서랍이 같이 쓴다. */
 const SUPPORT_LINKS = [
-  { href: "/support", label: "전체 지원사업", desc: "기업마당·K-Startup·보조금24 통합 검색" },
+  { href: "/support", label: "전체 지원사업", desc: "기업마당·K-Startup·판판대로·보조금24 통합 검색" },
+  { href: "/support/match", label: "받을 수 있는 지원사업", desc: "사업장 조건으로 안 맞는 공고 빼고 보기" },
   { href: "/support?source=kstartup&target=예비창업자", label: "창업지원", desc: "예비·초기 창업자 대상 공고" },
   { href: "/support?source=bizinfo", label: "중소기업·소상공인", desc: "기업마당 지원사업 공고" },
   { href: "/support?source=gov24", label: "보조금·혜택", desc: "보조금24 공공서비스" },

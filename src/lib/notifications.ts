@@ -55,3 +55,15 @@ export async function getNotifications(userId: string, limit = 50): Promise<Noti
     read: Boolean(r.read_at),
   }));
 }
+
+/** 새로 바뀐 지켜보는 거래처 수(0019_biz_watch.sql). 표가 없거나 실패하면 0 */
+export async function getBizWatchUnseen(userId: string): Promise<number> {
+  const supabase = await createClient();
+  if (!supabase) return 0;
+  const { count, error } = await supabase.from("biz_watch").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("unseen", true);
+  if (error) {
+    console.error("[notifications] biz_watch count failed:", error.code, error.message);
+    return 0;
+  }
+  return count ?? 0;
+}

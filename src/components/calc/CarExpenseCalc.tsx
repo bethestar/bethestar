@@ -338,7 +338,7 @@ export default function CarExpenseCalc() {
             r.results.length > 1 ? (
               <div className="flex gap-1">
                 {r.results.map((x) => (
-                  <button key={x.method} type="button" onClick={() => setStepTab(x.method)} className={`rounded-lg px-2.5 py-1 text-xs ${x.method === shownTab ? "bg-gray-900 font-medium text-white" : "text-gray-500 hover:bg-gray-100"}`}>
+                  <button key={x.method} type="button" aria-pressed={x.method === shownTab} onClick={() => setStepTab(x.method)} className={`rounded-lg px-2.5 py-1 text-xs ${x.method === shownTab ? "bg-gray-900 font-medium text-white" : "text-gray-500 hover:bg-gray-100"}`}>
                     {METHOD_LABEL[x.method]}
                   </button>
                 ))}

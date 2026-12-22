@@ -1,3 +1,4 @@
+import { withUnit } from "./unitName";
 import { APT_ADJUSTMENTS } from "./aptNotice";
 import type { AptPrice, AttachedLot, BuildingInfo, BuildingRecap, DataSource } from "./types";
 import { lotLabel } from "./pnu";
@@ -122,7 +123,7 @@ const COMMERCIAL_COLS: Column[] = [
   { key: "pricePerM2", label: "기준시가(원/㎡)", fmt: "int" },
   { key: "privateArea", label: "전용면적(㎡)", fmt: "area" },
   { key: "sharedArea", label: "공유면적(㎡)", fmt: "area" },
-  { key: "buildingArea", label: "건물면적(㎡)", fmt: "area" },
+  { key: "buildingArea", label: "건물면적(전용+공유, ㎡)", fmt: "area" },
   { key: "total", label: "총 기준시가(원)", fmt: "int" },
 ];
 
@@ -161,7 +162,8 @@ export async function loadDetail(kind: Kind, pnu: string, opt: LoadOpt = {}): Pr
   const base: Detail = {
     kind,
     pnu,
-    address: `${ldName ? `${ldName} ` : ""}${lotLabel(pnu)}`,
+    // 동 이름을 못 받았으면(브이월드 연결 실패) 번지만 덩그러니 보이지 않게 알린다
+    address: ldName ? `${ldName} ${lotLabel(pnu)}` : land.source === "error" || ledger.source === "error" ? `${lotLabel(pnu)} (동 이름을 불러오지 못함)` : lotLabel(pnu),
     ldName,
     subtitle: "",
     columns: [],
@@ -256,7 +258,7 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt, b
     notes.push(aptNoticeNote(mine));
     return {
       ...base,
-      subtitle: [mine[0]?.complex, unit.dong && `${unit.dong}동`, `${unit.ho}호`].filter(Boolean).join(" "),
+      subtitle: [mine[0]?.complex, unit.dong && withUnit(unit.dong, "동"), withUnit(unit.ho ?? "", "호")].filter(Boolean).join(" "),
       columns: APT_COLS,
       units: list,
       years: mine.map((r) => r.year),
@@ -283,13 +285,13 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt, b
   const c = await getCommercialPrices(pnu, { dong: unit.dong ?? "", floor: unit.floor ?? "", ho: unit.ho });
   return {
     ...base,
-    subtitle: [unit.dong && `${unit.dong}동`, unit.floor && `${unit.floor}층`, `${unit.ho}호`].filter(Boolean).join(" "),
+    subtitle: [unit.dong && withUnit(unit.dong, "동"), unit.floor && `${unit.floor}층`, withUnit(unit.ho ?? "", "호")].filter(Boolean).join(" "),
     columns: COMMERCIAL_COLS,
     units: list,
     years: c.data.map((r) => r.year),
     rows: c.data
       .filter((r) => inRange(r.year, from, to))
-      .map((r) => ({ year: r.year, noticeDate: r.noticeDate, dong: r.dong, floor: r.floor, ho: r.ho, pricePerM2: r.pricePerM2, privateArea: r.privateArea, sharedArea: r.sharedArea, ...commercialTotal(r.pricePerM2, r.privateArea, r.sharedArea) })),
+      .map((r) => ({ year: r.year, noticeDate: r.noticeDate, dong: r.dong ? withUnit(r.dong, "동") : "", floor: r.floor, ho: r.ho ? withUnit(r.ho, "호") : "", pricePerM2: r.pricePerM2, privateArea: r.privateArea, sharedArea: r.sharedArea, ...commercialTotal(r.pricePerM2, r.privateArea, r.sharedArea) })),
     source: worst(units.source, c.source),
     message: c.message ?? "",
     notes,

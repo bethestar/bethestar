@@ -9,7 +9,8 @@ import NotReady from "@/components/auth/NotReady";
 import KeepSignedIn from "@/components/auth/KeepSignedIn";
 import LoginForm from "./LoginForm";
 
-export const metadata = { title: "로그인 | 세무인" };
+// 로그인·가입 화면은 검색에 올리지 않는다 (링크는 따라간다).
+export const metadata = { title: "로그인 | 세무인", robots: { index: false } };
 
 export default async function LoginPage({
   searchParams,
@@ -55,6 +56,11 @@ export default async function LoginPage({
               <span className="h-px flex-1 bg-gray-200" />또는<span className="h-px flex-1 bg-gray-200" />
             </div>
             <LoginForm next={next} />
+            <p className="-mt-3 text-right text-sm">
+              <Link href="/login/reset" className="text-gray-500 underline-offset-2 hover:text-gray-800 hover:underline">
+                비밀번호를 잊으셨나요?
+              </Link>
+            </p>
             <p className="text-center text-sm text-gray-500">
               아직 회원이 아니신가요?{" "}
               <Link href="/signup" className="font-semibold text-brand-700 hover:text-brand-800">

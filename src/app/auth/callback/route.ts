@@ -29,6 +29,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(dest);
     }
     console.error("[auth/callback] exchange failed:", error.name, error.message);
+    // 비밀번호 재설정 메일(기본 양식)을 요청한 브라우저가 아닌 곳에서 열었거나 링크가 만료된 경우
+    if (next === "/me/password") return NextResponse.redirect(new URL("/login/reset?error=link", url.origin));
     // 옛 양식의 가입 인증 메일을 다른 브라우저(폰 메일 앱 등)에서 연 경우:
     // 인증은 Supabase 에서 이미 끝났고 로그인 세션만 못 만든 것이라 오류 대신 로그인 안내를 띄운다
     if (error.name === "AuthPKCECodeVerifierMissingError")

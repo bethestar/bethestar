@@ -146,9 +146,9 @@ const USE_TERM: Record<number, string> = {
  * 층별개요 한 줄 → 그해 용도 번호. 기타용도(예: 노래연습장)가 그해 표의 한 항목에만 나오면 그 항목,
  * 아니면 2026년 규칙으로 고른 용도를 그해 표에서 같은 이름으로 찾는다. 하나로 안 정해지면 null(이용자가 고른다).
  */
-export function guessHistFloorUse(y: HistYear, purpose: string, etc: string, area: number | null): { useNo: number | null; accessory: boolean; assumed?: boolean } {
+export function guessHistFloorUse(y: HistYear, purpose: string, etc: string, area: number | null): { useNo: number | null; accessory: boolean; assumed?: boolean; note?: string; alternatives?: number[] } {
   const g = guessFloorUse(purpose, etc, area);
-  if (g.accessory) return { useNo: null, accessory: true };
+  if (g.accessory) return { useNo: null, accessory: true, ...(g.assumed ? { assumed: true, note: g.note } : {}) };
   const t = norm(etc);
   if (t.length >= 3) {
     const hit = y.uses.filter((u) => norm(u.text).includes(t));
@@ -157,7 +157,7 @@ export function guessHistFloorUse(y: HistYear, purpose: string, etc: string, are
   const term = g.useNo !== null ? USE_TERM[g.useNo] : undefined;
   if (!term) return { useNo: null, accessory: false };
   const hit = y.uses.filter((u) => u.text.split(" / ").some((b) => norm(b).startsWith(term)));
-  return hit.length === 1 ? { useNo: hit[0].no, accessory: false, assumed: g.assumed } : { useNo: null, accessory: false };
+  return hit.length === 1 ? { useNo: hit[0].no, accessory: false, assumed: g.assumed, ...(g.note ? { note: g.note } : {}) } : { useNo: null, accessory: false };
 }
 
 /** 건물 주용도(층별개요 없을 때) → 그해 용도 번호 */

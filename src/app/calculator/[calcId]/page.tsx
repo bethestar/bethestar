@@ -10,6 +10,7 @@ import RetireSettleCalc from "@/components/calc/RetireSettleCalc";
 import NetPayCalc from "@/components/calc/NetPayCalc";
 import BookkeepingDutyCalc from "@/components/calc/BookkeepingDutyCalc";
 import SimpleVatCalc from "@/components/calc/SimpleVatCalc";
+import WinWinRentalCalc from "@/components/calc/WinWinRentalCalc";
 import ComprehensiveRealEstateTaxCalc from "@/components/calc/ComprehensiveRealEstateTaxCalc";
 
 /** 실제로 계산되는 계산기. 모두 같은 틀(src/components/calc/CalcKit.tsx)을 쓴다. */
@@ -20,6 +21,7 @@ const READY: Record<string, () => React.ReactElement> = {
   "net-pay": NetPayCalc,
   "bookkeeping-duty": BookkeepingDutyCalc,
   "simple-vat": SimpleVatCalc,
+  "win-win-rental": WinWinRentalCalc,
   "comprehensive-real-estate-tax-calc": ComprehensiveRealEstateTaxCalc,
 };
 

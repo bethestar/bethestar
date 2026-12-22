@@ -239,7 +239,7 @@ export default function ComprehensiveRealEstateTaxCalc() {
             <button
               type="button"
               onClick={() => set({ houses: [...s.houses, newHouse({ special: status === "onePlus" ? "temp" : "none" })] })}
-              className="flex min-h-11 w-full items-center justify-center gap-1 rounded-xl border border-dashed border-gray-300 text-sm font-medium text-gray-600 hover:border-gray-400 hover:bg-gray-50"
+              className="flex min-h-11 w-full items-center justify-center gap-1 rounded-xl border border-dashed print:hidden border-gray-300 text-sm font-medium text-gray-600 hover:border-gray-400 hover:bg-gray-50"
             >
               + 주택 추가
             </button>
@@ -631,12 +631,12 @@ function HouseRow({
           type="button"
           onClick={() => setFind(!find)}
           aria-expanded={find}
-          className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold ${find ? "bg-gray-900 text-white" : "bg-brand-50 text-brand-700 hover:bg-brand-100"}`}
+          className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold print:hidden ${find ? "bg-gray-900 text-white" : "bg-brand-50 text-brand-700 hover:bg-brand-100"}`}
         >
           {find ? "닫기" : "주소로 찾기"}
         </button>
         {canDelete && (
-          <button type="button" onClick={onDelete} className="rounded-lg px-2 py-1 text-xs text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label={`주택 ${k + 1} 삭제`}>
+          <button type="button" onClick={onDelete} className="rounded-lg px-2 py-1 text-xs text-gray-400 hover:bg-gray-100 hover:text-gray-700 print:hidden" aria-label={`주택 ${k + 1} 삭제`}>
             삭제
           </button>
         )}
@@ -688,7 +688,7 @@ function HouseRow({
             거주 (2027)
           </Chip>
         )}
-        <button type="button" onClick={() => setMore(!more)} className="min-h-9 rounded-full px-3 text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-expanded={more}>
+        <button type="button" onClick={() => setMore(!more)} className="min-h-9 rounded-full px-3 text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-800 print:hidden" aria-expanded={more}>
           {more ? "접기 ⌃" : "작년 공시가격·재산세 ⌄"}
         </button>
       </div>
@@ -738,7 +738,7 @@ function LandCard({
           type="button"
           onClick={() => setFind(!find)}
           aria-expanded={find}
-          className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold ${find ? "bg-gray-900 text-white" : "bg-brand-50 text-brand-700 hover:bg-brand-100"}`}
+          className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold print:hidden ${find ? "bg-gray-900 text-white" : "bg-brand-50 text-brand-700 hover:bg-brand-100"}`}
         >
           {find ? "닫기" : "필지 주소로 더하기"}
         </button>
@@ -749,7 +749,7 @@ function LandCard({
               setLots([]);
               onChange({ ...v, price: null, prev: null });
             }}
-            className="min-h-8 rounded-lg px-2 text-xs text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+            className="min-h-8 rounded-lg px-2 text-xs text-gray-400 hover:bg-gray-100 hover:text-gray-700 print:hidden"
           >
             더한 필지 {lots.length}개 비우기
           </button>
@@ -778,7 +778,7 @@ function LandCard({
           ))}
         </ul>
       )}
-      <button type="button" onClick={() => setMore(!more)} className="mt-2 min-h-9 rounded-full px-3 text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-expanded={more}>
+      <button type="button" onClick={() => setMore(!more)} className="mt-2 min-h-9 rounded-full px-3 text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-800 print:hidden" aria-expanded={more}>
         {more ? "접기 ⌃" : "재산세·세부담 상한 ⌄"}
       </button>
       {more && (

@@ -9,7 +9,7 @@
 
 import { AuthError, buildUrl, getText, MissingKeyError, SourceError, xmlErrorMessage } from "../http.mjs";
 import { looksLikeXml, parseXmlRecords } from "../xml.mjs";
-import { clamp, cleanText, deadlineStatus, matchesKeyword, matchesRegion, pick, splitPeriod, toIsoDate } from "../normalize.mjs";
+import { applyCommonFilters, clamp, cleanText, deadlineStatus, fieldsFor, matchesKeyword, matchesRegion, pick, splitPeriod, toIsoDate } from "../normalize.mjs";
 
 export const SOURCE = "bizinfo";
 const ENDPOINT = "https://www.bizinfo.go.kr/uss/rss/bizinfoApi.do";
@@ -112,9 +112,46 @@ export function normalizeBizinfo(row) {
     url,
   };
   item.status = deadlineStatus(item);
+  item.fields = fieldsFor(SOURCE, item.category);
   // 기업마당은 지역 필드가 없어 해시태그·제목에서 지역을 추정한다.
   item.region = item.hashtags;
   return item;
+}
+
+/**
+ * 기업마당 공고 전체를 받아 정규화한다.
+ * 기업마당 API에는 검색어 변수가 없다(2026-12-20 apiDetail.do 요청메시지 표 확인: crtfcKey·dataType·searchCnt·searchLclasId·hashtags·pageUnit·pageIndex).
+ * searchCnt 가 0 이면 전체 데이터를 준다(같은 표). 그래서 전체를 받아 두고 검색어·지역은 받은 목록에서 거른다.
+ * @param {object} [opts]
+ * @param {number} [opts.fetchCount] 서버에서 가져올 개수 (기본 0 = 전체)
+ * @param {string} [opts.hashtags]  서버 측 해시태그 검색 (쉼표 구분)
+ */
+export async function fetchBizinfoItems(opts = {}, env = process.env, fetchImpl) {
+  const key = env.BIZINFO_API_KEY?.trim();
+  if (!key) throw new MissingKeyError(SOURCE, "BIZINFO_API_KEY", "기업마당 로그인 > 활용정보 > 정책정보 개방 > 지원사업정보 API 사용신청 (https://www.bizinfo.go.kr/apiList.do)");
+  const fetchCount = clamp(opts.fetchCount ?? 0, 0, 5000);
+  const params = { dataType: "json", searchCnt: fetchCount, hashtags: opts.hashtags };
+  if (fetchCount > 0) Object.assign(params, { pageUnit: fetchCount, pageIndex: 1 });
+  const url = buildUrl(ENDPOINT, params, { crtfcKey: encodeURIComponent(key) });
+  const body = await getText(SOURCE, url, {
+    secret: key,
+    fetchImpl,
+    timeoutMs: 30000,
+    accept: "application/json, application/rss+xml;q=0.9, application/xml;q=0.9, */*;q=0.8",
+  });
+  const { rows, format } = parseBizinfoBody(body);
+  return { format, items: rows.map(normalizeBizinfo).filter((i) => i.title) };
+}
+
+/** 받은 기업마당 공고에서 검색어·분야·지역·마감 조건으로 거른다. */
+export function filterBizinfo(all, opts = {}) {
+  return all.filter(
+    (i) =>
+      matchesKeyword(`${i.title} ${i.summary} ${i.hashtags} ${i.target}`, opts.keyword) &&
+      (!opts.category || i.category.includes(opts.category)) &&
+      matchesRegion(`${i.region} ${i.title}`, opts.region) &&
+      (!opts.openOnly || i.status !== "closed"),
+  );
 }
 
 /**
@@ -125,31 +162,12 @@ export function normalizeBizinfo(row) {
  * @param {string} [opts.hashtags]  서버 측 해시태그 검색 (쉼표 구분)
  * @param {boolean} [opts.openOnly] 마감된 공고 제외
  * @param {number} [opts.limit]     반환 개수 (기본 20)
- * @param {number} [opts.fetchCount] 서버에서 가져올 개수 (기본 200)
+ * @param {number} [opts.fetchCount] 서버에서 가져올 개수 (기본 0 = 전체)
+ * @param {object[]} [opts.items]   이미 받아 둔 정규화 목록(캐시). 있으면 다시 받지 않는다.
  */
 export async function searchBizinfo(opts = {}, env = process.env, fetchImpl) {
-  const key = env.BIZINFO_API_KEY?.trim();
-  if (!key) throw new MissingKeyError(SOURCE, "BIZINFO_API_KEY", "기업마당 로그인 > 활용정보 > 정책정보 개방 > 지원사업정보 API 사용신청 (https://www.bizinfo.go.kr/apiList.do)");
   const limit = clamp(opts.limit ?? 20, 1, 100);
-  const fetchCount = clamp(opts.fetchCount ?? 200, 1, 1000);
-  const url = buildUrl(
-    ENDPOINT,
-    { dataType: "json", searchCnt: fetchCount, pageUnit: fetchCount, pageIndex: 1, hashtags: opts.hashtags },
-    { crtfcKey: encodeURIComponent(key) },
-  );
-  const body = await getText(SOURCE, url, {
-    secret: key,
-    fetchImpl,
-    accept: "application/json, application/rss+xml;q=0.9, application/xml;q=0.9, */*;q=0.8",
-  });
-  const { rows, format } = parseBizinfoBody(body);
-  const all = rows.map(normalizeBizinfo).filter((i) => i.title);
-  const filtered = all.filter(
-    (i) =>
-      matchesKeyword(`${i.title} ${i.summary} ${i.hashtags} ${i.target}`, opts.keyword) &&
-      (!opts.category || i.category.includes(opts.category)) &&
-      matchesRegion(`${i.region} ${i.title}`, opts.region) &&
-      (!opts.openOnly || i.status !== "closed"),
-  );
-  return { source: SOURCE, format, fetched: all.length, matched: filtered.length, items: filtered.slice(0, limit) };
+  const { items: all, format } = opts.items ? { items: opts.items, format: "cache" } : await fetchBizinfoItems(opts, env, fetchImpl);
+  const { kept: filtered, hidden } = applyCommonFilters(filterBizinfo(all, opts), opts);
+  return { source: SOURCE, format, fetched: all.length, total: all.length, matched: filtered.length, hidden, items: filtered.slice(0, limit) };
 }

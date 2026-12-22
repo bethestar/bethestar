@@ -11,3 +11,8 @@
  * (값이 없거나 on 이 아니면 숨김 상태다. next.config.ts 도 같은 값을 본다.)
  */
 export const siteIndexable = process.env.SITE_INDEXING === "on";
+
+/** 검색에 올릴 대표 주소. 화면별 대표 주소(canonical)·sitemap·robots.txt 가 이 값을 쓴다. */
+export const SITE_ORIGIN = "https://www.semuin.co.kr";
+/** 대표 주소의 호스트. 이 호스트가 아닌 주소(bethestar.vercel.app 등)는 오픈 뒤에도 검색에 올리지 않는다 (next.config.ts). */
+export const SITE_HOST = "www.semuin.co.kr";

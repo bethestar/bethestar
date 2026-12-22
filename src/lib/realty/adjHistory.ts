@@ -28,11 +28,11 @@ const gg = (name: string, extra: Omit<AdjRule, "area"> = {}): AdjRule => ({ area
 const many = (sido: string, names: string[]): AdjRule[] => names.map((n) => ({ area: `${sido} ${n}` }));
 
 const SEOUL: AdjRule = { area: "서울특별시" };
-const SEJONG: AdjRule = { area: "세종특별자치시", check: "행정중심복합도시 건설 예정지역 안이면 해당 — 확인 필요" };
+export const SEJONG: AdjRule = { area: "세종특별자치시", check: "행정중심복합도시 건설 예정지역 안이면 해당 — 확인 필요" };
 
 /** 동탄2택지개발지구: 화성시 반송동·석우동, 동탄면 금곡리·목리·방교리·산척리·송리·신리·영천리·오산리·장지리·중리·청계리 일원 */
 const DONGTAN_STEMS = ["금곡", "목", "방교", "산척", "송", "신", "영천", "오산", "장지", "중", "청계"];
-const DONGTAN2 = gg("화성시", {
+export const DONGTAN2 = gg("화성시", {
   only: ["반송동", "석우동", ...DONGTAN_STEMS.flatMap((s) => [`${s}리`, `${s}동`])],
   check: "동탄2택지개발지구 안이면 해당 — 확인 필요",
 });

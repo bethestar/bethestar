@@ -30,5 +30,7 @@ export async function GET(request: NextRequest) {
   } else {
     console.error("[auth/confirm] bad link:", Boolean(tokenHash), typeRaw);
   }
+  // 비밀번호 재설정 링크가 만료됐으면 메일을 다시 요청하는 화면으로 보낸다
+  if (typeRaw === "recovery") return NextResponse.redirect(new URL("/login/reset?error=link", url.origin));
   return NextResponse.redirect(new URL("/login?error=confirm", url.origin));
 }

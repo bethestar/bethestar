@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { agreeTerms } from "@/app/auth/actions";
+import AgreeChecks from "@/components/auth/AgreeChecks";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata = { title: "약관 동의 | 세무인", robots: { index: false } };
@@ -20,14 +21,7 @@ export default async function AgreePage({ searchParams }: { searchParams: Promis
       <p className="mt-1 text-sm text-gray-500">세무인을 계속 이용하려면 아래 내용에 동의해 주세요.</p>
       <form action={agreeTerms} className="mt-8 space-y-4">
         <input type="hidden" name="next" value={next} />
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-gray-200 p-3.5 text-sm text-gray-700 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50">
-          <input type="checkbox" name="agree" required className="mt-0.5 h-4 w-4 accent-brand-600" />
-          <span>
-            <span className="font-semibold text-gray-900">(필수)</span> 만 14세 이상이며,{" "}
-            <Link href="/terms" target="_blank" className="underline">이용약관</Link>과{" "}
-            <Link href="/privacy" target="_blank" className="underline">개인정보 처리방침</Link>에 동의합니다.
-          </span>
-        </label>
+        <AgreeChecks required />
         {error && (
           <p className="text-sm text-red-600" role="alert">
             {error === "1" ? "동의 체크를 해 주세요." : "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."}

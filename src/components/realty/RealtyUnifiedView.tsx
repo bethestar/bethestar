@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
 import RealtyShell, { Empty, Guide, Loading, SourceNote } from "@/components/realty/RealtyShell";
 import BuildingSection from "@/components/realty/BuildingSection";
+import AptTradesSection from "@/components/realty/AptTradesSection";
 import DateField from "@/components/realty/DateField";
 import { useRoadAddress } from "@/components/realty/RoadAddress";
 import { useAddressMap } from "@/components/realty/AddressMap";
@@ -72,7 +73,7 @@ export default function RealtyUnifiedView() {
       <SourceNote source={land.source} message={land.message} />
 
       <PrintNote source={PRINT_SOURCE} />
-      <section className="mt-5 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+      <section className="mt-5 rounded-xl border border-gray-200 bg-white p-2 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
             <p className="text-sm text-gray-500">소재지</p>
@@ -111,6 +112,9 @@ export default function RealtyUnifiedView() {
               return [`${year} (${tag})`, formatCell(r?.area ?? null, "area"), formatCell(r?.category ?? null), r ? formatCell(r.pricePerM2, "int") : "등록된 가격이 없음", r ? formatCell(r.landTotal, "int") : "-"];
             })}
           />
+        ) : land.source === "error" ? (
+          // 연결 실패를 "가격 없음"으로 보이지 않는다(화면 재발 오류 점검표 4)
+          <Empty>개별공시지가를 불러오지 못했습니다. 가격이 없다는 뜻이 아닙니다. 잠시 뒤 다시 시도해 주세요.</Empty>
         ) : (
           <Empty>등록된 개별공시지가가 없습니다.</Empty>
         )}
@@ -122,6 +126,10 @@ export default function RealtyUnifiedView() {
       {(apt.units.length > 0 || apt.source === "error") && (
         <Card title="공동주택가격" href={apt.units.length ? more("/realty/apt", ["dong", "ho"]) : undefined}>
           <UnitSection d={apt} prefix="" label="동·호" asOf={asOf} cols={["area", "price"]} head={["전용면적(㎡)", "공동주택가격(원)"]} />
+          {/* 공동주택가격 화면과 같은 실거래가 한 줄 요약(기본 접힘) */}
+          {apt.units.length > 0 && (
+            <AptTradesSection pnu={pnu} complex={typeof apt.rows[0]?.complex === "string" ? apt.rows[0].complex : ""} unitArea={typeof apt.rows[0]?.area === "number" ? apt.rows[0].area : null} className="mt-4" />
+          )}
         </Card>
       )}
 
@@ -133,7 +141,7 @@ export default function RealtyUnifiedView() {
 
       {(commercial.units.length > 0 || commercial.source === "error") && (
         <Card title="상업용건물 기준시가" href={commercial.units.length ? more("/realty/commercial", ["cdong", "cfloor", "cho"]) : undefined}>
-          <UnitSection d={commercial} prefix="c" label="동·층·호" asOf={asOf} cols={["buildingArea", "pricePerM2", "total"]} head={["건물면적(㎡)", "기준시가(원/㎡)", "총 기준시가(원)"]} />
+          <UnitSection d={commercial} prefix="c" label="동·층·호" asOf={asOf} cols={["buildingArea", "pricePerM2", "total"]} head={["건물면적(전용+공유, ㎡)", "기준시가(원/㎡)", "총 기준시가(원)"]} />
         </Card>
       )}
 
@@ -144,7 +152,7 @@ export default function RealtyUnifiedView() {
           !commercial.units.length && commercial.source !== "error" && "상업용건물 기준시가",
         ].filter(Boolean);
         return none.length ? (
-          <p className="mt-4 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600 sm:px-5">
+          <p className="mt-4 rounded-xl border border-gray-200 bg-white p-2 text-sm text-gray-600 sm:px-5 sm:py-3">
             <span className="font-semibold text-gray-900">{none.join(" · ")}</span>
             <span className="ml-2 text-gray-500">해당사항 없음</span>
           </p>
@@ -152,7 +160,7 @@ export default function RealtyUnifiedView() {
       })()}
 
       {/* 건축물대장이 비었거나 조회에 실패해도 칸은 남겨 그 사실을 보인다(전에는 칸 전체가 숨어 "건물 정보가 사라진" 것처럼 보였다) */}
-      <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
+      <section className="mt-4 rounded-xl border border-gray-200 bg-white p-2 sm:p-5">
         {/* 나머지 건물·필지는 그 자리에서 펼친다(상세 화면으로 가면 기준일이 빠진다) */}
         <BuildingSection pnu={pnu} address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} recap={house.recap} lots={house.lots} lotsMessage={house.lotsMessage} asOf={asOf} limit={5} />
       </section>
@@ -293,7 +301,7 @@ function TransferRatesCard({ keep, sale, today, acq, asset, live }: { keep: URLS
 
 function Card({ title, href, className = "", children }: { title: string; href?: string; className?: string; children: React.ReactNode }) {
   return (
-    <section className={`mt-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 ${className}`}>
+    <section className={`mt-4 rounded-xl border border-gray-200 bg-white p-2 sm:p-5 ${className}`}>
       <div className="mb-2 flex items-center justify-between gap-3">
         <h3 className="text-base font-bold text-gray-900">{title}</h3>
         {href && (

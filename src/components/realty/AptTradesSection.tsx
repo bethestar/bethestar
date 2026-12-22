@@ -22,7 +22,7 @@ const short = (v: number | null) => {
  * 늘 필요하지는 않아 기본은 접어 두고 한 줄 요약(건수·가장 최근 거래)만 보인다. 인쇄는 화면 그대로.
  * 세대를 골랐으면 그 세대와 전용면적 차이가 5% 이내인 거래에 표시를 단다(상속세 및 증여세법 시행규칙 제15조 제3항 제1호의 면적 요건만 본 것).
  */
-export default function AptTradesSection({ pnu, complex, unitArea }: { pnu: string; complex: string; unitArea: number | null }) {
+export default function AptTradesSection({ pnu, complex, unitArea, className = "mt-6" }: { pnu: string; complex: string; unitArea: number | null; className?: string }) {
   const [state, setState] = useState<{ key: string; r: Fetched<AptTradeRow[]> } | null>(null);
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
@@ -48,20 +48,24 @@ export default function AptTradesSection({ pnu, complex, unitArea }: { pnu: stri
         : `${rows.length}건 · 최근 ${day(latest.date)} ${area(latest.area)}㎡ ${latest.floor ? `${latest.floor}층 ` : ""}${short(latest.amount)}`;
 
   return (
-    <section className="mt-6">
+    <section className={className}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 text-left hover:border-gray-300 print:rounded-none"
+        className="flex w-full items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-2 py-3 text-left sm:px-4 hover:border-gray-300 print:rounded-none"
       >
         <span className="min-w-0">
           <span className="text-[15px] font-bold text-gray-900">실거래가</span>
           <span className="ml-2 text-sm text-gray-500">최근 12개월</span>
-          <span className={`mt-0.5 block truncate text-sm sm:ml-3 sm:mt-0 sm:inline ${r?.source === "error" ? "text-red-600" : "text-gray-700"}`}>{summary}</span>
+          <span className={`mt-0.5 block break-keep text-sm sm:ml-3 sm:mt-0 sm:inline ${r?.source === "error" ? "text-red-600" : "text-gray-700"}`}>{summary}</span>
         </span>
-        <span aria-hidden="true" className={`shrink-0 text-xs text-gray-400 transition-transform print:hidden ${open ? "rotate-180" : ""}`}>
-          ▾
+        {/* 펼침 표시: 흐린 화살표만 있을 때는 눌러 펼치는 줄인지 알아보기 어려워 글자와 진한 화살표로 보인다 */}
+        <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-brand-700 print:hidden">
+          {open ? "접기" : "펼치기"}
+          <span aria-hidden="true" className={`inline-block text-base leading-none transition-transform ${open ? "rotate-180" : ""}`}>
+            ▾
+          </span>
         </span>
       </button>
 
@@ -75,24 +79,24 @@ export default function AptTradesSection({ pnu, complex, unitArea }: { pnu: stri
                 <table className="w-full text-sm sm:min-w-[560px]">
                   <thead>
                     <tr className="border-b border-gray-200 bg-gray-50 text-gray-700">
-                      <th scope="col" className="whitespace-nowrap px-2 py-2.5 text-center font-semibold sm:px-3">계약일</th>
+                      <th scope="col" className="whitespace-nowrap px-1 py-2.5 text-center font-semibold sm:px-3">계약일</th>
                       <th scope="col" className="hidden whitespace-nowrap px-3 py-2.5 text-center font-semibold sm:table-cell">동</th>
-                      <th scope="col" className="whitespace-nowrap px-2 py-2.5 text-center font-semibold sm:px-3">층</th>
-                      <th scope="col" className="whitespace-nowrap px-2 py-2.5 text-center font-semibold sm:px-3">전용면적<span className="max-sm:block">(㎡)</span></th>
-                      <th scope="col" className="whitespace-nowrap px-2 py-2.5 text-center font-semibold sm:px-3">거래금액<span className="max-sm:block">(원)</span></th>
+                      <th scope="col" className="whitespace-nowrap px-1 py-2.5 text-center font-semibold sm:px-3">층</th>
+                      <th scope="col" className="whitespace-nowrap px-1 py-2.5 text-center font-semibold sm:px-3">전용면적<span className="max-sm:block">(㎡)</span></th>
+                      <th scope="col" className="whitespace-nowrap px-1 py-2.5 text-center font-semibold sm:px-3">거래금액<span className="max-sm:block">(원)</span></th>
                     </tr>
                   </thead>
                   <tbody>
                     {shown.map((t, i) => (
                       <tr key={i} className="border-b border-gray-100 last:border-0">
-                        <td className="whitespace-nowrap px-2 py-2 text-center tabular-nums text-gray-900 sm:px-3">{day(t.date)}</td>
+                        <td className="whitespace-nowrap px-1 py-2 text-center tabular-nums text-gray-900 sm:px-3">{day(t.date)}</td>
                         <td className="hidden whitespace-nowrap px-3 py-2 text-center text-gray-900 sm:table-cell">{t.dong ? `${t.dong.replace(/동$/, "")}동` : "-"}</td>
-                        <td className="whitespace-nowrap px-2 py-2 text-center tabular-nums text-gray-900 sm:px-3">{t.floor || "-"}</td>
-                        <td className="whitespace-nowrap px-2 py-2 text-center tabular-nums text-gray-900 sm:px-3">
+                        <td className="whitespace-nowrap px-1 py-2 text-center tabular-nums text-gray-900 sm:px-3">{t.floor || "-"}</td>
+                        <td className="whitespace-nowrap px-1 py-2 text-center tabular-nums text-gray-900 sm:px-3">
                           {area(t.area)}
                           {near(t.area) && <span className="ml-1 inline-flex h-5 items-center rounded-full border border-brand-300 bg-brand-50 px-1.5 align-[1px] text-[11px] font-semibold text-brand-700 max-sm:mx-auto max-sm:mt-0.5 max-sm:flex max-sm:w-fit">±5%</span>}
                         </td>
-                        <td className="whitespace-nowrap px-2 py-2 text-center tabular-nums text-gray-900 sm:px-3">{won(t.amount)}</td>
+                        <td className="whitespace-nowrap px-1 py-2 text-center tabular-nums text-gray-900 sm:px-3">{won(t.amount)}</td>
                       </tr>
                     ))}
                   </tbody>

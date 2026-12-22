@@ -177,7 +177,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
             </table>
           ) : (
             <div className="px-4">
-              <Empty>{d.needUnit ? "동과 호를 고르면 연도별 가격이 나옵니다." : d.years.length ? "고른 연도 범위에 고시된 가격이 없습니다." : kind === "land" ? "등록된 가격이 없습니다." : "해당사항 없음"}</Empty>
+              <Empty>{d.source === "error" && !d.years.length ? "자료를 불러오지 못했습니다. 가격이 없다는 뜻이 아닙니다. 잠시 뒤 다시 시도해 주세요." : d.needUnit ? "동과 호를 고르면 연도별 가격이 나옵니다." : d.years.length ? "고른 연도 범위에 고시된 가격이 없습니다." : kind === "land" ? "등록된 가격이 없습니다." : "해당사항 없음"}</Empty>
             </div>
           )}
         </div>

@@ -6,7 +6,7 @@ import { getMe } from "@/lib/supabase/server";
 
 export const metadata = {
   title: "사업자 상태 일괄조회 | 세무인",
-  description: "거래처 사업자등록번호를 붙여 넣으면 계속·휴업·폐업 상태와 과세유형을 한 번에 확인해요.",
+  description: "거래처 사업자등록번호를 붙여 넣으면 계속·휴업·폐업 상태와 과세유형을 한 번에 확인하고, 지켜보는 거래처가 바뀌면 알려 드려요.",
 };
 
 export default function BizStatusPage() {
@@ -22,7 +22,9 @@ export default function BizStatusPage() {
         </div>
         <div className="mt-8 space-y-1 text-xs leading-relaxed text-gray-400">
           <p>자료: 국세청 사업자등록 상태조회(공공데이터포털 「국세청_사업자등록정보 진위확인 및 상태조회 서비스」). 조회 시점의 국세청 자료예요.</p>
-          <p>한 번에 {(1000).toLocaleString()}개까지 조회할 수 있어요. 넣은 번호와 결과는 세무인에 저장하지 않아요.</p>
+          <p>
+            한 번에 {(1000).toLocaleString()}개까지 조회할 수 있어요. 조회만 한 번호와 결과는 세무인에 저장하지 않아요. ☆로 지켜보기를 고른 번호만 메모·마지막 상태와 함께 저장하고, 빼면 바로 지워요.
+          </p>
         </div>
       </div>
     </div>

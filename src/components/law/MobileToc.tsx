@@ -1,5 +1,6 @@
 "use client";
 
+import { settleAnchor } from "@/lib/lawScroll";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 export type TocEntry =
@@ -141,6 +142,7 @@ export default function MobileToc({ entries, unit = "조문", count }: { entries
       const stuck = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--law-sticky-bottom")) || top;
       const y = el.getBoundingClientRect().top + window.scrollY - stuck - (barRef.current?.offsetHeight ?? 0) - 8;
       window.scrollTo({ top: y });
+      settleAnchor(el);
       history.replaceState(null, "", `#${anchor}`);
     });
   };
