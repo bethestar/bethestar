@@ -4,8 +4,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { DEFAULT_SALES, REGIME_LABEL, SALE_RANGE, calcCapitalGains, regimeOf, residenceOf, ymdText, type Asset, type CgResult, type Regime } from "@/lib/calc/capitalGains";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Steps, lawUrl, useSavedState, won } from "./CalcKit";
 
-/** 거주기간 한 줄. still이면 팔 때까지 거주 */
-type Period = { from: string; to: string; still: boolean };
+/** 거주기간 한 줄. 가장 늦게 시작한 기간의 to를 비우면 양도일까지 거주 */
+type Period = { from: string; to: string };
 
 const INITIAL = {
   asset: "house1" as Asset,
@@ -15,9 +15,8 @@ const INITIAL = {
   acq: "2016-03-15",
   lived: true,
   resFrom: "2016-03-15",
-  resStill: true,
   resTo: "",
-  /** 두 번째부터의 거주기간(첫 번째는 resFrom·resStill·resTo) */
+  /** 두 번째부터의 거주기간(첫 번째는 resFrom·resTo) */
   resMore: [] as Period[],
   share: false,
   sharePct: 50 as number | null,
@@ -53,13 +52,17 @@ export default function CapitalGainsCalc() {
   const [open, setOpen] = useState(0);
   const isHouse = s.asset === "house1" || s.asset === "house";
 
-  const periods = useMemo<Period[]>(() => [{ from: s.resFrom, to: s.resTo, still: s.resStill }, ...s.resMore], [s.resFrom, s.resTo, s.resStill, s.resMore]);
-  const setPeriods = ([a, ...more]: Period[]) => set({ resFrom: a.from, resTo: a.to, resStill: a.still, resMore: more });
+  /** 지금 고른 칸의 양도일(끝난 날을 비웠을 때 회색으로 보이는 날) */
+  const lastSale = s.sales[open] ?? "";
+  const periods = useMemo<Period[]>(() => [{ from: s.resFrom, to: s.resTo }, ...s.resMore], [s.resFrom, s.resTo, s.resMore]);
+  const setPeriods = ([a, ...more]: Period[]) => set({ resFrom: a.from, resTo: a.to, resMore: more });
   const patchPeriod = (k: number, p: Partial<Period>) => setPeriods(periods.map((o, n) => (n === k ? { ...o, ...p } : o)));
-  // 시작일·끝난 날이 다 있는 줄만 계산에 넣는다
+  // 끝난 날이 비면 양도일까지로 본다. 단, 뒤에 다시 들어와 산 기간이 있으면 그 전에 나간 날이 있어야 하므로 빼고 안내한다
+  const lastFrom = periods.reduce((m, p) => (p.from > m ? p.from : m), "");
+  const needsEnd = (p: Period) => !p.to && p.from !== "" && p.from < lastFrom;
   const residences = useMemo(
-    () => (isHouse && s.lived ? periods.filter((p) => p.from && (p.still || p.to)).map((p) => ({ from: p.from, to: p.still ? null : p.to })) : []),
-    [isHouse, s.lived, periods],
+    () => (isHouse && s.lived ? periods.filter((p) => p.from && (p.to || p.from === lastFrom)).map((p) => ({ from: p.from, to: p.to || null })) : []),
+    [isHouse, s.lived, periods, lastFrom],
   );
 
   const cols: CgResult[] = useMemo(
@@ -88,7 +91,6 @@ export default function CapitalGainsCalc() {
     [s, residences],
   );
 
-  const lastSale = s.sales[open] ?? "";
   const live = residences.length && s.acq && lastSale ? residenceOf(residences, s.acq, lastSale) : null;
 
   const okCols = cols.filter((c) => c.ok);
@@ -227,40 +229,25 @@ export default function CapitalGainsCalc() {
                           <DateInput ariaLabel={`${nth}거주 시작일`} value={p.from} onChange={(v) => patchPeriod(k, { from: v })} />
                         </Field>
                         <Field label="거주 끝난 날">
-                          {p.still ? (
-                            <button
-                              type="button"
-                              onClick={() => patchPeriod(k, { still: false })}
-                              className="w-full rounded-xl border border-dashed border-gray-300 px-3 py-2.5 text-left text-[15px] text-gray-500 hover:border-gray-400"
-                            >
-                              팔 때까지 거주
-                            </button>
-                          ) : (
-                            <DateInput ariaLabel={`${nth}거주 끝난 날`} value={p.to} onChange={(v) => patchPeriod(k, { to: v })} />
-                          )}
+                          <DateInput ariaLabel={`${nth}거주 끝난 날`} value={p.to} onChange={(v) => patchPeriod(k, { to: v })} emptyDate={p.from === lastFrom ? lastSale : undefined} />
                         </Field>
                       </div>
-                      <div className="flex justify-end gap-4 text-xs print:hidden">
-                        {!p.still && k === periods.length - 1 && (
-                          <button type="button" onClick={() => patchPeriod(k, { still: true, to: "" })} className="py-1.5 text-brand-700 hover:underline">
-                            팔 때까지 계속 거주로 바꾸기
-                          </button>
-                        )}
-                        {periods.length > 1 && (
+                      {periods.length > 1 && (
+                        <div className="flex justify-end text-xs print:hidden">
                           <button type="button" aria-label={`${nth}거주기간 빼기`} onClick={() => setPeriods(periods.filter((_, n) => n !== k))} className="py-1.5 text-gray-500 hover:text-gray-900 hover:underline">
                             빼기
                           </button>
-                        )}
-                      </div>
-                      {!p.still && p.from && !p.to && <p className="text-xs text-amber-700">끝난 날을 넣으면 합계에 들어갑니다.</p>}
-                      {!p.still && p.from && p.to && p.to < p.from && <p className="text-xs text-amber-700">끝난 날이 시작일보다 앞섭니다.</p>}
+                        </div>
+                      )}
+                      {needsEnd(p) && <p className="text-xs text-amber-700">뒤에 다시 산 기간이 있어요. 이 기간에서 나간 날을 넣어야 합계에 들어갑니다.</p>}
+                      {p.from && p.to && p.to < p.from && <p className="text-xs text-amber-700">끝난 날이 시작일보다 앞섭니다.</p>}
                     </div>
                   );
                 })}
               </div>
               <button
                 type="button"
-                onClick={() => setPeriods([...periods.map((p) => ({ ...p, still: false })), { from: "", to: "", still: periods[periods.length - 1].still }])}
+                onClick={() => setPeriods([...periods, { from: "", to: "" }])}
                 className="min-h-10 w-full rounded-xl border border-dashed border-gray-300 text-sm font-medium text-gray-600 hover:border-gray-400 print:hidden"
               >
                 + 거주기간 추가
@@ -270,7 +257,7 @@ export default function CapitalGainsCalc() {
                   거주 합계 <b className="tabular-nums text-gray-900">{ymdText(live)}</b> <span className="text-xs text-gray-400">({dot(lastSale)} 양도 기준)</span>
                 </p>
               )}
-              <p className="text-xs leading-relaxed text-gray-400">여러 번 나눠 살았으면 기간을 추가하세요. 취득 전·양도 후 기간은 빼고, 겹친 날은 한 번만 셉니다.</p>
+              <p className="text-xs leading-relaxed text-gray-400">끝난 날을 비우면 양도일까지 산 것으로 봅니다. 여러 번 나눠 살았으면 기간을 추가하세요. 취득 전·양도 후 기간은 빼고, 겹친 날은 한 번만 셉니다.</p>
             </>
           )}
         </div>
