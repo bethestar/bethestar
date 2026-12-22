@@ -299,7 +299,12 @@ export function parsePaste(text: string): { rows: Omit<FxRow, "id">[]; bad: numb
 /** 서식 파일에서 읽은 칸 값 → 붙여넣기와 같은 글자. 날짜 칸은 엑셀이 UTC 자정으로 준다 */
 export function cellText(v: unknown): string {
   if (v === null || v === undefined) return "";
-  if (v instanceof Date) return Number.isNaN(v.getTime()) ? "" : v.toISOString().slice(0, 10);
+  if (v instanceof Date) {
+    if (Number.isNaN(v.getTime())) return "";
+    // 날짜 칸에 20261221처럼 숫자만 치면 엑셀은 1900년부터 센 날수로 읽는다. 넣은 숫자로 되돌린다
+    if (v.getUTCFullYear() > 9999) return String(Math.round(v.getTime() / 86_400_000) + 25569);
+    return v.toISOString().slice(0, 10);
+  }
   // 수식 계산에서 생긴 0.30000000000000004 같은 꼬리를 없앤다
   if (typeof v === "number") return Number.isFinite(v) ? String(Number(v.toFixed(6))) : "";
   if (typeof v === "object") {
