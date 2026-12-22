@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { calculatorCategories } from "@/lib/menuData";
+import { calculatorCategories, readyCalculators } from "@/lib/menuData";
 
 /**
  * 계산기 화면(page.tsx)은 브라우저에서 도는 화면이라 제목·검색 설정을 여기서 정한다.
@@ -10,6 +10,11 @@ export async function generateMetadata({ params }: { params: Promise<{ calcId: s
   const calc = calculatorCategories.find((c) => c.id === calcId);
   if (!calc?.ready) return { title: calc ? `${calc.label} | 세무인` : "계산기 | 세무인", robots: { index: false } };
   return { title: `${calc.label} | 세무인`, description: calc.description };
+}
+
+/** 쓸 수 있는 계산기 화면은 빌드 때 만들어 두고 CDN에서 바로 보낸다(열 때마다 서버가 다시 만들지 않게) */
+export function generateStaticParams() {
+  return readyCalculators.map((c) => ({ calcId: c.id }));
 }
 
 export default function CalculatorDetailLayout({ children }: { children: React.ReactNode }) {
