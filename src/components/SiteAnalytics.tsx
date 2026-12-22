@@ -68,12 +68,18 @@ function trackUtmVisit(supabase: ReturnType<typeof createClient>): StoredUtm | n
       const key = `${utm.source}|${utm.medium ?? ""}|${utm.campaign ?? ""}`;
       if (supabase && window.sessionStorage.getItem(VISIT_LOGGED_KEY) !== key) {
         window.sessionStorage.setItem(VISIT_LOGGED_KEY, key);
-        void supabase.rpc("log_visit_source", {
-          p_source: utm.source,
-          p_medium: utm.medium,
-          p_campaign: utm.campaign,
-          p_path: window.location.pathname.slice(0, 200),
-        });
+        // supabase 요청은 then을 불러야 실제로 나간다(void만 쓰면 안 보냄)
+        supabase
+          .rpc("log_visit_source", {
+            p_source: utm.source,
+            p_medium: utm.medium,
+            p_campaign: utm.campaign,
+            p_path: window.location.pathname.slice(0, 200),
+          })
+          .then(
+            () => {},
+            () => {},
+          );
       }
     }
   } catch {
