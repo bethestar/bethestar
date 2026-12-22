@@ -5,8 +5,8 @@ import { useMemo } from "react";
 import { KIND_HINT, KIND_LABEL, RATE_2PCT_FROM, calcWithholding, type Deadline, type Kind } from "@/lib/calc/withholding";
 import { Basis, CalcPage, Card, DateInput, Field, MoneyInput, Notice, ResultTools, Select, Steps, lawUrl, useSavedState, won } from "./CalcKit";
 
-/** 소득세법 법률 제22151호(2026.12.22. 공포, 2027.1.1. 시행) 판 — 국가법령정보센터 (시행일,공포번호,공포일) 주소 */
-const LAW_22151 = "https://www.law.go.kr/법령/소득세법/(20270101,22151,20261222)";
+/** 소득세법 법률 제22151호(2026.12.22. 공포, 2027.1.1. 시행) 판 — 국가법령정보센터 (시행일,공포번호,공포일)/조문 주소 */
+const LAW_22151_129 = "https://www.law.go.kr/법령/소득세법/(20270101,22151,20261222)/제129조";
 
 const INITIAL = {
   kind: "biz" as Kind,
@@ -178,7 +178,7 @@ export default function WithholdingCalc() {
       <Basis
         items={[
           { text: "원천징수세율(사업소득 2026년까지 3%, 기타소득 20%) — 소득세법 제129조①", href: lawUrl("소득세법", "제129조") },
-          { text: "2027년 사업소득 2%·3% 예외 — 소득세법 법률 제22151호(2026.12.22. 공포, 2027.1.1. 시행) 제129조①3호, 부칙 제16조", href: LAW_22151 },
+          { text: "2027년 사업소득 2%·3% 예외 — 소득세법 법률 제22151호(2026.12.22. 공포, 2027.1.1. 시행) 제129조①3호, 부칙 제16조", href: LAW_22151_129 },
           { text: "인적용역 기타소득 필요경비 60% — 소득세법 시행령 제87조", href: lawUrl("소득세법시행령", "제87조") },
           { text: "기타소득 과세최저한(건별 5만원) — 소득세법 제84조", href: lawUrl("소득세법", "제84조") },
           { text: "소액 부징수(1천원 미만) — 소득세법 제86조", href: lawUrl("소득세법", "제86조") },
