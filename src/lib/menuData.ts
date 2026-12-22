@@ -305,7 +305,8 @@ export interface MenuItem {
 /**
  * 상단 메뉴 순서(PC 메뉴 줄·폰 메뉴 서랍·바닥글 "서비스"가 이 순서를 따른다).
  * 커뮤니티가 사이트의 중심이라 맨 앞. 회계는 세법과 같은 "기준·법령" 묶음이라 세법 바로 뒤(사용자 결정 12/20).
- * 콕링크는 성격이 같은 실무 도구 바로 뒤에 둔다.
+ * 계산기와 실무 도구는 "계산기·도구" 한 메뉴로 합쳤다(사용자 결정 12/22). 묶음은 src/lib/calcTools.ts.
+ * 콕링크는 성격이 같은 계산기·도구 바로 뒤에 둔다.
  */
 export const mainMenuItems: MenuItem[] = [
   { id: "community", label: "커뮤니티", href: "/community" },
@@ -314,8 +315,7 @@ export const mainMenuItems: MenuItem[] = [
   { id: "other-laws", label: "기타법", href: "/other-laws" },
   // 부동산 정보는 실무에서 가장 많이 쓰는 조회라 기타법 바로 뒤(사용자 결정 12/15)
   { id: "realty", label: "부동산 정보", href: "/realty" },
-  { id: "calculator", label: "계산기", href: "/calculator" },
-  { id: "tools", label: "실무 도구", href: "/tools" },
+  { id: "calculator", label: "계산기·도구", href: "/calculator" },
   // 콕링크(/links)는 폰에서도 보인다(사용자 결정 12/20). 폰 서랍은 범주 이름만, 화면은 범주 접이식.
   { id: "links", label: "콕링크", href: "/links" },
   { id: "forms", label: "양식", href: "/forms" },
