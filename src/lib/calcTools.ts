@@ -28,7 +28,7 @@ const GROUPS: CalcToolGroup[] = [
   {
     id: "judge",
     title: "판정",
-    items: [calc("simple-vat"), calc("bookkeeping-duty"), calc("win-win-rental")],
+    items: [calc("simple-vat"), calc("bookkeeping-duty"), calc("win-win-rental"), calc("rental-type")],
   },
   {
     id: "payroll",

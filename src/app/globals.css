@@ -294,6 +294,13 @@ body {
   .calc-print details[open] {
     break-inside: avoid;
   }
+  /* 혜택 줄(data-benefit)이 이어지는 카드는 길어서 통째로 밀리면 앞 쪽이 빈다: 줄 단위로만 안 쪼갠다 */
+  .calc-print .rounded-2xl:has(> ul > li[data-benefit]) {
+    break-inside: auto;
+  }
+  .calc-print li[data-benefit] {
+    break-inside: avoid;
+  }
   /* 접어 둔 근거 상자는 제목 한 줄만 남아 쪽을 늘리므로 뺀다(펼쳐 둔 것은 그대로 인쇄). 접혀도 결론이 보이는 결과 카드(data-benefit)는 남긴다 */
   .calc-print details:not([open]):not([data-benefit]) {
     display: none !important;

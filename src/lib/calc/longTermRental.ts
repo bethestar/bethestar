@@ -149,8 +149,9 @@ function commonReqs(i: RentalInput, c: RentalClauseRule, benefit: "surcharge" | 
   } else if (c.registeredFrom && i.apt) {
     Object.assign(reg, { status: "fail", detail: "아파트는 6년 단기로 등록할 수 없어요" });
   } else reg.detail = `${fmtDate(i.applied)} 등록${i.converted ? ` · ${fmtDate(i.converted)} 장기로 변경` : ""}`;
-  // 2020.7.11.~8.17.에 장기로 바꾼 집을 가·다목으로 볼 수 있는지는 회신을 찾지 못했다(되돌린 경우만 서면-2021-법규재산-4460)
-  if (old && reg.status === "ok" && i.converted >= R.abolishedFrom) Object.assign(reg, { status: "check", detail: `${fmtDate(R.abolishedFrom)} 이후 장기로 바꾼 집이라 이 목으로 볼 수 있는지 확인이 필요해요` });
+  // 2020.7.11.~8.17.에 장기로 바꾼 집: 거주주택 특례는 안 됨(서면-2021-법규재산-0684). 중과 배제 가·다목은 직접 다룬 회신을 찾지 못했다
+  if (old && benefit === "home" && reg.status === "ok" && i.converted >= R.abolishedFrom) Object.assign(reg, { status: "fail", detail: `${fmtDate(R.abolishedFrom)} 이후 단기에서 장기로 바꾼 집은 빠져요` });
+  else if (old && reg.status === "ok" && i.converted >= R.abolishedFrom) Object.assign(reg, { status: "check", detail: `${fmtDate(R.abolishedFrom)} 이후 장기로 바꾼 집이라 이 목으로 볼 수 있는지 확인이 필요해요` });
   reqs.push(reg);
 
   // 기준시가
@@ -199,7 +200,7 @@ function commonReqs(i: RentalInput, c: RentalClauseRule, benefit: "surcharge" | 
 }
 
 /** 말소 상태에서 두 특례가 함께 보는 것: 폐지유형인지, 절반을 채웠는지 */
-function cancelReq(i: RentalInput): { req: RentalReq; date: string } {
+export function cancelReq(i: RentalInput): { req: RentalReq; date: string } {
   const req: RentalReq = { key: "cancel", title: i.state === "auto" ? "자동 말소" : "자진 말소", ref: i.state === "auto" ? "①2호 단서" : "사목", status: "ok", detail: "" };
   if (!i.cancelled) return { req: { ...req, status: "wait", detail: "말소된 날을 넣어 주세요" }, date: "" };
   if (!isAbolished(i)) return { req: { ...req, status: "fail", detail: "옛 4년 단기와 아파트 장기 매입임대만 이 말소를 인정해요" }, date: i.cancelled };
@@ -303,6 +304,9 @@ function homeBenefit(i: RentalInput, c: RentalClauseRule): BenefitResult {
   reqs.push(saleReq(i.homeSold, null, until, until ? "§155㉓" : "§155⑳", "말소 뒤 5년"));
   return { verdict: worst(reqs), clause: c.clause, clauseLabel: c.label, from: null, until, reqs, notes };
 }
+
+/** 정한 목 하나로만 본 중과 배제. 조특법 제97조의4는 가목·다목 주택만 받는다(영 제97조의4①) */
+export const surchargeAs = (i: RentalInput, clause: RentalClause): BenefitResult => surcharge(i, RENTAL_CLAUSES.find((c) => c.clause === clause)!);
 
 const count = (b: BenefitResult, f: (r: RentalReq) => boolean) => b.reqs.filter((r) => r.status === "fail" && f(r)).length;
 

@@ -2,6 +2,7 @@
 // 손으로 푼 값(주석의 산식)과 계산 결과를 맞춰 본다.
 import assert from "node:assert/strict";
 import { judgeRental, type RentalInput } from "../src/lib/calc/longTermRental.ts";
+import { findRentalType, start973, toRental, type RentalTypeInput } from "../src/lib/calc/rentalType.ts";
 import { prevHomeIncome } from "../src/lib/calc/prevResidenceHome.ts";
 import { calcCar, type CarInput } from "../src/lib/calc/carExpense.ts";
 import { calcSettle, defaultWorkMonths } from "../src/lib/calc/retireSettle.ts";
@@ -687,4 +688,101 @@ const cgRow = (i: CgInput, sale: string) => {
   assert.equal(calcCapitalGains({ ...i, inheritAcq: "2010-01-01" }, "2027-03-01").tax, 18_685_000);
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 양도세 시점 비교 8건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
+// 임대주택 유형 찾기: 국세청·기재부 회신의 날짜 사례(정답은 회신 결론) + 경계 날짜. 날짜가 달만 적힌 회신은 1일로 넣었다
+let typed = 0;
+{
+  const eqt = (a: unknown, b: unknown, m: string) => {
+    assert.deepEqual(a, b, m);
+    typed++;
+  };
+  const base: RentalTypeInput = {
+    supply: "buy", apt: false, capital: true, kind: "long", applied: "2018-03-20", bizReg: "2018-03-20", leaseStart: "", converted: "", price: 400_000_000,
+    twoUnits: true, areaOk: true, overRaised: false, acquired: "2017-01-10", contracted: "", area85: true, hadHome: "no", adjusted: "no",
+    state: "active", cancelled: "", sold: "", homeAcquired: "", homeLived: "", homeSold: "", firstCancelled: "",
+  };
+  const f = (p: Partial<RentalTypeInput>) => findRentalType({ ...base, ...p });
+  const b = (p: Partial<RentalTypeInput>, id: string) => {
+    const r = f(p);
+    assert.deepEqual(r.errors, [], JSON.stringify(p));
+    return r.benefits.find((x) => x.id === id)!;
+  };
+  const v = (p: Partial<RentalTypeInput>, id: string) => b(p, id).verdict;
+  const bad = (p: Partial<RentalTypeInput>, id: string) => b(p, id).reqs.filter((q) => q.status !== "ok").map((q) => `${q.key}:${q.status}`);
+  const begin = (p: Partial<RentalTypeInput>) => start973(toRental({ ...base, ...p })!).start;
+
+  // ── 회신: 제97조의3
+  // 사전-2024-법규재산-0768: 2016.3.25. 단기 → 2018.1.2. 준공공 → 2024.4.5. 자동 말소 → 2024.10.15. 양도: 50%(양도일만 판정 범위인 2025.3.10.로)
+  const a768 = { apt: true, kind: "short4", applied: "2016-03-25", bizReg: "2016-03-25", converted: "2018-01-02", state: "auto", cancelled: "2024-04-05", acquired: "2016-03-10" } as const;
+  eqt([v({ ...a768, sold: "2025-03-10" }, "97-3"), b(a768, "97-3").name], ["ok", "장기보유특별공제 50%"], "0768");
+  // 사전-2025-법규재산-1154: 2016.10.31. 단기 → 2018.9.18. 장기: 단기 기간의 절반을 더함
+  eqt(begin({ kind: "short4", applied: "2016-10-31", bizReg: "2016-10-31", converted: "2018-09-18" }), "2017-10-10", "1154");
+  // 사전-2021-법규재산-1563: 2011.4.18. 매입임대 → 2017.12.20. 준공공: 절반(5년까지)
+  eqt(begin({ kind: "short4", applied: "2011-04-18", bizReg: "2011-04-18", converted: "2017-12-20" }), "2014-08-19", "1563");
+  // 서면-2023-부동산-2963: 2015.10.5. 매입임대 → 2020.3.20. 장기: 처음 등록일부터
+  eqt(begin({ kind: "short4", applied: "2015-10-05", bizReg: "2015-10-05", converted: "2020-03-20" }), "2015-10-05", "2963");
+  // 서면-2022-부동산-3026: 2013.5. 매입임대 → 2019.6. 장기: 5년을 거슬러 셈, 제97조의4는 2013.5.부터
+  const a3026 = { kind: "short4", applied: "2013-05-01", bizReg: "2013-05-01", converted: "2019-06-01", acquired: "2013-04-01" } as const;
+  eqt([begin(a3026), b(a3026, "97-4").from, v(a3026, "97-4")], ["2014-06-01", "2019-05-01", "ok"], "3026");
+  // 사전-2026-법규재산-0216: 자동 말소 뒤 2021.12.14. 재등록 → 안 됨
+  eqt(bad({ applied: "2021-12-14", bizReg: "2021-12-14" }, "97-3"), ["reg:fail"], "0216");
+  // 사전-2025-법규재산-0564·0881, 서면-2024-부동산-4740: 장기로 바꾸지 않은 옛 매입임대 → 안 됨
+  eqt(bad({ apt: true, kind: "short4", applied: "2004-12-05", bizReg: "2002-06-20", leaseStart: "2007-02-27", state: "auto", cancelled: "2020-08-18", acquired: "2004-10-21" }, "97-3"), ["reg:fail"], "4740");
+  // 서면-2021-부동산-7262: 포괄양수 뒤 2019.12. 장기 변경, 2024.12. 자동 말소 → 50%
+  eqt([v({ apt: true, applied: "2019-12-10", bizReg: "2019-12-10", state: "auto", cancelled: "2027-12-10", acquired: "2017-12-10" }, "97-3"), b({ apt: true, applied: "2016-12-10", bizReg: "2016-12-10", state: "auto", cancelled: "2024-12-10" }, "97-3").gain], ["ok", "임대기간에 생긴 양도차익의 50%를 공제해요"], "7262");
+  // 서면-2020-법령해석재산-3286: 자동 말소된 아파트는 10년 넘게 임대해도 50%
+  eqt(b({ apt: true, applied: "2016-01-10", bizReg: "2016-01-10", state: "auto", cancelled: "2024-01-10", sold: "2026-06-10" }, "97-3").name, "장기보유특별공제 50%", "3286");
+  // 사전-2026-법규재산-0356: 5%를 넘긴 적 있음 → 안 됨
+  eqt(bad({ overRaised: true }, "97-3"), ["rent:fail"], "0356");
+  // 서면-2021-법규재산-6935·서면-2019-부동산-4307: 국민주택규모 초과 → 안 됨
+  eqt(bad({ area85: false }, "97-3"), ["area:fail"], "6935");
+  // 서면-2021-법규재산-8176: 자진 말소 뒤 2020.12.31.까지 장기로 새로 등록 → 됨
+  eqt([v({ applied: "2020-12-31", bizReg: "2020-12-31" }, "97-3"), v({ applied: "2021-01-01", bizReg: "2021-01-01" }, "97-3")], ["ok", "fail"], "8176");
+
+  // ── 회신: 제97조의4
+  // 사전-2026-법규재산-0150: 2015.10.10.~2020.10.7.은 6년이 안 됨
+  eqt(bad({ kind: "short4", applied: "2015-10-10", bizReg: "2015-10-10", state: "self", cancelled: "2020-10-07", acquired: "2015-10-01" }, "97-4"), ["term:fail"], "0150");
+  // 서면-2021-법규재산-0684: 2020.5. 단기 → 2020.8.10. 장기: 거주주택 특례 안 됨
+  eqt(bad({ kind: "short4", applied: "2020-05-10", bizReg: "2020-05-10", converted: "2020-08-10", acquired: "2020-03-10", homeAcquired: "2015-01-10", homeLived: "yes" }, "home"), ["reg:fail"], "0684");
+
+  // ── 회신: 제97조의5
+  // 재산세제과-389, 서면-2021-법령해석재산-2824: 2018.12.17. 취득 아파트는 8년 자동 말소라 안 됨
+  eqt(bad({ apt: true, acquired: "2018-12-17", applied: "2018-12-26", bizReg: "2018-12-26" }, "97-5"), ["term:fail"], "2824");
+  // 서면-2016-부동산-5826: 3개월을 넘겨 등록 → 안 됨. 서면-2022-부동산-1930: 1991년 취득 → 안 됨
+  eqt([bad({ acquired: "2016-03-10", applied: "2016-06-11", bizReg: "2016-06-11" }, "97-5"), bad({ acquired: "2016-03-10", applied: "2016-06-10", bizReg: "2016-06-10" }, "97-5"), bad({ acquired: "1991-05-10", applied: "2017-04-10", bizReg: "2017-04-10" }, "97-5")], [["reg:fail"], [], ["acquired:fail", "reg:fail"]], "5826");
+  // 서면-2015-부동산-0715: 2014년 계약, 2015년 취득 → 됨. 서면-2018-부동산-3244: 2018년까지 계약, 2019년 취득 → 됨
+  eqt([v({ contracted: "2014-11-10", acquired: "2015-02-10", applied: "2015-04-10", bizReg: "2015-04-10" }, "97-5"), v({ contracted: "2017-07-10", acquired: "2019-03-10", applied: "2019-06-10", bizReg: "2019-06-10" }, "97-5"), bad({ acquired: "2019-03-10", applied: "2019-06-10", bizReg: "2019-06-10" }, "97-5")], ["ok", "ok", ["acquired:check"]], "0715·3244");
+  // 2015.12.29. 전에 준공공으로 등록한 아파트는 의무기간이 10년이라 단정하지 않는다(법률 제13499호 부칙 제3조③)
+  eqt(bad({ apt: true, acquired: "2015-05-10", applied: "2015-06-10", bizReg: "2015-06-10" }, "97-5"), ["term:check"], "준공공 10년");
+
+  // ── 회신: 제98조
+  // 사전-2021-법규재산-1268: 1998.5. 계약 → 제98조 후보, 제97조의2 아님
+  const old98 = f({ kind: "none", capital: false, contracted: "1998-05-10", acquired: "2000-03-10" });
+  eqt([old98.legacy.map((x) => x.id), old98.others.some((x) => x.id === "97-2")], [["97", "98"], true], "1268");
+
+  // ── 경계 날짜
+  eqt([v({ apt: true, applied: "2020-07-10", bizReg: "2020-07-10" }, "97-3"), v({ apt: true, applied: "2020-07-11", bizReg: "2020-07-11" }, "97-3")], ["ok", "fail"], "아파트 신청일");
+  const bld = { supply: "build", acquired: "2016-01-10" } as const;
+  eqt([b({ ...bld, applied: "2022-12-31", bizReg: "2022-12-31" }, "97-3").from, b({ ...bld, applied: "2023-01-01", bizReg: "2023-01-01" }, "97-3").from, v({ ...bld, applied: "2027-12-31", bizReg: "2027-12-31" }, "97-3"), v({ ...bld, applied: "2028-01-01", bizReg: "2028-01-01" }, "97-3")], ["2030-12-31", "2033-01-01", "ok", "fail"], "건설 등록");
+  eqt([v({ price: 600_000_001 }, "97-3"), v({ price: 600_000_001, acquired: "2018-09-14", applied: "2018-10-01", bizReg: "2018-10-01" }, "97-3"), v({ price: 600_000_000, acquired: "2018-09-14", applied: "2018-10-01", bizReg: "2018-10-01" }, "97-3"), v({ price: 900_000_000, contracted: "2018-09-13", acquired: "2018-11-01", applied: "2018-11-10", bizReg: "2018-11-10" }, "97-3")], ["ok", "fail", "ok", "ok"], "기준시가 적용 취득일");
+  const y10 = { applied: "2016-03-20", bizReg: "2016-03-20" } as const;
+  eqt([b({ ...y10, sold: "2026-03-19" }, "97-3").name, b({ ...y10, sold: "2026-03-20" }, "97-3").name], ["장기보유특별공제 50%", "장기보유특별공제 70%"], "10년");
+  eqt([v({ applied: "2018-03-31", bizReg: "2018-03-31" }, "97-4"), v({ applied: "2018-03-31", bizReg: "2018-04-01" }, "97-4")], ["ok", "fail"], "제97조의4 등록");
+  eqt([[2025, 4], [2026, 6], [2027, 8], [2028, 10]].map(([y]) => b({ ...y10, applied: "2018-03-20", bizReg: "2018-03-20", sold: `${y}-03-20` }, "97-4").name), [4, 6, 8, 10].map((n) => `장기보유특별공제 추가 ${n}%p`), "추가 공제율");
+  eqt(f({ acquired: "2018-02-10" }).benefits.filter((x) => x.oneOf).map((x) => x.id), ["97-3", "97-4", "97-5"], "하나만");
+  // 유형 이름
+  eqt([f({}).type?.id, f({ kind: "none" }).type?.id, f({ kind: "short4" }).type?.name, f({ kind: "short4", applied: "2015-12-28", bizReg: "2015-12-28" }).type?.name, f({ kind: "short6", applied: "2025-06-04", bizReg: "2025-06-04" }).type?.id], ["long", "none", "단기민간임대주택(4년)", "옛 매입임대주택(단기)", "short6"], "유형");
+  // 옛 유형 기간 경계
+  const leg = (p: Partial<RentalTypeInput>) => f({ kind: "none", ...p }).legacy.map((x) => x.id);
+  eqt([leg({ contracted: "2000-06-01", acquired: "2000-12-31" }), leg({ contracted: "2000-06-01", acquired: "2001-01-01" }), leg({ acquired: "2000-12-31" }), leg({ contracted: "2001-01-01", acquired: "2004-02-01" }), leg({ contracted: "2001-12-31", acquired: "2004-02-01" }), leg({ contracted: "2002-01-01", acquired: "2004-02-01" })], [["97", "97-2"], ["97-2"], ["97", "97-2", "98"], ["97-2"], ["97-2"], []], "옛 유형 1");
+  eqt([leg({ contracted: "2011-03-28", acquired: "2011-05-01" }), leg({ contracted: "2011-03-29", acquired: "2011-05-01" }), leg({ contracted: "2015-12-31", acquired: "2016-02-01" }), leg({ contracted: "2016-01-01", acquired: "2016-02-01" })], [[], ["98-6"], ["98-8"], []], "옛 유형 2");
+  eqt([f({ kind: "short4", capital: false, contracted: "2009-06-30", acquired: "2010-06-30", applied: "2010-07-10", bizReg: "2010-07-10" }).legacy.map((x) => x.id), f({ kind: "short4", contracted: "2009-06-30", acquired: "2010-06-30", applied: "2010-07-10", bizReg: "2010-07-10" }).legacy.map((x) => x.id), f({ kind: "short4", acquired: "2002-05-10", applied: "2003-10-29", bizReg: "2004-06-30" }).legacy.map((x) => x.id), f({ kind: "short4", acquired: "2002-05-10", applied: "2003-10-30", bizReg: "2003-10-30" }).legacy.map((x) => x.id)], [["ra"], [], ["97-2", "na"], ["97-2"]], "나목·라목");
+  // 준공 후 미분양: 계약일을 안 넣었으면 기간 뒤 1년 안에 취득한 집만 확인하게 한다
+  eqt([leg({ acquired: "2016-12-31" }), leg({ acquired: "2017-01-01" }), leg({ contracted: "2015-06-01", acquired: "2017-11-10" })], [["98-8"], [], ["98-8"]], "준공 후 미분양");
+  // 모든 유형이 한 번씩만: 유형 3개 + 옛 유형 7개
+  for (const p of [{}, { kind: "none" }, { kind: "short4" }, { supply: "build" }] as Partial<RentalTypeInput>[]) {
+    const r = f(p);
+    eqt(new Set([...r.legacy, ...r.others].map((x) => x.id)).size + (r.type!.id === "none" ? 0 : 1), 10, "유형 빠짐");
+  }
+}
+
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 양도세 시점 비교 8건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);

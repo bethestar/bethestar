@@ -11,7 +11,7 @@ import NetPayCalc from "@/components/calc/NetPayCalc";
 import BookkeepingDutyCalc from "@/components/calc/BookkeepingDutyCalc";
 import SimpleVatCalc from "@/components/calc/SimpleVatCalc";
 import WinWinRentalCalc from "@/components/calc/WinWinRentalCalc";
-import LongTermRentalCalc from "@/components/calc/LongTermRentalCalc";
+import RentalTypeFinder from "@/components/calc/RentalTypeFinder";
 import ComprehensiveRealEstateTaxCalc from "@/components/calc/ComprehensiveRealEstateTaxCalc";
 import CapitalGainsCalc from "@/components/calc/CapitalGainsCalc";
 import WithholdingCalc from "@/components/calc/WithholdingCalc";
@@ -25,7 +25,7 @@ const READY: Record<string, () => React.ReactElement> = {
   "bookkeeping-duty": BookkeepingDutyCalc,
   "simple-vat": SimpleVatCalc,
   "win-win-rental": WinWinRentalCalc,
-  "long-term-rental": LongTermRentalCalc,
+  "rental-type": RentalTypeFinder,
   "comprehensive-real-estate-tax-calc": ComprehensiveRealEstateTaxCalc,
   "capital-gains-calc": CapitalGainsCalc,
   "withholding-tax-calc": WithholdingCalc,
