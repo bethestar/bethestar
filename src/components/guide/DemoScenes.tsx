@@ -608,7 +608,7 @@ export function ChangesScene({ t }: { t: number }) {
   return (
     <div className="space-y-2 text-xs">
       <Card className="p-2.5">
-        <div className="font-semibold text-gray-900">개정 법령 시행 일정</div>
+        <div className="font-semibold text-gray-900">연도별 세법 개정</div>
         <p className="mt-0.5 text-[11px] text-gray-500">시행일별로 바뀌는 조문과 신설·삭제를 모아 보여 줘요.</p>
         {[0, 1].map((i) => (
           <Fade key={i} on={t >= 2 + i * 2} className="mt-2 flex items-center gap-2">

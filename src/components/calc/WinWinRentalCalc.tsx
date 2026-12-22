@@ -153,6 +153,13 @@ export default function WinWinRentalCalc() {
           {(r.verdict === "ok" || r.verdict === "wait") && <Notice>양도할 때 1세대 1주택(1주택으로 보는 경우 포함)이어야 하고, 보유기간 요건은 따로 봐요. 신고기한까지 특례적용신고서와 두 계약서를 내야 해요.</Notice>}
         </div>
         <div className="mt-4 border-t border-gray-100 pt-4">
+          <p className="mb-3 break-keep text-[13px] text-gray-600 print:hidden">
+            임대사업자로 등록한 집이라면{" "}
+            <Link href="/calculator/rental-type" className="font-medium text-brand-700 underline decoration-brand-200 underline-offset-2 hover:text-brand-800">
+              임대주택 유형 찾기
+            </Link>
+            에서 다른 혜택도 확인해 보세요.
+          </p>
           <ResultTools copyText={copyText} onReset={reset} />
         </div>
       </Card>

@@ -28,7 +28,7 @@ const GROUPS: CalcToolGroup[] = [
   {
     id: "judge",
     title: "판정",
-    items: [calc("simple-vat"), calc("bookkeeping-duty"), calc("win-win-rental")],
+    items: [calc("simple-vat"), calc("bookkeeping-duty"), calc("rental-type"), calc("win-win-rental")],
   },
   // 2026-12-23 사용자 결정: 판정 다음 세 번째. 상장주식·증권상품 평가도 만들면 여기에 넣는다
   {
