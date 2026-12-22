@@ -21,7 +21,11 @@
  *   그래서 주택인지(housing)를 알려 줘야 공제율을 고를 수 있어요.
  * - 비사업용 토지(제104조의3)는 공제가 없어요(제4항 제3호). 호출하는 쪽에서 0으로 봐야 해요.
  * - 주택 공제액에는 한도가 있어요(제5항). LtdPeriod.cap 참고.
- * - 거주기간에 넣어 주는 기간(제6항), 등록임대주택·어린이집(제7항), 재건축 공사기간(제8항) 특례는 담지 않았어요.
+ * - 등록임대주택·어린이집(제7항)은 rentYears 로 넣어요. 임대기간에도 표 1 거주기간별 공제율을 따로 찾아 더하고, 합계는
+ *   1세대 1주택 80%·그 밖의 주택 30%까지예요. 대상 주택은 시행령에 맡겨졌는데 아직 없어요(2026-12-23 기준).
+ *   재정경제부 「2026년 세제개편안」(2026.8.3.)은 등록임대주택 중 건설임대주택과 매입임대주택(조정대상지역 아파트 제외)이에요.
+ *   TODO: 시행령이 공포되면 대상 요건을 확인해 고치기.
+ * - 거주기간에 넣어 주는 기간(제6항), 재건축 공사기간(제8항) 특례는 담지 않았어요.
  * - "대통령령으로 정하는 1세대 1주택"의 2028년 이후 요건은 개정 시행령이 나오면 다시 확인해야 해요.
  */
 
@@ -172,23 +176,26 @@ export function ltdPeriodOn(date: string): LtdPeriod | null {
 
 /**
  * 장기보유특별공제율(퍼센트). 2028.1.1. 이후 주택은 장기거주 소득공제율. 수록 전 날짜면 null.
+ * rentYears: 제95조 제7항 대상 주택의 임대기간(어린이집 사용기간) 햇수. 2028.1.1. 이후 주택에만 쓰여요.
+ *   2028년 표 1(보유·거주 중 높은 것)에서는 "보유" 와 "거주+임대" 를 비교해요(해석: 제7항은 거주기간 공제율에 더한다고만 적음).
  * 2028.1.1. 이후는 주택과 그 밖의 부동산 공제율이 달라서, housing 을 넘기지 않으면 null 을 돌려줘요(1세대 1주택은 제외).
  * holdYears·liveYears 는 꽉 채운 햇수(예: 9년 11개월 → 9).
  */
 export function ltdRateOn(
   date: string,
-  opt: { holdYears: number; oneHouse?: boolean; liveYears?: number; housing?: boolean },
+  opt: { holdYears: number; oneHouse?: boolean; liveYears?: number; housing?: boolean; rentYears?: number },
 ): number | null {
   const p = ltdPeriodOn(date);
   if (!p) return null;
   if (opt.holdYears < 3) return 0;
+  const rent = p.house ? pick(p.house.live, opt.rentYears ?? 0) : 0; // 제95조 제7항: 임대기간도 표 1 거주기간별 공제율
   if (!opt.oneHouse) {
     if (!p.house) return pick(p.general, opt.holdYears);
     if (opt.housing === undefined) return null;
     if (!opt.housing) return pick(p.general, opt.holdYears);
-    return Math.max(pick(p.house.hold, opt.holdYears), pick(p.house.live, opt.liveYears ?? 0));
+    return Math.max(pick(p.house.hold, opt.holdYears), Math.min(30, pick(p.house.live, opt.liveYears ?? 0) + rent));
   }
   const hold = pick(p.oneHouseHold ?? p.general, opt.holdYears);
   const live = p.oneHouseLive ? pick(p.oneHouseLive, opt.liveYears ?? 0) : 0;
-  return hold + live;
+  return Math.min(80, hold + live + rent);
 }

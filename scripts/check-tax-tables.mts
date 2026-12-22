@@ -139,6 +139,20 @@ for (let h = 0; h <= 16; h++) {
     assert.equal(o("2029-01-01", h, l), on ? LIVE_T2_2029[l] : 0);
   }
 }
+// 등록임대주택 임대기간(제95조 제7항): 표 1 거주기간별 공제율을 더하고 80%·30%까지
+for (let h = 3; h <= 16; h++) {
+  for (let l = 0; l <= h; l++) {
+    for (let r = 0; r + l <= h; r++) {
+      const w = { holdYears: h, housing: true, liveYears: l, rentYears: r };
+      assert.equal(ltdRateOn("2028-06-30", w), Math.max(HOLD_T1_2028[h], Math.min(30, LIVE_T1[l] + LIVE_T1[r])));
+      assert.equal(ltdRateOn("2029-01-01", w), Math.min(30, LIVE_T1[l] + LIVE_T1[r]));
+      assert.equal(ltdRateOn("2028-06-30", { ...w, oneHouse: true }), Math.min(80, HOLD_T2_2028[h] + LIVE_T2_2028[l] + LIVE_T1[r]));
+      assert.equal(ltdRateOn("2029-01-01", { ...w, oneHouse: true }), Math.min(80, LIVE_T2_2029[l] + LIVE_T1[r]));
+    }
+  }
+}
+assert.equal(ltdRateOn("2029-01-01", { holdYears: 10, housing: true, liveYears: 0, rentYears: 8 }), 16);
+assert.equal(ltdRateOn("2027-12-31", { holdYears: 10, housing: true, rentYears: 8 }), 20); // 2028.1.1. 전에는 없음
 assert.equal(o("2027-12-31", 10, 10), 80);
 assert.equal(ltdRateOn("2027-12-31", { holdYears: 15 }), 30);
 assert.equal(ltdRateOn("2028-01-01", { holdYears: 15 }), null); // 주택인지 모르면 고르지 않음
@@ -259,12 +273,13 @@ for (const [from, tax, rate] of NB_2028) {
 assert.deepEqual(sr("2029-01-01", "threeHouses", { adjusted: true }), { type: "basicPlus", plus: 30 });
 assert.deepEqual(sr("2027-06-01", "twoHouses", { adjusted: true }), { type: "basicPlus", plus: 20 });
 assert.equal(SURCHARGE_RELIEF.length, 3);
-assert.equal(surchargeReliefOn("2026-05-09"), null);
-assert.equal(surchargeReliefOn("2026-05-10")?.filedFrom, "2027-01-01");
-assert.deepEqual(surchargeReliefOn("2026-12-31")?.plus, { twoHouses: 5, threeHouses: 10 });
-assert.deepEqual(surchargeReliefOn("2027-12-31")?.plus, { twoHouses: 5, threeHouses: 10 });
-assert.deepEqual(surchargeReliefOn("2028-12-31")?.plus, { twoHouses: 10, threeHouses: 15 });
-assert.equal(surchargeReliefOn("2029-01-01"), null);
+assert.equal(surchargeReliefOn("2026-05-09", 2), null);
+assert.equal(surchargeReliefOn("2026-05-10", 2)?.filedFrom, "2027-01-01");
+assert.deepEqual(surchargeReliefOn("2026-12-31", 2)?.plus, { twoHouses: 5, threeHouses: 10 });
+assert.deepEqual(surchargeReliefOn("2027-12-31", 2)?.plus, { twoHouses: 5, threeHouses: 10 });
+assert.deepEqual(surchargeReliefOn("2028-12-31", 2)?.plus, { twoHouses: 10, threeHouses: 15 });
+assert.equal(surchargeReliefOn("2029-01-01", 2), null);
+assert.equal(surchargeReliefOn("2027-06-01", 1), null); // 정부안: 2년 이상 보유
 
 // 다주택 중과 한시 배제(시행령 제167조의3 제1항 제12호의2), 지정납부기한 뒤 월 이자율
 assert.equal(surchargeExcludedOn("2022-05-09", "threeHouses", 5), false);

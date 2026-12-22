@@ -244,7 +244,9 @@ export const SURCHARGE_RULES: SurchargeRule[] = [
  * 다주택 중과 한시 완화 (소득세법 제104조 제8항, 법률 제22151호 부칙 제14조)
  *
  * 제7항 중과 주택 가운데 "보유기간 등을 고려하여 대통령령으로 정하는 주택"에만 적용돼요.
- * 대상 주택은 시행령이 아직 없어(2026-12-22 기준) surchargeRuleOn 에 자동으로 넣지 않고 따로 뒀어요.
+ * 대상 주택은 시행령이 아직 없어(2026-12-23 기준, 입법예고도 못 찾음) surchargeRuleOn 에 자동으로 넣지 않고 따로 뒀어요.
+ * 재정경제부 「2026년 세제개편안」(2026.8.3.) 21쪽은 "2년 이상 보유한 조정대상지역 주택"이에요 → SURCHARGE_RELIEF_MIN_HOLD_YEARS.
+ * TODO: 시행령이 공포되면 보유기간과 그 밖의 요건을 확인해 고치기.
  * plus 는 기본세율(제55조 제1항)에 더하는 퍼센트포인트예요.
  */
 export type SurchargeRelief = {
@@ -280,8 +282,12 @@ export const SURCHARGE_RELIEF: SurchargeRelief[] = [
   },
 ];
 
-/** 양도일에 걸리는 한시 완화. 없으면 null. 대상 주택인지와 신고일 조건(filedFrom)은 호출하는 쪽에서 확인해야 해요 */
-export function surchargeReliefOn(date: string): SurchargeRelief | null {
+/** 한시 완화 대상 주택의 최소 보유기간(년). 정부안 기준이며 시행령으로 확정되기 전 값 */
+export const SURCHARGE_RELIEF_MIN_HOLD_YEARS = 2;
+
+/** 양도일에 걸리는 한시 완화. 없으면 null. 신고일 조건(filedFrom)은 호출하는 쪽에서 확인하고, 시행령 전에는 "정부안 기준"이라고 밝혀야 해요 */
+export function surchargeReliefOn(date: string, holdYears: number): SurchargeRelief | null {
+  if (holdYears < SURCHARGE_RELIEF_MIN_HOLD_YEARS) return null;
   return SURCHARGE_RELIEF.find((r) => r.from <= date && date <= r.to) ?? null;
 }
 
