@@ -251,6 +251,8 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "corporate-tax-calc", label: "법인세 계산기", description: "법인세 산출세액 계산" },
   { id: "vat-calc", label: "부가가치세 계산기", description: "부가가치세 납부세액 계산" },
   { id: "capital-gains-calc", label: "양도소득세 계산기", description: "부동산 양도세, 2027·2028·2029년 양도 시점 비교(장기보유특별공제 개편 반영)", ready: true },
+  // 2026년까지 판 부동산. 메뉴·목록·검색에는 아직 넣지 않는다(ready 없음, 주소로만 열림)
+  { id: "capital-gains-2026", label: "양도소득세 계산기 (2026년까지 양도)", description: "과세되는 토지·건물·주택 한 건의 양도세" },
   { id: "inheritance-tax-calc", label: "상속세 계산기", description: "상속세 산출세액 계산" },
   { id: "gift-tax-calc", label: "증여세 계산기", description: "증여세 산출세액 계산" },
   { id: "comprehensive-real-estate-tax-calc", label: "종합부동산세 계산기", description: "주택·토지 종부세, 재산세 공제·세액공제·세부담 상한·부부 공동명의 비교", ready: true },

@@ -28,7 +28,7 @@ import { generalTransferBracketsOn, shortTermRateOn, unregisteredRateOn } from "
 import type { Bracket } from "../../data/tax-tables/incomeTaxRates.ts";
 
 export const SALE_FROM = "2017-01-01";
-/** 2027년 이후는 소득세법 개정안(의안 2223414) 공포를 확인한 뒤 연다 */
+/** 2027년 이후 양도는 개정 소득세법(법률 제22151호)이 적용돼 capitalGains.ts(양도 시점 비교)가 맡는다 */
 export const SALE_TO = "2026-12-31";
 /** 의제취득일. 이 날 전 취득은 제97조②1호나목·시행령 제176조의2④ 계산이 따로 있어 아직 받지 않는다 */
 export const DEEMED_ACQ = "1985-01-01";
@@ -163,7 +163,7 @@ export function validateLtcg(i: LtcgInput): string[] {
   else if (i.acqDate < DEEMED_ACQ) e.push("1985.1.1. 전에 취득한 자산은 의제취득일 계산이 따로 있어 아직 계산하지 않아요.");
   if (!validDate(i.saleDate)) e.push("양도일을 넣어 주세요.");
   else if (i.saleDate < SALE_FROM) e.push("2017.1.1. 전 양도는 계산하지 않아요.");
-  else if (i.saleDate > SALE_TO) e.push("2027년 이후 양도는 개정 법령 공포를 확인한 뒤 계산할 수 있어요.");
+  else if (i.saleDate > SALE_TO) e.push("2027년 이후 양도는 바뀐 세법이 적용돼 양도 시점 비교 계산기에서 계산해요.");
   if (validDate(i.acqDate) && validDate(i.saleDate) && i.saleDate < i.acqDate) e.push("양도일이 취득일보다 앞서요.");
   amount(i.salePrice, "양도가액", 1);
   amount(i.capex, "자본적지출액");
@@ -291,6 +291,10 @@ export function calcLtcg(i: LtcgInput): LtcgResult {
   steps.push(`지방소득세 = ${won(localTax)} (지방세법 제103조의3 제1항)`);
 
   if (gain < 0) cautions.push("양도차손이에요. 같은 해 다른 양도와의 통산은 계산하지 않았어요.");
+  if (i.asset === "house" && i.saleDate >= "2026-05-10") {
+    // 법률 제22151호 부칙 제14조②. 대상 주택은 시행령으로 정하는데 2026.12.22. 현재 시행령은 고쳐지지 않았다
+    cautions.push("조정대상지역 다주택이면 2026.5.10.~12.31. 양도분을 2027.1.1. 이후 신고할 때 중과가 20·30%포인트에서 5·10%포인트로 낮아질 수 있어요(2026.12.22. 공포된 법 부칙 제14조 제2항). 대상 주택을 정할 시행령은 아직 개정되지 않았어요.");
+  }
   cautions.push(
     i.asset === "house"
       ? "과세되는 주택으로 보고 계산했어요. 1세대 1주택 비과세와 다주택 중과는 판정하지 않았어요."
