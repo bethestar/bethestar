@@ -3,6 +3,8 @@
  *
  * 현행 근거(2026.12.19. 국가법령정보센터 현행본으로 확인):
  * - 소득세법 제89조①3호: 1세대 1주택 비과세, 양도 당시 실지거래가액 합계 12억원 초과 고가주택은 제외.
+ * - 시행령 제154조①: 비과세는 보유 2년 이상. 못 채우면 전액 과세로 계산한다(단서·⑧의 예외는 holdWaived).
+ *   취득 당시 조정대상지역이면 거주 2년도 필요 — 지역은 묻지 않으므로 거주 2년 미만이면 화면에 알린다.
  * - 제95조② 표 1 보유기간별 공제율(3년 이상 6% ~ 15년 이상 30%),
  *   단서·표 2 1세대 1주택(보유 연 4%·최대 40% + 거주 연 4%·최대 40%, 거주 2~3년 8%는 보유 3년 이상).
  *   미등기양도자산(제104조③)과 제104조⑦ 중과 주택은 공제 없음.
@@ -76,6 +78,8 @@ export interface CgInput {
   sharePct: number;
   /** 상속받은 자산이면 피상속인 취득일 — 단기 보유 세율(1·2년 미만) 판정용(소득세법 §104②1호) */
   inheritAcq?: string | null;
+  /** 1세대 1주택인데 보유 2년을 채우지 않아도 비과세되는 경우(시행령 §154①단서, ⑧ 기간 통산) */
+  holdWaived?: boolean;
   /** 공동소유자가 배우자뿐인가(기본공제 2,500만원 안분 제외, 개정 §103④) */
   spouseCo: boolean;
 }
@@ -87,6 +91,8 @@ export interface CgResult {
   sale: string;
   holdYears: number;
   resYears: number;
+  /** 1세대 1주택을 골랐지만 보유 2년 미만이라 비과세 요건이 안 됨(전액 과세) */
+  holdShort: boolean;
   /** 비과세(1세대 1주택 12억 이하) */
   exempt: boolean;
   /** 내 지분 양도차익(고가주택 안분 전) */
@@ -347,7 +353,7 @@ const w = (n: number) => `${Math.floor(n).toLocaleString("ko-KR")}원`;
 export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   const rg = regimeOf(sale);
   const empty = (error: string): CgResult => ({
-    ok: false, error, regime: rg ?? "now", sale, holdYears: 0, resYears: 0, exempt: false, gainAll: 0, gain: 0, highRatio: null,
+    ok: false, error, regime: rg ?? "now", sale, holdYears: 0, resYears: 0, holdShort: false, exempt: false, gainAll: 0, gain: 0, highRatio: null,
     rateParts: [], ratePct: 0, dedName: "", dedRaw: 0, cap: null, capOrderMatters: false, ded: 0, income: 0, basic: 0, basicLong: false,
     base: 0, rateLabel: "", tax: 0, local: 0, total: 0, notes: [], steps: [],
   });
@@ -360,6 +366,9 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
 
   const isHouse = i.asset === "house1" || i.asset === "house";
   const h = fullYears(i.acq, sale);
+  // 비과세 보유 요건 2년(시행령 §154①)을 못 채운 1세대 1주택은 비과세·고가주택 안분 없이 계산한다
+  const holdShort = i.asset === "house1" && h < 2 && !i.holdWaived;
+  const one = i.asset === "house1" && !holdShort;
   const live = residenceOf(isHouse ? i.residences : [], i.acq, sale);
   const r = live.years;
   const share = i.sharePct;
@@ -375,9 +384,14 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
       : `양도차익(지분 ${share}%) = ${w(shareAmt(i.price))} − ${w(shareAmt(i.cost))} − ${w(shareAmt(i.expense))} = ${w(gainAll)} (소득세법 §97)`,
   );
 
-  const res: CgResult = { ...empty(""), ok: true, error: undefined, regime: rg, sale, holdYears: h, resYears: r, gainAll, notes, steps };
+  const res: CgResult = { ...empty(""), ok: true, error: undefined, regime: rg, sale, holdYears: h, resYears: r, holdShort, gainAll, notes, steps };
 
-  if (i.asset === "house1" && i.price <= HIGH) {
+  if (holdShort) {
+    steps.push("보유 2년 미만이라 1세대 1주택 비과세를 적용하지 않고 전액 과세 (소득세법 시행령 §154①)");
+    notes.push(`${sale.slice(0, 4)}년 양도: 보유 2년 미만이라 비과세 없이 전액 과세로 계산함(소득세법 시행령 §154①). 수용·해외이주·근무상 형편이나 같은 세대에서 상속받은 경우 등 예외에 해당하면 "보유 2년 예외"를 누르면 됨.`);
+  }
+  if (one && r < 2) notes.push("취득 당시 조정대상지역이었던 주택은 거주 2년 이상이어야 비과세됨(소득세법 시행령 §154①). 거주 요건을 못 채웠으면 \"그 밖의 주택\"으로 계산해야 함.");
+  if (one && i.price <= HIGH) {
     res.exempt = true;
     steps.push(`1세대 1주택, 양도가액 ${w(i.price)} ≤ 12억원 → 비과세 (소득세법 §89①3호)`);
     return res;
@@ -388,7 +402,7 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   }
 
   // 고가주택 안분 (시행령 §160①)
-  const high = i.asset === "house1";
+  const high = one;
   const gain = high ? mulDiv(gainAll, i.price - HIGH, i.price) : gainAll;
   res.gain = gain;
   if (high) {
@@ -412,6 +426,7 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   const dedPre = mulDiv(gainAll, pct, 100);
   if (pct === 0) {
     if (i.asset === "landNb" && rg !== "now") steps.push("비사업용 토지는 2028년부터 장기보유 소득공제를 받지 못합니다 (개정법 §95④3호)");
+    else if (!isHouse) steps.push(`${dr.name}: 보유 ${h}년이라 공제율 0% (보유 3년 이상부터)`);
     else steps.push(`${dr.name}: 보유 ${h}년·거주 ${r}년이라 공제율 0% (보유 3년 이상부터, 거주 공제는 2년 이상부터)`);
   } else {
     const how = dr.parts.map((p) => `${p.label} ${p.pct}%`).join(" + ");
@@ -441,14 +456,15 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
 
   // 기본공제 (§103①, 개정 §103①단서·④)
   let basic = 2_500_000;
-  if (i.asset === "house1" && r >= 10 && i.price <= 3_000_000_000) {
+  if (one && r >= 10 && i.price <= 3_000_000_000) {
     const full = 25_000_000;
     // 배우자 외 공동소유는 지분 안분(개정 §103④). 안분액이 본문 250만원보다 작으면 250만원
-    basic = share < 100 && !i.spouseCo ? Math.max(2_500_000, mulDiv(full, Math.round(share * 100), 10_000)) : full;
+    const split = share < 100 && !i.spouseCo;
+    const part = split ? mulDiv(full, Math.round(share * 100), 10_000) : full;
+    basic = Math.max(2_500_000, part);
     res.basicLong = true;
-    steps.push(
-      `장기거주주택(거주 ${r}년, 양도가액 30억원 이하) 기본공제 ${share < 100 && !i.spouseCo ? `2,500만원 × 지분 ${share}% = ${w(basic)}` : "2,500만원"} (개정법 §103①단서${share < 100 && !i.spouseCo ? "·④" : ""}, 2027.1.1. 이후 양도)`,
-    );
+    const how = [split ? `2,500만원 × 지분 ${share}% = ${w(part)}` : "2,500만원", part < 2_500_000 && "250만원보다 적어 250만원", basic > income && `양도소득금액까지만 ${w(income)}`].filter(Boolean).join(", ");
+    steps.push(`장기거주주택(거주 ${r}년, 양도가액 30억원 이하) 기본공제 ${how} (개정법 §103①단서${split ? "·④" : ""}, 2027.1.1. 이후 양도)`);
   }
   basic = Math.min(basic, income);
   res.basic = basic;
@@ -460,28 +476,28 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   // 세율 (§104①, 둘 이상이면 큰 세액)
   const nbTable = i.asset === "landNb" ? (rg === "now" ? NB_NOW : NB_2028) : null;
   const main = nbTable ?? PROG;
-  const cands: { label: string; n: number }[] = [
-    { label: nbTable ? `비사업용 토지 누진세율 ${bracketRate(base, main)}% 구간${rg === "now" ? "" : "(2028년~ 기본 +20%p)"}` : `기본세율 ${bracketRate(base, main)}% 구간`, n: progN(base, main) },
+  const mainJo = nbTable ? "8호" : "1호";
+  const cands: { label: string; jo: string; n: number }[] = [
+    { label: nbTable ? `비사업용 토지 누진세율 ${bracketRate(base, main)}% 구간${rg === "now" ? "" : "(2028년~ 기본 +20%p)"}` : `기본세율 ${bracketRate(base, main)}% 구간`, jo: nbTable ? "8호" : "1호 → §55①", n: progN(base, main) },
   ];
   // 단기 보유 판정은 상속이면 피상속인 취득일부터(§104②1호)
   const hs = i.inheritAcq && parse(i.inheritAcq) ? fullYears(i.inheritAcq, sale) : h;
   const shortPct = hs < 1 ? (isHouse ? 70 : 50) : hs < 2 ? (isHouse ? 60 : 40) : 0;
-  if (shortPct) cands.push({ label: `보유 ${hs < 1 ? "1년 미만" : "2년 미만"} ${shortPct}%`, n: base * shortPct });
+  const shortJo = hs < 1 ? "3호" : "2호";
+  if (shortPct) cands.push({ label: `보유 ${hs < 1 ? "1년 미만" : "2년 미만"} ${shortPct}%`, jo: shortJo, n: base * shortPct });
   const best = cands.reduce((a, b) => (b.n > a.n ? b : a));
   res.rateLabel = best.label;
   res.tax = Math.floor(best.n / 100);
   // 지방소득세: 지방세법 §103의3①의 세율표로 따로 계산(둘 이상이면 큰 것). 비사업용 토지 8호는 지방세법 개정이 없어 2028년에도 현행표
-  const localCands = [i.asset === "landNb" ? progN(base, NB_NOW) : progN(base, PROG)];
-  if (shortPct) localCands.push(base * shortPct);
-  res.local = Math.floor(Math.max(...localCands) / 1000);
+  const localMain = progN(base, i.asset === "landNb" ? NB_NOW : PROG), localShort = base * shortPct;
+  res.local = Math.floor(Math.max(localMain, localShort) / 1000);
   res.total = res.tax + res.local;
-  steps.push(
-    `산출세액 = ${w(res.tax)} (${best.label}${cands.length > 1 ? ", 단기 보유 세율과 비교해 큰 세액" : ""}, 소득세법 §104①${nbTable ? "8호" : h < 2 ? "1~3호" : "1호 → §55①"})`,
-  );
-  steps.push(`지방소득세 = ${w(res.local)} (지방세법 §103의3①${i.asset === "landNb" && rg !== "now" ? "8호 현행 세율 1.6~5.5%" : ""})`);
+  const other = best.jo === shortJo ? mainJo : shortJo;
+  steps.push(`산출세액 = ${w(res.tax)} (${best.label}, 소득세법 §104①${best.jo}${cands.length > 1 ? `. ${other} 세율로 계산한 세액과 비교해 큰 쪽` : ""})`);
+  steps.push(`지방소득세 = ${w(res.local)} (지방세법 §103의3①${localShort > localMain ? `${shortJo}, ${shortPct / 10}%` : `${mainJo}${nbTable && rg !== "now" ? " 현행 세율 1.6~5.5%" : ""}`})`);
 
   // 안내
-  if (i.asset === "house1" && r < 2) notes.push("거주 2년 미만이라 1세대 1주택 특례 공제율 대신 일반 공제율을 적용했습니다(현행 시행령 §159의4). 2028년 이후도 같은 거주 요건으로 계산했으며, 개정 시행령이 공포되면 결과가 바뀔 수 있습니다.");
+  if (one && r < 2) notes.push("거주 2년 미만이라 1세대 1주택 특례 공제율 대신 일반 공제율을 적용했습니다(현행 시행령 §159의4). 2028년 이후도 같은 거주 요건으로 계산했으며, 개정 시행령이 공포되면 결과가 바뀔 수 있습니다.");
   if (res.capOrderMatters) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"}: 재정경제부 세제개편안 문답자료(2026.8.3.) 계산 사례에 따라, 12억원 초과분 비율을 곱한 뒤의 공제액에 한도를 적용함. 개정 시행령이 공포되면 결과가 바뀔 수 있음.`);
   if (isHouse && rg !== "now" && res.cap !== null && res.ded === res.cap) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"} 공제 한도(${man(HOUSE_CAP[rg])})에 걸렸습니다. 이 한도는 납세자별 연간 한도이기도 해서, 같은 해 다른 주택을 팔면 더 줄어들 수 있습니다.`);
   if (i.asset === "landNb" && rg !== "now") notes.push("2028년 이후 비사업용 토지 지방소득세는 현행 지방세법 §103의3①8호(1.6~5.5%)로 계산했습니다. 국세처럼 올리는 지방세법 개정은 확인되지 않았습니다.");
