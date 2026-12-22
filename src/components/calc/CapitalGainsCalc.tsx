@@ -227,7 +227,7 @@ export default function CapitalGainsCalc() {
     <>
       <Card
         title="양도 시점별 내야 할 세금"
-        aside={<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">2027·2028년 시행 · 공포됨</span>}
+        aside={<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">공포됨</span>}
       >
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {cols.map((c, k) => {
