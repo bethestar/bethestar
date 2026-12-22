@@ -128,7 +128,7 @@ export default function RealtyUnifiedView() {
           <UnitSection d={apt} prefix="" label="동·호" asOf={asOf} cols={["area", "price"]} head={["전용면적(㎡)", "공동주택가격(원)"]} />
           {/* 공동주택가격 화면과 같은 실거래가 한 줄 요약(기본 접힘) */}
           {apt.units.length > 0 && (
-            <AptTradesSection pnu={pnu} complex={typeof apt.rows[0]?.complex === "string" ? apt.rows[0].complex : ""} unitArea={typeof apt.rows[0]?.area === "number" ? apt.rows[0].area : null} className="mt-4" />
+            <AptTradesSection pnu={pnu} complex={typeof apt.rows[0]?.complex === "string" ? apt.rows[0].complex : ""} unitArea={typeof apt.rows[0]?.area === "number" ? apt.rows[0].area : null} ld={land.ldName} className="mt-4" />
           )}
         </Card>
       )}
