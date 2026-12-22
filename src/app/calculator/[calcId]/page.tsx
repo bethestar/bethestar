@@ -27,7 +27,7 @@ const READY: Record<string, () => React.ReactElement> = {
   "win-win-rental": WinWinRentalCalc,
   "comprehensive-real-estate-tax-calc": ComprehensiveRealEstateTaxCalc,
   "capital-gains-calc": CapitalGainsCalc,
-  "capital-gains-2026": LtcgCalc,
+  "capital-gains": LtcgCalc,
   "withholding-tax-calc": WithholdingCalc,
 };
 

@@ -6,6 +6,7 @@
  * 사용자 제공 신고 사례는 아직 없다(받으면 [사용자 사례]로 넣는다).
  */
 import assert from "node:assert/strict";
+import { calcCapitalGains, type Asset } from "../src/lib/calc/capitalGains.ts";
 import { calcLtcg, holdFullDate, holdYears, validateLtcg, type LtcgInput } from "../src/lib/calc/ltcg.ts";
 
 let n = 0;
@@ -19,6 +20,7 @@ const base: LtcgInput = {
   share: { num: 1, den: 1 }, unregistered: false, basicUsed: 0,
 };
 const run = (p: Partial<LtcgInput>) => calcLtcg({ ...base, ...p });
+const bad = (p: Partial<LtcgInput>) => validateLtcg({ ...base, ...p }).length;
 
 // ── [공개 정답] ──
 // 국심1994경6005: 1990.1.10. 취득 → 1년 만료일 1991.1.9., 1991.1.10. 양도는 1년 초과
@@ -102,9 +104,52 @@ eq(nb({}, { cost: { kind: "comparable", amount: 1, stdAcq: 1 } }).penalty, 0);
   eq([r.gain < 0, r.tax, r.penalty], [true, 0, 5_000_000]);
 }
 
+// ── 2027년 이후 양도 (법률 제22151호) ──
+{
+  // 주택 100억, 취득 10억(차익 90억), 2005년 취득·계속 거주 → 30% = 27억. 2027 한도 없음, 2028 한도 20억, 2029 한도 10억
+  const big = { asset: "house", acqDate: "2005-01-01", salePrice: 10_000_000_000, cost: { kind: "actual", amount: 1_000_000_000 }, residence: { from: "2005-01-01" } } as const;
+  const at = (saleDate: string, p: Partial<LtcgInput> = {}) => { const r = run({ ...big, saleDate, ...p }); return [r.ltdRate, r.ltd, r.ltdCapped]; };
+  eq([at("2027-12-31"), at("2028-01-01"), at("2028-12-31"), at("2029-01-01")], [[30, 2_700_000_000, null], [30, 2_000_000_000, 2_000_000_000], [30, 2_000_000_000, 2_000_000_000], [30, 1_000_000_000, 1_000_000_000]]);
+  // 공동소유는 한도도 지분만큼(제95조⑤2호)
+  eq([at("2028-06-30", { share: { num: 1, den: 4 } })[1], at("2029-06-30", { share: { num: 1, den: 4 } })[1]], [500_000_000, 250_000_000]);
+  // 상가·토지는 한도 없음(제95조③), 미등기는 공제 없음(④1호)
+  eq([at("2029-06-30", { asset: "building" }), at("2029-06-30", { asset: "land" }), at("2029-06-30", { unregistered: true })], [[30, 2_700_000_000, null], [30, 2_700_000_000, null], [0, 0, null]]);
+  // 한도와 똑같으면 걸리지 않은 것: 차익 100억 × 20%(거주 10년) = 20억
+  eq(at("2028-06-30", { salePrice: 11_000_000_000, residence: { from: "2010-01-01", to: "2019-12-31" } }), [20, 2_000_000_000, null]);
+}
+{
+  // 2028년 표 1: 거주 2년 4%와 보유 10년 10% 중 높은 것. 2029년부터 거주만. 살지 않았으면 2029년부터 0%
+  const h = (saleDate: string, residence?: LtcgInput["residence"]) => run({ asset: "house", acqDate: "2018-06-01", saleDate, residence }).ltdRate;
+  const two = { from: "2018-06-01", to: "2020-05-31" }; // 첫날을 넣어 딱 2년
+  eq([h("2027-12-31", two), h("2028-05-31", two), h("2028-05-30", two), h("2029-01-01", two), h("2029-01-01", { ...two, to: "2020-05-30" }), h("2028-05-31"), h("2029-01-01")], [18, 10, 9, 4, 0, 10, 0]);
+  eq([h("2028-06-30", { from: "2018-06-01", to: "2024-05-31" }), h("2029-06-30", { from: "2010-01-01" })], [12, 22]); // 거주 6년 12% > 보유 10%, 취득 전 거주는 빼고 11년
+  // 보유 3년 미만이면 거주 2년이어도 없음
+  eq(run({ asset: "house", acqDate: "2026-07-01", saleDate: "2029-06-29", residence: { from: "2026-07-01" } }).ltdRate, 0);
+}
+{
+  // 상속: 단기 세율은 피상속인 취득일부터(제104조②1호), 공제용 보유기간은 상속개시일부터
+  const r = run({ acqDate: "2025-08-01", inheritAcq: "2010-01-01" });
+  eq([r.rateLabel, r.ltdRate, run({ acqDate: "2025-08-01" }).rateLabel], ["기본세율 40% 구간", 0, "보유 1년 미만 50%"]);
+}
+{
+  // 두 계산기 전수 대조: 같은 거래면 양도 시점 비교와 세액이 같아야 한다
+  const D = ["2027-01-01", "2027-12-31", "2028-01-01", "2028-02-29", "2028-12-31", "2029-01-01", "2033-07-15"];
+  let same = 0;
+  for (const saleDate of D) for (const acqDate of ["2003-02-28", "2013-01-01", "2024-02-29", "2025-12-31", "2026-12-30"])
+    for (const asset of ["house", "land", "building"] as const) for (const live of [null, ["2013-01-01", "2015-12-31"], ["2020-03-01", ""], ["2024-02-29", "2026-02-28"]])
+      for (const [salePrice, cost] of [[900_000_000, 400_000_000], [9_876_543_211, 123_456_789], [500_000_000, 600_000_000]]) for (const pct of [100, 50, 25]) for (const inheritAcq of [undefined, "2001-05-05"]) {
+        const a = run({ asset, acqDate, saleDate, salePrice, cost: { kind: "actual", amount: cost }, share: { num: pct, den: 100 }, inheritAcq, residence: live && (live[1] || saleDate) >= live[0] ? { from: live[0], to: live[1] || undefined } : undefined });
+        const b = calcCapitalGains({ asset: (asset === "house" ? "house" : "land") as Asset, price: salePrice, cost, expense: 0, acq: acqDate, resFrom: live ? live[0] : null, resTo: live?.[1] || null, sharePct: pct, spouseCo: false, inheritAcq }, saleDate);
+        // 단기 주택·상가 구분은 asset 으로 같다
+        assert.deepEqual([a.ltd, a.taxBase, a.tax, a.localTax], [b.ded, b.base, b.tax, b.local], `${asset} ${acqDate} ${saleDate} ${live} ${salePrice} ${pct}`);
+        same++;
+      }
+  eq(same, 7 * 5 * 3 * 4 * 3 * 3 * 2);
+}
+
 // ── 받지 않는 입력 ──
-const bad = (p: Partial<LtcgInput>) => validateLtcg({ ...base, ...p }).length;
-eq([bad({}), bad({ saleDate: "2016-12-31" }) > 0, bad({ saleDate: "2027-01-01" }), bad({ acqDate: "1984-12-31" }), bad({ acqDate: "2025-02-30" }), bad({ acqDate: "2026-07-01" })], [0, true, 1, 1, 1, 1]);
+eq([bad({ asset: "house", saleDate: "2028-01-01", residence: { from: "" } }), bad({ asset: "house", saleDate: "2028-01-01", residence: { from: "2020-01-02", to: "2020-01-01" } }), bad({ inheritAcq: "2016-03-03" }), bad({ inheritAcq: "2010-01-01", cost: conv })], [1, 1, 1, 1]);
+eq([bad({}), bad({ saleDate: "2016-12-31" }) > 0, bad({ saleDate: "2100-01-01" }), bad({ acqDate: "1984-12-31" }), bad({ acqDate: "2025-02-30" }), bad({ acqDate: "2026-07-01" })], [0, true, 1, 1, 1, 1]);
 eq([bad({ share: { num: 3, den: 2 } }), bad({ salePrice: 0 }), bad({ cost: { kind: "converted", stdAcq: 1, stdSale: 0 } }), bad({ capex: -1 }), bad({ salePrice: 1.5 })], [1, 1, 1, 1, 1]);
 assert.throws(() => run({ salePrice: 0 }));
 

@@ -1,12 +1,12 @@
 /**
- * 양도소득세 계산 엔진 1단계 — 과세되는 토지·건물·주택 1건 (화면 없음, 계산만)
+ * 양도소득세 계산 엔진 1단계 — 과세되는 토지·건물·주택 1건 (화면은 LtcgCalc.tsx)
  *
  * 다루는 것: 매매로 취득한 자산의 실지거래가액·매매사례가액·감정가액·환산취득가액, 필요경비, 공동소유(지분),
- *   장기보유특별공제 표 1, 단기 보유 세율, 미등기, 신축·증축 건물 가산세, 지방소득세.
+ *   장기보유특별공제(2028년부터 장기거주·장기보유 소득공제), 상속 자산의 단기 보유 판정, 단기 보유 세율, 미등기, 신축·증축 건물 가산세, 지방소득세.
  * 다루지 않는 것(결과 cautions 에 알림): 1세대 1주택 비과세·고가주택, 분양권·조합원입주권, 다주택 중과·비사업용 토지,
- *   상속·증여 취득, 이월과세, 감면, 같은 해 여러 건 합산, 토지와 건물의 취득일이 다른 경우, 신고·납부 가산세.
+ *   증여 이월과세, 감면, 같은 해 여러 건 합산, 토지와 건물의 취득일이 다른 경우, 신고·납부 가산세.
  *
- * 근거(2026-12-22 국가법령정보센터 연혁본·부칙 확인, 양도일 2017.1.1.~2026.12.31.)
+ * 근거(2026-12-22 국가법령정보센터 연혁본·부칙, 법률 제22151호 공포본 확인. 양도일 2017.1.1.~)
  * - 소득세법 제97조①: 취득가액은 실지거래가액, 확인할 수 없을 때만 매매사례가액·감정가액·환산취득가액을 순서대로.
  * - 제97조②1호: 실지거래가액이면 + 자본적지출액 + 양도비.
  * - 제97조②2호: 그 밖에는 + 개산공제(시행령 제163조⑥). 단서: 환산취득가액일 때 (환산취득가액 + 개산공제)가
@@ -15,6 +15,10 @@
  * - 제97조③: 사업소득 필요경비에 넣은 감가상각비는 취득가액에서 뺀다(집행기준 97-163-1: 환산가액 등도 같음).
  * - 시행령 제163조⑥: 토지·건물·주택 취득 당시 기준시가 × 3%(미등기 0.3%).
  * - 시행령 제176조의2②2호: 환산취득가액 = 양도 당시 실지거래가액 × 취득 당시 기준시가 ÷ 양도 당시 기준시가.
+ * - 2028.1.1. 이후 양도(법률 제22151호, 2026.12.22. 공포, 부칙 제1조·제11조): 주택은 제95조② 장기거주 소득공제(표 1)와
+ *   ⑤ 한도(2028년 20억, 2029년부터 10억, 공동소유는 지분만큼), 주택 외 토지·건물은 ③ 장기보유 소득공제(한도 없음).
+ *   공제율·한도는 capitalGains.ts 한 곳에 두고 불러 쓴다. 거주기간도 초일 산입: 서면4팀-82(2006.1.19.).
+ * - 상속: 상속개시일 현재 상증법 평가액이 취득 당시 실지거래가액(시행령 제163조⑨), 단기 보유 세율은 피상속인 취득일부터(제104조②1호).
  * - 제95조②·④, 제103조①(연 250만원, 미등기 제외), 제104조①(둘 이상이면 큰 세액)·③.
  * - 보유기간은 취득일을 넣어(초일 산입) 센다: 재산46014-205(2002.12.18., 제95조·제104조 보유기간),
  *   서면4팀-2482(2006.7.27., 장기보유특별공제), 국심1994경6005(1995.7.7.: 1990.1.10. 취득 → 1년 만료일 1991.1.9.).
@@ -23,13 +27,15 @@
  *   2020.1.1. 전에 계약하고 계약금을 받았으면 종전 규정(제16834호 부칙 제20조). 산출세액이 없어도 붙는다(②).
  * - 지방세법 제103조의3①(국세 세율의 1/10), 제103조의9②(건물분 0.5%). 2023년 세율은 2023.1.1. 이후분부터(제19230호 부칙 제11조).
  */
+import { deductionRate, HOUSE_CAP, regimeOf } from "./capitalGains.ts";
 import { ltdRateOn } from "../../data/tax-tables/longTermDeduction.ts";
 import { generalTransferBracketsOn, shortTermRateOn, unregisteredRateOn } from "../../data/tax-tables/transferTaxRates.ts";
 import type { Bracket } from "../../data/tax-tables/incomeTaxRates.ts";
 
 export const SALE_FROM = "2017-01-01";
-/** 2027년 이후 양도는 개정 소득세법(법률 제22151호)이 적용돼 capitalGains.ts(양도 시점 비교)가 맡는다 */
-export const SALE_TO = "2026-12-31";
+export const SALE_TO = "2099-12-31";
+/** 이날부터 주택 공제는 거주기간으로 정한다(법률 제22151호 제95조②) */
+export const RESIDENCE_FROM = "2028-01-01";
 /** 의제취득일. 이 날 전 취득은 제97조②1호나목·시행령 제176조의2④ 계산이 따로 있어 아직 받지 않는다 */
 export const DEEMED_ACQ = "1985-01-01";
 export const BASIC_DEDUCTION = 2_500_000;
@@ -58,6 +64,10 @@ export interface LtcgInput {
   /** 내 지분. 단독이면 { num: 1, den: 1 } */
   share: { num: number; den: number };
   unregistered: boolean;
+  /** 산 뒤 그 집에 산 기간(주택). to 가 없으면 양도일까지. 2028.1.1. 이후 양도에만 쓴다 */
+  residence?: { from: string; to?: string };
+  /** 상속받은 자산이면 피상속인의 취득일. acqDate 는 상속개시일, 취득가액은 상속 때 평가액 */
+  inheritAcq?: string;
   /** 같은 해 다른 양도에서 이미 쓴 기본공제 */
   basicUsed: number;
   /** 5년 안에 신축·증축한 건물이 있으면 */
@@ -80,6 +90,8 @@ export interface RateCandidate {
 }
 export interface LtcgResult {
   holdYears: number;
+  /** 거주 햇수. 공제에 쓰지 않으면 null */
+  liveYears: number | null;
   sale: number;
   /** 취득가액(감가상각비를 뺀 뒤, 내 지분) */
   acquisition: number;
@@ -88,8 +100,13 @@ export interface LtcgResult {
   /** 제97조②2호 단서로 자본적지출액 + 양도비만 필요경비로 했는지 */
   usedActualExpense: boolean;
   gain: number;
+  ltdName: string;
+  /** 공제율의 근거 기간: "보유 10년"·"거주 5년" */
+  ltdBasis: string;
   ltdRate: number;
   ltd: number;
+  /** 한도에 걸렸으면 그 한도(내 지분), 아니면 null */
+  ltdCapped: number | null;
   income: number;
   basic: number;
   taxBase: number;
@@ -163,7 +180,7 @@ export function validateLtcg(i: LtcgInput): string[] {
   else if (i.acqDate < DEEMED_ACQ) e.push("1985.1.1. 전에 취득한 자산은 의제취득일 계산이 따로 있어 아직 계산하지 않아요.");
   if (!validDate(i.saleDate)) e.push("양도일을 넣어 주세요.");
   else if (i.saleDate < SALE_FROM) e.push("2017.1.1. 전 양도는 계산하지 않아요.");
-  else if (i.saleDate > SALE_TO) e.push("2027년 이후 양도는 바뀐 세법이 적용돼 양도 시점 비교 계산기에서 계산해요.");
+  else if (i.saleDate > SALE_TO) e.push("양도일을 확인해 주세요.");
   if (validDate(i.acqDate) && validDate(i.saleDate) && i.saleDate < i.acqDate) e.push("양도일이 취득일보다 앞서요.");
   amount(i.salePrice, "양도가액", 1);
   amount(i.capex, "자본적지출액");
@@ -179,6 +196,16 @@ export function validateLtcg(i: LtcgInput): string[] {
   }
   const { num, den } = i.share;
   if (!Number.isSafeInteger(num) || !Number.isSafeInteger(den) || num <= 0 || den <= 0 || num > den) e.push("지분은 0보다 크고 1 이하인 분수로 넣어 주세요.");
+  if (i.asset === "house" && i.residence && i.saleDate >= RESIDENCE_FROM) {
+    const { from, to } = i.residence;
+    if (!validDate(from) || (to !== undefined && !validDate(to))) e.push("거주기간을 넣어 주세요.");
+    else if (from > (to ?? i.saleDate)) e.push("거주 시작일이 끝난 날보다 늦어요.");
+  }
+  if (i.inheritAcq !== undefined) {
+    if (!validDate(i.inheritAcq)) e.push("돌아가신 분의 취득일을 넣어 주세요.");
+    else if (validDate(i.acqDate) && i.inheritAcq > i.acqDate) e.push("돌아가신 분의 취득일이 상속개시일보다 늦어요.");
+    if (i.cost.kind !== "actual") e.push("상속받은 자산은 상속 때 평가한 금액을 취득가액으로 넣어 주세요.");
+  }
   if (i.newBuilding) {
     amount(i.newBuilding.value, "건물분 가액");
     if (!validDate(i.newBuilding.date)) e.push("신축·증축일을 넣어 주세요.");
@@ -246,16 +273,43 @@ export function calcLtcg(i: LtcgInput): LtcgResult {
   const gain = sale - acquisition - otherExpense;
   steps.push(`양도차익 = ${won(sale)} − ${won(acquisition)} − ${won(otherExpense)} = ${won(gain)} (소득세법 제95조 제1항·제97조)`);
 
-  // 장기보유특별공제
+  // 장기보유특별공제, 2028년부터 장기거주(주택)·장기보유(그 밖) 소득공제
   const years = holdYears(i.acqDate, i.saleDate);
-  const ltdRate = i.unregistered ? 0 : ltdRateOn(i.saleDate, { holdYears: years });
-  if (ltdRate === null) throw new Error("양도일의 장기보유특별공제율이 표에 없음");
-  const ltd = gain > 0 ? mulDiv(gain, ltdRate, 100) : 0;
+  const isHouse = i.asset === "house";
+  const regime = regimeOf(i.saleDate)!;
+  let liveYears: number | null = null;
+  let ltdName = "장기보유특별공제";
+  let ltdBasis = `보유 ${years}년`;
+  let ltdRate = 0;
+  let law = "제95조 제2항 표 1";
+  let cap: number | null = null;
+  if (regime !== "now") {
+    if (isHouse) {
+      const from = i.residence && (i.residence.from < i.acqDate ? i.acqDate : i.residence.from);
+      const to = i.residence?.to && i.residence.to < i.saleDate ? i.residence.to : i.saleDate;
+      liveYears = from ? holdYears(from, to) : 0;
+      cap = mine(HOUSE_CAP[regime]);
+    }
+    ltdName = isHouse ? "장기거주 소득공제" : "장기보유 소득공제";
+    law = isHouse ? "제95조 제2항 표 1, 법률 제22151호" : "제95조 제3항, 법률 제22151호";
+    const part = deductionRate(isHouse ? "house" : "land", regime, years, liveYears ?? 0).parts[0];
+    ltdBasis = part.pct || !isHouse ? part.label : `보유 ${years}년, 거주 ${liveYears}년`;
+    ltdRate = part.pct;
+  } else {
+    const rate = ltdRateOn(i.saleDate, { holdYears: years });
+    if (rate === null) throw new Error("양도일의 장기보유특별공제율이 표에 없음");
+    ltdRate = rate;
+  }
+  if (i.unregistered) ltdRate = 0;
+  const ltdRaw = gain > 0 ? mulDiv(gain, ltdRate, 100) : 0;
+  const ltdCapped = cap !== null && ltdRaw > cap ? cap : null;
+  const ltd = ltdCapped ?? ltdRaw;
   steps.push(
     i.unregistered
-      ? "장기보유특별공제 없음: 미등기 양도 (소득세법 제95조 제2항)"
-      : `장기보유특별공제 = 보유 ${years}년 ${ltdRate}% = ${won(ltd)} (소득세법 제95조 제2항 표 1)`,
+      ? `${ltdName} 없음: 미등기 양도 (소득세법 ${regime === "now" ? "제95조 제2항" : "제95조 제4항, 법률 제22151호"})`
+      : `${ltdName} = ${ltdBasis} ${ltdRate}% = ${won(ltdRaw)} (소득세법 ${law})`,
   );
+  if (ltdCapped !== null) steps.push(`공제 한도 ${won(HOUSE_CAP[regime as keyof typeof HOUSE_CAP])}${shared ? " × 지분" : ""} 적용 = ${won(ltd)} (소득세법 제95조 제5항, 법률 제22151호)`);
   const income = gain - ltd;
 
   // 기본공제·과세표준
@@ -268,8 +322,10 @@ export function calcLtcg(i: LtcgInput): LtcgResult {
   const flat = (rate: number, label: string) => all.push({ label, value: BigInt(taxBase) * BigInt(rate) });
   const prog = progressive100(generalTransferBracketsOn(i.saleDate)!, taxBase);
   all.push({ label: `기본세율 ${prog.rate}% 구간`, value: prog.value });
-  const short = shortTermRateOn(i.saleDate, { holdYears: years, housing: i.asset === "house" });
-  if (short) flat(short, `보유 ${years < 1 ? "1년" : "2년"} 미만 ${short}%`);
+  // 상속이면 단기 보유 여부는 피상속인 취득일부터(제104조②1호)
+  const rateYears = i.inheritAcq ? holdYears(i.inheritAcq, i.saleDate) : years;
+  const short = shortTermRateOn(i.saleDate, { holdYears: rateYears, housing: isHouse });
+  if (short) flat(short, `보유 ${rateYears < 1 ? "1년" : "2년"} 미만 ${short}%`);
   if (i.unregistered) {
     const r = unregisteredRateOn(i.saleDate)!;
     flat(r, `미등기 ${r}%`);
@@ -292,19 +348,25 @@ export function calcLtcg(i: LtcgInput): LtcgResult {
   steps.push(`지방소득세 = ${won(localTax)} (지방세법 제103조의3 제1항)`);
 
   if (gain < 0) cautions.push("양도차손이에요. 같은 해 다른 양도와의 통산은 계산하지 않았어요.");
-  if (i.asset === "house" && i.saleDate >= "2026-05-10") {
-    // 법률 제22151호 부칙 제14조②. 대상 주택은 시행령으로 정하는데 2026.12.22. 현재 시행령은 고쳐지지 않았다
+  // 법률 제22151호 제104조⑧·부칙 제14조. 대상 주택은 시행령으로 정하는데 2026.12.22. 현재 시행령은 고쳐지지 않았다
+  if (isHouse && i.saleDate >= "2026-05-10" && i.saleDate <= "2026-12-31") {
     cautions.push("조정대상지역 다주택이면 2026.5.10.~12.31. 양도분을 2027.1.1. 이후 신고할 때 중과가 20·30%포인트에서 5·10%포인트로 낮아질 수 있어요(2026.12.22. 공포된 법 부칙 제14조 제2항). 대상 주택을 정할 시행령은 아직 개정되지 않았어요.");
   }
+  if (isHouse && regime !== "now") {
+    cautions.push(`공제 한도(${regime === "y2028" ? "2028년 20억원" : "2029년부터 10억원"})는 한 사람이 한 해에 받는 합계예요. 같은 해 다른 주택도 팔면 공제가 줄 수 있어요. 거주기간 등 세부 기준은 시행령이 아직 개정되지 않아 확실하지 않아요.`);
+  }
+  const low = i.saleDate < "2027-01-01" ? "" : regime === "now" ? "(2027년 양도는 5·10%포인트로 완화, 대상은 시행령 개정 전)" : regime === "y2028" ? "(2028년 양도는 10·15%포인트로 완화, 대상은 시행령 개정 전)" : "";
   cautions.push(
-    i.asset === "house"
-      ? "과세되는 주택으로 보고 계산했어요. 1세대 1주택 비과세와 다주택 중과는 판정하지 않았어요."
+    isHouse
+      ? `과세되는 주택으로 보고 계산했어요. 1세대 1주택 비과세와 다주택 중과${low}는 판정하지 않았어요.`
       : i.asset === "land"
-        ? "사업용 토지로 보고 계산했어요. 비사업용 토지면 세율이 10%포인트 높아요."
+        ? regime === "now"
+          ? "사업용 토지로 보고 계산했어요. 비사업용 토지면 세율이 10%포인트 높아요."
+          : "사업용 토지로 보고 계산했어요. 비사업용 토지면 장기보유 소득공제가 없고 세율이 20%포인트 높아요."
         : "건물과 딸린 토지의 취득일이 같다고 보고 계산했어요. 다르면 보유기간과 공제가 달라져요.",
   );
   return {
-    holdYears: years, sale, acquisition, otherExpense, usedActualExpense, gain, ltdRate, ltd, income, basic, taxBase,
+    holdYears: years, liveYears, sale, acquisition, otherExpense, usedActualExpense, gain, ltdName, ltdBasis, ltdRate, ltd, ltdCapped, income, basic, taxBase,
     candidates: all.map((x) => ({ label: x.label, tax: Number(x.value / BigInt(100)) })),
     rateLabel: best.label, tax, penalty, localTax, localPenalty, total: tax + penalty + localTax + localPenalty, steps, cautions,
   };
