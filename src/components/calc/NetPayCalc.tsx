@@ -116,7 +116,7 @@ export default function NetPayCalc() {
       <Card
         title="3. 4대보험"
         aside={
-          <button type="button" onClick={() => setMore(!more)} className="text-xs text-gray-500 underline underline-offset-2">
+          <button type="button" onClick={() => setMore(!more)} className="text-xs text-gray-500 underline underline-offset-2 print:hidden">
             {more ? "접기" : "자세히"}
           </button>
         }

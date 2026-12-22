@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { ANSWER_LABEL, canSeeBoard, getComments, getPost, hasLiked, isMembersOnlyBoard } from "@/lib/community";
+import { ANSWER_LABEL, canSeeBoard, getComments, getSemusaAccess, getPost, hasLiked, isMembersOnlyBoard } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
 import BoardTabs from "@/components/community/BoardTabs";
 import MembersGate from "@/components/community/MembersGate";
@@ -11,11 +11,15 @@ import LikeButton from "./LikeButton";
 import DeletePostButton from "./DeletePostButton";
 import RefText, { RefChips } from "@/components/community/RefText";
 import { checkRuleRefs, getRefFinder } from "@/lib/communityLawCatalog";
+import { getBlockedIds, getHiddenOriginals, getMyWriteBan } from "@/lib/moderation";
+import MoreMenu from "@/components/community/MoreMenu";
+import { HiddenNote, WriteBanNote } from "@/components/community/ModNotes";
 
 export async function generateMetadata({ params }: { params: Promise<{ postId: string }> }) {
   const { postId } = await params;
   const post = await getPost(postId);
-  return { title: post ? `${post.title} | 세무인 커뮤니티` : "커뮤니티 | 세무인" };
+  // 글 화면은 본문이 회원 전용이라 검색에 올리지 않는다 (게시판 목록만 올린다).
+  return { title: post ? `${post.title} | 세무인 커뮤니티` : "커뮤니티 | 세무인", robots: { index: false } };
 }
 
 export default async function PostPage({ params }: { params: Promise<{ boardId: string; postId: string }> }) {
@@ -36,12 +40,13 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
     );
   }
   // 세무사 전용 글은 DB가 세무사에게만 돌려준다. 그 밖의 사람에게는 없는 글 대신 안내를 보인다.
-  if (!canSeeBoard(boardId, me?.role)) {
+  const semusa = boardId === "semusa" ? await getSemusaAccess(Boolean(me)) : { ok: false, status: "not_semusa" as const };
+  if (!canSeeBoard(boardId, semusa.ok)) {
     return (
       <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
         <BoardTabs current={boardId} />
         <h1 className="sr-only">{board.label}</h1>
-        <MembersGate kind="semusa" next={here} signedIn={Boolean(me)} />
+        <MembersGate kind="semusa" next={here} signedIn={Boolean(me)} semusaStatus={semusa.status} />
       </div>
     );
   }
@@ -49,15 +54,22 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
 
   // 글 내용(본문·댓글)은 회원만. 로그아웃이면 제목·글쓴이까지만 보이고 본문 자리에 로그인 안내.
   const membersOnly = !me || post.bodyHidden;
-  const [rawComments, liked] = await Promise.all([
+  const [rawComments, liked, blockedIds, ban] = await Promise.all([
     membersOnly ? Promise.resolve([]) : getComments(postId),
     me ? hasLiked(postId, me.id) : Promise.resolve(false),
+    me ? getBlockedIds() : Promise.resolve([]),
+    me ? getMyWriteBan(me.id) : Promise.resolve(null),
   ]);
+  // 운영 정책에 따라 가려진 글·댓글이 있을 때만: 글쓴이 본인(과 운영자)에게 사유와 원래 내용을 보인다
+  const anyHidden = !membersOnly && (post.hidden || rawComments.some((c) => c.hidden));
+  const originals = anyHidden ? await getHiddenOriginals(postId) : { comments: {} };
+  const mine = me?.id === post.authorId;
+  const blockedAuthor = blockedIds.includes(post.authorId);
   // 본문·댓글 속 근거 조문("소득세법 시행령 제154조제1항", "소령 154조")·사건번호에 링크를 건다
   const finder = getRefFinder();
-  const bodyRefs = membersOnly ? [] : await checkRuleRefs(finder.find(post.body));
+  const bodyRefs = membersOnly || post.hidden ? [] : await checkRuleRefs(finder.find(post.body));
   const comments = await Promise.all(
-    rawComments.map(async (c) => (c.deleted ? c : { ...c, refs: await checkRuleRefs(finder.find(c.body)) })),
+    rawComments.map(async (c) => (c.deleted || c.hidden ? c : { ...c, refs: await checkRuleRefs(finder.find(c.body)) })),
   );
   const loginHref = `/login?next=${here}`;
 
@@ -72,12 +84,27 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
           {post.answer && <> · <span className="font-semibold text-brand-700">{ANSWER_LABEL[post.answer]}</span></>}
         </p>
         <h1 className="mt-1 text-2xl font-extrabold leading-snug text-gray-900">{post.title}</h1>
-        <p className="mt-2 text-sm text-gray-500">
-          {post.authorName} · {post.authorRole} · {post.createdAt}
-          {post.edited && <span className="ml-1 text-gray-400">(수정됨)</span>}
-        </p>
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <p className="min-w-0 text-sm text-gray-500">
+            {post.authorName}{post.authorRole && <> · {post.authorRole}</>} · {post.createdAt}
+            {post.edited && <span className="ml-1 text-gray-400">(수정됨)</span>}
+          </p>
+          {me && !mine && !membersOnly && !post.hidden && (
+            <MoreMenu postId={postId} boardId={boardId} authorId={post.authorId} authorName={post.authorName} />
+          )}
+        </div>
         {membersOnly ? (
           <MembersGate kind="login" next={here} />
+        ) : post.hidden ? (
+          <div className="mt-6 border-t border-gray-100 pt-6">
+            <HiddenNote what="글" original={originals.post} />
+          </div>
+        ) : blockedAuthor ? (
+          <details className="mt-6 border-t border-gray-100 pt-6">
+            <summary className="cursor-pointer text-[15px] text-gray-500 hover:text-gray-800">차단한 회원의 글입니다. 눌러서 보기</summary>
+            <RefText text={post.body} refs={bodyRefs} className="mt-4 whitespace-pre-wrap break-words text-[16px] leading-relaxed text-gray-900" />
+            <RefChips refs={bodyRefs} />
+          </details>
         ) : (
           <>
             <RefText
@@ -97,11 +124,14 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
               추천 {post.likes}
             </Link>
           )}
-          {me?.id === post.authorId && (
+          {mine && (
             <>
-              <Link href={`/community/${boardId}/${postId}/edit`} className="inline-flex h-11 items-center rounded-full px-4 text-sm text-gray-500 hover:text-gray-900">
-                수정
-              </Link>
+              {/* 가려진 글과 글쓰기 제한 중에는 고칠 수 없다(DB 0020 규칙). 지우기는 된다 */}
+              {!post.hidden && !ban && (
+                <Link href={`/community/${boardId}/${postId}/edit`} className="inline-flex h-11 items-center rounded-full px-4 text-sm text-gray-500 hover:text-gray-900">
+                  수정
+                </Link>
+              )}
               <DeletePostButton postId={postId} boardId={boardId} />
             </>
           )}
@@ -110,7 +140,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
 
       {!membersOnly && (
         <section className="mt-10 border-t border-gray-200 pt-6" aria-label="댓글">
-          <h2 className="text-lg font-extrabold text-gray-900">댓글 {comments.filter((c) => !c.deleted).length}</h2>
+          <h2 className="text-lg font-extrabold text-gray-900">댓글 {comments.filter((c) => !c.deleted && !c.hidden).length}</h2>
           <CommentList
             comments={comments}
             postId={postId}
@@ -119,9 +149,14 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
             signedIn={Boolean(me)}
             meId={me?.id}
             loginHref={loginHref}
+            blockedIds={blockedIds}
+            originals={originals.comments}
+            canWrite={!ban}
           />
           <div className="mt-4">
-            {me ? (
+            {ban ? (
+              <WriteBanNote ban={ban} />
+            ) : me ? (
               <CommentForm postId={postId} boardId={boardId} />
             ) : (
               <Link href={loginHref} className="block rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 hover:border-gray-400">

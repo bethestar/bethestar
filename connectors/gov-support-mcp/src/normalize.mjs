@@ -91,3 +91,72 @@ export function clamp(n, lo, hi) {
   const x = Number.isFinite(Number(n)) ? Math.trunc(Number(n)) : lo;
   return Math.min(hi, Math.max(lo, x));
 }
+
+/**
+ * 분야 칩(사장님 상담용, 2026-12-20). 출처마다 분야 이름이 달라 칩 하나로 묶는다.
+ * 기업마당 지원분야(금융·기술·인력·수출·내수·창업·경영·기타), K-Startup 지원사업 분류,
+ * 판판대로(판로·마케팅 지원), 보조금24 서비스분야를 실자료에서 본 값 기준으로 나눈다. 어디에도 안 맞으면 칩 없음(전체에서만 보임).
+ */
+export const FIELDS = {
+  fund: "정책자금",
+  hr: "고용·인력",
+  startup: "창업",
+  market: "경영·판로",
+  export: "수출",
+  tech: "기술·R&D",
+};
+
+export function fieldsFor(source, category) {
+  const c = String(category ?? "");
+  const out = new Set();
+  if (source === "bizinfo") {
+    if (c.includes("금융")) out.add("fund");
+    if (c.includes("인력")) out.add("hr");
+    if (c.includes("창업")) out.add("startup");
+    if (c.includes("경영") || c.includes("내수")) out.add("market");
+    if (c.includes("수출")) out.add("export");
+    if (c.includes("기술")) out.add("tech");
+  } else if (source === "kstartup") {
+    if (/융자|보증/.test(c)) out.add("fund");
+    if (c.includes("인력")) out.add("hr");
+    if (/글로벌|해외/.test(c)) out.add("export");
+    if (/판로/.test(c)) out.add("market");
+    if (/R&D|기술개발/.test(c)) out.add("tech");
+    // K-Startup 은 창업지원 공고라서 위 분야가 아니면 창업으로 본다(사업화·시설ㆍ공간ㆍ보육·멘토링·창업교육·행사ㆍ네트워크).
+    if (out.size === 0) out.add("startup");
+  } else if (source === "panpan") {
+    out.add("market");
+  } else if (source === "gov24") {
+    if (c.includes("고용")) out.add("hr");
+    if (c.includes("창업")) out.add("startup");
+  }
+  return [...out];
+}
+
+/**
+ * 사장님이 신청할 일이 없는 공고(기관·위원 모집, 시험용 글)인지 제목으로 가린다.
+ * 창업보육센터·공유오피스 입주기업 모집은 사장님이 신청하는 공고라 숨기지 않는다(사용자 결정 2026-12-20).
+ * "전문기관"은 소상공인 대상 공고 제목에도 쓰여(판판대로 소담스퀘어) 넣지 않는다. 구절로만 맞춘다.
+ */
+const INSTITUTION_RE = [
+  /(주관|수행|운영|멘토|위탁|수탁|전담|협약|협력|지원)\s*기관\s*(\([^)]*\)\s*)?(신규\s*)?(모집|선정|공모)/,
+  /창업보육센터\s*신규\s*사업자/,
+  /(평가|심사|자문)\s*위원\s*(모집|위촉|공모|풀)/,
+  /^테스트\s*\d*$/,
+];
+
+export function isInstitutionRecruit(title) {
+  const t = String(title ?? "").trim();
+  return INSTITUTION_RE.some((re) => re.test(t));
+}
+
+/**
+ * 출처 공통 조건: 분야 칩(opts.field)과 기관 모집 숨기기(opts.includeInstitutional 이 아니면 숨김).
+ * @returns {{ kept: object[], hidden: number }} hidden = 기관 모집이라 뺀 건수(분야 조건을 통과한 것 중)
+ */
+export function applyCommonFilters(items, opts = {}) {
+  const inField = opts.field && FIELDS[opts.field] ? items.filter((i) => (i.fields ?? []).includes(opts.field)) : items;
+  if (opts.includeInstitutional) return { kept: inField, hidden: 0 };
+  const kept = inField.filter((i) => !isInstitutionRecruit(i.title));
+  return { kept, hidden: inField.length - kept.length };
+}

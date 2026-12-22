@@ -32,8 +32,8 @@ export default function Footer() {
           <div>
             <h3 className="text-sm font-semibold text-gray-900 mb-3">서비스</h3>
             <ul className="space-y-2 text-sm">
-              {mainMenuItems.filter((item) => item.id !== "tax" && item.id !== "accounting").map((item) => (
-                <li key={item.id} className={item.pcOnly ? "hidden lg:list-item" : undefined}>
+              {mainMenuItems.filter((item) => item.id !== "tax").map((item) => (
+                <li key={item.id}>
                   <Link href={item.href} className="hover:text-brand-700 transition-colors">
                     {item.label}
                   </Link>

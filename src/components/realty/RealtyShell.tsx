@@ -21,7 +21,7 @@ export default function RealtyShell({
 }) {
   const me = REALTY_MENU.find((m) => m.id === current)!;
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+    <div className="realty-print mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
       {/* 커뮤니티·법령과 같은 칩 줄(StickyChips): 내려도 상단 메뉴 바로 아래에 고정 */}
       <div className="print:hidden">
         <StickyChips
@@ -49,7 +49,7 @@ export function SourceNote({ source, message }: { source: DataSource; message?: 
     <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
       {source === "demo"
         ? "지금 보이는 값은 화면 확인용 예시 자료입니다. 실제 공시가격이 아닙니다(공공 API 인증키 연결 전)."
-        : `자료를 불러오지 못했습니다. ${message ?? ""}`}
+        : `자료를 불러오지 못했습니다. ${message ?? ""} 아래에 "없음"으로 보이는 항목도 실제로 없는지 확인되지 않은 것입니다. 해외 인터넷·VPN에서는 브이월드(공시가격·토지대장) 조회가 안 될 수 있습니다.`}
     </p>
   );
 }

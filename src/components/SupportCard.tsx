@@ -25,7 +25,22 @@ function safeUrl(url: string): string | null {
   }
 }
 
-export default function SupportCard({ item, hideOnMobile = false }: { item: SupportItem; hideOnMobile?: boolean }) {
+/** 조건 판정 표시(받을 수 있는 지원사업 화면). ok=false 는 "공고문 확인". raw 는 출처가 준 원래 값(마우스를 올리면 보임). */
+export interface CardBadge {
+  label: string;
+  ok: boolean;
+  raw?: string;
+}
+
+export default function SupportCard({
+  item,
+  hideOnMobile = false,
+  badges,
+}: {
+  item: SupportItem;
+  hideOnMobile?: boolean;
+  badges?: CardBadge[];
+}) {
   const status = STATUS_LABEL[item.status] ?? STATUS_LABEL.unknown;
   const left = item.status === "open" ? daysLeft(item.applyEnd) : null;
   const href = safeUrl(item.url);
@@ -42,6 +57,19 @@ export default function SupportCard({ item, hideOnMobile = false }: { item: Supp
         {item.category && <span className="text-xs text-gray-400">{item.category}</span>}
       </div>
       <h3 className="font-semibold text-gray-900 leading-snug mb-2">{item.title}</h3>
+      {badges && badges.length > 0 && (
+        <ul className="mb-2 flex flex-wrap gap-1.5" aria-label="조건 판정">
+          {badges.map((b) => (
+            <li
+              key={b.label}
+              title={b.raw ? `공고 ${b.label}: ${b.raw}` : b.ok ? undefined : `공고에 ${b.label} 칸이 없어요`}
+              className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${b.ok ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-500"}`}
+            >
+              {b.label} {b.ok ? "맞음" : "확인"}
+            </li>
+          ))}
+        </ul>
+      )}
       {item.summary && <p className="text-sm text-gray-500 line-clamp-2 mb-3">{item.summary}</p>}
       <dl className="mt-auto grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-xs">
         {item.organization && (

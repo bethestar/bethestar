@@ -4,14 +4,15 @@
  */
 import { createClient } from "@/lib/supabase/server";
 import { HIDDEN_BOARD_IDS, HIDDEN_BOARDS_FILTER } from "@/lib/menuData";
+import { getBlockedIds, isAdmin } from "@/lib/moderation";
 
-import { QNA_TAGS, type AnswerState, type Comment, type Post, type PostDetail } from "@/lib/communityShared";
+import { QNA_TAGS, type SemusaStatus, type AnswerState, type Comment, type Post, type PostDetail } from "@/lib/communityShared";
 export * from "@/lib/communityShared";
 
 // posts→profiles 경로가 author_id 말고 post_likes(다대다)로도 이어져 PostgREST가 모호하다고 거절한다(PGRST201).
 // 그래서 외래키 이름으로 관계를 지정한다.
 const POST_COLUMNS =
-  "id, board_id, tag, title, answer_state, comment_count, like_count, created_at, author:profiles!posts_author_id_fkey(nickname, role)";
+  "id, board_id, tag, title, answer_state, comment_count, like_count, created_at, author:profiles!posts_author_id_fkey(nickname)";
 
 /** "3분 전", "2시간 전", "12.3" 처럼 짧게. 한국 시간 기준 */
 export function timeAgo(iso: string, now = Date.now()): string {
@@ -36,7 +37,7 @@ type Row = {
   created_at: string;
   body?: string;
   author_id?: string;
-  author: { nickname: string; role: string } | { nickname: string; role: string }[] | null;
+  author: { nickname: string } | { nickname: string }[] | null;
 };
 
 type One<T> = T | T[] | null;
@@ -45,6 +46,11 @@ function one<T>(v: One<T>): T | null {
   return Array.isArray(v) ? (v[0] ?? null) : v;
 }
 
+/**
+ * 글쓴이의 "하시는 일"은 다른 사람에게 보이지 않는다 (2026-12-21 결정, 로그인한 회원에게도).
+ * 하시는 일은 세무사 전용 게시판 접근 권한을 정하는 데만 쓴다 (communityShared canSeeBoard, DB is_semusa()).
+ * 그래서 글·댓글 목록을 읽을 때 role 을 아예 가져오지 않는다. authorRole 은 세무사 전용 회색 목록의 가림 표시("***")에만 쓴다.
+ */
 function toPost(r: Row): Post {
   const a = one(r.author);
   return {
@@ -52,7 +58,7 @@ function toPost(r: Row): Post {
     boardId: r.board_id,
     tag: r.tag ?? undefined,
     title: r.title,
-    authorRole: a?.role ?? "",
+    authorRole: "",
     authorName: a?.nickname ?? "",
     createdAt: timeAgo(r.created_at),
     comments: r.comment_count,
@@ -67,12 +73,16 @@ function toPost(r: Row): Post {
 export async function getLatestPosts(boardId?: string, limit = 20, filter = ""): Promise<Post[]> {
   const supabase = await createClient();
   if (!supabase) return [];
-  let q = supabase.from("posts").select(POST_COLUMNS);
+  // 운영자가 가린 글(0020 hidden_at)은 목록·인기글에서 뺀다. 글 주소로 들어오면 가려진 글 안내가 보인다
+  let q = supabase.from("posts").select(POST_COLUMNS).is("hidden_at", null);
   if (boardId) q = q.eq("board_id", boardId);
   else if (HIDDEN_BOARD_IDS.length) q = q.not("board_id", "in", HIDDEN_BOARDS_FILTER);
   if (filter === "popular") q = q.gt("like_count", 0).order("like_count", { ascending: false });
   else if (filter === "waiting") q = q.eq("answer_state", "waiting");
   else if ((QNA_TAGS as readonly string[]).includes(filter)) q = q.eq("tag", filter);
+  // 내가 차단한 회원의 글은 목록에서 뺀다(로그아웃이면 조회하지 않는다)
+  const blocked = await getBlockedIds();
+  if (blocked.length) q = q.not("author_id", "in", `(${blocked.join(",")})`);
   const { data, error } = await q.order("created_at", { ascending: false }).limit(limit);
   if (error) console.error("[community] list failed:", error.code, error.message);
   if (error || !data) return [];
@@ -106,8 +116,10 @@ export async function getPopularPosts(limit = 5): Promise<Post[]> {
   const supabase = await createClient();
   if (!supabase) return [];
   const since = new Date(Date.now() - 7 * 86400000).toISOString();
-  let q = supabase.from("posts").select(POST_COLUMNS).gte("created_at", since).gt("like_count", 0);
+  let q = supabase.from("posts").select(POST_COLUMNS).is("hidden_at", null).gte("created_at", since).gt("like_count", 0);
   if (HIDDEN_BOARD_IDS.length) q = q.not("board_id", "in", HIDDEN_BOARDS_FILTER);
+  const blocked = await getBlockedIds();
+  if (blocked.length) q = q.not("author_id", "in", `(${blocked.join(",")})`);
   const { data, error } = await q
     .order("like_count", { ascending: false })
     .order("comment_count", { ascending: false })
@@ -127,7 +139,15 @@ export async function getPost(id: string): Promise<PostDetail | null> {
   let data: unknown = null;
   let error: { code: string; message: string } | null = null;
   let bodyHidden = false;
-  for (const extra of [", body, author_id, edited_at", ", body, author_id", ", author_id, edited_at", ", author_id"]) {
+  // 0020(hidden_at) 전 DB면 hidden_at 없이 다시 읽는다.
+  for (const extra of [
+    ", body, author_id, edited_at, hidden_at",
+    ", body, author_id, edited_at",
+    ", body, author_id",
+    ", author_id, edited_at, hidden_at",
+    ", author_id, edited_at",
+    ", author_id",
+  ]) {
     ({ data, error } = await get(`${POST_COLUMNS}${extra}`));
     if (!error) {
       bodyHidden = !extra.includes("body");
@@ -136,7 +156,7 @@ export async function getPost(id: string): Promise<PostDetail | null> {
   }
   if (error) console.error("[community] getPost failed:", error.code, error.message);
   if (!data) return null;
-  const r = data as unknown as Row & { edited_at?: string | null };
+  const r = data as unknown as Row & { edited_at?: string | null; hidden_at?: string | null };
   return {
     ...toPost(r),
     body: r.body ?? "",
@@ -144,10 +164,11 @@ export async function getPost(id: string): Promise<PostDetail | null> {
     authorId: r.author_id ?? "",
     createdAtIso: r.created_at,
     edited: Boolean(r.edited_at),
+    hidden: Boolean(r.hidden_at),
   };
 }
 
-const COMMENT_COLUMNS = "id, body, author_id, created_at, author:profiles!comments_author_id_fkey(nickname, role)";
+const COMMENT_COLUMNS = "id, body, author_id, created_at, author:profiles!comments_author_id_fkey(nickname)";
 
 export async function getComments(postId: string): Promise<Comment[]> {
   const supabase = await createClient();
@@ -156,7 +177,7 @@ export async function getComments(postId: string): Promise<Comment[]> {
     supabase.from("comments").select(cols).eq("post_id", Number(postId)).order("created_at", { ascending: true }).limit(500);
   // 새 칸(0006 답글, 0008 수정·삭제)이 아직 없는 DB면 있는 칸만 읽는다
   let data: unknown[] | null = null;
-  for (const extra of [", parent_id, deleted, edited_at", ", parent_id", ""]) {
+  for (const extra of [", parent_id, deleted, edited_at, hidden_at", ", parent_id, deleted, edited_at", ", parent_id", ""]) {
     const res = await query(`${COMMENT_COLUMNS}${extra}`);
     if (!res.error) {
       data = res.data as unknown[];
@@ -174,6 +195,7 @@ export async function getComments(postId: string): Promise<Comment[]> {
       parent_id?: number | null;
       deleted?: boolean;
       edited_at?: string | null;
+      hidden_at?: string | null;
       author: Row["author"];
     }[]
   ).map((c) => {
@@ -183,11 +205,12 @@ export async function getComments(postId: string): Promise<Comment[]> {
       body: c.body,
       authorId: c.author_id,
       authorName: a?.nickname ?? "",
-      authorRole: a?.role ?? "",
+      authorRole: "",
       createdAt: timeAgo(c.created_at),
       parentId: c.parent_id ? String(c.parent_id) : undefined,
       deleted: Boolean(c.deleted),
       edited: Boolean(c.edited_at),
+      hidden: Boolean(c.hidden_at),
     };
   });
 }
@@ -338,4 +361,18 @@ export async function getReceivedComments(userId: string, limit = 50): Promise<R
   add(toMe.data, "reply");
   add(onPosts.data, "post");
   return [...seen.values()].sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso)).slice(0, limit);
+}
+
+/**
+ * 세무사 전용 게시판 열람 여부와 내 확인 상태(DB 0022). 로그아웃이면 조회하지 않는다.
+ * ok: 확인된 세무사이거나 운영자. 상태를 읽지 못하면 status "error"(열지 않고 화면에 알린다).
+ */
+export async function getSemusaAccess(signedIn: boolean): Promise<{ ok: boolean; status: SemusaStatus }> {
+  if (!signedIn) return { ok: false, status: "not_semusa" };
+  const supabase = await createClient();
+  if (!supabase) return { ok: false, status: "error" };
+  const [{ data, error }, admin] = await Promise.all([supabase.rpc("my_semusa_status"), isAdmin()]);
+  if (error) console.error("[community] semusa status failed:", error.code, error.message);
+  const status: SemusaStatus = error ? "error" : (["not_semusa", "none", "requested", "verified", "rejected"].includes(String(data)) ? (data as SemusaStatus) : "error");
+  return { ok: status === "verified" || admin, status };
 }

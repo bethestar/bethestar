@@ -30,6 +30,14 @@ const ymd = (v: unknown) => {
   return /^\d{8}$/.test(t) ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6)}` : "";
 };
 
+/**
+ * 건축물대장 관리번호(mgmBldrgstPk·mgmUpBldrgstPk 등)는 22자리 안팎 숫자로 온다. JSON.parse 가 숫자로 읽으면
+ * 2^53 을 넘어 끝자리가 뭉개지고, 같은 필지의 다른 동이 같은 번호가 되어 층별 자료가 섞인다. 읽기 전에 따옴표로 감싼다.
+ */
+export function quoteLongIds(text: string): string {
+  return text.replace(/("[A-Za-z]*Pk"\s*:\s*)(-?\d+)(?=\s*[,}\]])/g, '$1"$2"');
+}
+
 /** 한 쪽 요청. 응답이 JSON 이 아니면(공공데이터포털 일시 오류 쪽지 등) 캐시를 거치지 않고 한 번 더 받는다. */
 async function fetchPage(url: string): Promise<Row> {
   for (let attempt = 0; ; attempt++) {
@@ -40,7 +48,7 @@ async function fetchPage(url: string): Promise<Row> {
     const reason = /<returnAuthMsg>([^<]+)</.exec(text)?.[1] ?? /"(?:errMsg|returnAuthMsg|resultMsg)"\s*:\s*"([^"]+)"/.exec(text)?.[1] ?? "";
     let json: Row | null = null;
     try {
-      json = res.ok ? (JSON.parse(text) as Row) : null;
+      json = res.ok ? (JSON.parse(quoteLongIds(text)) as Row) : null;
     } catch {
       json = null;
     }

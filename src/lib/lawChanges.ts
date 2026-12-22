@@ -5,7 +5,7 @@ import { readStored, writeStored } from "./lawStore";
 import { OTHER_LAW_DOCS } from "./otherLawIds";
 import { otherLawCategories } from "./menuData";
 import { displayLineText } from "./lawDelegation";
-import { diffLines } from "./textDiff";
+import { diffLawLines } from "./textDiff";
 import {
   CHANGE_LAWS,
   LEVEL_SUFFIX,
@@ -407,7 +407,7 @@ export async function getChangeDetail(lawId: string, date: string, anchor: strin
     beforeTitle: art.beforeTitle,
     date,
     kind: art.kind,
-    lines: diffLines(art.before, art.after),
+    lines: diffLawLines(art.before, art.after),
     promulgations: plan.proms,
     addenda: r.addenda,
     href: hrefOf(lawId, doc.currentName),

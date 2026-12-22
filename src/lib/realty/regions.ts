@@ -5,7 +5,7 @@
  */
 
 /** na = 그 날짜에는 제도 자체가 시행 전 (해당사항 없음) */
-import { ADJ_HISTORY, judge, type AdjPeriod, type AdjRule } from "./adjHistory";
+import { ADJ_HISTORY, DONGTAN2, SEJONG, judge, type AdjPeriod, type AdjRule } from "./adjHistory";
 
 export type Verdict = "yes" | "no" | "check" | "unknown" | "na";
 
@@ -76,6 +76,41 @@ export function adjustmentArea(ldName: string, onDate: string): RegionResult {
   if (hit.verdict === "yes") return { verdict: "yes", note: `${hit.rule!.area} 지정 중 · 그날 기준 최근 공고: ${period.source}`, basis };
   if (hit.verdict === "check") return { verdict: "check", note: `${hit.rule!.check} · 그날 기준 최근 공고: ${period.source}`, basis };
   return { verdict: "no", note: `지정 지역 아님 · 그날 기준 최근 공고: ${period.source}`, basis };
+}
+
+/* ───────── 1세대 1주택 거주 요건용 조정대상지역(2017.8.3.~2017.11.9.) ─────────
+ * 「소득세법 시행령」 제154조 제2항: 제1항(1세대1주택 거주 요건)에서 조정대상지역을 적용할 때
+ * 2017년 8월 3일부터 2017년 11월 9일까지의 기간에는 아래 표의 지역을 조정대상지역으로 한다.
+ * (2026-12-22 국가법령정보센터 현행본 제154조 제2항 표 확인. 신설 2017.9.19.)
+ * 이 표는 거주 요건 판정에만 쓴다. 다주택 중과(소득세법 제104조 제7항)는 주택법 지정만 보므로 adjustmentArea 를 쓴다.
+ */
+export const ADJ_INTERIM_FROM = "2017-08-03";
+const ADJ_INTERIM: AdjPeriod = {
+  from: ADJ_INTERIM_FROM,
+  rules: [
+    { area: "서울특별시" },
+    ...["해운대구", "연제구", "동래구", "남구", "부산진구", "수영구", "기장군"].map((g) => ({ area: `부산광역시 ${g}` })),
+    ...["과천시", "광명시", "성남시", "고양시", "남양주시", "하남시"].map((g) => ({ area: `경기도 ${g}` })),
+    DONGTAN2,
+    SEJONG,
+  ],
+  source: "소득세법 시행령 제154조 제2항 표(2017.8.3.~2017.11.9. 조정대상지역으로 보는 지역)",
+};
+
+/**
+ * 1세대 1주택 비과세 거주 요건(소득세법 시행령 제154조 제1항)의 "취득 당시 조정대상지역" 판정.
+ * 2017.8.3.~2017.11.9. 취득은 시행령 제154조 제2항 표, 2017.11.10. 이후는 adjustmentArea(주택법 지정 연혁).
+ */
+export function adjustmentAreaForResidence(ldName: string, acqDate: string): RegionResult {
+  if (acqDate < ADJ_INTERIM_FROM)
+    return { verdict: "na", note: `${fmt(ADJ_INTERIM_FROM)} 전 취득이라 거주 요건이 없습니다.`, basis: "소득세법 시행령 제154조 제1항·제2항" };
+  if (acqDate >= ADJ_LAW_FROM) return adjustmentArea(ldName, acqDate);
+  const basis = "소득세법 시행령 제154조 제2항";
+  if (!ldName) return { verdict: "unknown", note: "소재지를 확인하지 못했습니다.", basis };
+  const hit = judge(ADJ_INTERIM.rules, ldName);
+  if (hit.verdict === "yes") return { verdict: "yes", note: `${hit.rule!.area} · ${ADJ_INTERIM.source}`, basis };
+  if (hit.verdict === "check") return { verdict: "check", note: `${hit.rule!.check} · ${ADJ_INTERIM.source}`, basis };
+  return { verdict: "no", note: `표에 없는 지역 · ${ADJ_INTERIM.source}`, basis };
 }
 
 /* ───────── 과밀억제권역 ─────────

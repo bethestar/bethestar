@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, type MouseEvent as ReactMouseEvent } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
+import { ACCOUNTING_GROUPS, isPendingDoc } from "@/lib/accountingDocs";
 import Image from "next/image";
 import QuickSearch from "@/components/home/QuickSearch";
 import AuthLinks, { useMeSummary } from "@/components/auth/AuthLinks";
@@ -18,6 +19,7 @@ import {
 import { REALTY_MENU } from "@/lib/realty/menu";
 import { resetHome } from "@/lib/homeReset";
 import { WORK_TOOLS } from "@/lib/workTools";
+import { USEFUL_SITE_GROUPS } from "@/data/usefulSites";
 
 // 펼침 메뉴 최대 높이: 화면 높이 - 상단 메뉴 아래 끝(--nav-bottom). 넘치면 메뉴 안에서 스크롤.
 const MENU_MAX_HEIGHT = "calc(100vh - var(--nav-bottom, 121px) - 8px)";
@@ -235,6 +237,10 @@ function FormsMegaMenu() {
   return (
     <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="p-6">
+        <Link href={LABOR_CONTRACT_HREF} className="mb-4 block rounded-lg bg-gray-50 p-2.5 transition-colors hover:bg-brand-50 group">
+          <span className="block text-sm font-medium text-gray-700 group-hover:text-brand-700">근로계약서 작성기</span>
+          <span className="block text-xs text-gray-400">칸만 채워 인쇄·한글 저장</span>
+        </Link>
         <h3 className="text-sm font-bold text-gray-900 mb-4">세법별 양식</h3>
         <ul className="space-y-1.5">
           {taxLaws.map((law) => (
@@ -260,13 +266,31 @@ function AccountingMegaMenu() {
   return (
     <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="p-6">
-        <h3 className="text-sm font-bold text-gray-900 mb-3">회계</h3>
-        <p className="text-sm text-gray-500">
-          회계 관련 콘텐츠가 준비 중입니다.
-        </p>
-        <div className="mt-4 px-3 py-2 bg-gray-50 rounded-lg">
-          <p className="text-xs text-gray-400">Coming Soon</p>
-        </div>
+        <Link href="/accounting/accounts" className="mb-4 block rounded-lg bg-gray-50 p-2.5 transition-colors hover:bg-brand-50 group">
+          <span className="block text-sm font-medium text-gray-700 group-hover:text-brand-700">계정과목·코드 사전</span>
+          <span className="block text-xs text-gray-400">표준재무제표 계정과목·코드 찾기</span>
+        </Link>
+        {ACCOUNTING_GROUPS.map((g) => (
+          <div key={g.id} className="mb-4 last:mb-0">
+            <h3 className="mb-2 text-sm font-bold text-gray-900">{g.label}</h3>
+            <ul className="space-y-1">
+              {g.docs.map((d) => (
+                <li key={d.slug}>
+                  {isPendingDoc(d) ? (
+                    <a href={d.href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 py-1 text-sm text-gray-500 transition-colors hover:text-brand-700">
+                      {d.short}
+                      <span className="rounded-full bg-gray-100 px-1.5 py-px text-[11px] text-gray-500">검토 중</span>
+                    </a>
+                  ) : (
+                    <Link href={`/accounting/${d.slug}`} className="block py-1 text-sm text-gray-600 transition-colors hover:text-brand-700">
+                      {d.short}
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -292,13 +316,19 @@ function ToolsMegaMenu() {
   );
 }
 
+/** 지원사업 하위 줄. PC 펼침 메뉴와 폰 서랍이 같이 쓴다. */
+const SUPPORT_LINKS = [
+  { href: "/support", label: "전체 지원사업", desc: "기업마당·K-Startup·판판대로·보조금24 통합 검색" },
+  { href: "/support/match", label: "받을 수 있는 지원사업", desc: "사업장 조건으로 안 맞는 공고 빼고 보기" },
+  { href: "/support?source=kstartup&target=예비창업자", label: "창업지원", desc: "예비·초기 창업자 대상 공고" },
+  { href: "/support?source=bizinfo", label: "중소기업·소상공인", desc: "기업마당 지원사업 공고" },
+  { href: "/support?source=gov24", label: "보조금·혜택", desc: "보조금24 공공서비스" },
+];
+/** 양식 메뉴 맨 위 줄: 근로계약서 작성기(양식 화면 카드와 같은 곳). */
+const LABOR_CONTRACT_HREF = "/forms/labor-contract";
+
 function SupportMegaMenu() {
-  const links = [
-    { href: "/support", label: "전체 지원사업", desc: "기업마당·K-Startup·보조금24 통합 검색" },
-    { href: "/support?source=kstartup&target=예비창업자", label: "창업지원", desc: "예비·초기 창업자 대상 공고" },
-    { href: "/support?source=bizinfo", label: "중소기업·소상공인", desc: "기업마당 지원사업 공고" },
-    { href: "/support?source=gov24", label: "보조금·혜택", desc: "보조금24 공공서비스" },
-  ];
+  const links = SUPPORT_LINKS;
   return (
     <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
       <div className="p-6">
@@ -404,24 +434,35 @@ function MobileMenu({
         </div>
 
         <nav className="p-2">
-          {mainMenuItems.filter((item) => !item.pcOnly).map((item) => (
+          {/* 한 줄을 둘로 나눈다(사용자 결정 12/20): 이름을 누르면 그 화면으로 가고, 오른쪽 화살표를 누르면 하위 목록이 펼쳐진다. */}
+          {mainMenuItems.map((item) => (
             <div key={item.id} className="border-b border-gray-50">
-              <button
-                onClick={() =>
-                  setExpandedMenu(expandedMenu === item.id ? null : item.id)
-                }
-                className="flex items-center justify-between w-full px-4 py-3 text-sm font-medium text-gray-800 hover:bg-gray-50 rounded-lg"
-              >
-                {item.label}
-                <svg
-                  className={`w-4 h-4 text-gray-400 transition-transform ${expandedMenu === item.id ? "rotate-180" : ""}`}
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
+              <div className="flex items-stretch">
+                <Link
+                  href={item.href}
+                  onClick={onClose}
+                  className="flex min-h-11 flex-1 items-center rounded-lg px-4 py-3 text-sm font-medium text-gray-800 hover:bg-gray-50"
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
+                  {item.label}
+                </Link>
+                <button
+                  type="button"
+                  aria-expanded={expandedMenu === item.id}
+                  aria-label={`${item.label} 하위 메뉴 ${expandedMenu === item.id ? "접기" : "펼치기"}`}
+                  onClick={() => setExpandedMenu(expandedMenu === item.id ? null : item.id)}
+                  className="relative flex min-h-11 w-14 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-50 before:absolute before:inset-y-3 before:left-0 before:w-px before:bg-gray-200 before:content-['']"
+                >
+                  <svg
+                    className={`w-4 h-4 transition-transform ${expandedMenu === item.id ? "rotate-180" : ""}`}
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+              </div>
 
               {expandedMenu === "tax" && item.id === "tax" && (
                 <div className="pl-4 pb-2">
@@ -525,13 +566,6 @@ function MobileMenu({
                       {calc.label}
                     </Link>
                   ))}
-                  <Link
-                    href="/calculator"
-                    onClick={onClose}
-                    className="block px-4 py-2 text-sm text-brand-700 font-medium"
-                  >
-                    전체보기 &rarr;
-                  </Link>
                 </div>
               )}
 
@@ -567,6 +601,9 @@ function MobileMenu({
 
               {expandedMenu === "forms" && item.id === "forms" && (
                 <div className="pl-4 pb-2">
+                  <Link href={LABOR_CONTRACT_HREF} onClick={onClose} className="block px-4 py-2 text-sm font-medium text-gray-700 hover:text-brand-700">
+                    근로계약서 작성기
+                  </Link>
                   {taxLaws.map((law) => (
                     <Link
                       key={law.id}
@@ -597,26 +634,43 @@ function MobileMenu({
 
               {expandedMenu === "support" && item.id === "support" && (
                 <div className="pl-4 pb-2">
-                  <Link
-                    href="/support"
-                    onClick={onClose}
-                    className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
-                  >
-                    전체 지원사업
-                  </Link>
-                  <Link
-                    href="/support?source=kstartup&target=예비창업자"
-                    onClick={onClose}
-                    className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
-                  >
-                    창업지원
-                  </Link>
+                  {SUPPORT_LINKS.map((l) => (
+                    <Link key={l.href} href={l.href} onClick={onClose} className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700">
+                      {l.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              {/* 콕링크: 사이트 53개를 늘어놓지 않고 범주 이름만 보인다. 누르면 콕링크 화면에서 그 범주가 펼쳐진 채 열린다. */}
+              {expandedMenu === "links" && item.id === "links" && (
+                <div className="pl-4 pb-2">
+                  {USEFUL_SITE_GROUPS.map((g) => (
+                    <Link key={g.id} href={`/links?g=${g.id}`} onClick={onClose} className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700">
+                      {g.title}
+                      <span className="ml-1.5 text-xs text-gray-400">{g.sites.length}</span>
+                    </Link>
+                  ))}
                 </div>
               )}
 
               {expandedMenu === "accounting" && item.id === "accounting" && (
                 <div className="pl-4 pb-2">
-                  <p className="px-4 py-2 text-sm text-gray-400">준비 중</p>
+                  <Link href="/accounting/accounts" onClick={onClose} className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700">
+                    계정과목·코드 사전
+                  </Link>
+                  {ACCOUNTING_GROUPS.flatMap((g) => g.docs).map((d) =>
+                    isPendingDoc(d) ? (
+                      <a key={d.slug} href={d.href} target="_blank" rel="noopener noreferrer" onClick={onClose} className="flex items-center gap-2 px-4 py-2 text-sm text-gray-500 hover:text-brand-700">
+                        {d.short}
+                        <span className="rounded-full bg-gray-100 px-1.5 py-px text-[11px] text-gray-500">검토 중</span>
+                      </a>
+                    ) : (
+                      <Link key={d.slug} href={`/accounting/${d.slug}`} onClick={onClose} className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700">
+                        {d.short}
+                      </Link>
+                    ),
+                  )}
                 </div>
               )}
             </div>

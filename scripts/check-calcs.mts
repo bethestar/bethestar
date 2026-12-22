@@ -5,7 +5,9 @@ import { calcCar, type CarInput } from "../src/lib/calc/carExpense.ts";
 import { calcSettle, defaultWorkMonths } from "../src/lib/calc/retireSettle.ts";
 import { calcAcq, houseRateBp, type AcqInput } from "../src/lib/calc/acquisitionTax.ts";
 import { calcCapitalGains, fullYears, type CgInput } from "../src/lib/calc/capitalGains.ts";
-import { calcHouseTax, calcLandTax, housePropTax, ageAt, yearsHeld, type HouseIn } from "../src/lib/calc/comprehensiveRealEstateTax.ts";
+import { calcHouseTax, calcHouseTax2027, calcLandTax, housePropTax, ageAt, yearsHeld, type HouseIn } from "../src/lib/calc/comprehensiveRealEstateTax.ts";
+import { increase, judgeWinWin, leaseMonths, saleDeadline, type WinWinInput } from "../src/lib/calc/winWinRental.ts";
+import { BOK_BASE_RATES, bokBaseRateOn } from "../src/data/tax-tables/bokBaseRates.ts";
 
 const base: CarInput = { biz: "corp", car: "passenger", special: false, months: 12, insured: true, nth: 1, plate: "na", logPct: null, buy: null, lease: null, rent: null };
 const by = (r: ReturnType<typeof calcCar>, m: string) => r.results.find((x) => x.method === m)!;
@@ -267,6 +269,147 @@ assert.equal(yearsHeld("2021-06-02", "2026-06-01"), 4);
   }
 }
 
+/* ── 종부세 2027년(법률 제22153호, 2026.12.22. 공포) ── */
+const e = (n: number, res: boolean[], resYears: number | null = null) => ({ prices: Array(n).fill(null) as (number | null)[], resident: res, resYears, ratio: 70 });
+{
+  // 1주택 거주 20억, 비율 70%: (20억 − 14억) × 70% = 4.2억 → 150만 + 1.2억 × 0.7% = 234만
+  // 재산세(2027년은 1주택 특례비율 없음 → 60%) 12억 → 417만, 공제 = 4.2억 × 60% × 0.4% = 1,008,000 → 1,332,000
+  // 세액공제: 2027.6.1. 만 69세 30% + max(거주 14년 40%, 보유 14년 20%) = 70% → 932,400 → 399,600
+  // 상한: 2026년 공시가격·법령 재산세 297만 + 종부세 568,800 = 3,538,800 × 150% > 4,569,600
+  const [d] = crtOne(calcHouseTax2027({ who: "person", status: "one", houses: [crtH(2e9, { propOne: true })], birth: "1958-03-02", acquired: "2012-07-01", prevTotal: null }, e(1, [true], 14)));
+  assert.deepEqual([d.deduct, d.base, d.gross, d.propTotal, d.propCredit, d.creditRate, d.credit, d.prevTotal, d.capExcess, d.crt, d.farm], [1_400_000_000, 420_000_000, 2_340_000, 4_170_000, 1_008_000, 70, 932_400, 3_538_800, 0, 399_600, 79_920]);
+}
+{
+  // 비거주면 12억 공제: 8억 × 70% = 5.6억 → 150만 + 2.6억 × 0.7% = 332만, 재산세 공제 5.6억 × 0.24% = 1,344,000
+  //   세액공제 30% + 보유 20%(거주 0) = 50% → (3,320,000 − 1,344,000) × 50% = 988,000 → 988,000
+  const [d] = crtOne(calcHouseTax2027({ who: "person", status: "one", houses: [crtH(2e9, { propOne: true })], birth: "1958-03-02", acquired: "2012-07-01", prevTotal: null }, e(1, [false], 0)));
+  assert.deepEqual([d.deduct, d.base, d.gross, d.propCredit, d.creditRate, d.credit, d.crt], [1_200_000_000, 560_000_000, 3_320_000, 1_344_000, 50, 988_000, 988_000]);
+}
+{
+  // 세액공제 한도 800만원(개정법 제9조⑤): 60억 거주 → (60억 − 14억) × 70% = 32.2억 → 3,090만 + 7.2억 × 2% = 4,530만
+  //   재산세 36억 → 57만 + 33억 × 0.4% = 1,377만, 공제 32.2억 × 0.24% = 7,728,000 → 37,572,000 × 80% = 30,057,600 → 800만
+  const [d] = crtOne(calcHouseTax2027({ who: "person", status: "one", houses: [crtH(6e9, { propOne: true })], birth: "1950-01-01", acquired: "2005-01-01", prevTotal: null }, e(1, [true], 20)));
+  assert.deepEqual([d.gross, d.propCredit, d.creditRate, d.credit], [45_300_000, 7_728_000, 80, 8_000_000]);
+}
+{
+  // 그 밖(2주택 10억 거주 + 10억): 공제 4억 + 5억 × 10/20 = 6.5억 → 13.5억 × 70% = 9.45억
+  //   → 150만 + 210만 + 3.45억 × 1.3% = 8,085,000, 재산세 177만 × 2 = 354만, 공제 354만 × 2,268,000 ÷ 417만 = 1,925,352
+  //   상한: 2026년 9억 공제 6.6억 → 420만 − 1,344,690 = 2,855,310, + 354만 = 6,395,310 × 150% = 9,592,965
+  //   올해 354만 + 6,159,648 = 9,699,648 → 초과 106,683 → 6,052,960, 농특 1,210,590
+  const [d] = crtOne(calcHouseTax2027({ who: "person", status: "other", houses: [crtH(1e9), crtH(1e9)], birth: "", acquired: "", prevTotal: null }, e(2, [true, false])));
+  assert.deepEqual([d.deduct, d.base, d.gross, d.propCredit, d.prevTotal, d.capExcess, d.crt, d.farm], [650_000_000, 945_000_000, 8_085_000, 1_925_352, 6_395_310, 106_683, 6_052_960, 1_210_590]);
+}
+{
+  // 법인 2주택 3억 + 3억: 6억 × 70% = 4.2억 × 3.5% = 14,700,000
+  const [d] = crtOne(calcHouseTax2027({ who: "corp", status: "other", houses: [crtH(3e8), crtH(3e8)], birth: "", acquired: "", prevTotal: null }, e(2, [false, false])));
+  assert.deepEqual([d.deduct, d.base, d.gross], [0, 420_000_000, 14_700_000]);
+}
+{
+  // 부부 공동 20억 50:50 거주: 각자 10억 − 9억 = 1억 × 70% × 0.5% = 35만, 재산세 2,085,000, 공제 2,085,000 × 168,000 ÷ 177만 = 197,898
+  //   → 152,100 + 농특 30,420 = 182,520 × 2 = 365,040. 특례(1주택자 14억)는 첫 사례와 같아 479,520 → 각자가 유리
+  const r = crtOne(calcHouseTax2027({ who: "person", status: "couple", houses: [crtH(2e9, { propOne: true, sharePct: 50 })], birth: "1958-03-02", acquired: "2012-07-01", prevTotal: null }, e(1, [true], 14)));
+  assert.deepEqual(r.map((x) => x.total), [365_040, 479_520]);
+}
+{
+  // 재산세 1주택 43~45% 유지로 고르면: 재산세 9억 과표 297만, 공제 4.2억 × 45% × 0.4% = 756,000
+  //   → 2,340,000 − 756,000 = 1,584,000 × (1 − 70%) = 475,200
+  const [d] = crtOne(calcHouseTax2027({ who: "person", status: "one", houses: [crtH(2e9, { propOne: true })], birth: "1958-03-02", acquired: "2012-07-01", prevTotal: null }, { ...e(1, [true], 14), propSpecial: true }));
+  assert.deepEqual([d.propTotal, d.propCredit, d.credit, d.crt], [2_970_000, 756_000, 1_108_800, 475_200]);
+}
+{
+  // 공정시장가액비율 범위 밖이면 계산하지 않음
+  const r = calcHouseTax2027({ who: "person", status: "one", houses: [crtH(2e9)], birth: "", acquired: "", prevTotal: null }, { prices: [null], resident: [true], resYears: null, ratio: 60 });
+  assert.equal(r.ok, false);
+}
+
+/* ── 상생임대주택 판정(소득세법 시행령 제155조의3). 사용자 제공 사례 없음: 정부 공개 계산 예시 2건, 국세청 회신에 나온 기간, 조문 경계값으로 본다 ── */
+let ww = 0;
+const eq = (a: unknown, b: unknown) => {
+  assert.deepEqual(a, b);
+  ww++;
+};
+{
+  // 회신에 나온 기간: 서면-2022-법규재산-2784(1년 5개월 19일 → 1년 6개월), 사전-2026-법규재산-0866(2024.5.30.~2026.5.22. → 2년)
+  eq(leaseMonths("2020-01-01", "2021-06-19").months, 18);
+  eq(leaseMonths("2024-05-30", "2026-05-22").months, 24);
+  // 딱 떨어지는 기간과 하루 모자란·넘친 기간, 말일 시작
+  eq(leaseMonths("2022-01-10", "2024-01-09"), { months: 24, exact: true });
+  eq(leaseMonths("2022-01-10", "2024-01-10"), { months: 25, exact: false });
+  eq(leaseMonths("2022-01-10", "2023-12-09"), { months: 23, exact: true });
+  eq(leaseMonths("2022-01-10", "2023-12-10"), { months: 24, exact: false });
+  eq(leaseMonths("2023-01-31", "2023-02-27"), { months: 1, exact: true });
+  eq(leaseMonths("2023-01-01", "2023-01-01"), { months: 1, exact: false });
+
+  // 양도 기한(제155조의3① 본문)
+  eq(saleDeadline("2024-05-31"), "2027-12-31");
+  eq(saleDeadline("2026-12-31"), "2027-12-31");
+  eq(saleDeadline("2027-01-01"), "2028-01-01");
+  eq(saleDeadline("2028-02-29"), "2029-02-28");
+  eq(saleDeadline("2028-12-30"), "2029-12-30");
+  eq(saleDeadline("2029-03-01"), "2029-12-31");
+
+  // 기준금리 표: 날짜 오름차순, 바뀐 날 당일부터 새 금리
+  assert.ok(BOK_BASE_RATES.every((r, i) => i === 0 || BOK_BASE_RATES[i - 1].from < r.from));
+  eq([bokBaseRateOn("2020-03-16"), bokBaseRateOn("2026-11-25"), bokBaseRateOn("2026-11-26")], [null, 300, 325]);
+
+  const L = (signed: string, start: string, end: string, deposit: number | null, rent: number | null) => ({ signed, start, end, deposit, rent });
+  const good: WinWinInput = {
+    acquired: "2020-03-02",
+    inherited: false,
+    prev: L("2022-02-10", "2022-03-01", "2024-02-29", 400_000_000, null),
+    next: L("2024-01-20", "2024-03-01", "2026-02-28", 420_000_000, null),
+    raised: false,
+    sold: "",
+  };
+  const v = (p: Partial<WinWinInput>) => judgeWinWin({ ...good, ...p });
+  const failed = (p: Partial<WinWinInput>) => v(p).reqs.filter((r) => r.status === "fail").map((r) => r.key);
+  eq([v({}).verdict, v({}).deadline], ["ok", "2027-12-31"]); // 4억 × 1.05 = 4.2억 → 딱 5%는 통과
+  eq(failed({ next: { ...good.next, deposit: 420_000_001 } }), ["rate"]);
+  eq(failed({ inherited: true }), ["prev"]);
+  eq(failed({ acquired: "2022-02-11" }), ["prev"]);
+  eq([v({ acquired: "2022-02-10" }).verdict, v({ acquired: "2022-02-10" }).cautions.length], ["ok", 1]);
+  eq(failed({ prev: { ...good.prev, end: "2023-07-31" } }), ["prevTerm"]); // 17개월
+  eq(failed({ prev: { ...good.prev, end: "2023-08-01" } }), []); // 17개월 1일 → 18개월
+  eq(failed({ prev: { ...good.prev, signed: "2021-12-01" }, next: { ...good.next, signed: "2021-12-19" } }), ["signed"]);
+  eq(failed({ prev: { ...good.prev, signed: "2021-12-01" }, next: { ...good.next, signed: "2021-12-20" } }), []);
+  eq(failed({ next: { ...good.next, signed: "2026-12-31" } }), []);
+  eq(failed({ next: { ...good.next, signed: "2027-01-01" } }), ["signed"]);
+  eq(failed({ raised: true }), ["rate"]);
+  eq(failed({ sold: "2025-06-01" }), ["nextTerm"]); // 2년 전 양도
+  eq([failed({ sold: "2027-12-31" }), failed({ sold: "2028-01-01" })], [[], ["sale"]]);
+  // 2026.10.1. 전 양도는 기한 없음
+  eq([v({ sold: "2026-09-30" }).deadline, v({ sold: "2026-10-01" }).deadline], [null, "2027-12-31"]);
+  eq(v({ sold: "2022-08-01", next: { ...good.next, signed: "", start: "", end: "" } }).verdict, "old");
+  eq(v({ next: { ...good.next, start: "2024-02-01" } }).verdict, "invalid");
+  eq(v({ next: { ...good.next, deposit: null } }).verdict, "wait");
+
+  // 월세: 100만 → 105만 통과, 105만 1원 미달
+  const inc = (d0: number, r0: number, d1: number, r1: number, signed = "2026-12-01") => increase(L("", "", "", d0, r0), L(signed, "", "", d1, r1))!;
+  eq([inc(0, 1_000_000, 0, 1_050_000).over, inc(0, 1_000_000, 0, 1_050_001).over], [false, true]);
+  // 서면-2026-부동산-3829의 금액(2억·150만 → 2억·160만), 2026.12.1. 체결: 산정률 3.25 + 2 = 5.25%
+  //   2억 × 5.25% ÷ 12 = 87만5천 → 237.5만 → 247.5만 = 4.2105%, 한도 월세 = 237.5만 × 1.05 − 87.5만 = 161만 8,750
+  {
+    const r = inc(200_000_000, 1_500_000, 200_000_000, 1_600_000);
+    eq([r.convBp, r.over, r.oneSideOver, r.maxRent, r.rate.toFixed(6)], [525, false, true, 1_618_750, "0.042105"]);
+  }
+  // 정부가 공개한 정답: 기획재정부 "상생임대주택 양도세 특례 확대·개편 관련 10문 10답"(2022.6.24.) 문 10, 기준금리 1.75% → 산정률 3.75%
+  //   전세 3억 → 보증금 5천만이면 월세 828,125원까지 / 보증금 2천만·월세 50만 → 전세면 1억 8,900만원까지
+  {
+    const day = "2022-06-23";
+    eq([inc(300_000_000, 0, 50_000_000, 800_000, day).convBp, inc(300_000_000, 0, 50_000_000, 800_000, day).maxRent], [375, 828_125]);
+    eq([inc(300_000_000, 0, 50_000_000, 828_125, day).over, inc(300_000_000, 0, 50_000_000, 828_126, day).over], [false, true]);
+    eq(inc(20_000_000, 500_000, 180_000_000, 0, day).maxDeposit, 189_000_000);
+    eq([inc(20_000_000, 500_000, 189_000_000, 0, day).over, inc(20_000_000, 500_000, 189_000_001, 0, day).over], [false, true]);
+    // 보증금만으로 5%를 넘으면 월세 한도 대신 보증금 한도
+    eq([inc(20_000_000, 500_000, 200_000_000, 100_000, day).maxRent, inc(20_000_000, 500_000, 200_000_000, 100_000, day).maxDeposit], [null, 189_000_000]);
+  }
+  // 전세 3억 → 보증금 1억 + 월세: 산정률 2022.3.1. 1.25 + 2 = 3.25%, 한도 = (3억 × 1.05 − 1억) × 3.25% ÷ 12 = 582,291.67
+  {
+    const r = inc(300_000_000, 0, 100_000_000, 582_291, "2022-03-01");
+    eq([r.convBp, r.over, r.maxRent, inc(300_000_000, 0, 100_000_000, 582_292, "2022-03-01").over], [325, false, 582_291, true]);
+  }
+}
+
 // ── 양도소득세 양도 시점 비교 (현행 §95 / 개정안 2223414 §95·§103·§104) ──
 const cg = (p: Partial<CgInput>): CgInput => ({ asset: "house1", price: 0, cost: 0, expense: 0, acq: "2016-01-01", resFrom: null, resTo: null, sharePct: 100, spouseCo: false, ...p });
 const cgRow = (i: CgInput, sale: string) => {
@@ -350,4 +493,4 @@ const cgRow = (i: CgInput, sale: string) => {
   assert.equal(calcCapitalGains({ ...i, inheritAcq: "2010-01-01" }, "2027-03-01").tax, 18_685_000);
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 양도세 시점 비교 7건`);
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건, 양도세 시점 비교 7건`);

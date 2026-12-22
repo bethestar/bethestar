@@ -7,6 +7,7 @@ import { findArticleRefs } from "@/lib/lawRefs";
 import { resolveRef, type ResolvedRef } from "@/lib/lawRefResolve";
 import { LAW_REF_SKIP } from "@/data/lawRefSkip";
 import type { LawFig } from "@/lib/lawBox";
+import { cachedLawArticle, loadLawArticle } from "@/lib/lawArticleCache";
 
 const SKIP = { names: new Set(LAW_REF_SKIP.names), missing: new Set(LAW_REF_SKIP.missing) };
 import { LawRefCtx, LawRefProvider } from "./LawRefContext";
@@ -249,28 +250,19 @@ export function RefBox({
   flush?: boolean;
   onClose?: () => void;
 }) {
-  const [data, setData] = useState<LawArticleResponse | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const ac = new AbortController();
-    const qs = new URLSearchParams({ a: target.anchor });
-    if (target.docId) qs.set("id", target.docId);
-    else if (target.name) qs.set("name", target.name);
-    if (target.hang !== undefined) qs.set("h", String(target.hang));
-    if (target.ho) qs.set("ho", target.ho);
-    if (target.mok) qs.set("mok", target.mok);
-    if (depth < MAX_DEPTH) qs.set("nest", "1");
-    fetch(`/api/law-article?${qs}`, { signal: ac.signal })
-      .then(async (r) => {
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.error ?? "불러오지 못했어요");
-        setData(j as LawArticleResponse);
-      })
-      .catch((e: unknown) => {
-        if (!ac.signal.aborted) setError(e instanceof Error ? e.message : "불러오지 못했어요");
-      });
-    return () => ac.abort();
-  }, [target.docId, target.name, target.anchor, target.hang, target.ho, target.mok, depth]);
+  const qs = useMemo(() => {
+    const q = new URLSearchParams({ a: target.anchor });
+    if (target.docId) q.set("id", target.docId);
+    else if (target.name) q.set("name", target.name);
+    if (target.hangs?.length) q.set("h", target.hangs.join(","));
+    else if (target.hang !== undefined) q.set("h", String(target.hang));
+    if (target.hos?.length) q.set("ho", target.hos.join(","));
+    else if (target.ho) q.set("ho", target.ho);
+    if (target.mok) q.set("mok", target.mok);
+    if (depth < MAX_DEPTH) q.set("nest", "1");
+    return q.toString();
+  }, [target.docId, target.name, target.anchor, target.hang, target.ho, target.mok, target.hangs, target.hos, depth]);
+  const { data, error } = useLawArticle(qs);
 
   const base = target.href !== undefined ? target.href : data?.sitePath;
   const full = base !== undefined ? `${base}#${target.anchor}` : undefined;
@@ -300,6 +292,9 @@ export function RefBox({
               <p className="text-sm text-gray-500">삭제된 조문이에요.</p>
             ) : (
               <BoxLines data={data} depth={depth} label={data.label} flush />
+            )}
+            {data.missing && !data.deleted && !target.self && (
+              <p className="mt-2 text-xs text-amber-700">인용한 {data.missing} 부분은 현행 조문에 없어요. 개정으로 번호가 바뀌었을 수 있어요.</p>
             )}
           </section>
         )}
@@ -373,6 +368,28 @@ function DelegationBox({
   );
 }
 
+/**
+ * 펼친 상자의 조문 본문. 한 번 받은 조문은 기억해 두어(lawArticleCache) 다시 펼치면 "불러오는 중" 없이 바로 그린다.
+ * 상태에 주소(qs)를 함께 두어, 주소가 바뀌면 옛 결과를 보이지 않는다.
+ */
+function useLawArticle(qs: string): { data: LawArticleResponse | null; error: string } {
+  const [got, setGot] = useState<{ qs: string; data?: LawArticleResponse; error?: string } | null>(null);
+  // 받아 둔 조문이면 바로 쓴다 (기억은 늘기만 하고, 같은 주소의 응답은 바뀌지 않는다)
+  const hit = cachedLawArticle(qs);
+  useEffect(() => {
+    if (cachedLawArticle(qs)) return;
+    let alive = true;
+    loadLawArticle(qs)
+      .then((data) => alive && setGot({ qs, data }))
+      .catch((e: unknown) => alive && setGot({ qs, error: e instanceof Error ? e.message : "불러오지 못했어요" }));
+    return () => {
+      alive = false;
+    };
+  }, [qs]);
+  const cur = got?.qs === qs ? got : null;
+  return { data: hit ?? cur?.data ?? null, error: hit ? "" : (cur?.error ?? "") };
+}
+
 /** "2026-01-01" → "2026. 1. 1." */
 function dotDate(ymd: string): string {
   const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -418,23 +435,12 @@ function AdmRuleBox({ rules, depth, flush, onClose }: { rules: AdmRuleTarget[]; 
 }
 
 function TargetArticle({ target, href, depth, last = false }: { target: DelegationTarget; href?: string; depth: number; last?: boolean }) {
-  const [data, setData] = useState<LawArticleResponse | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const ac = new AbortController();
-    const qs = new URLSearchParams({ id: target.docId, a: target.anchor, u: target.units.join(",") });
-    if (depth < MAX_DEPTH) qs.set("nest", "1");
-    fetch(`/api/law-article?${qs}`, { signal: ac.signal })
-      .then(async (r) => {
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.error ?? "불러오지 못했어요");
-        setData(j as LawArticleResponse);
-      })
-      .catch((e: unknown) => {
-        if (!ac.signal.aborted) setError(e instanceof Error ? e.message : "불러오지 못했어요");
-      });
-    return () => ac.abort();
+  const qs = useMemo(() => {
+    const q = new URLSearchParams({ id: target.docId, a: target.anchor, u: target.units.join(",") });
+    if (depth < MAX_DEPTH) q.set("nest", "1");
+    return q.toString();
   }, [target.docId, target.anchor, target.units, depth]);
+  const { data, error } = useLawArticle(qs);
 
   return (
     <section>

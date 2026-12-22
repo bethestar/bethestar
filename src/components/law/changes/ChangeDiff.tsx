@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { dotDate, type ChangeDetail } from "@/lib/lawChangeTargets";
 import { addendumLineIndent } from "@/lib/lawAddenda";
 import { Skeleton } from "../ArticleHistory";
+import DiffLines from "../DiffLines";
 
 // 조문 하나의 개정 전·후 비교 (지운 글 빨강 취소선, 넣은 글 초록) + 근거 부칙. 조문을 눌렀을 때만 이 조각을 받는다.
 
-const INDENT = ["", "pl-5", "pl-10"];
 const cache = new Map<string, Promise<ChangeDetail>>();
 function load(url: string): Promise<ChangeDetail> {
   let p = cache.get(url);
@@ -53,28 +53,7 @@ export default function ChangeDiff({ lawId, date, anchor }: { lawId: string; dat
         )}
         {d.title && <span className={`ml-1 ${titleChanged ? "rounded bg-emerald-100 px-0.5 text-emerald-800" : ""}`}>({d.title})</span>}
       </p>
-      <div className="space-y-1.5 [overflow-wrap:anywhere]">
-        {d.lines.map((l, i) => (
-          <p
-            key={i}
-            className={`whitespace-pre-line ${INDENT[l.depth] ?? ""} ${l.kind === "add" ? "rounded bg-emerald-50" : l.kind === "del" ? "rounded bg-rose-50" : ""}`}
-          >
-            {l.parts.map((p, k) =>
-              p.t === "same" ? (
-                <span key={k}>{p.s}</span>
-              ) : p.t === "add" ? (
-                <ins key={k} className="rounded bg-emerald-100 px-0.5 text-emerald-900 no-underline">
-                  {p.s}
-                </ins>
-              ) : (
-                <del key={k} className="rounded bg-rose-100 px-0.5 text-rose-700 decoration-rose-400">
-                  {p.s}
-                </del>
-              ),
-            )}
-          </p>
-        ))}
-      </div>
+      <DiffLines lines={d.lines} />
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
         <span className="text-gray-500">시행 {dotDate(d.date)}</span>

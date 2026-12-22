@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { later, lawStoreConfigured, readStored, writeStored } from "./lawStore";
 import type { LawFig } from "./lawBox";
+import { parseAdmRuleDocument, type AdmRuleDocument } from "./admRuleDoc";
 export type { LawFig };
 
 // 국가법령정보센터 Open API (법제처) — https://open.law.go.kr
@@ -259,7 +260,7 @@ export interface LawLoc {
 }
 
 export interface LawLine {
-  depth: number; // 0 조문/항, 1 호, 2 목
+  depth: number; // 0 조문/항, 1 호, 2 목, 3 목 아래 1)·2)(행정규칙)
   text: string;
   loc?: LawLoc;
   figs?: LawFig[];
@@ -1113,6 +1114,32 @@ const searchCasesByCourtShared = unstable_cache(
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
 
+// ───────────────────────── 판례 심급 잇기 (전심·상급심 찾기) ─────────────────────────
+
+/**
+ * 사건번호로 판례를 찾는다 (심급 줄에서 전심·상급심 판결을 사이트 안 판례와 잇는 데 쓴다).
+ * - body: 본문검색(search=2). 그 사건번호의 판결(두 출처 모두)과, 본문에서 그 번호를 전심으로 적은 상급심이 함께 나온다
+ *   (2026-12-20 실호출: "2023누12751" → 대구고법 판결 2건(법원·국세청 출처) + 대법원 2025두32946).
+ *   국세법령정보시스템 출처 판결의 본문은 검색되지 않아 그 출처의 상급심은 나오지 않는다.
+ * - no: 사건번호 검색(nb). "2023누12751" 꼴만 맞는다 ("서울고등법원-2024-누-52986" 꼴은 0건).
+ * 같은 번호를 다른 법원도 쓰므로 부르는 쪽에서 선고일·법원을 다시 견줘야 한다.
+ */
+export function findCasesByNo(caseNo: string, by: "body" | "no"): Promise<CaseSummary[]> {
+  return cached(`prec-byno:${by}:${caseNo}`, 6 * 60 * 60 * 1000, () => findCasesByNoShared(caseNo, by));
+}
+
+const findCasesByNoShared = unstable_cache(
+  async (caseNo: string, by: "body" | "no"): Promise<CaseSummary[]> => {
+    const params: Record<string, string | number> =
+      by === "body" ? { target: "prec", query: caseNo, search: 2, display: 50 } : { target: "prec", nb: caseNo, display: 50 };
+    const json = (await drf("lawSearch.do", params)) as Raw;
+    const root = (json["PrecSearch"] ?? {}) as Raw;
+    return asArray(root["prec"] as Raw | Raw[]).map(parseCaseSummary);
+  },
+  ["law-go-kr", "prec-byno", "v1"],
+  { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
+);
+
 /** 응답 최상위 키 이름이 문서에 없어(조세심판원) 첫 번째 객체 값을 쓴다. */
 function firstObject(json: unknown): Raw {
   if (!json || typeof json !== "object") return {};
@@ -1193,16 +1220,41 @@ export interface TribunalMultiList extends TribunalList {
 /** 여러 낱말이 모두 (제목·청구번호·본문 어디든) 들어간 조세심판원 결정. 의결일자 최신순. */
 export function searchTribunalAllTerms(terms: string[], page = 1, perPage = 20): Promise<TribunalMultiList> {
   const key = terms.join("\u0001");
-  return cached(`ttmulti:${key}`, 6 * 60 * 60 * 1000, () => searchTribunalAllTermsShared(key)).then((all) => ({
-    ...all,
-    page,
-    perPage,
-    items: all.items.slice((page - 1) * perPage, page * perPage),
-  }));
+  return cached(`ttmulti:${key}`, 6 * 60 * 60 * 1000, () => searchTribunalAllTermsShared(key)).then((all) => pageOf(all, page, perPage));
 }
 
-const searchTribunalAllTermsShared = unstable_cache(
-  async (key: string): Promise<TribunalMultiList> => {
+/**
+ * searchTribunalAllTerms 의 빠른 앞 단계: 본문은 열지 않고 사건명·청구번호에 모든 낱말이 든 결정만.
+ * 목록 호출 몇 번(보통 2~4번)이라 수 초 안에 끝난다. 본문 확인(최대 200건)이 끝나기 전에 먼저 보여 주는 용도.
+ * 여기서 찾은 결정은 전체 결과에도 반드시 들어 있다(전체 결과는 같은 후보에서 제목 일치 + 본문 일치).
+ */
+export function searchTribunalTitleTerms(terms: string[], page = 1, perPage = 20): Promise<TribunalMultiList> {
+  const key = terms.join("\u0001");
+  return tribunalMultiPool(key).then((p) => {
+    const items = p.pool.filter((it) => p.hasAll(`${it.name} ${it.claimNo}`));
+    return pageOf(
+      { total: items.length, page: 1, perPage: items.length, items, pivot: p.pivot, candidates: p.candidates, checked: p.pool.length },
+      page,
+      perPage,
+    );
+  });
+}
+
+function pageOf(all: TribunalMultiList, page: number, perPage: number): TribunalMultiList {
+  return { ...all, page, perPage, items: all.items.slice((page - 1) * perPage, page * perPage) };
+}
+
+interface TribunalMultiPool {
+  terms: string[];
+  pivot: string;
+  candidates: number;
+  pool: TribunalSummary[];
+  hasAll: (text: string) => boolean;
+}
+
+/** 건수가 가장 적은 낱말로 받은 최신 후보(최대 TRIBUNAL_MULTI_MAX건). 목록 호출은 searchTribunal 캐시를 탄다. */
+function tribunalMultiPool(key: string): Promise<TribunalMultiPool> {
+  return cached(`ttpool:${key}`, 6 * 60 * 60 * 1000, async () => {
     const terms = key.split("\u0001");
     const firsts = await Promise.all(terms.map((t) => searchTribunal(t, 1, 100)));
     let pick = 0;
@@ -1211,23 +1263,27 @@ const searchTribunalAllTermsShared = unstable_cache(
     });
     const pivot = terms[pick];
     const candidates = firsts[pick].total;
-    const empty = { total: 0, page: 1, perPage: 0, items: [], pivot, candidates, checked: 0 };
-    if (!candidates) return empty;
-
-    const list = [...firsts[pick].items];
-    for (let p = 2; list.length < Math.min(candidates, TRIBUNAL_MULTI_MAX); p++) {
+    const list = candidates ? [...firsts[pick].items] : [];
+    for (let p = 2; candidates && list.length < Math.min(candidates, TRIBUNAL_MULTI_MAX); p++) {
       const more = await searchTribunal(pivot, p, 100);
       if (!more.items.length) break;
       list.push(...more.items);
     }
-    const pool = list.slice(0, TRIBUNAL_MULTI_MAX);
-
     const norm = (s: string) => s.replace(/\s+/g, "");
     const need = terms.map(norm);
     const hasAll = (text: string) => {
       const t = norm(text);
       return need.every((w) => t.includes(w));
     };
+    return { terms, pivot, candidates, pool: list.slice(0, TRIBUNAL_MULTI_MAX), hasAll };
+  });
+}
+
+const searchTribunalAllTermsShared = unstable_cache(
+  async (key: string): Promise<TribunalMultiList> => {
+    const { pivot, candidates, pool, hasAll } = await tribunalMultiPool(key);
+    if (!candidates) return { total: 0, page: 1, perPage: 0, items: [], pivot, candidates, checked: 0 };
+
     const keep: boolean[] = new Array(pool.length).fill(false);
     let next = 0;
     const worker = async () => {
@@ -1479,3 +1535,25 @@ async function resolveAdmRuleNow(serial: string, title: string): Promise<AdmRule
     ? toInfo(base, "unverified")
     : { serial, title, kind: "", no: "", effectiveAt: "", url: admRulePublicUrl(serial), status: "unverified" };
 }
+
+// ───────────────────────── 행정규칙(고시) 본문 → 법령 화면 ─────────────────────────
+
+/**
+ * 행정규칙 현행본 본문을 법령 화면(LawText)이 그리는 꼴로 (회계 메뉴의 중소기업회계기준 등).
+ * 행정규칙ID(LID)로 조회하면 개정·재고시가 있어도 현행본이 온다(2026-12-20 노트북 실호출: 41522·61007·54853 현행여부 Y).
+ * 메모리 → 데이터 캐시(하루) → 영구 저장소 → 법제처 순서는 getLawDocument 와 같다.
+ * 저장하는 것은 원문이 아니라 읽은 결과라, lib/admRuleDoc 의 나누는 규칙을 바꾸면 세 키의 버전(v2)을 함께 올린다.
+ */
+export type { AdmRuleDocument };
+export function getAdmRuleDocument(admRuleId: string): Promise<AdmRuleDocument> {
+  return cached(`admrul-doc-v4:${admRuleId}`, DAY, () => admRuleDocShared(admRuleId));
+}
+
+const admRuleDocShared = unstable_cache(
+  async (admRuleId: string): Promise<AdmRuleDocument> => {
+    const load = async () => parseAdmRuleDocument(await drf("lawService.do", { target: "admrul", LID: admRuleId }), admRulePublicUrl);
+    return lawStoreConfigured() ? storedOrFetch(`admrul-doc-v4-${admRuleId}`, load) : load();
+  },
+  ["law-go-kr", "admrul-doc", "v4"],
+  { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
+);

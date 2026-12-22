@@ -5,8 +5,11 @@ import {
   ageAt,
   ageRateOf,
   calcHouseTax,
+  calcHouseTax2027,
   calcLandTax,
+  holdRate2027Of,
   holdRateOf,
+  resRateOf,
   yearsHeld,
   type Detail,
   type HouseIn,
@@ -17,6 +20,9 @@ import {
 import PriceFinder from "./PriceFinder";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Segmented, Select, Steps, lawUrl, useSavedState, won } from "./CalcKit";
 
+/** 종합부동산세법 법률 제22153호(2026.12.22. 공포, 2027.1.1. 시행) 판 — 국가법령정보센터 (시행일,공포번호,공포일) 주소 */
+const LAW_22153 = "https://www.law.go.kr/법령/종합부동산세법/(20270101,22153,20261222)";
+
 type HouseState = {
   price: number | null;
   sharePct: number | null;
@@ -25,6 +31,8 @@ type HouseState = {
   propOne: boolean;
   excluded: boolean;
   special: Special;
+  /** 2027년 비교: 이 주택에 거주(없으면 첫 주택만 거주로 봄) */
+  res?: boolean;
 };
 
 const newHouse = (p: Partial<HouseState> = {}): HouseState => ({ price: null, sharePct: 100, prevPrice: null, propTax: null, propOne: false, excluded: false, special: "none", ...p });
@@ -45,6 +53,13 @@ const INITIAL = {
   sepProp: null as number | null,
   sepPrev: null as number | null,
   sepPrevTotal: null as number | null,
+  /** 2027년 개정법 비교 */
+  cmp: false,
+  growth: 0 as number | null,
+  resYears: null as number | null,
+  ratio27: 70 as number | null,
+  /** 2027년 재산세 1세대 1주택 비율 43~45% 유지로 볼지 */
+  prop27: false,
 };
 
 const STATUS: { value: Status; label: string; sub: string }[] = [
@@ -94,6 +109,23 @@ export default function ComprehensiveRealEstateTaxCalc() {
     [s.aggPrice, s.aggProp, s.aggPrev, s.aggPrevTotal, s.sepPrice, s.sepProp, s.sepPrev, s.sepPrevTotal],
   );
 
+  const resOf = (h: HouseState, k: number) => h.res ?? k === 0;
+  const mainK = status === "onePlus" ? Math.max(0, houses.findIndex((h) => h.special === "none")) : 0;
+  const hr27 = useMemo(() => {
+    if (!s.cmp) return null;
+    const g = s.growth ?? 0;
+    return calcHouseTax2027(
+      { who: s.who, status, houses: houses.map(toIn), birth: s.birth, acquired: s.acquired, prevTotal: null },
+      {
+        prices: houses.map((h) => (h.price ? Math.floor((h.price * (100 + g)) / 100) : null)),
+        resident: houses.map((h, k) => resOf(h, k)),
+        resYears: s.resYears,
+        ratio: s.ratio27 ?? 0,
+        propSpecial: s.prop27,
+      },
+    );
+  }, [s.cmp, s.growth, s.resYears, s.ratio27, s.prop27, s.who, status, houses, s.birth, s.acquired]);
+
   const shown = hr.ok ? (pick !== null && pick < hr.results.length ? pick : hr.best) : 0;
   const d: Detail | null = hr.ok ? hr.results[shown] : null;
 
@@ -109,6 +141,7 @@ export default function ComprehensiveRealEstateTaxCalc() {
   };
 
   const age = ageAt(s.birth, "2026-06-01");
+  const held27 = yearsHeld(s.acquired, "2027-06-01");
   const held = yearsHeld(s.acquired, "2026-06-01");
   const allPrev = houses.length > 0 && houses.every((h) => (h.prevPrice ?? 0) > 0);
 
@@ -197,6 +230,7 @@ export default function ComprehensiveRealEstateTaxCalc() {
               status={status}
               who={s.who}
               canDelete={!single && houses.length > 1}
+              res={s.cmp && s.who === "person" && status === "other" ? resOf(h, k) : null}
               onChange={(p) => setHouse(k, p)}
               onDelete={() => set({ houses: s.houses.filter((_, i) => i !== k) })}
             />
@@ -205,7 +239,7 @@ export default function ComprehensiveRealEstateTaxCalc() {
             <button
               type="button"
               onClick={() => set({ houses: [...s.houses, newHouse({ special: status === "onePlus" ? "temp" : "none" })] })}
-              className="flex min-h-11 w-full items-center justify-center gap-1 rounded-xl border border-dashed border-gray-300 text-sm font-medium text-gray-600 hover:border-gray-400 hover:bg-gray-50"
+              className="flex min-h-11 w-full items-center justify-center gap-1 rounded-xl border border-dashed print:hidden border-gray-300 text-sm font-medium text-gray-600 hover:border-gray-400 hover:bg-gray-50"
             >
               + 주택 추가
             </button>
@@ -241,6 +275,74 @@ export default function ComprehensiveRealEstateTaxCalc() {
           )}
         </Card>
       )}
+
+      <Card
+        title="2027년과 비교"
+        aside={
+          <button
+            type="button"
+            role="switch"
+            aria-checked={s.cmp}
+            aria-label="2027년 개정법과 비교"
+            onClick={() => set({ cmp: !s.cmp })}
+            className={`relative h-7 w-12 rounded-full transition ${s.cmp ? "bg-brand-600" : "bg-gray-300"}`}
+          >
+            <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${s.cmp ? "left-[22px]" : "left-0.5"}`} />
+          </button>
+        }
+      >
+        {!s.cmp ? (
+          <p className="text-xs leading-relaxed text-gray-400">2026.12.22. 공포된 개정법(2027년 시행)으로 내년 세금을 나란히 계산합니다.</p>
+        ) : (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="2027년 공시가격 변동" hint="모든 주택에 같은 비율">
+                <NumberInput ariaLabel="2027년 공시가격 변동률" value={s.growth} onChange={(v) => set({ growth: v })} unit="%" min={-50} max={100} step={0.1} />
+              </Field>
+              <Field label="공정시장가액비율" hint="정부 발표 70% · 시행령 미정">
+                <NumberInput ariaLabel="2027년 공정시장가액비율" value={s.ratio27} onChange={(v) => set({ ratio27: v })} unit="%" min={70} max={100} step={1} />
+              </Field>
+            </div>
+            {s.who === "person" && houses.some((h) => h.propOne) && (
+              <Field label="재산세 1주택 공정시장가액비율 (2027년)" hint={s.prop27 ? "2026년처럼 43~45%가 이어진다고 보고 계산" : "아직 안 정해져 현행 시행령 본문 60%로 계산"}>
+                <Segmented
+                  ariaLabel="2027년 재산세 1주택 공정시장가액비율"
+                  value={s.prop27 ? "keep" : "base"}
+                  onChange={(v) => set({ prop27: v === "keep" })}
+                  options={[
+                    { value: "base", label: "60% (현행 본문)" },
+                    { value: "keep", label: "43~45% 유지" },
+                  ]}
+                />
+              </Field>
+            )}
+            {s.who === "person" && status !== "other" && (
+              <div className="grid grid-cols-2 items-end gap-3">
+                <Field label={status === "couple" ? "공동명의 주택에" : "주된 주택에"}>
+                  <Segmented
+                    ariaLabel="거주 여부"
+                    value={houses[mainK] && resOf(houses[mainK], mainK) ? "y" : "n"}
+                    onChange={(v) => setHouse(mainK, { res: v === "y" })}
+                    options={[
+                      { value: "y", label: "거주" },
+                      { value: "n", label: "비거주" },
+                    ]}
+                  />
+                </Field>
+                <Field label="거주기간" hint={s.resYears !== null ? `거주 공제 ${resRateOf(s.resYears)}%${held27 !== null ? ` · 보유 ${holdRate2027Of(held27)}%` : ""}` : "5년 이상이면 20~50%"}>
+                  <NumberInput ariaLabel="거주기간" value={s.resYears} onChange={(v) => set({ resYears: v })} unit="년" min={0} max={80} step={1} />
+                </Field>
+              </div>
+            )}
+            {s.who === "person" && status === "other" && <p className="text-xs leading-relaxed text-gray-400">거주하는 주택에 &lsquo;거주&rsquo;를 켜세요. 공제 = 4억원 + 5억원 × 거주주택 가액 ÷ 주택 가액 합계.</p>}
+            <p className="text-xs leading-relaxed text-gray-400">
+              {status === "other" || s.who === "corp"
+                ? "취학·질병·근무 등 부득이한 사유로 1년 이상 살다 떠난 주택도 거주로 봅니다(개정법 제8조②, 4회 한도)."
+                : "거주기간은 보유 중 실제 산 기간 합계. 부득이한 사유로 못 산 기간은 4년까지 넣습니다(개정법 제9조⑩). 2027년만 보유기간 공제(10~25%)와 큰 쪽을 씁니다."}
+            </p>
+          </div>
+        )}
+      </Card>
     </>
   );
 
@@ -367,6 +469,7 @@ export default function ComprehensiveRealEstateTaxCalc() {
         <Card title="계산 과정">
           <Steps items={d.steps} />
         </Card>
+        {hr27 && <Compare27 d26={d} r27={hr27} />}
       </>
     )
   );
@@ -441,12 +544,20 @@ export default function ComprehensiveRealEstateTaxCalc() {
           { text: "재산세 공정시장가액비율(주택 60%, 2026년 1세대 1주택 43~45%, 토지 70%) — 지방세법 시행령 제109조①", href: lawUrl("지방세법시행령", "제109조") },
           { text: "재산세 세율·1세대 1주택 특례세율(9억원 이하) — 지방세법 제111조①, 제111조의2", href: lawUrl("지방세법", "제111조의2") },
           { text: "농어촌특별세 20% — 농어촌특별세법 제5조①8호", href: lawUrl("농어촌특별세법", "제5조") },
+          ...(s.cmp
+            ? [
+                {
+                  text: "2027년 비교: 종합부동산세법 법률 제22153호(2026.12.22. 공포, 2027.1.1. 시행) — 공제 14억·12억·9억·6억·4억+5억×거주비율, 2027년 세율표, 거주·보유 세액공제, 공제 한도 800만원. 공정시장가액비율 기본 70%는 2026.8.3. 정부 세제개편안 발표(시행령 미개정)",
+                  href: LAW_22153,
+                },
+              ]
+            : []),
           { text: "분납(250만원 초과) — 종합부동산세법 제20조, 시행령 제16조", href: lawUrl("종합부동산세법시행령", "제16조") },
           { text: "10원 미만 끝수 버림 — 국고금 관리법 제47조①", href: lawUrl("국고금관리법", "제47조") },
         ]}
         notes={[
           "결과는 참고용 예상세액입니다. 재산세 감면·조례에 따른 세율 가감·공시가격 정정 등이 있으면 실제 고지세액과 다를 수 있고, 홈택스 간이세액계산과는 끝수 처리 때문에 10원 안팎 차이가 날 수 있습니다.",
-          "2026년 귀속(과세기준일 2026.6.1.) 현행 법령 기준입니다. 2027년 이후 개정안은 확정되지 않아 넣지 않았습니다.",
+          "2026년 귀속(과세기준일 2026.6.1.) 현행 법령 기준입니다. '2027년과 비교'는 2026.12.22. 공포된 개정법(법률 제22153호)으로 계산하며, 시행령으로 정할 값(공정시장가액비율, 거주 판정, 재산세 1세대 1주택 비율)은 확정되지 않았습니다.",
           "재산세를 비워 두면 공시가격으로 자동 계산합니다. 재산세 과세표준상한(지방세법 제110조③)·조례 세율 가감이 있으면 고지서 재산세(도시지역분·지방교육세 제외)를 넣어야 정확합니다.",
           "반영하지 않은 것: 합산배제 판정(해당 주택은 빼고 입력), 공익법인 등 일반 누진세율 법인, 감면, 신탁주택, 토지 재산세 세부담 상한(지방세법 제122조, 고지서 재산세를 넣으면 반영).",
           "재산세 공제 분자는 개인은 0.4%(별지 제35호서식 작성방법), 법인은 재산세 누진세율로 계산합니다(홈택스 간이세액계산과 같은 방식). 분자의 공정시장가액비율이 주택마다 다르면 가중 평균하고, 공제가 재산세 부과액을 넘으면 부과액까지만 뺍니다(둘 다 확실하지 않음).",
@@ -492,6 +603,7 @@ function HouseRow({
   status,
   who,
   canDelete,
+  res,
   onChange,
   onDelete,
 }: {
@@ -500,6 +612,8 @@ function HouseRow({
   status: Status;
   who: Who;
   canDelete: boolean;
+  /** 2027년 비교(그 밖): 거주 여부. null이면 숨김 */
+  res: boolean | null;
   onChange: (p: Partial<HouseState>) => void;
   onDelete: () => void;
 }) {
@@ -517,12 +631,12 @@ function HouseRow({
           type="button"
           onClick={() => setFind(!find)}
           aria-expanded={find}
-          className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold ${find ? "bg-gray-900 text-white" : "bg-brand-50 text-brand-700 hover:bg-brand-100"}`}
+          className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold print:hidden ${find ? "bg-gray-900 text-white" : "bg-brand-50 text-brand-700 hover:bg-brand-100"}`}
         >
           {find ? "닫기" : "주소로 찾기"}
         </button>
         {canDelete && (
-          <button type="button" onClick={onDelete} className="rounded-lg px-2 py-1 text-xs text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label={`주택 ${k + 1} 삭제`}>
+          <button type="button" onClick={onDelete} className="rounded-lg px-2 py-1 text-xs text-gray-400 hover:bg-gray-100 hover:text-gray-700 print:hidden" aria-label={`주택 ${k + 1} 삭제`}>
             삭제
           </button>
         )}
@@ -569,7 +683,12 @@ function HouseRow({
             주택 수 제외
           </Chip>
         )}
-        <button type="button" onClick={() => setMore(!more)} className="min-h-9 rounded-full px-3 text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-expanded={more}>
+        {res !== null && (
+          <Chip on={res} onClick={() => onChange({ res: !res })}>
+            거주 (2027)
+          </Chip>
+        )}
+        <button type="button" onClick={() => setMore(!more)} className="min-h-9 rounded-full px-3 text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-800 print:hidden" aria-expanded={more}>
           {more ? "접기 ⌃" : "작년 공시가격·재산세 ⌄"}
         </button>
       </div>
@@ -619,7 +738,7 @@ function LandCard({
           type="button"
           onClick={() => setFind(!find)}
           aria-expanded={find}
-          className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold ${find ? "bg-gray-900 text-white" : "bg-brand-50 text-brand-700 hover:bg-brand-100"}`}
+          className={`min-h-8 rounded-lg px-2.5 text-xs font-semibold print:hidden ${find ? "bg-gray-900 text-white" : "bg-brand-50 text-brand-700 hover:bg-brand-100"}`}
         >
           {find ? "닫기" : "필지 주소로 더하기"}
         </button>
@@ -630,7 +749,7 @@ function LandCard({
               setLots([]);
               onChange({ ...v, price: null, prev: null });
             }}
-            className="min-h-8 rounded-lg px-2 text-xs text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+            className="min-h-8 rounded-lg px-2 text-xs text-gray-400 hover:bg-gray-100 hover:text-gray-700 print:hidden"
           >
             더한 필지 {lots.length}개 비우기
           </button>
@@ -659,7 +778,7 @@ function LandCard({
           ))}
         </ul>
       )}
-      <button type="button" onClick={() => setMore(!more)} className="mt-2 min-h-9 rounded-full px-3 text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-800" aria-expanded={more}>
+      <button type="button" onClick={() => setMore(!more)} className="mt-2 min-h-9 rounded-full px-3 text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-800 print:hidden" aria-expanded={more}>
         {more ? "접기 ⌃" : "재산세·세부담 상한 ⌄"}
       </button>
       {more && (
@@ -675,6 +794,95 @@ function LandCard({
               <MoneyInput ariaLabel={`${title} 직전 연도 총세액`} value={prevTotal} onChange={(x) => onChange({ ...v, prevTotal: x })} placeholder="선택" />
             </Field>
           )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** 2026년(현행) vs 2027년(법률 제22153호) 나란히 보기 */
+function Compare27({ d26, r27 }: { d26: Detail; r27: ReturnType<typeof calcHouseTax2027> }) {
+  const [open, setOpen] = useState(false);
+  if (!r27.ok)
+    return (
+      <Card title="2026년 vs 2027년">
+        <p className="py-4 text-center text-sm text-gray-400">{r27.message}</p>
+      </Card>
+    );
+  const d = r27.results[r27.best];
+  const diff = d.total - d26.total;
+  const rows: [string, number, number][] = [
+    ["공시가격 합계(지분 반영)", d26.sum, d.sum],
+    ["공제", -d26.deduct, -d.deduct],
+    ["과세표준", d26.base, d.base],
+    ["산출세액", d26.gross, d.gross],
+    ["재산세 공제", -d26.propCredit, -d.propCredit],
+    ["1세대 1주택자 세액공제", -d26.credit, -d.credit],
+    ["세부담 상한 초과분", -d26.capExcess, -d.capExcess],
+    ["종합부동산세", d26.crt, d.crt],
+    ["농어촌특별세", d26.farm, d.farm],
+  ];
+  const fmt = (v: number) => (v < 0 ? `−${won(-v)}` : won(v));
+  return (
+    <Card title="2026년 vs 2027년" aside={<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">2027년 시행 · 공포됨</span>}>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-xl border border-gray-200 px-3 py-2.5">
+          <span className="block text-[12.5px] text-gray-500">2026년 (현행)</span>
+          <span className="mt-0.5 block text-xl font-bold tabular-nums text-gray-900">{won(d26.total)}원</span>
+        </div>
+        <div className="rounded-xl border border-brand-500 bg-brand-50 px-3 py-2.5 ring-1 ring-brand-500">
+          <span className="block text-[12.5px] text-gray-600">2027년 (개정법)</span>
+          <span className="mt-0.5 block text-xl font-bold tabular-nums text-gray-900">{won(d.total)}원</span>
+        </div>
+      </div>
+      <p className="mt-2 text-[13px] text-gray-700">
+        {diff === 0 ? "두 해 세액이 같습니다." : <>2027년이 <b className="tabular-nums">{won(Math.abs(diff))}원</b> {diff > 0 ? "많습니다" : "적습니다"}.</>}
+        {r27.results.length > 1 && <span className="text-gray-500"> (2027년은 {r27.best === 1 ? "공동명의 특례" : "부부 각자 과세"} 기준)</span>}
+      </p>
+      <div className="mt-3 -mx-1 overflow-x-auto">
+        <table className="w-full text-[13px] tabular-nums">
+          <thead>
+            <tr className="border-b border-gray-200 text-xs text-gray-500">
+              <th className="px-1 py-1.5 text-left font-medium">항목</th>
+              <th className="px-1 py-1.5 text-right font-medium">2026년</th>
+              <th className="px-1 py-1.5 text-right font-medium">2027년</th>
+            </tr>
+          </thead>
+          <tbody className="text-gray-800">
+            {rows.map(([l, a, b]) =>
+              a === 0 && b === 0 ? null : (
+                <tr key={l} className={`border-b border-gray-100 ${l === "종합부동산세" || l === "과세표준" ? "font-semibold" : ""}`}>
+                  <td className="px-1 py-2 text-left">{l}</td>
+                  <td className="px-1 py-2 text-right">{fmt(a)}</td>
+                  <td className="px-1 py-2 text-right">{fmt(b)}</td>
+                </tr>
+              ),
+            )}
+            <tr className="border-t-2 border-gray-900 font-bold">
+              <td className="px-1 py-2 text-left">합계</td>
+              <td className="px-1 py-2 text-right">{won(d26.total)}</td>
+              <td className="px-1 py-2 text-right">{won(d.total)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-gray-400">
+        참고: 재산세(자동 계산) 2026년 {won(d26.propTotal)}원 → 2027년 {won(d.propTotal)}원. 2027년 재산세 1세대 1주택 공정시장가액비율은 매년 시행령으로 정하며(2023~2026년 43~45%) 2027년분은 아직 정해지지 않았습니다.
+      </p>
+      <div className="mt-3 space-y-2">
+        <Notice tone="warn">개정법은 2026.12.22. 공포됐습니다(법률 제22153호, 2027.1.1. 시행). 공정시장가액비율·거주 판정 기준 등은 아직 시행령이 개정되지 않아 결과가 바뀔 수 있습니다.</Notice>
+        {d.warnings.map((w, i) => (
+          <Notice key={i} tone="warn">
+            {w}
+          </Notice>
+        ))}
+      </div>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="mt-3 min-h-9 rounded-full px-3 text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-800">
+        {open ? "2027년 계산 과정 접기 ⌃" : "2027년 계산 과정 ⌄"}
+      </button>
+      {open && (
+        <div className="mt-2">
+          <Steps items={d.steps} />
         </div>
       )}
     </Card>

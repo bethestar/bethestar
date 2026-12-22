@@ -10,6 +10,7 @@ import RetireSettleCalc from "@/components/calc/RetireSettleCalc";
 import NetPayCalc from "@/components/calc/NetPayCalc";
 import BookkeepingDutyCalc from "@/components/calc/BookkeepingDutyCalc";
 import SimpleVatCalc from "@/components/calc/SimpleVatCalc";
+import WinWinRentalCalc from "@/components/calc/WinWinRentalCalc";
 import ComprehensiveRealEstateTaxCalc from "@/components/calc/ComprehensiveRealEstateTaxCalc";
 import CapitalGainsCalc from "@/components/calc/CapitalGainsCalc";
 
@@ -21,6 +22,7 @@ const READY: Record<string, () => React.ReactElement> = {
   "net-pay": NetPayCalc,
   "bookkeeping-duty": BookkeepingDutyCalc,
   "simple-vat": SimpleVatCalc,
+  "win-win-rental": WinWinRentalCalc,
   "comprehensive-real-estate-tax-calc": ComprehensiveRealEstateTaxCalc,
   "capital-gains-calc": CapitalGainsCalc,
 };
