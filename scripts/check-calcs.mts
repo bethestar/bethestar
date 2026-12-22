@@ -1,6 +1,8 @@
 // 계산기 점검: node --experimental-strip-types --no-warnings scripts/check-calcs.mts
 // 손으로 푼 값(주석의 산식)과 계산 결과를 맞춰 본다.
 import assert from "node:assert/strict";
+import { judgeRental, type RentalInput } from "../src/lib/calc/longTermRental.ts";
+import { prevHomeIncome } from "../src/lib/calc/prevResidenceHome.ts";
 import { calcCar, type CarInput } from "../src/lib/calc/carExpense.ts";
 import { calcSettle, defaultWorkMonths } from "../src/lib/calc/retireSettle.ts";
 import { calcAcq, houseRateBp, type AcqInput } from "../src/lib/calc/acquisitionTax.ts";
@@ -356,4 +358,95 @@ const eq = (a: unknown, b: unknown) => {
   }
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 상생임대주택 ${ww}건`);
+// 장기임대주택: 국세청·기재부 회신과 판결의 날짜 사례(정답은 회신·판결 결론) + 경계 날짜
+let rental = 0;
+{
+  const eqr = (a: unknown, b: unknown, m: string) => {
+    assert.deepEqual(a, b, m);
+    rental++;
+  };
+  const base: RentalInput = {
+    supply: "buy", apt: false, capital: true, kind: "short4", applied: "2018-03-20", bizReg: "2018-03-20", leaseStart: "", converted: "",
+    price: 500_000_000, twoUnits: true, areaOk: true, overRaised: false, acquired: "2017-01-10", hadHome: "yes", adjusted: "yes",
+    state: "auto", cancelled: "2022-03-20", sold: "", homeAcquired: "2016-05-02", homeLived: "yes", homeSold: "", firstCancelled: "",
+  };
+  const j = (p: Partial<RentalInput>) => judgeRental({ ...base, ...p });
+  const sur = (p: Partial<RentalInput>) => j(p).surcharge;
+  const home = (p: Partial<RentalInput>) => j(p).home;
+  const bad = (b: { reqs: { key: string; status: string }[] }) => b.reqs.filter((r) => r.status !== "ok").map((r) => `${r.key}:${r.status}`);
+
+  // ── 회신·판결
+  // 사전-2026-법규재산-1067: 2018.6.27. 단기 → 2018.9.18. 장기 변경, 2026.7.1. 말소, 2026.7.8. 양도 → 변경일부터 8년이라 못 채움
+  const m1067 = { applied: "2018-06-27", bizReg: "2018-06-27", converted: "2018-09-18", state: "ended", cancelled: "2026-07-01", acquired: "2015-11-20" } as const;
+  eqr([sur({ ...m1067, sold: "2026-07-08" }).verdict, sur(m1067).from], ["fail", "2026-09-18"], "1067");
+  // 사전-2026-법규재산-0026: 2020.1.10. 단기, 2022.8.5. 자진 말소, 2025.12.30. 거주주택 양도 → 특례 가능
+  eqr(home({ applied: "2020-01-10", bizReg: "2020-01-10", state: "self", cancelled: "2022-08-05", homeAcquired: "2016-09-19", homeSold: "2025-12-30" }).verdict, "ok", "0026");
+  // 사전-2026-법규재산-1374: 2018.3.28. 단기 아파트, 2022.3.28. 자동 말소, 2019.12. 취득 주택을 2026.7. 양도 → 특례 가능
+  eqr(home({ apt: true, applied: "2018-03-28", bizReg: "2018-03-28", cancelled: "2022-03-28", homeAcquired: "2019-12-15", homeSold: "2026-07-15" }).verdict, "ok", "1374");
+  // 서면-2023-법규재산-2340: 먼저 말소(2023.6.)한 집부터 5년. 2027.7. 양도는 되고 2030.10. 양도는 안 됨
+  const m2340 = { apt: true, kind: "long", applied: "2018-02-10", bizReg: "2018-02-10", cancelled: "2026-02-10", firstCancelled: "2023-06-15", homeAcquired: "2021-07-10" } as const;
+  eqr([home({ ...m2340, homeSold: "2027-07-10" }).verdict, home({ ...m2340, homeSold: "2027-07-10" }).until], ["ok", "2028-06-15"], "2340");
+  eqr(home({ ...m2340, homeSold: "2030-10-10" }).verdict, "fail", "2340-2");
+  // 서면-2024-법규재산-2300: 2006년 등록, 의무기간은 이미 끝남 → 2020.8.18. 말소로 보아 5년
+  eqr(home({ applied: "2006-10-10", bizReg: "2006-10-10", cancelled: "2020-08-18" }).until, "2025-08-18", "2300");
+  eqr(bad(home({ applied: "2006-10-10", bizReg: "2006-10-10", state: "self", cancelled: "2020-05-10" })), ["cancel:check"], "2300-2");
+  // 서면-2022-법규재산-1999: 2022.3.31. 자동 말소, 5년 뒤 거주주택 양도 → 특례 안 됨
+  eqr(home({ applied: "2018-03-31", bizReg: "2018-03-31", cancelled: "2022-03-31", homeSold: "2028-05-01" }).verdict, "fail", "1999");
+  // 기재부 재산세제과-1308: 자동 말소 뒤에 산 집은 특례 안 됨
+  eqr(bad(home({ applied: "2006-10-10", bizReg: "2006-10-10", cancelled: "2020-08-18", homeAcquired: "2020-12-10", homeSold: "2025-03-10" })), ["homeAcq:fail"], "1308");
+  // 수원지법 2024구단10045: 2019.7.19. 임대 개시, 2021.6.23. 자진 말소 → 절반(2년) 전이라 인정 안 됨
+  const court = { applied: "2019-01-10", bizReg: "2019-01-10", leaseStart: "2019-07-19", state: "self", cancelled: "2021-06-23" } as const;
+  eqr(bad(home(court)), ["cancel:fail"], "10045");
+  // 사전-2022-법규재산-0455: 단기는 2018.3.31.까지 사업자등록도 마쳐야 중과 배제
+  eqr(bad(sur({ bizReg: "2018-04-01", state: "active", cancelled: "" })), ["reg:fail"], "0455");
+  // 서면-2021-법규재산-7873: 2018.2.21. 등록, 2018.7.12. 임대 개시도 가목
+  eqr([sur({ applied: "2018-02-21", bizReg: "2018-02-21", leaseStart: "2018-07-12", state: "self", cancelled: "2021-10-01" }).verdict, sur({ applied: "2018-02-21", bizReg: "2018-02-21", leaseStart: "2018-07-12", state: "self", cancelled: "2021-10-01" }).until], ["ok", "2022-10-01"], "7873");
+
+  // ── 경계 날짜
+  eqr([sur({ applied: "2018-03-31", bizReg: "2018-03-31", cancelled: "2022-03-31" }).verdict, sur({ applied: "2018-04-01", bizReg: "2018-04-01", cancelled: "2022-04-01" }).verdict], ["ok", "fail"], "가목 기한");
+  eqr([home({ applied: "2020-07-10", bizReg: "2020-07-20", cancelled: "2024-07-10" }).verdict, home({ applied: "2020-07-11", bizReg: "2020-07-20", cancelled: "2024-07-11" }).verdict], ["ok", "fail"], "거주주택 등록 신청 기한");
+  // 자진 말소: 절반 되는 날, 말소 뒤 1년
+  const self = { state: "self", cancelled: "2020-08-20" } as const;
+  eqr([sur({ ...self, applied: "2018-03-20", bizReg: "2018-03-20" }).verdict, sur({ ...self, leaseStart: "2018-08-20" }).verdict, sur({ ...self, leaseStart: "2018-08-21" }).verdict], ["ok", "ok", "fail"], "절반");
+  const s25 = { apt: true, kind: "long", applied: "2018-03-20", bizReg: "2018-09-20", state: "self", cancelled: "2025-03-05", acquired: "2018-01-10" } as const;
+  eqr([sur({ ...s25, sold: "2026-03-05" }).verdict, sur({ ...s25, sold: "2026-03-06" }).verdict], ["ok", "fail"], "말소 뒤 1년");
+  // 사목(1년)은 2020.8.18. 이후 의무기간 안의 자진 말소만. 그 전에 말소한 아파트는 제11항 기한
+  const early = { apt: true, applied: "2015-12-30", bizReg: "2015-12-30", converted: "2016-03-02", state: "self", acquired: "2014-01-10" } as const;
+  eqr([sur({ ...early, applied: "2006-10-10", bizReg: "2006-10-10", converted: "", cancelled: "2020-05-10" }).until, sur({ ...early, cancelled: "2021-01-10" }).until], ["2027-12-31", "2022-01-10"], "사목 범위");
+  // 거주주택: 말소 뒤 5년
+  eqr([home({ homeSold: "2027-03-20" }).verdict, home({ homeSold: "2027-03-21" }).verdict], ["ok", "fail"], "말소 뒤 5년");
+  // 아파트 양도 기한: 2027.12.31. / 의무기간이 2027년 뒤에 끝나면 말소일부터 1년
+  const apt8 = { apt: true, kind: "long", applied: "2018-03-20", bizReg: "2018-03-20", cancelled: "2026-03-20" } as const;
+  eqr([sur(apt8).until, sur({ ...apt8, sold: "2027-12-31" }).verdict, sur({ ...apt8, sold: "2028-01-01" }).verdict], ["2027-12-31", "ok", "fail"], "아파트 기한");
+  const late = { apt: true, kind: "long", bizReg: "2020-07-10", applied: "2020-07-10", state: "active", cancelled: "", hadHome: "no" } as const;
+  eqr([sur(late).from, sur(late).until], ["2028-07-10", "2029-07-10"], "아파트 늦은 말소");
+  eqr([sur({ ...late, applied: "2020-07-11", bizReg: "2020-07-11" }).verdict, sur({ ...late, apt: false, applied: "2020-07-11", bizReg: "2020-07-11" }).until], ["fail", null], "아파트 등록 신청");
+  eqr(sur({ ...apt8, apt: false, state: "active", cancelled: "" }).until, null, "아파트가 아니면 기한 없음");
+  // 8년·10년
+  const long = { kind: "long", state: "active", cancelled: "", hadHome: "no" } as const;
+  eqr([sur({ ...long, applied: "2020-08-17", bizReg: "2020-08-17" }).from, sur({ ...long, applied: "2020-08-18", bizReg: "2020-08-18" }).from], ["2028-08-17", "2030-08-18"], "8년·10년");
+  // 조정대상지역 신규 취득: 2018.9.13.까지면 괜찮고, 거주주택 특례에는 마목 1)이 걸리지 않음
+  const adj = { ...long, applied: "2019-01-10", bizReg: "2019-01-10", hadHome: "yes" } as const;
+  eqr([sur({ ...adj, acquired: "2018-09-13" }).verdict, sur({ ...adj, acquired: "2018-09-14" }).verdict, home({ ...adj, acquired: "2018-09-14" }).verdict, sur({ ...adj, acquired: "2018-09-14", adjusted: "" }).verdict], ["ok", "fail", "ok", "wait"], "조정 신규 취득");
+  // 기준시가: 6억·3억, 건설 장기 6억 → 2025.2.28. 등록분부터 9억, 6년 단기 4억·2억
+  eqr([sur({ price: 600_000_000 }).verdict, sur({ price: 600_000_001 }).verdict, sur({ capital: false, price: 300_000_001 }).verdict], ["ok", "fail", "fail"], "기준시가");
+  const build = { ...long, supply: "build", price: 900_000_000 } as const;
+  eqr([sur({ ...build, applied: "2025-02-27", bizReg: "2025-02-27" }).verdict, sur({ ...build, applied: "2025-02-28", bizReg: "2025-02-28" }).verdict, sur({ ...build, applied: "2025-02-28", bizReg: "2025-02-28", twoUnits: false }).verdict], ["fail", "ok", "fail"], "건설 9억");
+  const six = { kind: "short6", state: "active", cancelled: "", applied: "2025-06-04", bizReg: "2025-06-04", acquired: "2025-05-01", hadHome: "yes", adjusted: "no", price: 400_000_000 } as const;
+  eqr([sur(six).verdict, sur(six).from, sur({ ...six, price: 400_000_001 }).verdict, sur({ ...six, apt: true }).verdict, sur({ ...six, adjusted: "yes" }).verdict], ["ok", "2031-06-04", "fail", "fail", "fail"], "6년 단기");
+  // 입력이 어긋날 때
+  eqr([j({ applied: "2020-08-18", bizReg: "2020-08-18", cancelled: "" }).errors.length, j({ ...six, applied: "2025-06-03" }).errors.length, j({ state: "active", cancelled: "", sold: "2026-01-01" }).errors.length], [1, 1, 1], "입력 오류");
+  eqr([sur({ sold: "2025-02-27" }).verdict, home({ homeSold: "2025-02-27" }).verdict], ["old", "old"], "옛 양도");
+  eqr([sur({ applied: "", bizReg: "", cancelled: "" }).verdict, home({ overRaised: true }).verdict, home({ homeLived: "no" }).verdict], ["wait", "fail", "fail"], "빈칸·5%·거주");
+
+  // ── 직전거주주택보유주택 (제161조)
+  const pv = { sold: "2026-07-01", price: 1_000_000_000, gain: 400_000_000, table1: 20, table2: 40, stdAcquired: 200_000_000, stdPrevSold: 300_000_000, stdSold: 600_000_000 };
+  eqr(prevHomeIncome(pv), { before: 80_000_000, after: 0, total: 80_000_000, high: false }, "3.2억 × 1/4");
+  // 15억: 이전분 3.2억 × 1/4 + 이후분 2.4억 × 3/4 × 3/15
+  eqr(prevHomeIncome({ ...pv, price: 1_500_000_000 }), { before: 80_000_000, after: 36_000_000, total: 116_000_000, high: true }, "고가주택");
+  eqr([prevHomeIncome({ ...pv, price: 1_200_000_000 })!.high, prevHomeIncome({ ...pv, price: 1_200_000_000, sold: "2021-12-07" })!.high], [false, true], "12억·9억");
+  // 사전-2021-법규재산-0585: 분자가 음수면 과세할 금액 없음 / 제3항: 전체를 넘지 않음
+  eqr([prevHomeIncome({ ...pv, stdPrevSold: 150_000_000 })!.total, prevHomeIncome({ ...pv, stdPrevSold: 700_000_000 })!.total, prevHomeIncome({ ...pv, stdSold: 200_000_000 })], [0, 320_000_000, null], "음수·초과");
+}
+
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건`);

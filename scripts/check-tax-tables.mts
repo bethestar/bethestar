@@ -12,6 +12,7 @@ import {
 import { LONG_TERM_DEDUCTION, ltdRateOn } from "../src/data/tax-tables/longTermDeduction.ts";
 import { DESIGNATED_AREA_NOTICES, replayDesignatedAreas, isDesignatedOn } from "../src/data/tax-tables/designatedAreas.ts";
 
+import { HOME_RULE_PERIODS, PREV_HOME_HIGH_PRICE, RENTAL_CLAUSES, homeRuleOn } from "../src/data/tax-tables/rentalHousingRules.ts";
 import { SURCHARGE_RULES, surchargeExcludedOn, surchargeRuleOn } from "../src/data/tax-tables/transferSurcharge.ts";
 
 // 공휴일: 날짜 형식·중복·오름차순
@@ -205,5 +206,20 @@ assert.equal(surchargeExcludedOn("2026-05-10", "twoHouses", 10), false);
 assert.equal(surchargeExcludedOn("2024-01-01", "twoHouses", 1), false);
 assert.equal(surchargeExcludedOn("2024-01-01", "nonBusinessLand", 10), false);
 assert.equal(LATE_PAYMENT_MONTHLY_RATE.num / LATE_PAYMENT_MONTHLY_RATE.den, 0.0067);
+
+// 장기임대주택 규칙 표: 기간이 끊기거나 겹치지 않는지, 목마다 마지막 줄이 열려 있는지
+for (const table of [HOME_RULE_PERIODS, PREV_HOME_HIGH_PRICE]) {
+  table.forEach((p, i) => {
+    const next = table[i + 1];
+    if (!next) return assert.equal(p.to, null);
+    assert.equal(new Date(Date.parse(`${p.to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10), next.from);
+  });
+}
+assert.deepEqual(RENTAL_CLAUSES.map((c) => c.clause).join(""), "가다마바아자");
+for (const c of RENTAL_CLAUSES) {
+  assert.equal(c.years.at(-1)!.appliedBefore, null, c.clause);
+  assert.equal(c.price.at(-1)!.registeredBefore, null, c.clause);
+}
+assert.deepEqual([homeRuleOn("2019-02-11")!.once, homeRuleOn("2019-02-12")!.once, homeRuleOn("2025-02-27")!.once, homeRuleOn("2025-02-28")!.once], [false, true, true, false]);
 
 console.log("기준표 점검 통과");

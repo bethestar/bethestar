@@ -247,6 +247,7 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "bookkeeping-duty", label: "장부 의무 판정", description: "간편장부대상자·복식부기의무자 판정(겸영 환산)", ready: true },
   { id: "simple-vat", label: "간이과세 판정", description: "간이과세 가능 여부·배제 사유·적용 기간", ready: true },
   { id: "win-win-rental", label: "상생임대주택 판정", description: "거주요건 면제 여부·5% 증가율·양도 기한", ready: true },
+  { id: "long-term-rental", label: "장기임대주택 판정", description: "다주택 중과 배제·거주주택 비과세와 양도 기한", ready: true },
   { id: "income-tax-calc", label: "종합소득세 계산기", description: "종합소득세 산출세액 계산" },
   { id: "corporate-tax-calc", label: "법인세 계산기", description: "법인세 산출세액 계산" },
   { id: "vat-calc", label: "부가가치세 계산기", description: "부가가치세 납부세액 계산" },
