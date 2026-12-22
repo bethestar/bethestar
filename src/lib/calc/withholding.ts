@@ -1,8 +1,8 @@
 /**
  * 원천징수 세액·간이지급명세서 기한 — 2027년 지급분부터 바뀌는 것까지.
  *
- * 근거(2026-12-18 국가법령정보센터 현행본, korean-law 도구로 확인)
- * - 원천징수세율: 원천징수대상 사업소득 100분의 3(소득세법 제129조①3호), 그 밖의 기타소득 100분의 20(같은 항 6호 라목).
+ * 근거(2026-12-18 국가법령정보센터 현행본, korean-law 도구로 확인. 소득세법 제129조·제81조의11·제164조의3은 2026-12-22 공포본도 확인)
+ * - 원천징수세율: 원천징수대상 사업소득 2026.12.31.까지 지급분 100분의 3(소득세법 제129조①3호), 그 밖의 기타소득 100분의 20(같은 항 6호 라목).
  * - 인적용역 기타소득(제21조①19호) 필요경비: 받은 금액의 100분의 60(시행령 제87조 1호의2). 실제 경비가 더 크면 그 금액.
  * - 기타소득 과세최저한: 기타소득금액이 건별 5만원 이하이면 과세하지 않음(제84조 3호).
  * - 소액 부징수: 원천징수세액이 1천원 미만이면 징수하지 않음. 단, 이자소득과 대통령령으로 정하는 사업소득은 제외(제86조 1호).
@@ -15,19 +15,16 @@
  *   2027.1.1~2027.12.31(반기납부자는 2028.12.31) 지급 상용 근로소득은 반기 마지막 달의 다음 달 말일까지 내면 가산세 없음(같은 조 ③1호).
  * - 기한이 토·일요일·공휴일이면 다음 날(국세기본법 제5조①) — holidays.ts shiftDeadline.
  *
- * 국회 통과·공포 전:
- * - 소득세법 일부개정법률안(대안, 재정경제기획위원장 제2223414호, 2026.12.2. 원안가결) 의안원문으로 확인(2026.12.19.):
- *   안 제129조①3호 원천징수대상 사업소득 100분의 2. 다만 가. 대통령령으로 정하는 의료보건 용역 100분의 3,
+ * 2027.1.1. 시행 — 소득세법 법률 제22151호(2026.12.22. 공포) 공포본 원문과 대조(2026.12.22.):
+ * - 제129조①3호 원천징수대상 사업소득 100분의 2. 다만 가. 대통령령으로 정하는 의료보건 용역 100분의 3,
  *   나. 보험모집인·방문판매원(후원방문판매 포함)·계약배달 음료품 판매원 100분의 3, 다. 외국인 직업운동가 100분의 20.
  *   부칙 제1조 2027.1.1. 시행, 제16조 시행 이후 원천징수의무자가 소득을 지급하는 경우부터 적용.
  * - 확실하지 않음: 3%가 남는 "의료보건 용역"의 범위는 대통령령으로 정한다(시행령 미개정).
- * - 같은 대안에 간이지급명세서(제164조의3) 개정은 없고, 반기 제출 유지안(제2222064호)은 조세소위 계류 → 현행대로 매월 제출.
- *   공포되면 RATE_2PCT_PROMULGATED를 true로 바꾸고 근거를 공포 법률번호로 고친다.
+ * - 이 개정에 간이지급명세서(제164조의3) 개정은 없다. 반기 제출 유지안(제2222064호)은 2026.12.19. 확인 때 조세소위 계류 → 매월 제출.
  */
 
 import { shiftDeadline } from "../../data/tax-tables/holidays.ts";
 
-export const RATE_2PCT_PROMULGATED = false;
 export const RATE_2PCT_FROM = "2027-01-01";
 
 export type Kind = "biz" | "biz-yearend" | "biz-medical" | "other" | "wage";
@@ -42,8 +39,8 @@ export const KIND_LABEL: Record<Kind, string> = {
 
 export const KIND_HINT: Record<Kind, string> = {
   biz: "프리랜서·강사·배달 라이더 등 고용관계 없이 계속·반복해서 하는 용역",
-  "biz-yearend": "보험모집인·방문판매원(후원방문판매 포함)·계약배달 음료품 판매원 — 2027년 이후에도 3% (개정안 제129조①3호나목)",
-  "biz-medical": "의사·치과의사·수의사 등 의료보건 용역 — 2027년 이후에도 3%. 범위는 시행령으로 정할 예정 (개정안 제129조①3호가목)",
+  "biz-yearend": "보험모집인·방문판매원(후원방문판매 포함)·계약배달 음료품 판매원 — 2027년 이후에도 3% (소득세법 제129조①3호나목)",
+  "biz-medical": "의사·치과의사·수의사 등 의료보건 용역 — 2027년 이후에도 3%. 범위는 시행령으로 정할 예정 (소득세법 제129조①3호가목)",
   other: "강의료·심사료 등 일시적으로 받은 인적용역 대가 (필요경비 60%)",
   wage: "일용직이 아닌 직원 급여 — 세액은 간이세액표로 계산",
 };
@@ -75,13 +72,11 @@ export interface WhResult {
   ok: boolean;
   /** 적용 세율(퍼밀이 아니라 %) — 근로소득은 null */
   ratePct: number | null;
-  /** 2% 적용이 공포 전 통과안에 근거하는지 */
-  pending: boolean;
   incomeAmount: number;
   incomeTax: number;
   localTax: number;
   net: number;
-  /** 2% 적용분일 때 현행 3%로 계산한 세액 합계(비교용) */
+  /** 2% 적용분일 때 2026년까지의 3%로 계산한 세액 합계(비교용) */
   oldTotal: number | null;
   minorExempt: boolean;
   belowThreshold: boolean;
@@ -115,7 +110,7 @@ export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.is
 export function calcWithholding(i: WhInput): WhResult {
   const steps: string[] = [];
   const empty: WhResult = {
-    ok: false, ratePct: null, pending: false, incomeAmount: 0, incomeTax: 0, localTax: 0, net: 0, oldTotal: null,
+    ok: false, ratePct: null, incomeAmount: 0, incomeTax: 0, localTax: 0, net: 0, oldTotal: null,
     minorExempt: false, belowThreshold: false, pay: null, slip: null, slipBasis: "", slipHalfWage: false, penalty: null, steps,
   };
   if (!isDate(i.payDate)) return empty;
@@ -125,14 +120,12 @@ export function calcWithholding(i: WhInput): WhResult {
 
   // ── 세액
   let ratePct: number | null = null;
-  let pending = false;
   let incomeAmount = amount;
   let incomeTax = 0;
   let oldTotal: number | null = null;
   let belowThreshold = false;
   if (i.kind === "biz" || i.kind === "biz-yearend" || i.kind === "biz-medical") {
     ratePct = i.kind === "biz" && after ? 2 : 3;
-    pending = i.kind === "biz" && after && !RATE_2PCT_PROMULGATED;
     incomeTax = floor10((amount * ratePct) / 100);
     steps.push(`소득세 ${won(amount)}원 × ${ratePct}% = ${won((amount * ratePct) / 100)}원 → 10원 미만 버림 ${won(incomeTax)}원`);
     if (ratePct === 2) {
@@ -207,5 +200,5 @@ export function calcWithholding(i: WhInput): WhResult {
     steps.push(`가산세: ${penalty.note}`);
   }
 
-  return { ok: true, ratePct, pending, incomeAmount, incomeTax, localTax, net, oldTotal, minorExempt, belowThreshold, pay, slip, slipBasis, slipHalfWage, penalty, steps };
+  return { ok: true, ratePct, incomeAmount, incomeTax, localTax, net, oldTotal, minorExempt, belowThreshold, pay, slip, slipBasis, slipHalfWage, penalty, steps };
 }

@@ -272,12 +272,11 @@ assert.equal(yearsHeld("2021-06-02", "2026-06-01"), 4);
 import { calcWithholding, type WhInput } from "../src/lib/calc/withholding.ts";
 {
   const w = (p: Partial<WhInput>) => calcWithholding({ kind: "biz", payDate: "2027-01-25", amount: 1_000_000, half: false, actualCost: 0, filedDate: "", ...p });
-  // 1) 사업소득 2027.1.25 지급 100만원: 2%(통과안) 20,000 + 지방 2,000 = 22,000, 실지급 978,000, 3%였다면 33,000
+  // 1) 사업소득 2027.1.25 지급 100만원: 2%(법률 제22151호 제129조①3호) 20,000 + 지방 2,000 = 22,000, 실지급 978,000, 3%였다면 33,000
   //    간이지급명세서 2027.2.28(일) → 3.1 삼일절 → 3.2
   {
     const r = w({});
     assert.equal(r.ratePct, 2);
-    assert.equal(r.pending, true);
     assert.equal(r.incomeTax, 20_000);
     assert.equal(r.localTax, 2_000);
     assert.equal(r.net, 978_000);
@@ -295,10 +294,9 @@ import { calcWithholding, type WhInput } from "../src/lib/calc/withholding.ts";
     assert.equal(r.net, 1_193_837);
     assert.equal(r.oldTotal, null);
   }
-  // 3) 보험모집·방문판매·음료배달, 의료보건 용역은 2027년에도 3%(개정안 제129조①3호 가목·나목)
+  // 3) 보험모집·방문판매·음료배달, 의료보건 용역은 2027년에도 3%(소득세법 제129조①3호 가목·나목)
   assert.equal(w({ kind: "biz-yearend" }).incomeTax, 30_000);
   assert.equal(w({ kind: "biz-medical" }).incomeTax, 30_000);
-  assert.equal(w({ kind: "biz-medical" }).pending, false);
   // 4) 인적용역 기타소득 50만원: 필요경비 30만, 소득금액 20만 × 20% = 40,000, 지방 4,000
   {
     const r = w({ kind: "other", payDate: "2027-03-15", amount: 500_000 });

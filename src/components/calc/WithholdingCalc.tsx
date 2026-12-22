@@ -5,6 +5,9 @@ import { useMemo } from "react";
 import { KIND_HINT, KIND_LABEL, RATE_2PCT_FROM, calcWithholding, type Deadline, type Kind } from "@/lib/calc/withholding";
 import { Basis, CalcPage, Card, DateInput, Field, MoneyInput, Notice, ResultTools, Select, Steps, lawUrl, useSavedState, won } from "./CalcKit";
 
+/** 소득세법 법률 제22151호(2026.12.22. 공포, 2027.1.1. 시행) 판 — 국가법령정보센터 (시행일,공포번호,공포일) 주소 */
+const LAW_22151 = "https://www.law.go.kr/법령/소득세법/(20270101,22151,20261222)";
+
 const INITIAL = {
   kind: "biz" as Kind,
   payDate: "2027-01-25",
@@ -129,16 +132,11 @@ export default function WithholdingCalc() {
             </p>
             {r.oldTotal !== null && (
               <p className="mt-2 text-[13px] text-teal-700">
-                현행 3%였다면 {won(r.oldTotal)}원 → {won(r.oldTotal - total)}원 덜 떼요
+                2026년까지의 3%였다면 {won(r.oldTotal)}원 → {won(r.oldTotal - total)}원 덜 떼요
               </p>
             )}
             <div className="mt-3 space-y-2">
-              {r.pending && (
-                <Notice tone="warn">
-                  2%는 2026년 12월 2일 국회를 통과한 개정안 기준이에요. 아직 공포 전이라 국가법령정보센터 현행 조문은 3%예요. 공포되면 이 안내를 지웁니다.
-                </Notice>
-              )}
-              {s.kind === "biz" && s.payDate < RATE_2PCT_FROM && <Notice>{RATE_2PCT_FROM.slice(0, 4)}년 1월 1일 이후에 지급하면 2%(통과안)가 적용돼요. 지급일 기준이라 12월에 일한 대가도 1월에 주면 2%예요.</Notice>}
+              {s.kind === "biz" && s.payDate < RATE_2PCT_FROM && <Notice>{RATE_2PCT_FROM.slice(0, 4)}년 1월 1일 이후에 지급하면 2%가 적용돼요. 지급일 기준이라 12월에 일한 대가도 1월에 주면 2%예요.</Notice>}
               {r.belowThreshold && <Notice>기타소득금액이 5만원 이하라 원천징수할 세금이 없어요(소득세법 제84조 3호). 간이지급명세서는 따로 확인하세요.</Notice>}
               {r.minorExempt && <Notice>소득세가 1천원 미만이면 징수하지 않을 수 있어요(제86조 1호). 다만 대통령령으로 정하는 사업소득은 빠지니 해당 여부를 확인하세요.</Notice>}
             </div>
@@ -179,8 +177,8 @@ export default function WithholdingCalc() {
 
       <Basis
         items={[
-          { text: "원천징수세율(사업소득 3%, 기타소득 20%) — 소득세법 제129조①", href: lawUrl("소득세법", "제129조") },
-          { text: "2027년 사업소득 2%·3% 예외 — 소득세법 일부개정법률안(대안) 제2223414호 안 제129조①3호, 부칙 제16조 (공포 전)", href: "https://opinion.lawmaking.go.kr/gcom/nsmLmSts/out/2223414/detailRP" },
+          { text: "원천징수세율(사업소득 2026년까지 3%, 기타소득 20%) — 소득세법 제129조①", href: lawUrl("소득세법", "제129조") },
+          { text: "2027년 사업소득 2%·3% 예외 — 소득세법 법률 제22151호(2026.12.22. 공포, 2027.1.1. 시행) 제129조①3호, 부칙 제16조", href: LAW_22151 },
           { text: "인적용역 기타소득 필요경비 60% — 소득세법 시행령 제87조", href: lawUrl("소득세법시행령", "제87조") },
           { text: "기타소득 과세최저한(건별 5만원) — 소득세법 제84조", href: lawUrl("소득세법", "제84조") },
           { text: "소액 부징수(1천원 미만) — 소득세법 제86조", href: lawUrl("소득세법", "제86조") },
@@ -191,9 +189,9 @@ export default function WithholdingCalc() {
           { text: "10원 미만 끝수 버림 — 국고금 관리법 제47조", href: lawUrl("국고금관리법", "제47조") },
         ]}
         notes={[
-          "2026년 12월 18일 국가법령정보센터 현행 조문으로 확인했습니다.",
-          "사업소득 2%(2027.1.1 이후 지급분)와 3%로 남는 소득(보험모집·방문판매·음료배달, 의료보건 용역)은 2026.12.2 국회를 통과한 소득세법 개정안(대안 제2223414호) 원문 기준입니다. 아직 공포 전이고, 의료보건 용역의 범위는 시행령으로 정할 예정입니다.",
-          "상용 근로소득 간이지급명세서 매월 제출은 법률 제19196호 부칙 제6조 기준입니다. 반기 제출을 유지하는 개정안이 국회에 계류 중이라는 보도가 있어 바뀔 수 있습니다.",
+          "2026년 12월 18일 국가법령정보센터 현행 조문과 2026년 12월 22일 공포된 소득세법(법률 제22151호)으로 확인했습니다.",
+          "사업소득 2%(2027.1.1 이후 지급분)와 3%로 남는 소득(보험모집·방문판매·음료배달, 의료보건 용역)은 2026.12.22. 공포된 소득세법(법률 제22151호, 2027.1.1. 시행) 기준입니다. 의료보건 용역의 범위는 시행령으로 정하는데, 아직 시행령이 개정되지 않아 확실하지 않습니다.",
+          "상용 근로소득 간이지급명세서 매월 제출은 법률 제19196호 부칙 제6조 기준이고, 2026.12.22. 공포된 개정법에서도 바뀌지 않았습니다. 반기 제출을 유지하는 개정안이 국회에 계류 중이라는 보도가 있어 바뀔 수 있습니다.",
           "기한이 토·일요일·공휴일이면 다음 날로 미룹니다(국세기본법 제5조①).",
         ]}
       />
@@ -204,7 +202,7 @@ export default function WithholdingCalc() {
     <CalcPage
       title="원천징수 세액·간이지급명세서 기한"
       lead="지급일과 금액을 넣으면 뗄 세금, 납부·제출 기한, 늦었을 때 가산세를 보여 줍니다. 2027년 바뀌는 세율·매월 제출까지 반영했어요."
-      asOf="2026년 12월 18일 현행 법령 기준 (2027년 2%는 국회 통과안)"
+      asOf="2026년 12월 18일 현행 법령 + 2026년 12월 22일 공포 소득세법(2027년 시행) 기준"
       inputs={inputs}
       result={result}
       mobileBar={
