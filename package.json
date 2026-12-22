@@ -30,6 +30,7 @@
     "bizcode:check": "node --experimental-strip-types --no-warnings scripts/check-biz-code.mts",
     "regions:check": "node --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-regions.mts",
     "exemption:check": "node --experimental-strip-types --no-warnings scripts/check-residence-exemption.mts",
+    "fx:check": "node --experimental-strip-types --no-warnings scripts/check-fx.mts",
     "hold:check": "node --experimental-strip-types --no-warnings scripts/check-holding-period.mts"
   },
   "dependencies": {

@@ -14,6 +14,7 @@ import WinWinRentalCalc from "@/components/calc/WinWinRentalCalc";
 import ComprehensiveRealEstateTaxCalc from "@/components/calc/ComprehensiveRealEstateTaxCalc";
 import CapitalGainsCalc from "@/components/calc/CapitalGainsCalc";
 import WithholdingCalc from "@/components/calc/WithholdingCalc";
+import FxCalc from "@/components/calc/FxCalc";
 
 /** 실제로 계산되는 계산기. 모두 같은 틀(src/components/calc/CalcKit.tsx)을 쓴다. */
 const READY: Record<string, () => React.ReactElement> = {
@@ -27,6 +28,7 @@ const READY: Record<string, () => React.ReactElement> = {
   "comprehensive-real-estate-tax-calc": ComprehensiveRealEstateTaxCalc,
   "capital-gains-calc": CapitalGainsCalc,
   "withholding-tax-calc": WithholdingCalc,
+  fx: FxCalc,
 };
 
 export default function CalculatorDetailPage({
