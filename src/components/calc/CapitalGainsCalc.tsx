@@ -133,7 +133,7 @@ export default function CapitalGainsCalc() {
           <Field label={s.share ? "주택(자산) 전체 양도가액" : "양도가액"}>
             <MoneyInput ariaLabel="양도가액" value={s.price} onChange={(v) => set({ price: v })} />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="취득가액">
               <MoneyInput ariaLabel="취득가액" value={s.cost} onChange={(v) => set({ cost: v })} />
             </Field>
