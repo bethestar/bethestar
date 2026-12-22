@@ -253,15 +253,18 @@ const y29T2Res = (h: number, r: number) => (h < 3 || r < 2 ? 0 : Math.min(r, 10)
 /** 주택 장기거주 소득공제 한도(개정 §95⑤): 납세자별 연간, 양도 주택별. 공동소유는 주택별 한도를 지분만큼 나눈다 */
 export const HOUSE_CAP = { y2028: 2_000_000_000, y2029: 1_000_000_000 } as const;
 
-/** 공제율과 이름. 양도소득세 계산기(ltcg.ts)도 2028년 이후 양도에 이 함수를 쓴다(표는 여기 한 곳) */
-export function deductionRate(asset: Asset, rg: Regime, h: number, r: number): { name: string; parts: { label: string; pct: number }[] } {
+/**
+ * 공제율과 이름. 양도소득세 계산기(ltcg.ts)도 2028년 이후 양도에 이 함수를 쓴다(표는 여기 한 곳).
+ * table2: 거주 2년 요건을 따로 채웠으면(상생임대주택, 같은 세대 기간 합산) true. 공제율은 넣은 거주 햇수대로
+ */
+export function deductionRate(asset: Asset, rg: Regime, h: number, r: number, table2 = false): { name: string; parts: { label: string; pct: number }[] } {
   if (asset === "land") return { name: rg === "now" ? "장기보유 특별공제" : "장기보유 소득공제", parts: [{ label: `보유 ${h}년`, pct: holdT1(h) }] };
   if (asset === "landNb") {
     if (rg === "now") return { name: "장기보유 특별공제", parts: [{ label: `보유 ${h}년`, pct: holdT1(h) }] };
     return { name: "장기보유 소득공제(비사업용 토지 제외)", parts: [] };
   }
   // 1세대 1주택 특례 공제율은 거주 2년 이상(현행 시행령 §159의4, 2028~는 머리말 기준 1)
-  const one = asset === "house1" && r >= 2;
+  const one = asset === "house1" && (r >= 2 || table2);
   if (rg === "now") {
     if (one) return { name: "장기보유 특별공제(1세대 1주택 표 2)", parts: [{ label: `보유 ${h}년`, pct: curT2Hold(h) }, { label: `거주 ${r}년`, pct: curT2Res(h, r) }] };
     return { name: "장기보유 특별공제(표 1)", parts: [{ label: `보유 ${h}년`, pct: holdT1(h) }] };

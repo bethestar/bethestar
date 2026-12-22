@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { calcCapitalGains, type Asset } from "../src/lib/calc/capitalGains.ts";
 import { calcLtcg, giftCarry, holdFullDate, holdYears, validateLtcg, valuationPeriod, type Gift, type LtcgInput } from "../src/lib/calc/ltcg.ts";
+import { judgeOneHouse, type OneHouseFacts } from "../src/lib/calc/oneHouse.ts";
 import { stdAt, stdBeforeFirst, stdRows } from "../src/lib/realty/stdAt.ts";
 
 let n = 0;
@@ -143,7 +144,8 @@ eq(nb({}, { cost: { kind: "comparable", amount: 1, stdAcq: 1 } }).penalty, 0);
         for (const [pct, spouseCo] of [[100, false], [50, true], [50, false], [5, false]] as const) for (const inheritAcq of [undefined, "2001-05-05"]) {
           const residences = live.map(([from, to]) => ({ from, to }));
           const a = run({ asset: asset === "house1" ? "house" : asset, oneHouse: asset === "house1", acqDate, saleDate, salePrice, cost: { kind: "actual", amount: cost }, share: { num: pct, den: 100 }, spouseCo, inheritAcq, residences });
-          const b = calcCapitalGains({ asset: (asset === "building" ? "land" : asset) as Asset, price: salePrice, cost, expense: 0, acq: acqDate, residences, sharePct: pct, spouseCo, inheritAcq }, saleDate);
+          const b = calcCapitalGains({ asset: (asset === "building" ? "land" : asset === "house1" && holdYears(acqDate, saleDate) < 2 ? "house" : asset) as Asset, // 보유 2년 미만은 비과세가 아님
+             price: salePrice, cost, expense: 0, acq: acqDate, residences, sharePct: pct, spouseCo, inheritAcq }, saleDate);
           assert.deepEqual([a.exempt, a.ltd, a.taxBase, a.tax, a.localTax], [b.exempt, b.ded, b.base, b.tax, b.local], `${asset} ${acqDate} ${saleDate} ${live} ${salePrice} ${pct}`);
           same++;
         }
@@ -195,6 +197,38 @@ const one = (p: Partial<LtcgInput>) => run({ asset: "house", oneHouse: true, ...
   eq([one({ ...hp, salePrice: 2_000_000_000 }).penalty, one(hp).penalty], [5_000_000, 0]);
 }
 
+// ── 1세대 1주택 보유·거주 요건(시행령 제154조) ──
+{
+  const adj: OneHouseFacts = { adjusted: true };
+  const two = (from: string, to: string | null = null) => [{ from, to }];
+  const v = (acqDate: string, saleDate: string, f: OneHouseFacts = adj, residences: LtcgInput["residences"] = []) => { const x = judgeOneHouse({ acqDate, saleDate, residences }, f); return [x.ok, x.hold, x.needLive, x.live]; };
+  // 보유 2년: 초일 산입, 2년째 되는 날의 전날에 꽉 찬다
+  eq([v("2024-07-01", "2026-06-29", { adjusted: false }), v("2024-07-01", "2026-06-30", { adjusted: false })], [[false, 1, false, 0], [true, 2, false, 0]]);
+  // 거주 2년: 2017.8.3. 이후 조정대상지역에서 취득하고 2017.9.19. 이후 양도할 때만
+  eq([v("2017-08-02", "2026-06-30"), v("2017-08-03", "2026-06-30"), v("2015-01-01", "2017-09-18"), v("2020-01-01", "2026-06-30", { adjusted: null }), v("2017-08-02", "2026-06-30", { adjusted: null })], [[true, 8, false, 0], [false, 8, true, 0], [true, 2, false, 0], [true, 6, null, 0], [true, 8, false, 0]]);
+  eq([v("2020-01-01", "2026-06-30", adj, two("2024-07-01")), v("2020-01-01", "2026-06-30", adj, two("2024-07-02")), v("2020-01-01", "2026-06-30", adj, two("2017-01-01", "2020-12-31"))], [[true, 6, true, 2], [false, 6, true, 1], [false, 6, true, 1]]);
+  // 예외: 수용 등은 보유·거주 모두, 지정 전 계약·상생임대·임대등록은 거주만. 부득이한 사유는 1년 거주가 있어야
+  const w = (waiver: OneHouseFacts["waiver"], acq: string, live: LtcgInput["residences"] = []) => v(acq, "2026-06-30", { adjusted: true, waiver }, live)[0];
+  eq((["taken", "abroad", "rental5", "hardship", "contract", "winwin", "registered"] as const).map((k) => [w(k, "2020-01-01"), w(k, "2025-01-01")]), [[true, true], [true, true], [true, true], [false, false], [true, false], [true, false], [true, false]]);
+  eq([w("hardship", "2025-01-01", two("2025-07-01")), w("hardship", "2025-01-01", two("2025-07-02"))], [true, false]);
+  // 상생임대는 2022.8.2.~2029.12.31. 양도만
+  eq([v("2019-01-01", "2022-08-01", { adjusted: true, waiver: "winwin" })[0], v("2019-01-01", "2022-08-02", { adjusted: true, waiver: "winwin" })[0], v("2019-01-01", "2030-01-01", { adjusted: true, waiver: "winwin" })[0]], [false, true, false]);
+  // 같은 세대 상속(제154조⑧3호): 기간을 더하고, 거주 요건은 처음 취득일 기준(사전-2020-법령해석재산-0836)
+  eq([v("2025-10-01", "2026-06-30", { adjusted: true, family: { acqDate: "2006-11-01" } }), v("2025-10-01", "2026-06-30", { adjusted: true, family: { acqDate: "2020-01-01", from: "2024-07-01" } }, two("2020-01-01")), v("2025-10-01", "2026-06-30")], [[true, 19, false, 0], [true, 2, true, 2], [false, 0, true, 0]]);
+  // 재기산(2021.1.1.~2022.5.9. 양도): 다른 집을 판 날부터 보유·거주를 다시 센다
+  eq([v("2010-01-01", "2022-05-09", { adjusted: false, lastSold: "2021-03-01" }), v("2010-01-01", "2022-05-10", { adjusted: false, lastSold: "2021-03-01" }), v("2010-01-01", "2022-05-09", { adjusted: false, lastSold: "2020-12-31" })], [[false, 1, false, 0], [true, 12, false, 0], [true, 12, false, 0]]);
+}
+{
+  // 요건을 못 갖추면 12억원 이하도, 고가주택 비율도 없이 전액 과세. 다주택 중과 안내는 붙지 않는다
+  const f = one({ acqDate: "2020-01-01", oneFacts: { adjusted: true }, salePrice: 1_100_000_000 }), o = run({ asset: "house", acqDate: "2020-01-01", salePrice: 1_100_000_000 });
+  eq([f.exempt, f.high, f.tax, f.one?.fails, f.cautions.some((c) => c.includes("다주택"))], [false, null, o.tax, ["거주 0년"], false]);
+  // 상생임대주택은 표 2의 거주 2년도 제한 없음(제155조의3①): 보유 10년 40%, 거주 0%
+  const hp = { acqDate: "2018-01-01", saleDate: "2028-01-01", salePrice: 2_000_000_000 };
+  eq([one({ ...hp, saleDate: "2027-12-31", oneFacts: { adjusted: true, waiver: "winwin" } }).ltdRate, one({ ...hp, saleDate: "2027-12-31", oneFacts: { adjusted: true, waiver: "contract" } }).ltdRate, one({ ...hp, oneFacts: { adjusted: true, waiver: "winwin" } }).ltdRate], [40, 20, 20]);
+  // 재기산으로 과세돼도 표 2는 제159조의4 요건(1주택, 거주 2년)만 본다: 보유 40% + 거주 40%
+  eq(one({ acqDate: "2010-01-01", saleDate: "2022-05-09", salePrice: 2_000_000_000, residences: [{ from: "2010-01-01", to: null }], oneFacts: { adjusted: false, lastSold: "2021-03-01" } }).ltdRate, 80);
+}
+
 // ── 증여 이월과세(제97조의2) ──
 const giver = (p: Partial<Gift> = {}): Gift => ({ from: "lineal", dead: false, taken: false, acqDate: "2010-01-01", cost: { kind: "actual", amount: 100_000_000 }, capex: 0, tax: 0, ...p });
 const gift = (g: Partial<Gift> = {}, p: Partial<LtcgInput> = {}) => run({ acqDate: "2023-03-02", gift: giver(g), ...p });
@@ -217,13 +251,28 @@ const gift = (g: Partial<Gift> = {}, p: Partial<LtcgInput> = {}) => run({ acqDat
   eq([gift({}, { acqDate: "2026-01-02" }).rateLabel, gift({ from: "other" }, { acqDate: "2026-01-02" }).rateLabel], ["기본세율 42% 구간", "보유 1년 미만 50%"]);
 }
 {
-  const why = (p: Partial<Gift>, giftDate: string, sale: string, one = false) => giftCarry(giver(p), giftDate, sale, one).carry;
+  const why = (p: Partial<Gift>, giftDate: string, sale: string) => giftCarry(giver(p), giftDate, sale).carry;
   // 10년(2023년 증여부터), 그 전은 5년
   eq([why({}, "2023-01-01", "2033-01-01"), why({}, "2023-01-01", "2033-01-02"), why({}, "2022-12-31", "2027-12-31"), why({}, "2022-12-31", "2028-01-01"), why({}, "2020-02-29", "2025-02-28"), why({}, "2020-02-29", "2025-03-01")], [true, false, true, false, true, false]);
   // 사망: 배우자는 언제나, 직계존비속은 2026년 양도부터 제외
   eq([why({ from: "spouse", dead: true }, "2023-03-02", "2024-01-01"), why({ dead: true }, "2023-03-02", "2025-12-31"), why({ dead: true }, "2023-03-02", "2026-01-01")], [false, true, false]);
-  eq([why({ from: "other" }, "2023-03-02", "2026-01-01"), why({ taken: true }, "2023-03-02", "2026-01-01"), why({}, "2023-03-02", "2026-01-01", true)], [false, false, false]);
+  eq([why({ from: "other" }, "2023-03-02", "2026-01-01"), why({ taken: true }, "2023-03-02", "2026-01-01")], [false, false]);
   eq([bad({ acqDate: "2023-03-02", gift: giver({ acqDate: "" }) }), bad({ acqDate: "2023-03-02", gift: giver({ acqDate: "2023-03-03" }) }), bad({ acqDate: "2023-03-02", gift: giver({ from: "other", acqDate: "" }) }), bad({ acqDate: "2023-03-02", cost: conv, gift: giver() })], [1, 1, 0, 1]);
+}
+{
+  // 1세대 1주택과 이월과세: 이월과세 없이도 고가주택 비과세면 비교하고(사전-2025-법규재산-1006), 이월과세를 해야만 요건이 차면 하지 않는다(②2호)
+  const h = (acqDate: string, p: Partial<LtcgInput> = {}, g: Partial<Gift> = {}) => one({ acqDate, salePrice: 1_850_000_000, cost: { kind: "actual", amount: 1_400_000_000 }, gift: giver(g), oneFacts: { adjusted: false }, ...p });
+  const a = h("2022-09-06");
+  eq([a.carry?.applied, a.high?.gain, a.one?.hold], [true, 614_864_864, 16]);
+  const b = h("2025-01-02");
+  eq([b.carry, b.one?.ok, b.high, b.rateLabel], [null, false, null, "보유 2년 미만 60%"]);
+  // 12억원 이하도 따로 사는 부모에게 받아 2년이 안 되면 과세, 2년이 지나면 비과세
+  eq([h("2025-01-02", { salePrice: 1_200_000_000 }).exempt, h("2022-09-06", { salePrice: 1_200_000_000 }).exempt], [false, true]);
+  // 같은 세대에게 받으면 기간을 더해 비과세
+  eq(h("2025-01-02", { salePrice: 1_200_000_000, oneFacts: { adjusted: false, family: { acqDate: "2010-01-01" } } }).exempt, true);
+  // 이혼한 배우자(같은 세대 아님): ②2호를 쓰지 않고 세액으로 비교해, 이월과세(비과세 0원)가 적으므로 적용하지 않는다
+  const c = h("2025-01-02", { salePrice: 1_500_000_000 }, { from: "spouse" });
+  eq([c.carry?.applied, c.one?.ok], [false, false]);
 }
 eq([valuationPeriod("inherit", "2024-08-31"), valuationPeriod("gift", "2019-02-12"), valuationPeriod("gift", "2019-02-11"), valuationPeriod("gift", "2018-03-31")], [{ from: "2024-02-29", to: "2025-02-28" }, { from: "2018-08-12", to: "2019-05-12" }, { from: "2018-11-11", to: "2019-05-11" }, null]);
 

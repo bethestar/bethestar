@@ -9,9 +9,10 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { man } from "@/lib/calc/capitalGains";
 import { readyCalculators } from "@/lib/menuData";
-import { highPriceThresholdOn, ltdTable2ResidenceYearsOn, residenceRequirement } from "@/data/tax-tables/residenceExemption";
-import { calcLtcg, giftCarry, RESIDENCE_FROM, validateLtcg, valuationPeriod, type AssetKind, type Cost, type Gift, type LtcgInput, type LtcgResult, type Valuation } from "@/lib/calc/ltcg";
+import { highPriceThresholdOn, holdingRestartOn, HOLDING_RESTART, ltdTable2ResidenceYearsOn } from "@/data/tax-tables/residenceExemption";
+import { calcLtcg, carryOf, oneHouseOf, RESIDENCE_FROM, validateLtcg, valuationPeriod, type AssetKind, type Cost, type Gift, type LtcgInput, type LtcgResult, type Valuation } from "@/lib/calc/ltcg";
 import { adjustmentArea, adjustmentAreaForResidence } from "@/lib/realty/regions";
+import { requirementDate, WAIVERS, type OneHouseFacts, type OneHouseVerdict, type OneHouseWaiver } from "@/lib/calc/oneHouse";
 import type { StdPlace } from "@/lib/realty/stdAt";
 import { NO_STD, StdPriceField, stdValue, type StdEntry } from "./StdPriceField";
 import StdPriceFinder from "./StdPriceFinder";
@@ -24,8 +25,17 @@ const rentalTypeReady = readyCalculators.some((c) => c.id === "rental-type");
 type Extra = "related" | "inherit" | "gift" | "expense" | "share" | "newBuilding" | "depreciation" | "basicUsed" | "unregistered";
 const INITIAL = {
   asset: "house" as AssetKind,
-  /** 비과세 요건을 갖춘 1세대 1주택 */
+  /** 1세대 1주택으로 고름. 보유·거주 요건은 oneHouse.ts 가 판정 */
   oneHouse: true,
+  /** 취득 때 조정대상지역이었는지. 주소로 알면 쓰지 않는다 */
+  adjusted: "unknown" as "unknown" | "no" | "yes",
+  /** 보유·거주 요건의 예외 */
+  waiver: "none" as OneHouseWaiver | "none",
+  /** 다른 집을 팔아 1주택이 된 날(2021.1.1.~2022.5.9. 양도) */
+  lastSold: "",
+  /** 상속·증여한 분과 같은 세대였는지, 같은 세대로 보유하기 시작한 날 */
+  family: false,
+  familyFrom: "",
   acq: "",
   sale: "",
   price: null as number | null,
@@ -87,15 +97,33 @@ const placeOf = (s: State) => (s.place && { apt: "house", house: "house", commer
 const valueOf = (s: State) => (s.valuation === "std" ? stdValue(s.stdVal, placeOf(s), s.acq, false) : s.val[s.valuation]);
 const giftOf = (s: State) => ({ from: s.giver, dead: s.giverDead, taken: s.giftTaken });
 /** 증여한 분의 취득가액을 물어야 하는지(이월과세를 비교하는 증여) */
-const askGiver = (s: State) => s.on.gift && giftCarry(giftOf(s), s.acq, s.sale, isOne(s)).carry;
+const giverCarry = (s: State) => carryOf({ ...oneInput(s), gift: { ...giftOf(s), acqDate: s.giverAcq, cost: { kind: "actual", amount: 0 }, capex: 0, tax: 0 } });
+const askGiver = (s: State) => s.on.gift && giverCarry(s).carry;
+/** 상속·증여한 분의 취득일 */
+const givenAcq = (s: State) => (s.on.inherit ? s.inheritAcq : s.on.gift ? s.giverAcq : "");
+function factsOf(s: State): OneHouseFacts {
+  const family = s.family && givenAcq(s) ? { acqDate: givenAcq(s), from: s.familyFrom || undefined } : undefined;
+  const v = regionAt(s, requirementDate(s.acq, { family }));
+  return {
+    adjusted: v === "yes" ? true : v === "no" || v === "na" ? false : s.adjusted === "unknown" ? null : s.adjusted === "yes",
+    waiver: s.waiver === "none" ? null : s.waiver,
+    family,
+    lastSold: holdingRestartOn(s.sale) && s.lastSold ? s.lastSold : undefined,
+  };
+}
+/** 주소로 본 취득 때 조정대상지역. 주소가 없거나 일부만 지정된 곳이면 직접 고른다 */
+const regionAt = (s: State, date: string) => (placeOf(s) && date ? adjustmentAreaForResidence(placeOf(s)!.ldName, date).verdict : "unknown");
+const oneInput = (s: State) => ({ asset: s.asset, oneHouse: s.oneHouse, unregistered: s.on.unregistered, acqDate: s.acq, saleDate: s.sale, residences: s.lived ? usedPeriods(s) : [], oneFacts: factsOf(s) });
+/** 1세대 1주택 요건 판정. 날짜가 다 들어오기 전에는 null */
+const verdictOf = (s: State) => (s.acq && s.sale && s.acq <= s.sale ? oneHouseOf(oneInput(s)) : null);
 const isOne = (s: State) => s.asset === "house" && s.oneHouse && !s.on.unregistered;
 /** 고가주택 기준금액(9억, 2021.12.8. 양도부터 12억). 양도일을 넣기 전에는 지금 기준 */
 const limitOf = (s: State) => highPriceThresholdOn(s.sale || "2026-12-22") ?? 0;
 /** 1세대 1주택이고 양도가액이 기준금액 이하라 취득가액 없이도 비과세로 끝나는지 */
-const exemptOf = (s: State) => isOne(s) && s.sale !== "" && s.price !== null && s.price > 0 && s.price <= limitOf(s);
+const exemptOf = (s: State) => isOne(s) && verdictOf(s)?.ok !== false && s.sale !== "" && s.price !== null && s.price > 0 && s.price <= limitOf(s);
 /** 거주기간이 공제를 바꾸는 양도인지: 2028년~ 모든 주택(법률 제22151호 제95조②), 1세대 1주택은 2020년~(시행령 제159조의4) */
 const askLive = (s: State) =>
-  s.asset === "house" && !s.on.unregistered && !exemptOf(s) && (s.sale >= RESIDENCE_FROM || (isOne(s) && (ltdTable2ResidenceYearsOn(s.sale) ?? 0) > 0));
+  s.asset === "house" && !s.on.unregistered && (Boolean(verdictOf(s)?.needLive) || !exemptOf(s)) && (Boolean(verdictOf(s)?.needLive) || s.waiver === "hardship" || s.sale >= RESIDENCE_FROM || (isOne(s) && (ltdTable2ResidenceYearsOn(s.sale) ?? 0) > 0));
 /** 장기거주주택 기본공제 2,500만원이 있는 양도인지(제103조①단서) */
 const longLiveEra = (s: State) => isOne(s) && s.sale >= "2027-01-01" && !exemptOf(s);
 
@@ -120,21 +148,12 @@ function valuationHint(s: State): string {
   if (s.valuation === "similar") return `${when} 안에 면적·위치·용도·기준시가가 비슷한 재산을 사고판 금액`;
   return `${when} 안에 정해진 보상가·경매가·공매가`;
 }
-/** 주소로 아는 조정대상지역 참고 한 줄. 계산은 막지 않는다(사용자 결정 2026-12-23) */
+/** 다주택 중과를 확인할 곳인지 주소로 아는 참고 한 줄. 1세대 1주택은 요건 칸(OneHouseCheck)에서 보인다 */
 function regionNote(s: State): string {
   const at = placeOf(s);
-  if (!at || s.asset !== "house" || !s.sale) return "";
-  if (!isOne(s)) {
-    const v = adjustmentArea(at.ldName, s.sale).verdict;
-    return v === "yes" ? "양도일 기준 조정대상지역. 다주택이면 중과 대상인지 확인하세요." : v === "check" ? "일부만 조정대상지역인 곳. 다주택이면 지정 여부를 확인하세요." : "";
-  }
-  if (!s.acq) return "";
-  const v = adjustmentAreaForResidence(at.ldName, s.acq).verdict;
-  if (v === "unknown") return "";
-  if (v === "check") return "취득 당시 일부만 조정대상지역이던 곳. 2년 거주 요건이 있는지 확인하세요.";
-  const need = residenceRequirement({ saleDate: s.sale, acqDate: s.acq, adjustedAtAcq: v === "yes" });
-  if (!need) return "";
-  return need.required ? `취득 당시 조정대상지역, 2년 거주 요건 있음.${free(s) ? "" : " 지정 전에 계약한 무주택 세대는 없음."}` : `2년 거주 요건 없음. ${need.reason}`;
+  if (!at || s.asset !== "house" || !s.sale || isOne(s)) return "";
+  const v = adjustmentArea(at.ldName, s.sale).verdict;
+  return v === "yes" ? "양도일 기준 조정대상지역. 다주택이면 중과 대상인지 확인하세요." : v === "check" ? "일부만 조정대상지역인 곳. 다주택이면 지정 여부를 확인하세요." : "";
 }
 
 const penaltyPossible = (s: State) => s.asset !== "land" && !known(s) && s.substitute !== "comparable";
@@ -159,6 +178,7 @@ function read(s: State): { missing: string[]; input: LtcgInput } {
   const live = askLive(s) && s.lived;
   if (live && !s.resFrom) missing.push("거주 시작일");
   const inherit = s.on.inherit && !exemptOf(s);
+  if (s.family && free(s) && isOne(s) && !givenAcq(s) && exemptOf(s)) missing.push(s.on.inherit ? "돌아가신 분의 취득일" : "증여한 분의 취득일");
   if (inherit && !s.inheritAcq) missing.push("돌아가신 분의 취득일");
   const giver = askGiver(s) && !exemptOf(s);
   if (giver && !s.giverAcq) missing.push("증여한 분의 취득일");
@@ -184,6 +204,7 @@ function read(s: State): { missing: string[]; input: LtcgInput } {
       share: s.on.share && !exemptOf(s) ? { num: s.shareNum ?? 0, den: s.shareDen ?? 0 } : { num: 1, den: 1 },
       unregistered: s.on.unregistered,
       oneHouse: s.asset === "house" && s.oneHouse,
+      ...(isOne(s) && { oneFacts: factsOf(s) }),
       ...(live && { residences: usedPeriods(s) }),
       spouseCo: s.on.share && s.spouseCo && longLiveEra(s),
       relatedBuyer: s.on.related && longLiveEra(s),
@@ -220,6 +241,66 @@ function rowsOf(r: LtcgResult, i: LtcgInput): Row[] {
   ];
 }
 
+/** 1세대 1주택 비과세의 보유·거주 요건 판정과, 이용자가 고르는 예외 */
+function OneHouseCheck({ s, set, v }: { s: State; set: (p: Partial<State>) => void; v: OneHouseVerdict }) {
+  const region = regionAt(s, requirementDate(s.acq, factsOf(s)));
+  const askRegion = region === "unknown" || region === "check";
+  // 예외 없이 본 결과: 거주 요건이 걸릴 수 있을 때만 지역을 묻는다
+  const regionMatters = askRegion && (v.needLive !== false || s.adjusted === "no") && oneHouseOf({ ...oneInput(s), oneFacts: { ...factsOf(s), adjusted: null } })?.needLive === null;
+  const raw = oneHouseOf({ ...oneInput(s), oneFacts: { ...factsOf(s), waiver: null } })!;
+  const options = WAIVERS.filter((w) => (w.hold || raw.holdOk) && (!w.from || s.sale >= w.from) && (!w.to || s.sale <= w.to));
+  const picked = options.find((w) => w.key === s.waiver);
+  const line = (label: string, ok: boolean | null, text: string) => (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="shrink-0 text-gray-600">{label}</dt>
+      <dd className={`text-right ${ok === false ? "font-semibold text-amber-700" : ok === null ? "text-gray-500" : "font-medium text-gray-900"}`}>{text}</dd>
+    </div>
+  );
+  return (
+    <div data-one={v.ok ? "ok" : "no"} className={`space-y-3 rounded-xl border px-3 py-3 ${v.ok ? "border-gray-200" : "border-amber-200 bg-amber-50/50"}`}>
+      <p className="text-[13px] font-semibold text-gray-800">비과세 요건 {v.ok ? (v.needLive === null && v.live < 2 ? "확인" : v.waived ? "예외로 충족" : "충족") : "부족, 과세로 계산"}</p>
+      <dl className="space-y-1 text-[13px] leading-relaxed">
+        {line("보유 2년", raw.holdOk, `${v.hold}년${v.holdFrom === s.acq ? "" : ` (${day(v.holdFrom)}부터)`}${raw.holdOk ? "" : v.holdOk ? ", 예외" : ", 부족"}`)}
+        {v.needLive === false
+          ? line("거주 2년", true, `요건 없음${region === "no" ? ", 취득 때 조정대상지역 아님" : ""}`)
+          : v.needLive === null
+            ? line("거주 2년", v.live >= 2 ? true : null, v.live >= 2 ? `${v.live}년` : "조정대상지역이었으면 필요")
+            : line("거주 2년", raw.liveOk, `${v.live}년${raw.liveOk ? "" : v.liveOk ? ", 예외" : ", 부족"}`)}
+      </dl>
+      {regionMatters && (
+        <div>
+          <p className="mb-1 text-[13px] font-medium text-gray-600">{region === "check" ? "일부만 지정된 곳이에요. 취득 때 조정대상지역이었나요" : "취득 때 조정대상지역이었나요"}</p>
+          <Segmented
+            ariaLabel="취득 때 조정대상지역"
+            value={s.adjusted}
+            onChange={(adjusted) => set({ adjusted })}
+            options={[
+              { value: "unknown", label: "몰라요" },
+              { value: "no", label: "아니요" },
+              { value: "yes", label: "맞아요" },
+            ]}
+          />
+          {s.adjusted === "unknown" && region === "unknown" && <p className="mt-1 text-xs leading-relaxed text-gray-400">위에서 주소를 찾으면 자동으로 확인해요.</p>}
+        </div>
+      )}
+      {holdingRestartOn(s.sale) && (
+        <Field label="다른 집을 팔아 한 채가 된 날" hint={`${day(HOLDING_RESTART.from)}~${day(HOLDING_RESTART.to)} 양도는 이 날부터 보유·거주를 다시 세요. 비과세로 판 집이면 비워 두세요`}>
+          <DateInput ariaLabel="다른 집을 팔아 한 채가 된 날" value={s.lastSold} onChange={(lastSold) => set({ lastSold })} />
+        </Field>
+      )}
+      {(!raw.ok || picked) && (
+        <Field label="예외에 해당하면 고르세요" hint={picked && `${picked.hint}${picked.key === "hardship" && !v.waived && !v.ok ? ". 산 기간을 넣어야 적용돼요" : ""}`}>
+          <span className="relative block">
+            <Select ariaLabel="비과세 요건 예외" value={picked?.key ?? "none"} onChange={(waiver) => set({ waiver })} options={[{ value: "none", label: "해당 없음" }, ...options.map((w) => ({ value: w.key, label: w.label }))]} />
+            <span aria-hidden className="pointer-events-none absolute right-3 top-2 text-gray-400">⌄</span>
+          </span>
+        </Field>
+      )}
+      {picked?.key === "winwin" && <Link href="/calculator/win-win-rental" className="inline-block text-xs font-medium text-brand-700 hover:underline print:hidden">상생임대주택 요건 확인</Link>}
+    </div>
+  );
+}
+
 export default function LtcgCalc() {
   const [s, set, reset] = useSavedState("semuin-calc-ltcg-v2", INITIAL);
   const { missing, input } = useMemo(() => read(s), [s]);
@@ -233,11 +314,13 @@ export default function LtcgCalc() {
   const [finding, setFinding] = useState(false);
   const at = placeOf(s);
   const region = regionNote(s);
+  const verdict = verdictOf(s);
   // 상속·증여는 하나만. 주소를 찾아 뒀고 신고·결정가액을 안 넣었으면 공시가격부터 보인다
   const toStd = (place: StdPlace | null) => place && s.valuation === "filed" && s.val.filed === null && { valuation: "std" as const };
   const flip = (k: Extra) =>
     set({
       on: { ...s.on, ...(k === "inherit" && { gift: false }), ...(k === "gift" && { inherit: false }), [k]: !s.on[k] },
+      ...((k === "inherit" || k === "gift") && { family: k === "gift" && s.giver === "spouse", familyFrom: "" }),
       ...((k === "inherit" || k === "gift") && !s.on[k] && toStd(at)),
     });
   // 다른 집을 찾으면 앞 집에 맞춰 넣은 기준시가를 지운다
@@ -252,6 +335,19 @@ export default function LtcgCalc() {
     <Field label={label} hint={hint}>
       <MoneyInput ariaLabel={label} value={s[k]} onChange={(v) => set({ [k]: v })} />
     </Field>
+  );
+  const familyFields = isOne(s) && free(s) && (
+    <div className="space-y-3">
+      <div>
+        <Chip on={s.family} onClick={() => set({ family: !s.family })}>{s.on.inherit ? "상속 때 같은 세대" : "증여 때부터 팔 때까지 같은 세대"}</Chip>
+        <p className="mt-1 text-xs leading-relaxed text-gray-400">같은 세대로 보유하고 산 기간을 비과세 요건에 더해요.</p>
+      </div>
+      {s.family && givenAcq(s) !== "" && (
+        <Field label="같은 세대로 보유하기 시작한 날" hint="그분이 산 뒤에 세대를 합쳤을 때만 넣으세요">
+          <DateInput ariaLabel="같은 세대로 보유하기 시작한 날" value={s.familyFrom} onChange={(v) => set({ familyFrom: v })} emptyDate={givenAcq(s)} />
+        </Field>
+      )}
+    </div>
   );
   const askPenalty = penaltyPossible(s);
   const askOldContract = s.sale >= "2020-01-01" && (s.nbKind === "extension" || s.substitute === "appraisal");
@@ -294,9 +390,13 @@ export default function LtcgCalc() {
                   { value: "other", label: "그 밖의 주택" },
                 ]}
               />
-              <p className="mt-1 text-xs leading-relaxed text-gray-400">
-                {s.oneHouse ? `비과세 요건을 갖춘 주택(일시적 2주택 포함), ${man(limitOf(s))}까지 비과세` : "비과세가 안 되는 주택"}
-              </p>
+              {verdict?.ok === false ? (
+                <p className="mt-1 text-xs font-medium leading-relaxed text-amber-700">1세대 1주택이지만 {verdict.fails.join(", ")}이라 과세로 계산해요. 아래 비과세 요건을 확인하세요.</p>
+              ) : (
+                <p className="mt-1 text-xs leading-relaxed text-gray-400">
+                  {s.oneHouse ? `한 채만 있거나 일시적 2주택·상속·혼인 등 특례인 집, ${man(limitOf(s))}까지 비과세` : "비과세가 안 되는 주택"}
+                </p>
+              )}
               {s.oneHouse && s.sale >= "2026-10-01" && (
                 <p className="mt-1 text-xs leading-relaxed text-gray-400">
                   일시적 2주택은 새 집을 산 날부터 3년 안에 팔아야 함. 두 집 다 조정대상지역이면 2년(새 집을 2026.8.3.까지 샀거나 계약했으면 3년).
@@ -335,10 +435,11 @@ export default function LtcgCalc() {
               {s.lived ? (
                 <ResidenceFields value={s} set={set} acq={s.acq} sale={s.sale} />
               ) : (
-                <p className="text-xs leading-relaxed text-gray-400">{isOne(s) ? "2년 이상 살았으면 공제율이 훨씬 높아져요." : "2028년부터 주택 공제는 산 기간으로 정해져요."}</p>
+                <p className="text-xs leading-relaxed text-gray-400">{verdict?.needLive && !verdict.liveOk ? "2년 이상 살았어야 비과세예요. 살았으면 누르고 기간을 넣으세요." : isOne(s) ? "2년 이상 살았으면 공제율이 훨씬 높아져요." : "2028년부터 주택 공제는 산 기간으로 정해져요."}</p>
               )}
             </div>
           )}
+          {verdict && <OneHouseCheck s={s} set={set} v={verdict} />}
           <p className="text-xs leading-relaxed text-gray-400">
             파는 시기를 고르는 중이면{" "}
             <Link href={COMPARE} className="font-medium text-brand-700 hover:underline">
@@ -420,6 +521,8 @@ export default function LtcgCalc() {
               {longLiveEra(s) && <Chip on={s.on.related} onClick={() => flip("related")}>특수관계인에게 팜</Chip>}
             </>
           )}
+          {exemptOf(s) && s.on.inherit && <Chip on onClick={() => flip("inherit")}>상속받음</Chip>}
+          {exemptOf(s) && s.on.gift && <Chip on onClick={() => flip("gift")}>증여받음</Chip>}
           <Chip on={s.on.unregistered} onClick={() => flip("unregistered")}>미등기</Chip>
         </div>
         {rentalTypeReady && s.asset === "house" && (
@@ -429,18 +532,30 @@ export default function LtcgCalc() {
             <span className="block text-gray-400">세액에는 아직 반영 안 돼요.</span>
           </p>
         )}
+        {/* 전부 비과세여도 같은 세대 기간을 더해서 비과세된 것이면 그 칸을 남긴다 */}
+        {exemptOf(s) && free(s) && s.family && (
+          <div className="mt-4 space-y-3">
+            <Field label={s.on.inherit ? "돌아가신 분의 취득일" : "증여한 분의 취득일"}>
+              <DateInput ariaLabel={s.on.inherit ? "돌아가신 분의 취득일" : "증여한 분의 취득일"} value={givenAcq(s)} onChange={(v) => set(s.on.inherit ? { inheritAcq: v } : { giverAcq: v })} />
+            </Field>
+            {familyFields}
+          </div>
+        )}
         {!exemptOf(s) && <div className="space-y-3 *:first:mt-4">
           {s.on.inherit && (
-            <Field label="돌아가신 분의 취득일" hint="2년 안에 팔 때 세율은 이 날부터 세요">
-              <DateInput ariaLabel="돌아가신 분의 취득일" value={s.inheritAcq} onChange={(v) => set({ inheritAcq: v })} />
-            </Field>
+            <div className="space-y-3">
+              <Field label="돌아가신 분의 취득일" hint="2년 안에 팔 때 세율은 이 날부터 세요">
+                <DateInput ariaLabel="돌아가신 분의 취득일" value={s.inheritAcq} onChange={(v) => set({ inheritAcq: v })} />
+              </Field>
+              {familyFields}
+            </div>
           )}
           {s.on.gift && (
             <div className="space-y-3">
               <Segmented
                 ariaLabel="증여한 분"
                 value={s.giver}
-                onChange={(v) => set({ giver: v })}
+                onChange={(v) => set({ giver: v, family: v === "spouse" })}
                 options={[
                   { value: "lineal", label: "부모·자녀 등" },
                   { value: "spouse", label: "배우자" },
@@ -453,12 +568,15 @@ export default function LtcgCalc() {
                   <Chip on={s.giftTaken} onClick={() => set({ giftTaken: !s.giftTaken })}>사업인정고시 2년 전 증여, 수용됨</Chip>
                 </div>
               )}
+              {familyFields}
+              {(askGiver(s) || s.giverAcq !== "" || (isOne(s) && s.family)) && (
+                <Field label="증여한 분의 취득일">
+                  <DateInput ariaLabel="증여한 분의 취득일" value={s.giverAcq} onChange={(v) => set({ giverAcq: v })} />
+                </Field>
+              )}
               {askGiver(s) ? (
                 <>
                   <p className="text-xs leading-relaxed text-gray-400">증여한 분의 취득가액으로 다시 계산해 세금이 더 많은 쪽을 적용해요(이월과세).</p>
-                  <Field label="증여한 분의 취득일">
-                    <DateInput ariaLabel="증여한 분의 취득일" value={s.giverAcq} onChange={(v) => set({ giverAcq: v })} />
-                  </Field>
                   <Segmented
                     ariaLabel="증여한 분이 산 금액"
                     value={s.giverKnown ? "known" : "unknown"}
@@ -484,7 +602,7 @@ export default function LtcgCalc() {
                   </div>
                 </>
               ) : (
-                <p className="text-xs leading-relaxed text-gray-400">이월과세 없음: {giftCarry(giftOf(s), s.acq, s.sale, isOne(s)).why}</p>
+                <p className="text-xs leading-relaxed text-gray-400">이월과세 없음: {giverCarry(s).why}</p>
               )}
             </div>
           )}
@@ -603,6 +721,11 @@ export default function LtcgCalc() {
           { text: "양도차익·장기보유특별공제·보유기간 — 소득세법 제95조", href: `${LAW}#a95` },
           { text: "2028년 양도분부터 장기거주·장기보유 소득공제, 주택 공제 한도 — 소득세법 법률 제22151호(2026.12.22. 공포) 제95조 제2·3·5항", href: "https://www.law.go.kr/법령/소득세법/(20280101,22151,20261222)/제95조" },
           { text: "1세대 1주택 비과세·고가주택 기준금액 — 같은 법 제89조 제1항 제3호", href: `${LAW}#a89` },
+          { text: "보유 2년·거주 2년 요건과 예외, 같은 세대 상속의 기간 통산 — 같은 법 시행령 제154조", href: `${DECREE}#a154` },
+          { text: "상생임대주택의 거주기간 특례 — 같은 영 제155조의3", href: `${DECREE}#a155-3` },
+          { text: "증여받은 집의 거주 요건은 증여일 기준 — 사전-2026-법규재산-0353(2026.3.26.)", href: "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=200000000000020265" },
+          { text: "같은 세대에게 상속받은 집의 거주 요건 — 서면-2024-부동산-2580(2024.7.17.)", href: "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=200000000000006567" },
+          { text: "1세대 1주택 고가주택의 이월과세 — 사전-2025-법규재산-1006(2025.11.19.)", href: "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=200000000000019359" },
           { text: "고가주택 양도차익·공제액 — 같은 법 시행령 제160조 제1항", href: `${DECREE}#a160` },
           { text: "1세대 1주택 공제율의 거주 2년 요건 — 같은 영 제159조의4", href: `${DECREE}#a159-4` },
           { text: "2027년 양도분부터 장기거주주택 기본공제 2,500만원 — 소득세법 법률 제22151호 제103조 제1항 단서·제4항", href: "https://www.law.go.kr/법령/소득세법/(20270101,22151,20261222)/제103조" },
@@ -624,7 +747,9 @@ export default function LtcgCalc() {
         ]}
         notes={[
           "세율과 공제율은 양도일에 시행 중이던 규정으로 계산합니다. 조문 링크는 따로 적은 것 말고는 현행 조문입니다.",
-          "1세대 1주택은 비과세 요건을 갖춘 것으로 보고 계산하며, 요건은 판정하지 않습니다. 상가가 섞인 겸용주택과 한도를 넘는 딸린 토지는 나눠 계산하지 않습니다.",
+          "1세대 1주택은 보유·거주 기간만 판정합니다. 1세대인지, 주택 수, 일시적 2주택·상속·혼인 등 특례 요건, 고른 예외의 세부 요건은 판정하지 않습니다.",
+          "재건축한 집, 상가를 주택으로 바꾼 집, 비거주자였다가 거주자가 된 경우(보유 3년)는 보유·거주 기간을 다르게 셉니다. 이 계산기는 넣은 취득일부터 셉니다.",
+          "상가가 섞인 겸용주택과 한도를 넘는 딸린 토지는 나눠 계산하지 않습니다.",
           "계산하지 않는 것: 다주택 중과, 비사업용 토지, 분양권·입주권, 부담부증여, 증여의 부당행위계산, 임대주택·어린이집·재건축 공사기간의 거주기간 특례, 주택을 상가 등으로 바꾼 건물, 감면, 같은 해 여러 건 합산, 1985년 전에 취득한 자산.",
           "공시가격은 국토교통부(브이월드)와 국세청 자료이며 면적은 현재 토지대장 기준입니다. 분할·합병된 토지, 이의신청으로 조정된 가격은 다를 수 있습니다.",
           "증여한 분이 신축·증축한 지 5년 안에 판 건물을 환산할 때의 가산세(소득세법 제114조의2)는 계산하지 않습니다.",
