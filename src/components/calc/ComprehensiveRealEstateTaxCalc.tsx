@@ -20,6 +20,9 @@ import {
 import PriceFinder from "./PriceFinder";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Segmented, Select, Steps, lawUrl, useSavedState, won } from "./CalcKit";
 
+/** 종합부동산세법 법률 제22153호(2026.12.22. 공포, 2027.1.1. 시행) 판 — 국가법령정보센터 (시행일,공포번호,공포일) 주소 */
+const LAW_22153 = "https://www.law.go.kr/법령/종합부동산세법/(20270101,22153,20261222)";
+
 type HouseState = {
   price: number | null;
   sharePct: number | null;
@@ -50,7 +53,7 @@ const INITIAL = {
   sepProp: null as number | null,
   sepPrev: null as number | null,
   sepPrevTotal: null as number | null,
-  /** 2027년 개정안 비교 */
+  /** 2027년 개정법 비교 */
   cmp: false,
   growth: 0 as number | null,
   resYears: null as number | null,
@@ -280,7 +283,7 @@ export default function ComprehensiveRealEstateTaxCalc() {
             type="button"
             role="switch"
             aria-checked={s.cmp}
-            aria-label="2027년 개정안과 비교"
+            aria-label="2027년 개정법과 비교"
             onClick={() => set({ cmp: !s.cmp })}
             className={`relative h-7 w-12 rounded-full transition ${s.cmp ? "bg-brand-600" : "bg-gray-300"}`}
           >
@@ -289,7 +292,7 @@ export default function ComprehensiveRealEstateTaxCalc() {
         }
       >
         {!s.cmp ? (
-          <p className="text-xs leading-relaxed text-gray-400">2026.12.2. 국회를 통과한 개정안(2027년 시행, 공포 전)으로 내년 세금을 나란히 계산합니다.</p>
+          <p className="text-xs leading-relaxed text-gray-400">2026.12.22. 공포된 개정법(2027년 시행)으로 내년 세금을 나란히 계산합니다.</p>
         ) : (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
@@ -334,8 +337,8 @@ export default function ComprehensiveRealEstateTaxCalc() {
             {s.who === "person" && status === "other" && <p className="text-xs leading-relaxed text-gray-400">거주하는 주택에 &lsquo;거주&rsquo;를 켜세요. 공제 = 4억원 + 5억원 × 거주주택 가액 ÷ 주택 가액 합계.</p>}
             <p className="text-xs leading-relaxed text-gray-400">
               {status === "other" || s.who === "corp"
-                ? "취학·질병·근무 등 부득이한 사유로 1년 이상 살다 떠난 주택도 거주로 봅니다(개정안 제8조②, 4회 한도)."
-                : "거주기간은 보유 중 실제 산 기간 합계. 부득이한 사유로 못 산 기간은 4년까지 넣습니다(개정안 제9조⑩). 2027년만 보유기간 공제(10~25%)와 큰 쪽을 씁니다."}
+                ? "취학·질병·근무 등 부득이한 사유로 1년 이상 살다 떠난 주택도 거주로 봅니다(개정법 제8조②, 4회 한도)."
+                : "거주기간은 보유 중 실제 산 기간 합계. 부득이한 사유로 못 산 기간은 4년까지 넣습니다(개정법 제9조⑩). 2027년만 보유기간 공제(10~25%)와 큰 쪽을 씁니다."}
             </p>
           </div>
         )}
@@ -544,8 +547,8 @@ export default function ComprehensiveRealEstateTaxCalc() {
           ...(s.cmp
             ? [
                 {
-                  text: "2027년 비교: 종합부동산세법 일부개정법률안(대안) 제2223417호 — 2026.12.2. 국회 통과, 공포 전(공제 14억·12억·9억·6억·4억+5억×거주비율, 2027년 세율표, 거주·보유 세액공제, 공제 한도 800만원). 공정시장가액비율 기본 70%는 2026.8.3. 정부 세제개편안 발표(시행령 미개정)",
-                  href: "https://opinion.lawmaking.go.kr/gcom/nsmLmSts/out/2223417/detailRP",
+                  text: "2027년 비교: 종합부동산세법 법률 제22153호(2026.12.22. 공포, 2027.1.1. 시행) — 공제 14억·12억·9억·6억·4억+5억×거주비율, 2027년 세율표, 거주·보유 세액공제, 공제 한도 800만원. 공정시장가액비율 기본 70%는 2026.8.3. 정부 세제개편안 발표(시행령 미개정)",
+                  href: LAW_22153,
                 },
               ]
             : []),
@@ -554,7 +557,7 @@ export default function ComprehensiveRealEstateTaxCalc() {
         ]}
         notes={[
           "결과는 참고용 예상세액입니다. 재산세 감면·조례에 따른 세율 가감·공시가격 정정 등이 있으면 실제 고지세액과 다를 수 있고, 홈택스 간이세액계산과는 끝수 처리 때문에 10원 안팎 차이가 날 수 있습니다.",
-          "2026년 귀속(과세기준일 2026.6.1.) 현행 법령 기준입니다. '2027년과 비교'는 국회를 통과했지만 아직 공포되지 않은 개정안으로 계산하며, 시행령으로 정할 값(공정시장가액비율, 거주 판정, 재산세 1세대 1주택 비율)은 확정되지 않았습니다.",
+          "2026년 귀속(과세기준일 2026.6.1.) 현행 법령 기준입니다. '2027년과 비교'는 2026.12.22. 공포된 개정법(법률 제22153호)으로 계산하며, 시행령으로 정할 값(공정시장가액비율, 거주 판정, 재산세 1세대 1주택 비율)은 확정되지 않았습니다.",
           "재산세를 비워 두면 공시가격으로 자동 계산합니다. 재산세 과세표준상한(지방세법 제110조③)·조례 세율 가감이 있으면 고지서 재산세(도시지역분·지방교육세 제외)를 넣어야 정확합니다.",
           "반영하지 않은 것: 합산배제 판정(해당 주택은 빼고 입력), 공익법인 등 일반 누진세율 법인, 감면, 신탁주택, 토지 재산세 세부담 상한(지방세법 제122조, 고지서 재산세를 넣으면 반영).",
           "재산세 공제 분자는 개인은 0.4%(별지 제35호서식 작성방법), 법인은 재산세 누진세율로 계산합니다(홈택스 간이세액계산과 같은 방식). 분자의 공정시장가액비율이 주택마다 다르면 가중 평균하고, 공제가 재산세 부과액을 넘으면 부과액까지만 뺍니다(둘 다 확실하지 않음).",
@@ -797,7 +800,7 @@ function LandCard({
   );
 }
 
-/** 2026년(현행) vs 2027년(개정안, 공포 전) 나란히 보기 */
+/** 2026년(현행) vs 2027년(법률 제22153호) 나란히 보기 */
 function Compare27({ d26, r27 }: { d26: Detail; r27: ReturnType<typeof calcHouseTax2027> }) {
   const [open, setOpen] = useState(false);
   if (!r27.ok)
@@ -821,14 +824,14 @@ function Compare27({ d26, r27 }: { d26: Detail; r27: ReturnType<typeof calcHouse
   ];
   const fmt = (v: number) => (v < 0 ? `−${won(-v)}` : won(v));
   return (
-    <Card title="2026년 vs 2027년" aside={<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">개정안 · 공포 전</span>}>
+    <Card title="2026년 vs 2027년" aside={<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">2027년 시행 · 공포됨</span>}>
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-xl border border-gray-200 px-3 py-2.5">
           <span className="block text-[12.5px] text-gray-500">2026년 (현행)</span>
           <span className="mt-0.5 block text-xl font-bold tabular-nums text-gray-900">{won(d26.total)}원</span>
         </div>
         <div className="rounded-xl border border-brand-500 bg-brand-50 px-3 py-2.5 ring-1 ring-brand-500">
-          <span className="block text-[12.5px] text-gray-600">2027년 (개정안)</span>
+          <span className="block text-[12.5px] text-gray-600">2027년 (개정법)</span>
           <span className="mt-0.5 block text-xl font-bold tabular-nums text-gray-900">{won(d.total)}원</span>
         </div>
       </div>
@@ -867,7 +870,7 @@ function Compare27({ d26, r27 }: { d26: Detail; r27: ReturnType<typeof calcHouse
         참고: 재산세(자동 계산) 2026년 {won(d26.propTotal)}원 → 2027년 {won(d.propTotal)}원. 2027년 재산세 1세대 1주택 공정시장가액비율은 매년 시행령으로 정하며(2023~2026년 43~45%) 2027년분은 아직 정해지지 않았습니다.
       </p>
       <div className="mt-3 space-y-2">
-        <Notice tone="warn">개정안은 2026.12.2. 국회를 통과해 12.11. 정부로 넘어갔고 아직 공포되지 않았습니다. 공정시장가액비율·거주 판정 기준 등은 시행령으로 정해질 예정이라 결과가 바뀔 수 있습니다.</Notice>
+        <Notice tone="warn">개정법은 2026.12.22. 공포됐습니다(법률 제22153호, 2027.1.1. 시행). 공정시장가액비율·거주 판정 기준 등은 아직 시행령이 개정되지 않아 결과가 바뀔 수 있습니다.</Notice>
         {d.warnings.map((w, i) => (
           <Notice key={i} tone="warn">
             {w}

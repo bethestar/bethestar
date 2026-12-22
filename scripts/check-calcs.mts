@@ -266,7 +266,7 @@ assert.equal(yearsHeld("2021-06-02", "2026-06-01"), 4);
   }
 }
 
-/* ── 종부세 2027년(개정안 제2223417호, 공포 전) ── */
+/* ── 종부세 2027년(법률 제22153호, 2026.12.22. 공포) ── */
 const e = (n: number, res: boolean[], resYears: number | null = null) => ({ prices: Array(n).fill(null) as (number | null)[], resident: res, resYears, ratio: 70 });
 {
   // 1주택 거주 20억, 비율 70%: (20억 − 14억) × 70% = 4.2억 → 150만 + 1.2억 × 0.7% = 234만
@@ -283,7 +283,7 @@ const e = (n: number, res: boolean[], resYears: number | null = null) => ({ pric
   assert.deepEqual([d.deduct, d.base, d.gross, d.propCredit, d.creditRate, d.credit, d.crt], [1_200_000_000, 560_000_000, 3_320_000, 1_344_000, 50, 988_000, 988_000]);
 }
 {
-  // 세액공제 한도 800만원(개정안 제9조⑤): 60억 거주 → (60억 − 14억) × 70% = 32.2억 → 3,090만 + 7.2억 × 2% = 4,530만
+  // 세액공제 한도 800만원(개정법 제9조⑤): 60억 거주 → (60억 − 14억) × 70% = 32.2억 → 3,090만 + 7.2억 × 2% = 4,530만
   //   재산세 36억 → 57만 + 33억 × 0.4% = 1,377만, 공제 32.2억 × 0.24% = 7,728,000 → 37,572,000 × 80% = 30,057,600 → 800만
   const [d] = crtOne(calcHouseTax2027({ who: "person", status: "one", houses: [crtH(6e9, { propOne: true })], birth: "1950-01-01", acquired: "2005-01-01", prevTotal: null }, e(1, [true], 20)));
   assert.deepEqual([d.gross, d.propCredit, d.creditRate, d.credit], [45_300_000, 7_728_000, 80, 8_000_000]);
