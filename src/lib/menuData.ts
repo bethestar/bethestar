@@ -20,6 +20,8 @@ export interface CalculatorItem {
   id: string;
   label: string;
   description: string;
+  /** 이름과 다른 말로 찾아도 검색에 나오게 하는 말(예: 바뀌기 전 이름) */
+  alias?: string;
   /** 실제로 계산되는 계산기. 없으면 아직 화면만 있는 준비 중 계산기. */
   ready?: boolean;
 }
@@ -252,7 +254,7 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "income-tax-calc", label: "종합소득세 계산기", description: "종합소득세 산출세액 계산" },
   { id: "corporate-tax-calc", label: "법인세 계산기", description: "법인세 산출세액 계산" },
   { id: "vat-calc", label: "부가가치세 계산기", description: "부가가치세 납부세액 계산" },
-  { id: "capital-gains-calc", label: "양도소득세 계산기", description: "부동산 양도세, 2027·2028·2029년 양도 시점 비교(장기보유특별공제 개편 반영)", ready: true },
+  { id: "capital-gains-calc", label: "양도소득세 시점별 비교계산기", alias: "양도소득세 계산기", description: "부동산 양도세, 2027·2028·2029년 양도 시점 비교(장기보유특별공제 개편 반영)", ready: true },
   { id: "inheritance-tax-calc", label: "상속세 계산기", description: "상속세 산출세액 계산" },
   { id: "gift-tax-calc", label: "증여세 계산기", description: "증여세 산출세액 계산" },
   { id: "comprehensive-real-estate-tax-calc", label: "종합부동산세 계산기", description: "주택·토지 종부세, 재산세 공제·세액공제·세부담 상한·부부 공동명의 비교", ready: true },
