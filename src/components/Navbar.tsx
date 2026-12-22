@@ -13,12 +13,11 @@ import {
   mainMenuItems,
   taxLaws,
   otherLawCategories,
-  readyCalculators,
   communityCategories,
 } from "@/lib/menuData";
 import { REALTY_MENU } from "@/lib/realty/menu";
 import { resetHome } from "@/lib/homeReset";
-import { WORK_TOOLS } from "@/lib/workTools";
+import { CALC_TOOL_GROUPS } from "@/lib/calcTools";
 import { USEFUL_SITE_GROUPS } from "@/data/usefulSites";
 
 // 펼침 메뉴 최대 높이: 화면 높이 - 상단 메뉴 아래 끝(--nav-bottom). 넘치면 메뉴 안에서 스크롤.
@@ -169,21 +168,29 @@ function OtherLawsMegaMenu() {
   );
 }
 
+/** 계산기·도구: 계산기와 실무 도구를 합친 메뉴(12/22). 묶음 4개, 묶음마다 작은 제목 아래 이름만 보인다. */
 function CalculatorMegaMenu() {
   return (
     <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
-      <ul className="py-2">
-        {readyCalculators.map((calc) => (
-          <li key={calc.id}>
-            <Link
-              href={`/calculator/${calc.id}`}
-              className="block px-5 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-brand-700 transition-colors"
-            >
-              {calc.label}
-            </Link>
-          </li>
+      <div className="py-2">
+        {CALC_TOOL_GROUPS.map((g) => (
+          <div key={g.id} className="py-1">
+            <h3 className="px-5 pb-0.5 pt-1.5 text-xs font-semibold text-gray-400">{g.title}</h3>
+            <ul>
+              {g.items.map((it) => (
+                <li key={it.href}>
+                  <Link
+                    href={it.href}
+                    className="block px-5 py-1.5 text-sm text-gray-700 hover:bg-gray-50 hover:text-brand-700 transition-colors"
+                  >
+                    {it.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
         ))}
-      </ul>
+      </div>
     </div>
   );
 }
@@ -291,26 +298,6 @@ function AccountingMegaMenu() {
             </ul>
           </div>
         ))}
-      </div>
-    </div>
-  );
-}
-
-function ToolsMegaMenu() {
-  return (
-    <div className="absolute left-0 top-full bg-white shadow-xl border border-gray-200 z-50 rounded-b-lg overflow-y-auto overscroll-contain w-[340px]" style={{ maxHeight: MENU_MAX_HEIGHT }}>
-      <div className="p-6">
-        <h3 className="text-sm font-bold text-gray-900 mb-4">실무 도구</h3>
-        <ul className="space-y-2">
-          {WORK_TOOLS.map((l) => (
-            <li key={l.href}>
-              <Link href={l.href} className="block p-2.5 rounded-lg hover:bg-gray-50 transition-colors group">
-                <span className="block text-sm font-medium text-gray-700 group-hover:text-brand-700">{l.label}</span>
-                <span className="block text-xs text-gray-400">{l.desc}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
       </div>
     </div>
   );
@@ -556,15 +543,20 @@ function MobileMenu({
 
               {expandedMenu === "calculator" && item.id === "calculator" && (
                 <div className="pl-4 pb-2">
-                  {readyCalculators.map((calc) => (
-                    <Link
-                      key={calc.id}
-                      href={`/calculator/${calc.id}`}
-                      onClick={onClose}
-                      className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
-                    >
-                      {calc.label}
-                    </Link>
+                  {CALC_TOOL_GROUPS.map((g) => (
+                    <div key={g.id}>
+                      <p className="px-4 pb-0.5 pt-2 text-xs font-semibold text-gray-400">{g.title}</p>
+                      {g.items.map((it) => (
+                        <Link
+                          key={it.href}
+                          href={it.href}
+                          onClick={onClose}
+                          className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
+                        >
+                          {it.label}
+                        </Link>
+                      ))}
+                    </div>
                   ))}
                 </div>
               )}
@@ -612,21 +604,6 @@ function MobileMenu({
                       className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
                     >
                       {law.label}
-                    </Link>
-                  ))}
-                </div>
-              )}
-
-              {expandedMenu === "tools" && item.id === "tools" && (
-                <div className="pl-4 pb-2">
-                  {WORK_TOOLS.map((t) => (
-                    <Link
-                      key={t.href}
-                      href={t.href}
-                      onClick={onClose}
-                      className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
-                    >
-                      {t.label}
                     </Link>
                   ))}
                 </div>
@@ -752,8 +729,6 @@ export default function Navbar() {
         return <OtherLawsMegaMenu />;
       case "calculator":
         return <CalculatorMegaMenu />;
-      case "tools":
-        return <ToolsMegaMenu />;
       case "realty":
         return <RealtyMegaMenu />;
       case "forms":

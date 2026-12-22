@@ -203,8 +203,9 @@ function maskDate(raw: string) {
   return `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6)}`;
 }
 
-/** 날짜: 숫자만 쳐도 "2026.11.30"이 되고, 오른쪽 달력으로도 고른다. 값은 YYYY-MM-DD 또는 "". */
-export function DateInput({ value, onChange, ariaLabel }: { value: string; onChange: (v: string) => void; ariaLabel?: string }) {
+/** 날짜: 숫자만 쳐도 "2026.11.30"이 되고, 오른쪽 달력으로도 고른다. 값은 YYYY-MM-DD 또는 "".
+ *  emptyDate: 비워 두면 쓰는 날짜(YYYY-MM-DD). 회색으로 보이고, 쓰다 만 날짜는 칸을 떠날 때 지워 이 날짜로 되돌린다. */
+export function DateInput({ value, onChange, ariaLabel, emptyDate }: { value: string; onChange: (v: string) => void; ariaLabel?: string; emptyDate?: string }) {
   const [text, setText] = useState(value ? maskDate(value) : "");
   const [prev, setPrev] = useState(value);
   if (value !== prev) {
@@ -217,9 +218,12 @@ export function DateInput({ value, onChange, ariaLabel }: { value: string; onCha
       <input
         inputMode="numeric"
         aria-label={ariaLabel}
-        placeholder="연.월.일"
+        placeholder={emptyDate ? maskDate(emptyDate) : "연.월.일"}
         className={`${box} pr-9 sm:pr-11`}
         value={text}
+        onBlur={() => {
+          if (emptyDate && !value) setText("");
+        }}
         onChange={(e) => {
           const t = maskDate(e.target.value);
           setText(t);

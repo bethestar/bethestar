@@ -250,7 +250,7 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "income-tax-calc", label: "종합소득세 계산기", description: "종합소득세 산출세액 계산" },
   { id: "corporate-tax-calc", label: "법인세 계산기", description: "법인세 산출세액 계산" },
   { id: "vat-calc", label: "부가가치세 계산기", description: "부가가치세 납부세액 계산" },
-  { id: "capital-gains-calc", label: "양도소득세 계산기", description: "부동산·주식 양도소득세 계산" },
+  { id: "capital-gains-calc", label: "양도소득세 계산기", description: "부동산 양도세, 2027·2028·2029년 양도 시점 비교(장기보유특별공제 개편 반영)", ready: true },
   { id: "inheritance-tax-calc", label: "상속세 계산기", description: "상속세 산출세액 계산" },
   { id: "gift-tax-calc", label: "증여세 계산기", description: "증여세 산출세액 계산" },
   { id: "comprehensive-real-estate-tax-calc", label: "종합부동산세 계산기", description: "주택·토지 종부세, 재산세 공제·세액공제·세부담 상한·부부 공동명의 비교", ready: true },
@@ -259,7 +259,7 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "local-income-tax-calc", label: "지방소득세 계산기", description: "지방소득세 산출세액 계산" },
   { id: "acquisition-tax-calc", label: "취득세 계산기", description: "매매·상속·증여·신축 부동산 취득세", ready: true },
   { id: "registration-tax-calc", label: "등록면허세 계산기", description: "등기·등록 시 등록면허세 계산" },
-  { id: "withholding-tax-calc", label: "원천징수세액 계산기", description: "각종 원천징수세액 계산" },
+  { id: "withholding-tax-calc", label: "원천징수세액 계산기", description: "사업소득·기타소득 원천세, 간이지급명세서 기한·가산세 (2027년 2%·매월 제출 반영)", ready: true },
   { id: "depreciation-calc", label: "감가상각비 계산기", description: "정액법·정률법 감가상각비 계산" },
   { id: "interest-calc", label: "가산세·가산금 계산기", description: "각종 가산세 및 가산금 계산" },
   { id: "tax-refund-calc", label: "환급세액 계산기", description: "부가세·소득세 환급세액 계산" },
@@ -303,7 +303,8 @@ export interface MenuItem {
 /**
  * 상단 메뉴 순서(PC 메뉴 줄·폰 메뉴 서랍·바닥글 "서비스"가 이 순서를 따른다).
  * 커뮤니티가 사이트의 중심이라 맨 앞. 회계는 세법과 같은 "기준·법령" 묶음이라 세법 바로 뒤(사용자 결정 12/20).
- * 콕링크는 성격이 같은 실무 도구 바로 뒤에 둔다.
+ * 계산기와 실무 도구는 "계산기·도구" 한 메뉴로 합쳤다(사용자 결정 12/22). 묶음은 src/lib/calcTools.ts.
+ * 콕링크는 성격이 같은 계산기·도구 바로 뒤에 둔다.
  */
 export const mainMenuItems: MenuItem[] = [
   { id: "community", label: "커뮤니티", href: "/community" },
@@ -312,8 +313,7 @@ export const mainMenuItems: MenuItem[] = [
   { id: "other-laws", label: "기타법", href: "/other-laws" },
   // 부동산 정보는 실무에서 가장 많이 쓰는 조회라 기타법 바로 뒤(사용자 결정 12/15)
   { id: "realty", label: "부동산 정보", href: "/realty" },
-  { id: "calculator", label: "계산기", href: "/calculator" },
-  { id: "tools", label: "실무 도구", href: "/tools" },
+  { id: "calculator", label: "계산기·도구", href: "/calculator" },
   // 콕링크(/links)는 폰에서도 보인다(사용자 결정 12/20). 폰 서랍은 범주 이름만, 화면은 범주 접이식.
   { id: "links", label: "콕링크", href: "/links" },
   { id: "forms", label: "양식", href: "/forms" },
