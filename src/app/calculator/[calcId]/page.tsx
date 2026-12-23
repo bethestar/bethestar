@@ -14,6 +14,7 @@ import WinWinRentalCalc from "@/components/calc/WinWinRentalCalc";
 import RentalTypeFinder from "@/components/calc/RentalTypeFinder";
 import ComprehensiveRealEstateTaxCalc from "@/components/calc/ComprehensiveRealEstateTaxCalc";
 import CapitalGainsCalc from "@/components/calc/CapitalGainsCalc";
+import LtcgCalc from "@/components/calc/LtcgCalc";
 import WithholdingCalc from "@/components/calc/WithholdingCalc";
 import FxCalc from "@/components/calc/FxCalc";
 
@@ -29,6 +30,7 @@ const READY: Record<string, () => React.ReactElement> = {
   "rental-type": RentalTypeFinder,
   "comprehensive-real-estate-tax-calc": ComprehensiveRealEstateTaxCalc,
   "capital-gains-calc": CapitalGainsCalc,
+  "capital-gains": LtcgCalc,
   "withholding-tax-calc": WithholdingCalc,
   fx: FxCalc,
 };

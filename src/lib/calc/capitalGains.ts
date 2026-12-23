@@ -256,14 +256,21 @@ const y28T2Res = (h: number, r: number) => (h < 3 || r < 2 ? 0 : Math.min(r, 10)
 /** 2029 표 2 거주 2년 16% ~ 10년 80% */
 const y29T2Res = (h: number, r: number) => (h < 3 || r < 2 ? 0 : Math.min(r, 10) * 8);
 
-function deductionRate(asset: Asset, rg: Regime, h: number, r: number): { name: string; parts: { label: string; pct: number }[] } {
+/** 주택 장기거주 소득공제 한도(개정 §95⑤): 납세자별 연간, 양도 주택별. 공동소유는 주택별 한도를 지분만큼 나눈다 */
+export const HOUSE_CAP = { y2028: 2_000_000_000, y2029: 1_000_000_000 } as const;
+
+/**
+ * 공제율과 이름. 양도소득세 계산기(ltcg.ts)도 2028년 이후 양도에 이 함수를 쓴다(표는 여기 한 곳).
+ * table2: 거주 2년 요건을 따로 채웠으면(상생임대주택, 같은 세대 기간 합산) true. 공제율은 넣은 거주 햇수대로
+ */
+export function deductionRate(asset: Asset, rg: Regime, h: number, r: number, table2 = false): { name: string; parts: { label: string; pct: number }[] } {
   if (asset === "land") return { name: rg === "now" ? "장기보유 특별공제" : "장기보유 소득공제", parts: [{ label: `보유 ${h}년`, pct: holdT1(h) }] };
   if (asset === "landNb") {
     if (rg === "now") return { name: "장기보유 특별공제", parts: [{ label: `보유 ${h}년`, pct: holdT1(h) }] };
     return { name: "장기보유 소득공제(비사업용 토지 제외)", parts: [] };
   }
   // 1세대 1주택 특례 공제율은 거주 2년 이상(현행 시행령 §159의4, 2028~는 머리말 기준 1)
-  const one = asset === "house1" && r >= 2;
+  const one = asset === "house1" && (r >= 2 || table2);
   if (rg === "now") {
     if (one) return { name: "장기보유 특별공제(1세대 1주택 표 2)", parts: [{ label: `보유 ${h}년`, pct: curT2Hold(h) }, { label: `거주 ${r}년`, pct: curT2Res(h, r) }] };
     return { name: "장기보유 특별공제(표 1)", parts: [{ label: `보유 ${h}년`, pct: holdT1(h) }] };
@@ -335,7 +342,7 @@ function mulDiv(a: number, b: number, c: number): number {
 
 const HIGH = 1_200_000_000;
 /** 1억 이상은 "20억원"·"6억 2,500만원", 그 아래는 "1,250만원" */
-const man = (n: number) => {
+export const man = (n: number) => {
   const eok = Math.floor(n / 100_000_000);
   const rest = Math.floor((n % 100_000_000) / 10_000);
   if (!eok) return `${rest.toLocaleString("ko-KR")}만원`;
@@ -432,7 +439,7 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   }
   res.dedRaw = ded;
   if (isHouse && rg !== "now" && pct > 0) {
-    const capWhole = rg === "y2028" ? 2_000_000_000 : 1_000_000_000;
+    const capWhole = HOUSE_CAP[rg];
     const cap = share >= 100 ? capWhole : mulDiv(capWhole, Math.round(share * 100), 10_000);
     res.cap = cap;
     res.capOrderMatters = high && dedPre > cap;
@@ -492,7 +499,7 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   // 안내
   if (one && r < 2) notes.push("거주 2년 미만이라 1세대 1주택 특례 공제율 대신 일반 공제율을 적용했습니다(현행 시행령 §159의4). 2028년 이후도 같은 거주 요건으로 계산했으며, 개정 시행령이 공포되면 결과가 바뀔 수 있습니다.");
   if (res.capOrderMatters) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"}: 재정경제부 세제개편안 문답자료(2026.8.3.) 계산 사례에 따라, 12억원 초과분 비율을 곱한 뒤의 공제액에 한도를 적용함. 개정 시행령이 공포되면 결과가 바뀔 수 있음.`);
-  if (isHouse && rg !== "now" && res.cap !== null && res.ded === res.cap) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"} 공제 한도(${man(rg === "y2028" ? 2_000_000_000 : 1_000_000_000)})에 걸렸습니다. 이 한도는 납세자별 연간 한도이기도 해서, 같은 해 다른 주택을 팔면 더 줄어들 수 있습니다.`);
+  if (isHouse && rg !== "now" && res.cap !== null && res.ded === res.cap) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"} 공제 한도(${man(HOUSE_CAP[rg])})에 걸렸습니다. 이 한도는 납세자별 연간 한도이기도 해서, 같은 해 다른 주택을 팔면 더 줄어들 수 있습니다.`);
   if (i.asset === "landNb" && rg !== "now") notes.push("2028년 이후 비사업용 토지 지방소득세는 현행 지방세법 §103의3①8호(1.6~5.5%)로 계산했습니다. 국세처럼 올리는 지방세법 개정은 확인되지 않았습니다.");
   return res;
 }

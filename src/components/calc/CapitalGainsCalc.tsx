@@ -1,11 +1,11 @@
 "use client";
 
+/** 양도소득세 시점별 비교계산기. 상가·사업용 토지와 실제 양도 한 건은 LtcgCalc 가 맡는다(사용자 결정 2026-12-22) */
+import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
-import { DEFAULT_SALES, REGIME_LABEL, SALE_RANGE, calcCapitalGains, regimeOf, residenceOf, ymdText, type Asset, type CgResult, type Regime } from "@/lib/calc/capitalGains";
+import { DEFAULT_SALES, REGIME_LABEL, SALE_RANGE, calcCapitalGains, regimeOf, type Asset, type CgResult, type Regime } from "@/lib/calc/capitalGains";
+import { ResidenceFields, usedPeriods, type Period } from "./ResidenceFields";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Steps, lawUrl, useSavedState, won } from "./CalcKit";
-
-/** 거주기간 한 줄. 가장 늦게 시작한 기간의 to를 비우면 양도일까지 거주 */
-type Period = { from: string; to: string };
 
 const INITIAL = {
   asset: "house1" as Asset,
@@ -28,10 +28,10 @@ const INITIAL = {
   sales: [...DEFAULT_SALES] as string[],
 };
 
-const ASSET_LABEL: Record<Asset, string> = {
+const ONE_SALE = "/calculator/capital-gains";
+const ASSET_LABEL: Record<Exclude<Asset, "land">, string> = {
   house1: "1세대 1주택",
   house: "그 밖의 주택",
-  land: "주택 외 부동산",
   landNb: "비사업용 토지",
 };
 const COL_TITLE = ["2027년에 팔면", "2028년에 팔면", "2029년 이후 팔면"];
@@ -50,21 +50,18 @@ const Amt = ({ n }: { n: number }) => (
 const short = (n: number) => (n >= 100_000_000 ? `${(Math.round(n / 1_000_000) / 100).toLocaleString("ko-KR")}억` : n >= 10_000 ? `${Math.round(n / 10_000).toLocaleString("ko-KR")}만` : won(n));
 
 export default function CapitalGainsCalc() {
-  const [s, set, reset] = useSavedState("semuin-calc-cg-v1", INITIAL);
+  const [saved, set, reset] = useSavedState("semuin-calc-cg-v1", INITIAL);
+  // 전에 "주택 외 부동산"을 골라 저장한 입력: 자산을 다시 고르기 전에는 계산하지 않는다
+  const moved = saved.asset === "land";
+  const s = saved as Omit<typeof saved, "asset"> & { asset: Exclude<Asset, "land"> };
   const [open, setOpen] = useState(0);
   const isHouse = s.asset === "house1" || s.asset === "house";
 
   /** 지금 고른 칸의 양도일(끝난 날을 비웠을 때 회색으로 보이는 날) */
   const lastSale = s.sales[open] ?? "";
-  const periods = useMemo<Period[]>(() => [{ from: s.resFrom, to: s.resTo }, ...s.resMore], [s.resFrom, s.resTo, s.resMore]);
-  const setPeriods = ([a, ...more]: Period[]) => set({ resFrom: a.from, resTo: a.to, resMore: more });
-  const patchPeriod = (k: number, p: Partial<Period>) => setPeriods(periods.map((o, n) => (n === k ? { ...o, ...p } : o)));
-  // 끝난 날이 비면 양도일까지로 본다. 단, 뒤에 다시 들어와 산 기간이 있으면 그 전에 나간 날이 있어야 하므로 빼고 안내한다
-  const lastFrom = periods.reduce((m, p) => (p.from > m ? p.from : m), "");
-  const needsEnd = (p: Period) => !p.to && p.from !== "" && p.from < lastFrom;
   const residences = useMemo(
-    () => (isHouse && s.lived ? periods.filter((p) => p.from && (p.to || p.from === lastFrom)).map((p) => ({ from: p.from, to: p.to || null })) : []),
-    [isHouse, s.lived, periods, lastFrom],
+    () => (isHouse && s.lived ? usedPeriods({ resFrom: s.resFrom, resTo: s.resTo, resMore: s.resMore }) : []),
+    [isHouse, s.lived, s.resFrom, s.resTo, s.resMore],
   );
 
   const cols: CgResult[] = useMemo(
@@ -85,16 +82,15 @@ export default function CapitalGainsCalc() {
           },
           sale,
         );
+        if (moved) return { ...r, ok: false, error: "자산을 골라 주세요." };
         if (r.ok && regimeOf(sale) !== COL_REGIME[k]) {
           const g = SALE_RANGE[k];
           return { ...r, ok: false, error: `${dot(g.min)}${k === 2 ? " 이후" : ` ~ ${dot(g.max)}`} 날짜를 넣어 주세요.` };
         }
         return r;
       }),
-    [s, residences],
+    [s, residences, moved],
   );
-
-  const live = residences.length && s.acq && lastSale ? residenceOf(residences, s.acq, lastSale) : null;
 
   const okCols = cols.filter((c) => c.ok);
   const min = okCols.length ? Math.min(...okCols.map((c) => c.total)) : 0;
@@ -128,15 +124,15 @@ export default function CapitalGainsCalc() {
     <>
       <Card title="1. 무엇을 파나요">
         <div className="space-y-3">
-          <div role="radiogroup" aria-label="자산 종류" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-[repeat(4,auto)]">
-            {(Object.keys(ASSET_LABEL) as Asset[]).map((v) => (
+          <div role="radiogroup" aria-label="자산 종류" className="grid grid-cols-[repeat(3,auto)] gap-1.5 sm:gap-2">
+            {(Object.keys(ASSET_LABEL) as (keyof typeof ASSET_LABEL)[]).map((v) => (
               <button
                 key={v}
                 type="button"
                 role="radio"
                 aria-checked={s.asset === v}
                 onClick={() => set({ asset: v })}
-                className={`min-h-11 break-keep rounded-xl border px-1.5 text-[14px] font-medium transition ${s.asset === v ? "border-gray-900 bg-gray-900 text-white" : "border-gray-300 bg-white text-gray-700 hover:border-gray-400"}`}
+                className={`min-h-11 whitespace-nowrap rounded-xl border px-1 text-[13px] sm:text-[14px] font-medium transition ${s.asset === v ? "border-gray-900 bg-gray-900 text-white" : "border-gray-300 bg-white text-gray-700 hover:border-gray-400"}`}
               >
                 {ASSET_LABEL[v]}
               </button>
@@ -145,8 +141,14 @@ export default function CapitalGainsCalc() {
           <p className="text-xs leading-relaxed text-gray-400">
             {s.asset === "house1" && "1세대 1주택 비과세 요건(보유 2년 등)을 갖춘 주택. 12억원까지 비과세, 넘는 부분만 과세합니다. 거주 10년 이상·30억원 이하면 기본공제 2,500만원(특수관계인에게 팔면 제외)."}
             {s.asset === "house" && "다주택자 주택 등 비과세가 안 되는 주택. 조정대상지역 중과 주택은 이 계산기로 계산하지 않습니다."}
-            {s.asset === "land" && "주택이 아닌 건물(상가·사무실)이나 사업용 토지."}
             {s.asset === "landNb" && "소득세법 제104조의3 비사업용 토지. 2028년부터 공제가 없어지고 세율이 오릅니다."}
+          </p>
+          <p className="text-xs leading-relaxed text-gray-400">
+            상가·사업용 토지나 양도일이 정해진 부동산은{" "}
+            <Link href={ONE_SALE} className="font-medium text-brand-700 hover:underline">
+              양도소득세 계산기
+            </Link>
+            를 쓰세요.
           </p>
         </div>
       </Card>
@@ -232,49 +234,7 @@ export default function CapitalGainsCalc() {
               <DateInput ariaLabel="피상속인 취득일" value={s.inheritAcq} onChange={(v) => set({ inheritAcq: v })} />
             </Field>
           )}
-          {isHouse && s.lived && (
-            <>
-              <div className="space-y-1">
-                {periods.map((p, k) => {
-                  const nth = periods.length > 1 ? `${k + 1}번째 ` : "";
-                  return (
-                    <div key={k}>
-                      <div className="grid grid-cols-1 gap-3 min-[340px]:grid-cols-2">
-                        <Field label={`${nth}거주 시작일`}>
-                          <DateInput ariaLabel={`${nth}거주 시작일`} value={p.from} onChange={(v) => patchPeriod(k, { from: v })} />
-                        </Field>
-                        <Field label="거주 끝난 날">
-                          <DateInput ariaLabel={`${nth}거주 끝난 날`} value={p.to} onChange={(v) => patchPeriod(k, { to: v })} emptyDate={p.from === lastFrom ? lastSale : undefined} />
-                        </Field>
-                      </div>
-                      {periods.length > 1 && (
-                        <div className="flex justify-end text-xs print:hidden">
-                          <button type="button" aria-label={`${nth}거주기간 빼기`} onClick={() => setPeriods(periods.filter((_, n) => n !== k))} className="py-1.5 text-gray-500 hover:text-gray-900 hover:underline">
-                            빼기
-                          </button>
-                        </div>
-                      )}
-                      {needsEnd(p) && <p className="text-xs text-amber-700">뒤에 다시 산 기간이 있어요. 이 기간에서 나간 날을 넣어야 합계에 들어갑니다.</p>}
-                      {p.from && p.to && p.to < p.from && <p className="text-xs text-amber-700">끝난 날이 시작일보다 앞섭니다.</p>}
-                    </div>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                onClick={() => setPeriods([...periods, { from: "", to: "" }])}
-                className="min-h-10 w-full rounded-xl border border-dashed border-gray-300 text-sm font-medium text-gray-600 hover:border-gray-400 print:hidden"
-              >
-                + 거주기간 추가
-              </button>
-              {live && periods.length > 1 && (
-                <p className="rounded-xl bg-gray-50 px-3 py-2 text-[13px] text-gray-600">
-                  거주 합계 <b className="tabular-nums text-gray-900">{ymdText(live)}</b> <span className="text-xs text-gray-400">({dot(lastSale)} 양도 기준)</span>
-                </p>
-              )}
-              <p className="text-xs leading-relaxed text-gray-400">끝난 날을 비우면 양도일까지 산 것으로 봅니다. 여러 번 나눠 살았으면 기간을 추가하세요. 취득 전·양도 후 기간은 빼고, 겹친 날은 한 번만 셉니다.</p>
-            </>
-          )}
+          {isHouse && s.lived && <ResidenceFields value={s} set={set} acq={s.acq} sale={lastSale} />}
         </div>
       </Card>
 
@@ -456,7 +416,7 @@ export default function CapitalGainsCalc() {
   return (
     <CalcPage
       title="양도소득세 시점별 비교계산기"
-      lead="부동산을 2027년·2028년·2029년 이후에 팔 때 양도세를 나란히 계산합니다. 2028년부터 바뀌는 장기보유특별공제(장기거주 소득공제)를 반영했습니다."
+      lead="주택과 비사업용 토지를 2027년·2028년·2029년 이후에 팔 때 양도세를 나란히 계산합니다. 2028년부터 바뀌는 장기보유특별공제(장기거주 소득공제)를 반영했습니다."
       asOf="2026년 12월 19일 현행 소득세법 + 2026년 12월 22일 공포 개정법(법률 제22151호) 기준"
       inputs={inputs}
       result={result}
