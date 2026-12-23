@@ -18,6 +18,23 @@ const title = (b: BuildingInfo) => {
   if (!dong || b.name.replace(/\s/g, "").includes(`${dong}동`) || b.name.includes(b.dong)) return b.name;
   return `${b.name} ${b.dong}${/동$/.test(b.dong) || !/^\d+$/.test(b.dong) ? "" : "동"}`;
 };
+/** 총괄표제부를 건물 표 한 줄 모양으로. 동별 표제부가 없을 때만 쓴다(관리번호 없음 → 층별개요 전부가 이 줄 것). */
+function recapRow(r: BuildingRecap): BuildingInfo {
+  return {
+    name: r.name || "총괄표제부",
+    dong: "",
+    mainOrSub: r.mainCount ? `총괄표제부 · 주건축물 ${r.mainCount}` : "총괄표제부",
+    purpose: "",
+    structure: "",
+    platArea: r.platArea,
+    archArea: r.archArea,
+    totalArea: r.totalArea,
+    floorsUp: null,
+    floorsDown: null,
+    approvalDate: r.approvalDate,
+    pk: "",
+  };
+}
 const day = (v: string) => (v ? v.replace(/-/g, ".") : "-");
 const floors = (b: BuildingInfo) => {
   if (b.floorsUp === null && b.floorsDown === null) return "-";
@@ -74,7 +91,7 @@ function groupFloors(rows: FloorInfo[]) {
 }
 
 /** 건물 한 동의 층별 현황(건축물대장 층별개요). 대장과 같은 순서·글자(구조·용도는 대장에 적힌 그대로). */
-function FloorTable({ building, state, count }: { building: BuildingInfo; state: FloorsState; count: number }) {
+function FloorTable({ building, state, count, recap = false }: { building: BuildingInfo; state: FloorsState; count: number; recap?: boolean }) {
   if (state.status !== "done") return <p className="py-1 text-center text-[13px] text-gray-500">층별 현황을 불러오는 중…</p>;
   const rows = sortFloors(floorsOf(building, state.data, count));
   if (!rows.length) return <p className="py-1 text-center text-[13px] text-gray-500">{state.message ? `층별 현황을 받지 못했습니다(${state.message}).` : "건축물대장에 층별 현황이 없습니다."}</p>;
@@ -111,7 +128,7 @@ function FloorTable({ building, state, count }: { building: BuildingInfo; state:
         </tbody>
       </table>
       <p className="mt-1.5 text-center text-[12px] text-gray-500 tabular-nums">
-        연면적 산입 합계 {num(sum)}㎡{diff && <> · 표제부 연면적 {num(building.totalArea)}㎡와 다릅니다</>}
+        연면적 산입 합계 {num(sum)}㎡{diff && (recap ? <span className="text-amber-700"> · 총괄표제부 연면적 {num(building.totalArea)}㎡와 다릅니다. 건축물대장 원본으로 확인하세요.</span> : <> · 표제부 연면적 {num(building.totalArea)}㎡와 다릅니다</>)}
       </p>
     </>
   );
@@ -196,6 +213,9 @@ export default function BuildingSection({
     const forPnu = pnu;
     getFloorsData(forPnu).then((r) => setFloorsState({ status: "done", data: r.data, message: r.source === "error" ? (r.message ?? "조회 실패") : "" }));
   }, [pnu]);
+  // 동별 표제부가 없고 총괄표제부만 있으면(수원시청 등) 총괄표제부를 한 줄로 세워 층별개요를 그 아래 펼친다
+  const recapOnly = !loading && !buildings.length && !buildingsMessage && Boolean(recap) && Boolean(pnu);
+  const rows: BuildingInfo[] = recapOnly && recap ? [recapRow(recap)] : buildings;
   const isOpen = (i: number) => toggled.has(i);
   const toggleFloors = (i: number) => {
     setToggled((cur) => {
@@ -210,7 +230,7 @@ export default function BuildingSection({
     }
   };
   const withFloors = Boolean(pnu);
-  const shownBuildings = limit && !openBuildings ? buildings.slice(0, limit) : buildings;
+  const shownBuildings = limit && !openBuildings ? rows.slice(0, limit) : rows;
   const shownLots = limit && !openLots ? lots.slice(0, Math.max(limit - 1, 0)) : lots; // 대표 지번까지 합쳐 limit 줄
   const region = regionOf(address);
   const head = shortLot(address, region);
@@ -246,7 +266,7 @@ export default function BuildingSection({
           ))}
         </dl>
       )}
-      {buildings.length ? (
+      {rows.length ? (
         <div className="mt-2 overflow-x-auto rounded-xl border border-gray-200 bg-white print:rounded-none">
           <table className="w-full text-sm sm:min-w-[640px]">
             <thead>
@@ -292,7 +312,7 @@ export default function BuildingSection({
                 {open && (
                   <tr className="border-b border-gray-100 bg-gray-50 last:border-0">
                     <td colSpan={8} className="px-3 py-2.5">
-                      <FloorTable building={b} state={floorsState} count={buildings.length} />
+                      <FloorTable building={b} state={floorsState} count={rows.length} recap={recapOnly} />
                     </td>
                   </tr>
                 )}
@@ -305,9 +325,9 @@ export default function BuildingSection({
       ) : (
         <p className="mt-2 rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm text-gray-600">{buildingsMessage ? `${buildingsMessage}. 공공데이터포털 일시 오류라면 위 주소 칸의 조회를 누르면 다시 받습니다.` : (recap ? "총괄표제부 자료만 받았고, 동별 표제부 자료는 건축물대장 API에서 받지 못했습니다. 위 숫자는 총괄표제부 기준입니다." : "건축물대장에 등록된 건물이 없습니다.")}</p>
       )}
-      <More href={moreHref} rest={buildings.length - shownBuildings.length} unit="동" onOpen={() => setOpenBuildings(true)} onClose={limit && openBuildings && buildings.length > limit ? () => setOpenBuildings(false) : undefined} />
-      {buildings.length > 0 && <p className="mt-2 text-[13px] text-gray-500 sm:hidden print:hidden">폰에서는 건물·동·주용도·연면적과 층별 현황만 보입니다. 나머지 칸은 PC 화면에서 볼 수 있습니다.</p>}
-      <p className="mt-2 text-[13px] text-gray-500">{(buildings.length && buildingsMessage) || (recap && !buildings.length ? "건축물대장 총괄표제부 기준입니다." : recap ? "건축물대장 기준입니다. 단지 대지면적 등 위 칸은 총괄표제부, 아래 표는 동별 표제부입니다. 동별 대장에는 대지면적이 없어 - 로 보입니다." : "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다.")}</p>
+      <More href={moreHref} rest={rows.length - shownBuildings.length} unit="동" onOpen={() => setOpenBuildings(true)} onClose={limit && openBuildings && rows.length > limit ? () => setOpenBuildings(false) : undefined} />
+      {rows.length > 0 && <p className="mt-2 text-[13px] text-gray-500 sm:hidden print:hidden">폰에서는 건물·동·주용도·연면적과 층별 현황만 보입니다. 나머지 칸은 PC 화면에서 볼 수 있습니다.</p>}
+      <p className="mt-2 text-[13px] text-gray-500">{recapOnly ? "동별 표제부 자료는 건축물대장 API에서 받지 못해, 총괄표제부와 층별개요로 보입니다." : (buildings.length && buildingsMessage) || (recap && !buildings.length ? "건축물대장 총괄표제부 기준입니다." : recap ? "건축물대장 기준입니다. 단지 대지면적 등 위 칸은 총괄표제부, 아래 표는 동별 표제부입니다. 동별 대장에는 대지면적이 없어 - 로 보입니다." : "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다.")}</p>
 
       <h3 className="mt-6 text-[15px] font-bold text-gray-900">
         부수토지 지번 <span className="font-normal text-gray-500">{lots.length + 1}필지</span>
