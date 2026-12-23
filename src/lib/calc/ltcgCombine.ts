@@ -130,6 +130,12 @@ function spread(units: Unit[], cut: number) {
   });
 }
 
+/** 세율 묶음의 공제 순서. 다섯이 넘으면 250만원을 먼저 쓰는 앞의 세 묶음만 바꿔 본다(뒤쪽 순서는 앞의 셋이 250만원을 못 채울 때만 닿는다) */
+const leads = (keys: string[]): string[][] =>
+  keys.length <= 5
+    ? permutations(keys)
+    : keys.flatMap((a) => keys.flatMap((b) => keys.flatMap((c) => (a === b || b === c || a === c ? [] : [[a, b, c, ...keys.filter((k) => k !== a && k !== b && k !== c)]]))));
+
 export function calcCombined(list: CombineItem[]): CombineResult {
   const errors = validateCombine(list);
   if (errors.length) throw new Error(errors.join(" "));
@@ -202,7 +208,7 @@ function run(list: CombineItem[]): CombineResult {
   for (const d of dates) {
     const day = left.filter((u) => u.date === d && !u.noBasic);
     const keys = [...new Set(day.map((u) => taxKey(u.g)))];
-    const ways = before >= BASIC_DEDUCTION && !(long > 0 && day.some((u) => u.g.longLive)) ? [day] : day.length <= 5 ? permutations(day) : (keys.length <= 5 ? permutations(keys) : [keys]).map((ks) => ks.flatMap((k) => day.filter((u) => taxKey(u.g) === k)));
+    const ways = before >= BASIC_DEDUCTION && !(long > 0 && day.some((u) => u.g.longLive)) ? [day] : day.length <= 5 ? permutations(day) : leads(keys).map((ks) => ks.flatMap((k) => day.filter((u) => taxKey(u.g) === k)));
     orders = orders.flatMap((o) => ways.map((w) => [...o, ...w])).slice(0, 2000);
     before += sum(day, (u) => u.left - u.exempt);
   }
