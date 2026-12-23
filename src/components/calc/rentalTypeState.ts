@@ -1,5 +1,6 @@
 /** 임대주택 유형 찾기 화면의 저장 상태. 양도소득세 계산기가 이 결과를 불러 쓴다 */
 import type { YesNo } from "@/lib/calc/longTermRental";
+import { NO_LEGACY } from "@/lib/calc/legacyRental";
 import type { RentalTypeInput } from "@/lib/calc/rentalType";
 
 export const RENTAL_TYPE_KEY = "semuin-calc-rental-type-v1";
@@ -33,6 +34,7 @@ export const RENTAL_TYPE_INITIAL = {
   homeLived: "" as YesNo,
   others: false,
   firstCancelled: "",
+  ...NO_LEGACY,
 };
 
 /** 판정에 넣을 값. 끈 칩에 남은 값은 뺀다 */
@@ -46,5 +48,6 @@ export function rentalInput(s: typeof RENTAL_TYPE_INITIAL): RentalTypeInput {
     cancelled: s.state === "active" ? "" : s.cancelled,
     firstCancelled: s.others && s.state !== "active" ? s.firstCancelled : "",
     homeSold: "",
+    old: s,
   };
 }
