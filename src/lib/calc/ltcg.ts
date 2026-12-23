@@ -657,9 +657,10 @@ interface TaxStage {
 /**
  * 양도소득금액에서 산출세액까지. 둘 이상이면 손실을 통산하고(제102조②, 시행령 제167조의2) 제104조⑤의 두 세액을 비교한다.
  * 손실은 세율이 같은 부분에서 먼저 빼고, 세액은 호마다 매긴다(같은 호의 다른 세율은 합쳐 큰 세액, 합산 계산과 같은 규칙).
+ * 장기거주주택 기본공제에서 250만원을 넘는 몫(room.long)은 그 집의 소득(room.live)에서만 뺀다(제103조①단서).
  * 기본공제는 먼저 판 자산부터인데(제103조②) 토지와 건물은 같은 날 팔아 순서가 없으므로 납세자에게 유리하게 뺀다(재일46014-1685).
  */
-function taxStage(date: string, list: RateGroup[], basicRoom: number): TaxStage {
+function taxStage(date: string, list: RateGroup[], room: { basic: number; long: number; live: Set<RateGroup> }): TaxStage {
   const steps: string[] = [];
   const units = list.map((g) => ({ id: g.name, g, left: g.income }));
   const spread = (us: typeof units, cut: number) => {
@@ -688,32 +689,44 @@ function taxStage(date: string, list: RateGroup[], basicRoom: number): TaxStage 
     steps.push(`양도차손 ${won(loss)}을 다른 부분의 소득에서 뺌 (소득세법 제102조 제2항, 시행령 제167조의2)`);
     gains = gains.filter((u) => u.left > 0);
   }
-  const basic = Math.max(0, Math.min(basicRoom, income));
-  const taxBase = Math.max(0, income - basic);
+  /** 순서대로 250만원을 빼고, 남은 집 소득에서 넘는 몫을 뺀 부분별 과세표준 */
+  const allot = (order: typeof units) => {
+    const base = new Map(order.map((u) => [u, { base: u.left, exempt: 0 }]));
+    const take = (us: typeof units, left: number) => {
+      for (const u of us) {
+        const b = base.get(u)!;
+        const cut = Math.min(left, b.base);
+        b.base -= cut;
+        left -= cut;
+      }
+    };
+    take(order, room.basic);
+    take(order.filter((u) => room.live.has(u.g)), room.long);
+    return base;
+  };
+  const bases = permutations(gains).map(allot);
+  const baseSum = (b: ReturnType<typeof allot>) => sum(gains, (u) => b.get(u)!.base);
   const keys = [...new Set(gains.map((u) => taxKey(u.g)))];
   const labels = new Map<RateGroup, string>();
-  if (keys.length <= 1 || taxBase === 0) {
+  const least = Math.min(...bases.map(baseSum));
+  if (keys.length <= 1 || least === 0) {
+    const taxBase = least;
     const g = (gains[0] ?? units[0]).g;
     const all = groupTax(date, g, taxBase);
     const top = biggest(all);
     for (const u of units) labels.set(u.g, keys.length <= 1 ? top.label : biggest(groupTax(date, u.g, 0)).label);
     return {
-      basic, taxBase, candidates: all.map((x) => ({ label: x.label, tax: Number(x.value / BigInt(100)) })), rateLabel: top.label,
+      basic: Math.max(0, income) - taxBase, taxBase, candidates: all.map((x) => ({ label: x.label, tax: Number(x.value / BigInt(100)) })), rateLabel: top.label,
       tax: Number(top.value / BigInt(100)), localTax: Number(maxLocal(all) / BigInt(1000)), labels, apart: null, steps,
     };
   }
-  const whole = progressive100(generalTransferBracketsOn(date)!, taxBase);
   const total = (ps: Piece[]) => ps.reduce((n, p) => n + p.value, BigInt(0));
+  const general = generalTransferBracketsOn(date)!;
   const cheapest = (merge: boolean) => {
-    let best: { by: Piece[]; cost: bigint[] } | null = null;
-    for (const order of permutations(keys)) {
-      let room = basic;
-      const base = new Map<(typeof units)[number], { base: number; exempt: number }>();
-      for (const u of order.flatMap((k) => gains.filter((x) => taxKey(x.g) === k))) {
-        const cut = Math.min(room, u.left);
-        room -= cut;
-        base.set(u, { base: u.left - cut, exempt: 0 });
-      }
+    let best: { by: Piece[]; cost: bigint[]; taxBase: number; whole: ReturnType<typeof progressive100> } | null = null;
+    for (const base of bases) {
+      const taxBase = baseSum(base);
+      const whole = progressive100(general, taxBase);
       const side = (local: boolean) => {
         const ps = pieces(date, gains, local, base);
         return merge && date >= MERGE_FROM[local ? "local" : "national"] ? mergeHo(date, ps) : ps;
@@ -721,11 +734,11 @@ function taxStage(date: string, list: RateGroup[], basicRoom: number): TaxStage 
       const max = (v: bigint) => (v > whole.value ? v : whole.value);
       const by = side(false);
       const cost = [max(total(by)), max(total(side(true))), total(by)];
-      if (!best || cheaper(cost, best.cost)) best = { by, cost };
+      if (!best || cheaper(cost, best.cost)) best = { by, cost, taxBase, whole };
     }
-    return { by: best!.by, tax: Number(best!.cost[0] / BigInt(100)), localTax: Number(best!.cost[1] / BigInt(1000)) };
+    return { ...best!, tax: Number(best!.cost[0] / BigInt(100)), localTax: Number(best!.cost[1] / BigInt(1000)) };
   };
-  const { by, tax, localTax } = cheapest(true);
+  const { by, tax, localTax, taxBase, whole } = cheapest(true);
   const alone = cheapest(false);
   const apart = date >= MERGE_FROM.national && alone.tax + alone.localTax !== tax + localTax ? alone.tax + alone.localTax : null;
   for (const u of gains) labels.set(u.g, by.find((p) => p.ids.includes(u.id))?.label ?? "");
@@ -737,7 +750,7 @@ function taxStage(date: string, list: RateGroup[], basicRoom: number): TaxStage 
   const wholeName = `모두 더해 기본세율 ${whole.rate}% 구간`;
   steps.push(`둘 중 큰 세액: 모두 더해 기본세율 ${won(Number(whole.value / BigInt(100)))}, ${by.length > 1 ? "세율별로 나눠 더한 세액" : "같은 호로 합친 세액"} ${won(byTax)} (소득세법 제104조 제5항)`);
   return {
-    basic, taxBase,
+    basic: income - taxBase, taxBase,
     candidates: [{ label: wholeName, tax: Number(whole.value / BigInt(100)) }, { label: byName, tax: byTax }],
     rateLabel: separate ? byName : wholeName, tax, localTax, labels, apart, steps,
   };
@@ -1058,10 +1071,12 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
   const split = shared && !i.spouseCo;
   const basicLimit = longLive ? (split ? Math.max(BASIC_DEDUCTION, mine(LONG_LIVE_BASIC)) : LONG_LIVE_BASIC) : BASIC_DEDUCTION;
   if (longLive) steps.push(`장기거주주택(거주 10년 이상, 30억원 이하) 기본공제 ${split ? `2,500만원 × 지분 = ${won(basicLimit)}` : "2,500만원"} (소득세법 제103조 제1항 단서${split ? "·제4항" : ""}, 법률 제22151호)`);
-  // 250만원을 넘는 몫은 그 집의 소득에서만 뺀다(제103조①단서)
-  const houseIncome = done.reduce((n, d) => n + (freed(d.p.kind) ? Math.max(0, d.income) : 0), 0);
   const taxedParts = done.filter((d) => !d.partExempt);
-  const t = taxStage(i.saleDate, (taxedParts.length ? taxedParts : done).map((d) => d.group), i.unregistered ? 0 : Math.min(basicLimit, BASIC_DEDUCTION + houseIncome) - i.basicUsed);
+  const t = taxStage(i.saleDate, (taxedParts.length ? taxedParts : done).map((d) => d.group), {
+    basic: i.unregistered ? 0 : Math.max(0, BASIC_DEDUCTION - i.basicUsed),
+    long: Math.max(0, basicLimit - Math.max(BASIC_DEDUCTION, i.basicUsed)),
+    live: new Set(longLive ? done.filter((d) => freed(d.p.kind)).map((d) => d.group) : []),
+  });
   const { basic, taxBase, tax, localTax } = t;
   steps.push(`과세표준 = 양도소득금액 ${won(income)} − 기본공제 ${won(basic)}${i.unregistered ? "(미등기는 없음)" : ""} = ${won(taxBase)} (소득세법 제103조)`);
   steps.push(...t.steps);

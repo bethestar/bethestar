@@ -405,6 +405,22 @@ eq([stdBeforeFirst(300_000_000, 100_000_000, 150_000_001), stdBeforeFirst(300_00
   eq([two.parts.map((x) => x.rateLabel), two.apart], [["다주택 중과 45% 구간", "다주택 중과 45% 구간", "비사업용 토지 34% 구간"], null]);
 }
 
+// ── 장기거주주택 2,500만원: 250만원을 넘는 몫은 집 소득에서만(제103조①단서, 법률 제22151호) ──
+{
+  const home: Partial<LtcgInput> = {
+    acqDate: "2014-01-02", saleDate: "2027-06-30", salePrice: 2_500_000_000, cost: { kind: "actual", amount: 1_000_000_000 }, oneFacts: { adjusted: false }, residences: [{ from: "2014-01-02", to: null }],
+    split: { saleStd: { land: 800, building: 200 }, acqStd: { land: 800, building: 200 }, excess: { total: 800, footprint: 100, times: 5 } },
+  };
+  // 집 6,600만원, 배율 초과 토지 3억3,300만원. 250만원은 유리한 토지에서, 2,250만원은 집에서
+  const r = one(home);
+  // 집 4,350만원: 84만원 + 2,950만원 × 15%. 토지 3억3,050만원 × (40+10)% − 2,594만원
+  eq([r.basic, r.taxBase, r.tax, r.localTax], [25_000_000, 374_000_000, 5_265_000 + 139_310_000, 14_457_500]);
+  // 다른 양도에서 250만원을 썼으면 2,250만원만
+  eq([one({ ...home, basicUsed: 2_500_000 }).basic, one({ ...home, basicUsed: 25_000_000 }).basic], [22_500_000, 0]);
+  // 2026년 양도는 250만원뿐
+  eq(one({ ...home, saleDate: "2026-06-30" }).basic, 2_500_000);
+}
+
 // ── 받지 않는 입력 ──
 eq([bad({ asset: "house", saleDate: "2028-01-01", residences: [{ from: "", to: null }] }), bad({ asset: "house", saleDate: "2028-01-01", residences: [{ from: "2020-01-02", to: "2020-01-01" }] }), bad({ inheritAcq: "2016-03-03" }), bad({ inheritAcq: "2010-01-01", cost: conv })], [1, 1, 1, 1]);
 eq([bad({}), bad({ saleDate: "2016-12-31" }) > 0, bad({ saleDate: "2100-01-01" }), bad({ acqDate: "1984-12-31" }), bad({ acqDate: "2025-02-30" }), bad({ acqDate: "2026-07-01" })], [0, true, 1, 1, 1, 1]);
