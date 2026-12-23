@@ -7,7 +7,7 @@
  *   다주택 중과(multiHomeSurcharge.ts), 비사업용 토지(nonBusinessLand.ts), 임대주택 공제·감면(rentalDeduction.ts),
  *   토지와 건물의 취득일이 다르거나 딸린 토지가 배율을 넘는 경우(split).
  * 다루지 않는 것(결과 cautions 에 알림): 1세대인지와 일시적 2주택 등 특례 판정, 분양권·조합원입주권, 겸용주택,
- *   증여의 부당행위계산(제101조②), 임대주택 말고 다른 감면, 같은 해 여러 건 합산, 신고·납부 가산세.
+ *   증여의 부당행위계산(제101조②), 임대주택 말고 다른 감면, 신고·납부 가산세. 같은 해 여러 건 합산은 ltcgCombine.ts.
  *
  * 근거(2026-12-22 국가법령정보센터 연혁본·부칙, 법률 제22151호 공포본 확인. 양도일 2017.1.1.~)
  * - 소득세법 제97조①: 취득가액은 실지거래가액, 확인할 수 없을 때만 매매사례가액·감정가액·환산취득가액을 순서대로.
@@ -987,7 +987,7 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
   }
   steps.push(`지방소득세 = ${won(localTax)} (지방세법 제103조의3 제${surcharged && multi.basePlus && i.saleDate >= "2018-04-01" ? 10 : 1}항)`);
 
-  if (income < 0 && !exempt) cautions.push("양도차손이에요. 같은 해 다른 양도와의 통산은 계산하지 않았어요.");
+  if (income < 0 && !exempt) cautions.push("양도차손이에요. 같은 해에 판 다른 부동산이 있으면 저장한 뒤 합산해 보세요.");
   if (multi) {
     if (multi.verdict === "old") cautions.push("2017.1.1. 전 양도의 다주택 중과는 계산하지 않아요.");
     cautions.push(...multi.checks, ...multi.notes);

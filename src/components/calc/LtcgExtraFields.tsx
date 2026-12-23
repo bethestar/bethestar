@@ -86,6 +86,8 @@ export const MULTI_INITIAL = {
   marriedOn: "",
   elders: false,
   eldersOn: "",
+  /** 계정에 저장할 때 주소 대신 남긴 값: 2026.5.9. 뒤 양도 기한이 긴 지역인지 */
+  listed: false,
 };
 export type MultiState = typeof MULTI_INITIAL;
 
@@ -162,7 +164,7 @@ export function readMulti(s: MultiState, c: MultiCtx, need: Need): NonNullable<L
     ...(!s.before && graceEra(c.sale) && s.contracted && {
       contracted: s.contracted, depositOn: s.depositOn || s.contracted, permitArea: yn(s.permitArea),
       ...(s.permitArea === "yes" && { permitApplied: s.permitApplied || undefined, permitted: s.permitted }),
-      graceListed: c.place ? isGraceListed(c.place.ldName) : false,
+      graceListed: c.place ? isGraceListed(c.place.ldName) : s.listed,
     }),
     ...(filedEra(c.sale) && s.filed && { filed: s.filed }),
     ...(s.married && s.marriedOn && { marriedOn: s.marriedOn }),
@@ -180,6 +182,12 @@ export function readMulti(s: MultiState, c: MultiCtx, need: Need): NonNullable<L
       tag: o.kind === "house" ? tagOf(o, need, `다른 집 ${k + 1}`) : undefined,
     })),
   };
+}
+
+/** 계정에 저장할 값: 주소로 아는 지역·기준시가를 고른 답으로 남긴다 */
+export function keepMulti(s: MultiState, c: MultiCtx): MultiState {
+  const area = areaAt(c);
+  return { ...s, ...(area !== null && { adjusted: area ? ("yes" as const) : ("no" as const) }), local: zoneOf(c) ?? s.local, price: c.std ?? s.price, listed: c.place ? isGraceListed(c.place.ldName) : s.listed };
 }
 
 function TagFields({ value: t, set, name, sale }: { value: TagState; set: (p: Partial<TagState>) => void; name: string; sale: string }) {
