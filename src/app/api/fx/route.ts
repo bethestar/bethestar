@@ -11,6 +11,7 @@ export async function GET(req: NextRequest) {
     const status = r.code === "date" ? 400 : r.code === "future" || r.code === "pending" || r.code === "none" ? 200 : 503;
     return NextResponse.json(r, { status, headers: { "Cache-Control": "no-store" } });
   }
-  const settled = !r.gap && r.date < addDays(todayKst(), -7);
+  // 한국은행 통화가 빠진 답(partial)은 오래 두지 않는다
+  const settled = !r.gap && !r.partial && r.date < addDays(todayKst(), -7);
   return NextResponse.json(r, { headers: { "Cache-Control": settled ? "public, max-age=86400, s-maxage=2592000" : "public, max-age=600, s-maxage=3600" } });
 }

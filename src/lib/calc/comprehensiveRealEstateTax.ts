@@ -357,6 +357,8 @@ type Core = {
   tax: number;
   capped: boolean; // 재산세 공제가 부과액을 넘어 부과액으로 막았는지
   mixedRatio: boolean;
+  /** 섞인 비율일 때 공시가격 가중 평균 비율(%) — 표시용 */
+  mixedPct: number;
 };
 
 /** 공제 종류: one 1세대 1주택자 · coupleEach 공동명의 1주택 각자 · other 그 밖 */
@@ -368,7 +370,7 @@ function deductOf(r: YearRules, who: Who, kind: DeductKind, units: Unit[], resid
   if (r.year !== 2027) return kind === "one" ? { amt: 1_200_000_000, label: "(1세대 1주택자)" } : { amt: 900_000_000, label: "" };
   if (kind === "one") return resident ? { amt: 1_400_000_000, label: "(1세대 1주택자 · 거주)" } : { amt: 1_200_000_000, label: "(1세대 1주택자 · 비거주)" };
   if (kind === "coupleEach") return resident ? { amt: 900_000_000, label: "(공동명의 1주택 · 거주)" } : { amt: 600_000_000, label: "(공동명의 1주택 · 비거주)" };
-  // 4억 + 5억 × 거주주택가액 ÷ 주택가액합계액 (거주주택가액은 지분 공시가격으로 계산 — 시행령 미정, 확실하지 않음)
+  // 4억 + 5억 × 거주주택가액 ÷ 주택가액합계액 (거주주택가액은 지분 공시가격으로 계산 — 개정법 제8조⑦ 시행령 공포 전)
   const sum = units.reduce((a, u) => a + u.shared, 0);
   const res = units.filter((u) => u.resident).reduce((a, u) => a + u.shared, 0);
   const extra = sum > 0 ? Math.floor((500_000_000 * res) / sum) : 0;
@@ -399,7 +401,9 @@ function core(
   const propTotal = props.reduce((a, b) => a + b, 0);
 
   // 재산세 공제(시행령 제4조의3①). 분자 = 과세표준 × 비율 × 4/1000, 분모 = 누진(Σ 지분공시가 × 비율)
-  // 비율이 주택마다 다르면(1주택 특례 + 일반) 분자 비율은 재산세 과세표준 비율로 가중 평균(확실하지 않음)
+  // 비율이 주택마다 다르면(1주택 특례 + 일반) 분자 비율은 주택별 비율을 공시가격(지분 반영)으로 가중 평균
+  // = Σ(지분공시가 × 비율) ÷ Σ지분공시가 — 국세청 서면-2023-부동산-2107(부동산납세과-924, 2024.6.17.).
+  // 분모도 같은 비율(① 감면 후 공시가격 × 재산세 비율 = Σ지분공시가 × 비율)에 누진세율 — 별지 제35호서식 작성방법 7.
   const S = units.reduce((a, u) => a + B(u.shared) * B(propRatio(u.price, u.propOne, r.propSpecial)), B(0)); // Σ shared×r (÷100 = 재산세 과표 합계)
   const ratios = new Set(units.map((u) => propRatio(u.price, u.propOne, r.propSpecial)));
   const mixedRatio = ratios.size > 1;
@@ -419,6 +423,7 @@ function core(
           : B(propTotal) * B(base) * S * B(4) * B(10000);
       const den = opt.who === "corp" ? B(sum) * D : B(sum) * B(1000) * D;
       propCredit = Number(num / den);
+      // 산식상 비율(분자÷분모)은 늘 1보다 작아 실제로는 걸리지 않음 — 법 제9조③ '부과된 세액' 범위를 지키는 안전장치
       if (propCredit > propTotal) {
         propCredit = propTotal;
         capped = true;
@@ -456,7 +461,7 @@ function core(
     }
   }
   const tax = afterProp - credit;
-  return { sum, deduct, base, houseCount, heavy, gross, propTotal, propAuto, propCredit, afterProp, ageRate, holdRate, resRate, creditRate, creditBase, credit, creditCapped, tax, capped, mixedRatio };
+  return { sum, deduct, base, houseCount, heavy, gross, propTotal, propAuto, propCredit, afterProp, ageRate, holdRate, resRate, creditRate, creditBase, credit, creditCapped, tax, capped, mixedRatio, mixedPct: sum > 0 ? Number((S * B(1000)) / B(sum)) / 1000 : 0 };
 }
 
 function finish(
@@ -474,7 +479,7 @@ function finish(
   if (c.base === 0) steps.push("과세표준이 0원이라 종합부동산세가 없습니다.");
   else {
     steps.push(`세율용 주택 수 ${c.houseCount}채 → ${rateName}, 산출세액 ${won(c.gross)}원`);
-    steps.push(`재산세 공제 = 재산세 ${won(c.propTotal)}원${c.propAuto ? "(자동 계산)" : ""} × (과세표준 × 재산세 비율 × 0.4%) ÷ (공시가격 합계 기준 재산세 상당액) = ${won(c.propCredit)}원`);
+    steps.push(`재산세 공제 = 재산세 ${won(c.propTotal)}원${c.propAuto ? "(자동 계산)" : ""} × (과세표준 × 재산세 비율${c.mixedRatio ? `(공시가격 가중 평균 ${c.mixedPct.toFixed(3)}%)` : ""} × 0.4%) ÷ (공시가격 합계 기준 재산세 상당액) = ${won(c.propCredit)}원`);
     steps.push(`재산세 공제 후 산출세액 ${won(c.gross)} − ${won(c.propCredit)} = ${won(c.afterProp)}원`);
     if (opt.oneHouse && opt.who === "person") {
       if (c.creditRate > 0 && r.year === 2027) {
@@ -505,8 +510,7 @@ function finish(
   const farm = floor10((crt * 20) / 100);
   if (c.tax > 0) steps.push(`납부할 종합부동산세 ${won(crt)}원(10원 미만 버림), 농어촌특별세 ${won(crt)} × 20% = ${won(farm)}원`);
   const installment = crt > 5_000_000 ? Math.floor(crt / 2) : crt > 2_500_000 ? crt - 2_500_000 : 0;
-  if (c.capped) warnings.push("재산세 공제 산식 결과가 재산세 부과액보다 커서 부과액만큼만 뺐습니다(확실하지 않음: 시행령 제4조의3①은 상한을 따로 정하지 않음).");
-  if (c.mixedRatio && c.base > 0 && r.propSpecial) warnings.push("재산세 공정시장가액비율이 다른 주택(1세대 1주택 특례 43~45%와 일반 60%)이 섞여 있어, 재산세 공제 분자의 비율은 재산세 과세표준 비율로 가중 평균했습니다(확실하지 않음).");
+  if (c.mixedRatio && c.base > 0 && r.propSpecial) warnings.push(`재산세 공정시장가액비율이 다른 주택(1세대 1주택 특례 43~45%와 일반 60%)이 섞여 있어, 재산세 공제에는 주택별 비율을 공시가격(지분 반영)으로 가중 평균한 ${c.mixedPct.toFixed(3)}%를 적용했습니다(국세청 서면-2023-부동산-2107, 2024.6.17.).`);
   return {
     label,
     sum: c.sum,
@@ -731,7 +735,7 @@ function houseTax(i: HouseTaxIn, r: YearRules, e: Ext2027 | null): HouseTaxOut {
   }
   const mainK = Math.max(0, units.findIndex((u) => u.special === "none"));
   if (r.year === 2027 && i.who === "person" && !oneHouse)
-    warnings.push("거주주택 가액은 거주 주택의 공시가격(지분 반영)으로 넣었습니다. 계산 방법은 시행령으로 정할 예정이라 확실하지 않습니다(개정법 제8조⑦).");
+    warnings.push("거주주택 가액은 거주 주택의 공시가격(지분 반영)으로 계산했습니다. 개정법 제8조⑦에 따른 시행령이 공포되면 계산 방법이 바뀔 수 있습니다.");
   const d = person(i.who === "corp" ? "법인" : oneHouse ? "1세대 1주택자" : "개인", units, {
     who: i.who,
     oneHouse,

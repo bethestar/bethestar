@@ -349,6 +349,15 @@ import { calcWithholding, type WhInput } from "../src/lib/calc/withholding.ts";
   console.log("withholding ok");
 }
 
+{
+  // 국세청 서면-2023-부동산-2107(2024.6.17.) 적용 예시: A 15억(재산세 1세대 1주택 45%) + B 9억(60%) → 가중 평균 50.625%
+  // 과세표준 (24억 − 9억) × 60% = 9억, 분자 9억 × 50.625% × 0.4% = 1,822,500, 분모 24억 × 50.625% = 12.15억 → 4,230,000
+  // 재산세 3,600,000 × 1,822,500 ÷ 4,230,000 = 1,551,063
+  const [d] = crtOne(calcHouseTax({ who: "person", status: "other", houses: [crtH(1_500_000_000, { propOne: true }), crtH(900_000_000)], birth: "", acquired: "", prevTotal: null }));
+  assert.deepEqual([d.base, d.propTotal, d.propCredit], [900_000_000, 3_600_000, 1_551_063]);
+  assert.ok(d.warnings.some((w) => w.includes("50.625%")));
+}
+
 /* ── 종부세 2027년(법률 제22153호, 2026.12.22. 공포) ── */
 const e = (n: number, res: boolean[], resYears: number | null = null) => ({ prices: Array(n).fill(null) as (number | null)[], resident: res, resYears, ratio: 70 });
 {
@@ -1325,4 +1334,4 @@ let crtN = 0;
   eqc({ kind: "none" }, {}, "- fail reg", "등록 안 함");
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 15건, 종부세 2027년 8건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 16건(국세청 회신 예시 1건 포함), 종부세 2027년 8건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);

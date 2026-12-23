@@ -525,19 +525,60 @@ function MobileMenu({
 
               {expandedMenu === "other-laws" && item.id === "other-laws" && (
                 <div className="pl-4 pb-2">
-                  {/* 세법 메뉴에 들어간 분야(지방세·기타 국세·조세절차·처벌법)는 뺀다. PC 기타법 메뉴와 같다. */}
+                  {/* 세법 메뉴에 들어간 분야(지방세·기타 국세·조세절차·처벌법)는 뺀다. PC 기타법 메뉴와 같다.
+                      큰 메뉴처럼 이름을 누르면 분야 화면으로 가고, 화살표를 누르면 법 이름이 펼쳐진다(한 번에 한 분야). */}
                   {otherLawCategories
                     .filter((cat) => !TAX_MENU_CATS.has(cat.id))
-                    .map((cat) => (
-                      <Link
-                        key={cat.id}
-                        href={`/other-laws/${cat.id}`}
-                        onClick={onClose}
-                        className="block px-4 py-2 text-sm text-gray-600 hover:text-brand-700"
-                      >
-                        {cat.label}
-                      </Link>
-                    ))}
+                    .map((cat) => {
+                      const open = expandedLaw === cat.id;
+                      return (
+                        <div key={cat.id}>
+                          <div className="flex items-stretch">
+                            <Link
+                              href={`/other-laws/${cat.id}`}
+                              onClick={onClose}
+                              className={`flex min-h-11 flex-1 items-center px-4 py-2 text-sm hover:text-brand-700 ${open ? "font-semibold text-brand-700" : "text-gray-600"}`}
+                            >
+                              <span>
+                                {cat.label}
+                                <span className="ml-1.5 text-xs font-normal text-gray-400">{cat.laws.length}</span>
+                              </span>
+                            </Link>
+                            <button
+                              type="button"
+                              aria-expanded={open}
+                              aria-label={`${cat.label} 법 목록 ${open ? "접기" : "펼치기"}`}
+                              onClick={() => setExpandedLaw(open ? null : cat.id)}
+                              className="flex min-h-11 w-14 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-50"
+                            >
+                              <svg
+                                className={`w-3 h-3 transition-transform ${open ? "rotate-180" : ""}`}
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                aria-hidden="true"
+                              >
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                              </svg>
+                            </button>
+                          </div>
+                          {open && (
+                            <div className="mb-1 rounded-lg bg-gray-50/60 py-1 pl-4">
+                              {cat.laws.map((l) => (
+                                <Link
+                                  key={l.id}
+                                  href={`/other-laws/${cat.id}/${l.id}`}
+                                  onClick={onClose}
+                                  className="block px-4 py-2 text-sm leading-snug text-gray-500 hover:text-brand-700"
+                                >
+                                  {l.label}
+                                </Link>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                 </div>
               )}
 
