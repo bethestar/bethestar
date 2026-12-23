@@ -20,6 +20,8 @@ export interface CalculatorItem {
   id: string;
   label: string;
   description: string;
+  /** 이름과 다른 말로 찾아도 검색에 나오게 하는 말(예: 바뀌기 전 이름) */
+  alias?: string;
   /** 실제로 계산되는 계산기. 없으면 아직 화면만 있는 준비 중 계산기. */
   ready?: boolean;
 }
@@ -246,13 +248,13 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "net-pay", label: "월급 실수령액 계산기", description: "세전 월급에서 4대보험·소득세 빼고 받는 돈", ready: true },
   { id: "bookkeeping-duty", label: "장부 의무 판정", description: "간편장부대상자·복식부기의무자 판정(겸영 환산)", ready: true },
   { id: "simple-vat", label: "간이과세 판정", description: "간이과세 가능 여부·배제 사유·적용 기간", ready: true },
-  { id: "rental-type", label: "임대주택 유형 찾기", description: "임대주택 유형 10가지와 중과 배제·비과세·공제·감면", ready: true },
+  { id: "rental-type", label: "임대주택 유형 찾기", description: "임대주택 유형 10가지와 중과 배제·비과세·공제·감면·종부세 합산배제", ready: true },
   { id: "win-win-rental", label: "상생임대주택 판정", description: "거주요건 면제 여부·5% 증가율·양도 기한", ready: true },
   { id: "fx", label: "외화 환산", description: "세목별 기준일 환율로 원화 환산(매매기준율)·여러 건 엑셀 받기", ready: true },
   { id: "income-tax-calc", label: "종합소득세 계산기", description: "종합소득세 산출세액 계산" },
   { id: "corporate-tax-calc", label: "법인세 계산기", description: "법인세 산출세액 계산" },
   { id: "vat-calc", label: "부가가치세 계산기", description: "부가가치세 납부세액 계산" },
-  { id: "capital-gains-calc", label: "양도소득세 계산기", description: "부동산 양도세, 2027·2028·2029년 양도 시점 비교(장기보유특별공제 개편 반영)", ready: true },
+  { id: "capital-gains-calc", label: "양도소득세 시점별 비교계산기", alias: "양도소득세 계산기", description: "부동산 양도세, 2027·2028·2029년 양도 시점 비교(장기보유특별공제 개편 반영)", ready: true },
   { id: "inheritance-tax-calc", label: "상속세 계산기", description: "상속세 산출세액 계산" },
   { id: "gift-tax-calc", label: "증여세 계산기", description: "증여세 산출세액 계산" },
   { id: "comprehensive-real-estate-tax-calc", label: "종합부동산세 계산기", description: "주택·토지 종부세, 재산세 공제·세액공제·세부담 상한·부부 공동명의 비교", ready: true },

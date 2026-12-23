@@ -16,6 +16,7 @@ interface Entry {
   kind: string;
   label: string;
   href: string;
+  alias?: string;
 }
 
 // 검색창: 분야(통합·법령·판례·조세심판원·해석·커뮤니티)를 골라 /search 결과 화면으로 간다.
@@ -35,7 +36,7 @@ const entries: Entry[] = [
   ...otherLawCategories.flatMap((c) =>
     c.laws.map((l) => ({ kind: c.label, label: l.label, href: `/other-laws/${c.id}/${l.id}` })),
   ),
-  ...readyCalculators.map((c) => ({ kind: "계산기", label: c.label, href: `/calculator/${c.id}` })),
+  ...readyCalculators.map((c) => ({ kind: "계산기", label: c.label, href: `/calculator/${c.id}`, alias: c.alias })),
   ...WORK_TOOLS.map((t) => ({ kind: "도구", label: t.label, href: t.href })),
   ...communityCategories.map((c) => ({ kind: "커뮤니티", label: c.label, href: `/community/${c.id}` })),
 ];
@@ -145,7 +146,7 @@ export default function QuickSearch({ compact = false }: { compact?: boolean }) 
   const results = useMemo(() => {
     const k = norm(q);
     if (!k) return [];
-    return entries.filter((e) => norm(e.label).includes(k) || norm(e.kind).includes(k)).slice(0, 6);
+    return entries.filter((e) => norm(e.label).includes(k) || norm(e.alias ?? "").includes(k) || norm(e.kind).includes(k)).slice(0, 6);
   }, [q]);
 
   const sync = useCallback((nq: string, nt: SearchType) => {

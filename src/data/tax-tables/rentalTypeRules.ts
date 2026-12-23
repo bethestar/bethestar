@@ -65,6 +65,8 @@ export interface LegacyType {
   /** 받을 수 있는 혜택 한 줄 */
   gain: string;
   supply: "buy" | "both";
+  /** 계약·취득 기간이 없는 유형: 날짜 대신 이용자가 고른 답으로 후보가 된다 */
+  byChoice?: "builderRented";
   /** 취득 기간. contract = 계약일로 봄, acquired = 그때까지 임대도 시작해야 해 취득일로 봄, either = 둘 다 됨 */
   windows: { from: string | null; to: string; by: "contract" | "acquired" | "either" }[];
   /** 계약일을 안 넣었을 때, 기간이 끝나고 몇 개월 안에 취득했으면 계약일을 확인하게 할지. 준공된 집은 잔금까지가 짧다. 기본 36 */
@@ -76,12 +78,10 @@ export interface LegacyType {
   deadline?: { capitalApt: string; other: string };
   /** 기간 밖일 때 이유 */
   outside: string;
-  /** 날짜 말고 더 확인할 것 */
-  confirm: string[];
   source: string;
 }
 
-/** 날짜로 후보만 가리는 옛 유형. 자세한 판정은 하지 않고 확인할 것을 알려 준다 */
+/** 옛 유형. 날짜로 후보를 가린 뒤 legacyRental.ts가 요건을 하나씩 판정한다 */
 export const LEGACY_TYPES: LegacyType[] = [
   {
     id: "97",
@@ -93,7 +93,6 @@ export const LEGACY_TYPES: LegacyType[] = [
     needs85: true,
     deadline: { capitalApt: "2029-12-31", other: "2031-12-31" },
     outside: "2000년까지 임대를 시작한 집만 돼요",
-    confirm: ["1986~2000년에 지었거나, 1985년까지 지어 1986.1.1.에 아무도 입주하지 않은 공동주택", "2000.12.31.까지 임대를 시작해 5년 이상 임대", "5호 이상 임대(공동소유는 지분만큼 계산)"],
     source: `${L} 제97조, ${D} 제97조`,
   },
   {
@@ -106,22 +105,21 @@ export const LEGACY_TYPES: LegacyType[] = [
     needs85: true,
     deadline: { capitalApt: "2029-12-31", other: "2031-12-31" },
     outside: "1999.8.20.~2001.12.31.에 짓거나 계약한 집만 돼요",
-    confirm: ["취득할 때 아무도 입주한 적 없는 새집", "신축 1호를 포함해 2호 이상 임대", "5년 이상 임대"],
     source: `${L} 제97조의2, ${D} 제97조의2`,
   },
   {
     id: "98",
     name: "옛 미분양 국민주택",
     law: "조특법 §98",
-    gain: "양도세율 20% 선택",
+    gain: "양도세율 20%와 종합소득세 방식 중 선택",
     supply: "buy",
     windows: [
       { from: "1995-11-01", to: "1997-12-31", by: "either" },
       { from: "1998-03-01", to: "1998-12-31", by: "either" },
     ],
     needs85: true,
+    deadline: { capitalApt: "2029-12-31", other: "2031-12-31" },
     outside: "1995.11.1.~1997.12.31. 또는 1998.3.1.~12.31.에 취득한 집만 돼요",
-    confirm: ["서울 밖에 있고, 시·군·구가 미분양 국민주택으로 확인한 집", "건설사에서 처음 분양받아 아무도 입주한 적 없는 집", "5년 이상 보유하고 임대"],
     source: `${L} 제98조, ${D} 제98조`,
   },
   {
@@ -134,7 +132,6 @@ export const LEGACY_TYPES: LegacyType[] = [
     registeredTo: "2003-10-29",
     needs85: true,
     outside: "2003.10.29.까지 등록한 집만 돼요",
-    confirm: ["2003.10.29.까지 임대도 시작", "취득 때 기준시가 3억원 이하", "2호 이상을 5년 이상 임대", "아파트는 양도 기한(원칙 2027.12.31.)이 있음"],
     source: "소득세법 시행령 제167조의3 제1항 제2호 나목",
   },
   {
@@ -146,7 +143,6 @@ export const LEGACY_TYPES: LegacyType[] = [
     windows: [{ from: "2008-06-11", to: "2009-06-30", by: "contract" }],
     nonCapital: true,
     outside: "2008.6.11.~2009.6.30.에 최초로 분양계약한 집만 돼요",
-    confirm: ["선착순으로 공급한 미분양주택(시·군·구 확인서)", "취득 때 기준시가 3억원 이하, 대지 298㎡·연면적 149㎡ 이하", "같은 시·군에서 5호 이상을 5년 이상 임대", "아파트는 양도 기한(원칙 2027.12.31.)이 있음"],
     source: "소득세법 시행령 제167조의3 제1항 제2호 라목",
   },
   {
@@ -157,9 +153,19 @@ export const LEGACY_TYPES: LegacyType[] = [
     supply: "buy",
     windows: [{ from: "2011-03-29", to: "2011-12-31", by: "contract" }],
     nearMonths: 12,
-    outside: "2011년에 임대계약을 맺은 준공 후 미분양만 돼요",
-    confirm: ["매매계약서에 시·군·구의 준공 후 미분양 확인 날인", "취득 때 기준시가 6억원 이하, 연면적(공동주택은 전용) 149㎡ 이하", "2011.12.31.까지 임대계약하고 5년 이상 임대"],
+    outside: "2011.3.29.~12.31.에 계약한 준공 후 미분양만 돼요",
     source: `${L} 제98조의6 제1항 제2호, ${D} 제98조의5`,
+  },
+  {
+    id: "98-6-1",
+    name: "건설사가 임대하던 2011년 미분양",
+    law: "조특법 §98의6",
+    gain: "취득 후 5년간 양도소득의 50% 공제",
+    supply: "buy",
+    byChoice: "builderRented",
+    windows: [],
+    outside: "건설사가 2011년까지 임대계약을 맺어 2년 이상 임대한 미분양을 처음 산 집만 돼요",
+    source: `${L} 제98조의6 제1항 제1호, ${D} 제98조의5`,
   },
   {
     id: "98-8",
@@ -170,7 +176,32 @@ export const LEGACY_TYPES: LegacyType[] = [
     windows: [{ from: "2015-01-01", to: "2015-12-31", by: "contract" }],
     nearMonths: 12,
     outside: "2015년에 최초로 계약한 준공 후 미분양만 돼요",
-    confirm: ["매매계약서에 시·군·구의 준공 후 미분양 확인 날인", "취득가액 6억원 이하, 연면적(공동주택은 전용) 135㎡ 이하", "2015.12.31.까지 임대계약하고 5년 이상 임대"],
     source: `${L} 제98조의8, ${D} 제98조의7`,
   },
 ];
+
+/** 옛 유형을 판정하는 양도일의 시작. 그 뒤 조문의 요건은 같고 양도 기한만 늘었다(연혁본 대조). 중과 배제 판정 범위와 같다 */
+export const LEGACY_SOLD_FROM = "2017-01-01";
+
+/** 옛 유형의 요건 숫자. 근거는 각 줄의 조문 */
+export const LEGACY_LIMITS = {
+  /** 임대기간 5년(제97조 등), 제97조는 10년이면 면제 */
+  term: 60,
+  exemptTerm: 120,
+  /** 제97조①: 신축 시기와 임대 개시 기한, 단서의 매입임대 취득·임대 개시일 */
+  a97: { builtFrom: "1986-01-01", builtTo: "2000-12-31", startTo: "2000-12-31", buyFrom: "1995-01-01" },
+  /** 제97조의2①: 이날부터 신축했거나, 그 전 신축 공동주택으로 이날 아무도 입주하지 않은 집 */
+  a97_2: { builtFrom: "1999-08-20", builtTo: "2001-12-31" },
+  /** 제98조①·③: 1998.3.1. 이후 취득분은 영 제98조⑤ */
+  a98: { firstTo: "1997-12-31", secondFrom: "1998-03-01" },
+  /** 소득세법 시행령 제167조의3①2호 나목·라목 */
+  na: { startTo: "2003-10-29", price: 300_000_000 },
+  ra: { price: 300_000_000 },
+  /** 조특령 제98조의5②, 제98조의7②1호. builderFrom = 2011.3.29.까지 입주한 적 없는 집을 건설사가 2년 임대한 뒤 팔 수 있는 가장 이른 날 */
+  a98_6: { leaseTo: "2011-12-31", builderFrom: "2013-03-29", price: 600_000_000, area: 149 },
+  a98_8: { leaseTo: "2015-12-31", price: 600_000_000, area: 135 },
+  /** 제98조의6·제98조의8 주택이 중과에서 빠지는 첫 양도일(영 제167조의3①5호, 대통령령 제28637호 부칙 제1조 제1호·제2조②) */
+  surchargeFrom: "2018-04-01",
+  /** 농어촌특별세법 제5조①1호 */
+  farmTax: 20,
+} as const;

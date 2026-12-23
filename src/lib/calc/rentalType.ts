@@ -2,7 +2,7 @@
  * 임대주택 유형 찾기 — 어느 유형의 임대주택인지 가리고, 유형별 양도세 혜택을 판정한다.
  *
  * 다주택 중과 배제와 거주주택 비과세는 longTermRental.ts가 판정한다. 여기서는 조세특례제한법 제97조의3·4·5를 더하고,
- * 옛 유형(제97조·제97조의2·제98조·제98조의6·제98조의8, 소득세법 시행령 제167조의3①2호 나목·라목)은 날짜로 후보만 가린다.
+ * 옛 유형(제97조·제97조의2·제98조·제98조의6·제98조의8, 소득세법 시행령 제167조의3①2호 나목·라목)은 legacyRental.ts가 판정한다.
  *
  * 회신으로 정한 처리
  * - 장기(준공공)로 등록하거나 바꾸지 않은 집은 제97조의3을 못 받음(사전-2025-법규재산-0564·0881, 조심 2022광6166).
@@ -14,9 +14,10 @@
  * - 제97조의5: 자동 말소 아파트는 안 됨(기획재정부 재산세제과-389), 취득 3개월을 넘겨 등록하면 안 됨(서면-2016-부동산-5826),
  *   10년을 채운 뒤에는 요건을 안 지켜도 됨(재산세제과-493), 2014년 계약·2015년 취득도 됨(서면-2015-부동산-0715).
  */
-import { DEDUCTION_97_3 as D3, EXEMPT_97_5 as D5, EXTRA_97_4 as D4, LEGACY_TYPES, LONG_FROM, type LegacyType } from "../../data/tax-tables/rentalTypeRules.ts";
+import { DEDUCTION_97_3 as D3, EXEMPT_97_5 as D5, EXTRA_97_4 as D4, LEGACY_TYPES, LONG_FROM } from "../../data/tax-tables/rentalTypeRules.ts";
 import { RENTAL_DATES as R } from "../../data/tax-tables/rentalHousingRules.ts";
 import { SOLD_FROM, cancelReq, dutyOf, isAbolished, judgeRental, surchargeAs, type BenefitResult, type RentalInput, type ReqStatus } from "./longTermRental.ts";
+import { fullMonths, judgeLegacy, legacyOf, type LegacyInput, type LegacyJudgement } from "./legacyRental.ts";
 import { addMonths, fmtDate, monthText } from "./winWinRental.ts";
 
 export interface RentalTypeInput extends Omit<RentalInput, "kind"> {
@@ -28,6 +29,8 @@ export interface RentalTypeInput extends Omit<RentalInput, "kind"> {
   contracted: string;
   /** 전용 85㎡(수도권 밖 읍·면은 100㎡) 이하 */
   area85: boolean;
+  /** 옛 유형에만 쓰는 답. 없으면 모두 "입력 전"으로 본다 */
+  old?: LegacyInput;
 }
 
 export interface TypeReq {
@@ -47,6 +50,15 @@ export interface TypeBenefit {
   gain: string;
   reqs: TypeReq[];
   notes: string[];
+  /** 세액 계산에 쓰는 값(rentalDeduction.ts). 요건이 어긋났거나 양도일·말소일이 없으면 없음 */
+  calc?: {
+    /** 제97조의3 공제율, 제97조의4 추가공제율, 제97조의5 감면율(%) */
+    rate: number;
+    /** 임대를 시작한 것으로 보는 날 */
+    start: string;
+    /** 임대기간이 끝난 날: 말소일, 등록 중이면 양도일. 그 전에 임대를 그만뒀으면 실제 마지막 날로 바꿔 쓴다 */
+    end: string;
+  };
   /** 함께 받을 수 없는 혜택이 또 해당해 하나만 골라야 하는지 */
   oneOf: boolean;
 }
@@ -61,8 +73,8 @@ export interface RentalTypeResult {
   /** 이 집의 유형. 입력이 모자라면 null */
   type: { id: string; name: string; sub: string } | null;
   benefits: TypeBenefit[];
-  /** 날짜가 맞아 확인해 볼 옛 유형 */
-  legacy: (TypeCandidate & { gain: string; confirm: string[]; until: string | null })[];
+  /** 날짜가 맞는 옛 유형의 판정 */
+  legacy: LegacyJudgement[];
   /** 해당하지 않는 유형과 이유 */
   others: TypeCandidate[];
 }
@@ -106,14 +118,6 @@ export function start973(i: RentalInput): { start: string; note: string; unsure:
   return { start: max(addMonths(i.converted, -duty), i.bizReg), note: `장기로 바꾼 날에서 의무기간 ${duty / 12}년을 거슬러 셌어요`, unsure };
 }
 
-/** 만 개월 수(기념일 기준) */
-export function fullMonths(from: string, to: string): number {
-  if (!from || !to || to < from) return 0;
-  let n = (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7)) + 1;
-  while (n > 0 && addMonths(from, n) > to) n--;
-  return n;
-}
-
 const areaReq = (i: RentalTypeInput, ref: string) => req("area", "국민주택규모 이하", ref, i.area85 ? "ok" : "fail", i.area85 ? "전용 85㎡ 이하(수도권 밖 읍·면은 100㎡)" : "전용 85㎡(수도권 밖 읍·면은 100㎡)를 넘으면 안 돼요");
 const rentReq = (i: RentalTypeInput, ref: string) => req("rent", "임대료 5% 이하 인상", ref, i.overRaised ? "fail" : "ok", i.overRaised ? "임대기간에 5%를 넘게 올리면 받을 수 없어요" : "임대기간에 맺은 계약마다 봐요");
 
@@ -133,6 +137,11 @@ const blank = (id: TypeBenefit["id"], name: string): TypeBenefit => ({ id, name,
 function saleFrom(sold: string, from: string, ref: string): TypeReq[] {
   if (!from || !sold || sold >= from) return [];
   return [req("sale", "파는 날", ref, "fail", `${fmtDate(from)}부터 팔아야 해요`)];
+}
+
+function withCalc(b: TypeBenefit, r: RentalInput, rate: number, start: string) {
+  const end = r.state === "active" ? r.sold : r.cancelled;
+  if ((b.verdict === "ok" || b.verdict === "check") && rate && start && end && r.sold) b.calc = { rate, start, end };
 }
 
 function deduction973(i: RentalTypeInput, r: RentalInput): TypeBenefit {
@@ -190,6 +199,7 @@ function deduction973(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   b.gain = `임대기간에 생긴 양도차익의 ${rate}%를 공제해요`;
   b.name = `장기보유특별공제 ${rate}%`;
   b.verdict = worst(b.reqs);
+  withCalc(b, r, rate, start);
   b.notes.push("나머지 양도차익에는 일반 장기보유특별공제율을 써요. 임대하지 않은 기간은 빼고 세요.");
   b.notes.push("재건축·리모델링으로 국민주택규모를 넘으면 받을 수 없고, 공사기간은 임대기간에서 빠져요(국세청 서면-2021-법규재산-6935, 서면-2020-부동산-0782).");
   return b;
@@ -233,6 +243,7 @@ function extra974(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   b.gain = add ? `보유기간별 공제율에 ${add}%p를 더해요` : "보유기간별 공제율에 임대 6년 2%p부터 10년 10%p까지 더해요";
   if (add) b.name = `장기보유특별공제 추가 ${add}%p`;
   b.verdict = worst(b.reqs);
+  withCalc(b, r, add, start);
   b.notes.push("1세대 1주택 공제율(표 2)을 쓰는 집에는 더하지 않아요.");
   return b;
 }
@@ -277,6 +288,7 @@ function exempt975(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   }
   b.gain = "임대기간에 생긴 양도소득의 세금을 전액 감면해요";
   b.verdict = worst(b.reqs);
+  withCalc(b, r, 100, start);
   b.notes.push("세입자가 바뀌는 사이 빈 기간은 한 번에 6개월까지 임대한 것으로 봐요(국세청 서면-2020-법규재산-4965).");
   return b;
 }
@@ -293,36 +305,8 @@ const fromRental = (id: "surcharge" | "home", name: string, gain: string, x: Ben
   oneOf: false,
 });
 
-/** 날짜로 옛 유형 후보를 가린다. 계약일을 안 넣어 기간 밖으로 보일 수 있으면(보통 3년 안) 계약일을 확인하게 한다 */
-function legacyOf(t: LegacyType, i: RentalTypeInput): { hit: boolean; why: string; first?: string; until: string | null } {
-  const until = t.deadline ? (i.apt && i.capital ? t.deadline.capitalApt : t.deadline.other) : null;
-  const no = (why: string) => ({ hit: false, why, until });
-  if (t.supply === "buy" && i.supply === "build") return no("산 집만 돼요");
-  if (t.nonCapital && i.capital) return no("수도권 밖 집만 돼요");
-  if (!i.acquired) return no(t.outside);
-  const within = (d: string) => !!d && t.windows.some((w) => (!w.from || d >= w.from) && d <= w.to);
-  // 계약일 기준인 유형은 계약일을 넣었으면 계약일로만, 직접 지은 집은 지은 날로 본다
-  const started = t.windows[0].by === "acquired";
-  const byAcquired = t.windows[0].by !== "contract" || !i.contracted || i.supply === "build";
-  const sure = (i.supply === "buy" && !started && within(i.contracted)) || (byAcquired && within(i.acquired));
-  const near = !sure && !started && i.supply === "buy" && !i.contracted && t.windows.some((w) => i.acquired > w.to && i.acquired <= addMonths(w.to, t.nearMonths ?? 36));
-  // 시작 전 신축 공동주택으로 미입주였던 건설임대(제97조의2①1호나목)
-  const early = t.id === "97-2" && i.supply === "build" && i.acquired < "1999-08-20";
-  if (!sure && !near && !early) return no(t.outside);
-  if (t.registeredTo) {
-    if (i.kind === "none") return no("시·군·구와 세무서에 모두 등록한 집만 돼요");
-    const reg = max(i.applied, i.bizReg);
-    // 사업자등록은 2004.6.30.까지 했으면 임대사업자 등록일에 한 것으로 본다
-    if (reg && (i.applied > t.registeredTo || i.bizReg > "2004-06-30")) return no(t.outside);
-  }
-  if (t.id === "97" && i.leaseStart > "2000-12-31") return no(t.outside);
-  if (t.id === "ra" && i.applied >= R.abolishedFrom && (i.apt || i.kind === "short4")) return no(`${fmtDate(R.abolishedFrom)} 이후 등록 신청한 집은 빠져요`);
-  if (t.id === "ra" && i.converted >= R.abolishedFrom) return no(`${fmtDate(R.abolishedFrom)} 이후 장기로 바꾼 집은 빠져요`);
-  if (t.needs85 && !i.area85) return no("전용 85㎡ 이하만 돼요");
-  if (until && i.sold > until) return no(`양도 기한 ${fmtDate(until)}을 지났어요`);
-  const first = near ? `계약일이 기간 안인지(${t.outside.replace(/만 돼요$/, "")})` : early ? "1999.8.19.까지 지어 1999.8.20.에 아무도 입주하지 않은 공동주택" : undefined;
-  return { hit: true, why: "", first, until };
-}
+/** 세액을 깎거나 소득에서 빼는 옛 유형 */
+const CUTS = new Set(["97", "97-2", "98", "98-6", "98-6-1", "98-8"]);
 
 const REGISTERED: (TypeCandidate & { kind: "short4" | "long" | "short6" })[] = [
   { id: "long", kind: "long", name: "장기일반민간임대주택", law: "소득세법 시행령 §167의3 ①2호 마·바목", why: "" },
@@ -370,9 +354,8 @@ export function findRentalType(input: RentalTypeInput): RentalTypeResult {
   if (!errors.length && i.acquired)
     for (const t of LEGACY_TYPES) {
       const m = legacyOf(t, i);
-      const c = { id: t.id, name: t.name, law: t.law, why: m.why };
-      if (m.hit) legacy.push({ ...c, gain: t.gain, confirm: m.first ? [m.first, ...t.confirm] : t.confirm, until: m.until });
-      else others.push(c);
+      if (m.hit) legacy.push(judgeLegacy(t, m, i, r));
+      else others.push({ id: t.id, name: t.name, law: t.law, why: m.why });
     }
 
   const benefits: TypeBenefit[] = [];
@@ -384,6 +367,19 @@ export function findRentalType(input: RentalTypeInput): RentalTypeResult {
     // 제97조의3②, 제97조의5②: 세 가지는 함께 받을 수 없다
     const tax = benefits.filter((b) => b.id.startsWith("97") && b.verdict === "ok");
     if (tax.length > 1) tax.forEach((b) => (b.oneOf = true));
+    // 등록 유형으로는 중과에서 안 빠져도 옛 유형으로 빠지면 그쪽을 보인다
+    const by = legacy.find((x) => x.surcharge.ok);
+    if (by && benefits[0].verdict !== "ok")
+      benefits[0] = { ...benefits[0], verdict: "ok", from: by.from, until: by.surcharge.until, reqs: [req("legacy", by.name, by.surcharge.ref, "ok", "아래 옛 유형 요건을 모두 갖췄어요")], notes: [] };
+    // 영 제155조⑳은 나목·라목 주택도 임대주택으로 본다. 그 목에 없는 임대 시작 때 기준시가는 보지 않는다. 말소 뒤 5년(제155조㉓)은 나목을 빼고 적용한다
+    const mok = legacy.find((x) => x.verdict === "ok" && (x.id === "ra" || (x.id === "na" && i.state === "active")));
+    if (mok && benefits[1].verdict !== "ok") {
+      const reqs = benefits[1].reqs.filter((q) => q.key !== "price");
+      benefits[1] = { ...benefits[1], reqs: [req("legacy", mok.name, mok.surcharge.ref, "ok", "아래 옛 유형 요건을 모두 갖췄어요"), ...reqs], verdict: worst(reqs) };
+    }
   }
+  // 제127조⑦: 같은 집에 양도세 감면이 둘 이상이면 하나만. 장기보유특별공제 특례(제97조의3·4)는 감면이 아니라 뺐다
+  const cuts = [...legacy.filter((x) => x.verdict === "ok" && CUTS.has(x.id)), ...benefits.filter((b) => b.verdict === "ok" && b.id === "97-5")];
+  if (cuts.length > 1) cuts.forEach((b) => (b.oneOf = true));
   return { errors, type, benefits, legacy, others };
 }

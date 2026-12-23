@@ -3,6 +3,8 @@
  *
  * 현행 근거(2026.12.19. 국가법령정보센터 현행본으로 확인):
  * - 소득세법 제89조①3호: 1세대 1주택 비과세, 양도 당시 실지거래가액 합계 12억원 초과 고가주택은 제외.
+ * - 시행령 제154조①: 비과세는 보유 2년 이상. 못 채우면 전액 과세로 계산한다(단서·⑧의 예외는 holdWaived).
+ *   취득 당시 조정대상지역이면 거주 2년도 필요 — 지역은 묻지 않으므로 거주 2년 미만이면 화면에 알린다.
  * - 제95조② 표 1 보유기간별 공제율(3년 이상 6% ~ 15년 이상 30%),
  *   단서·표 2 1세대 1주택(보유 연 4%·최대 40% + 거주 연 4%·최대 40%, 거주 2~3년 8%는 보유 3년 이상).
  *   미등기양도자산(제104조③)과 제104조⑦ 중과 주택은 공제 없음.
@@ -35,14 +37,14 @@
  *   (개정 §103④, 재정경제부 문답자료 48쪽), 안분액이 250만원보다 작으면 제103조① 본문의 250만원(해석).
  * - 개정 제104조①8호: 비사업용 토지 세율 26%~65%(2028.1.1. 이후 양도, 부칙 제23조).
  *
- * 확실하지 않음(화면에 안내):
+ * 법령에 직접 정한 내용이 없어 기준을 정한 것(화면에 안내):
  * 1. 2028년~ "대통령령으로 정하는 1세대 1주택"의 거주 요건은 시행령 미정 → 현행 시행령 제159조의4처럼
  *    거주 2년 미만이면 일반 주택 공제율을 적용했다.
  * 2. 고가주택에서 한도(20억·10억)를 안분 전·후 어느 금액에 적용하는지 → 법·현행 시행령에 순서가 없어
  *    재정경제부 「2026년 세제개편안 문답자료」(2026.8.3.) 37쪽 사례 ②처럼 안분한 공제액에 한도를 적용했다
  *    (75억 양도·25억 취득·10년 거주: 공제 20억·10억, 산출세액 9.23억·13.73억). 개정 시행령이 나오면 다시 대조한다.
  * 3. 납세자별 연간 한도는 같은 해 다른 양도를 반영하지 않는다(이 한 건만).
- * 4. 나눠 산 기간을 몇 년으로 바꾸는 방법(연·월·일로 더하기 / 총일수 ÷ 365)을 정한 규정을 찾지 못했다.
+ * 4. 나눠 산 기간을 몇 년으로 바꾸는 방법(연·월·일로 더하기 / 2월 29일을 뺀 총일수 ÷ 365)을 정한 규정을 찾지 못했다.
  *    기간은 역에 따라 센다는 민법 제160조에 맞춰 연·월·일로 더하고(30일은 1개월, 해석), 연수가 달라지면 화면에 알린다.
  * 2028년 비사업용 토지 지방소득세는 지방세법 개정이 없어 현행 §103의3①8호 표(1.6~5.5%)를 쓴다.
  *
@@ -76,6 +78,8 @@ export interface CgInput {
   sharePct: number;
   /** 상속받은 자산이면 피상속인 취득일 — 단기 보유 세율(1·2년 미만) 판정용(소득세법 §104②1호) */
   inheritAcq?: string | null;
+  /** 1세대 1주택인데 보유 2년을 채우지 않아도 비과세되는 경우(시행령 §154①단서, ⑧ 기간 통산) */
+  holdWaived?: boolean;
   /** 공동소유자가 배우자뿐인가(기본공제 2,500만원 안분 제외, 개정 §103④) */
   spouseCo: boolean;
 }
@@ -87,6 +91,8 @@ export interface CgResult {
   sale: string;
   holdYears: number;
   resYears: number;
+  /** 1세대 1주택을 골랐지만 보유 2년 미만이라 비과세 요건이 안 됨(전액 과세) */
+  holdShort: boolean;
   /** 비과세(1세대 1주택 12억 이하) */
   exempt: boolean;
   /** 내 지분 양도차익(고가주택 안분 전) */
@@ -104,7 +110,7 @@ export interface CgResult {
   dedRaw: number;
   /** 한도 */
   cap: number | null;
-  /** 안분 전 공제액이 한도를 넘어, 한도를 안분 전·후 어디에 대느냐로 세액이 달라지는지(확실하지 않음 2) */
+  /** 안분 전 공제액이 한도를 넘어, 한도를 안분 전·후 어디에 대느냐로 세액이 달라지는지(머리말 기준 2) */
   capOrderMatters: boolean;
   ded: number;
   income: number;
@@ -179,9 +185,18 @@ export interface Residence {
   days: number;
   /** 보유기간 안으로 자르고 겹친 날을 합친 기간 */
   spans: { from: string; to: string; y: number; m: number; d: number }[];
-  /** 총일수 ÷ 365로 센 연수가 years와 다르면 그 연수(확실하지 않음 4) */
+  /** 2월 29일을 뺀 총일수 */
+  daysNoLeap: number;
+  /** daysNoLeap ÷ 365로 센 연수가 years와 다르면 그 연수(머리말 기준 4) */
   altYears: number | null;
 }
+
+/** 기간 안에 든 2월 29일 수 */
+const leapDays = (from: string, to: string) => {
+  let n = 0;
+  for (let y = +from.slice(0, 4); y <= +to.slice(0, 4); y++) if (lastDay(y, 2) === 29 && from <= `${y}-02-29` && `${y}-02-29` <= to) n++;
+  return n;
+};
 
 /** 여러 번 나눠 산 거주기간의 합계: 취득 전·양도 뒤는 빼고, 겹치거나 이어진 기간은 하나로 센다 */
 export function residenceOf(periods: ResPeriod[], acq: string, sale: string): Residence {
@@ -199,14 +214,15 @@ export function residenceOf(periods: ResPeriod[], acq: string, sale: string): Re
   }
   const spans = merged.map((p) => ({ ...p, ...spanYmd(p.from, p.to) }));
   const days = merged.reduce((n, p) => n + Math.round((Date.parse(p.to) - Date.parse(p.from)) / DAY) + 1, 0);
+  const daysNoLeap = days - merged.reduce((n, p) => n + leapDays(p.from, p.to), 0);
   if (spans.length < 2) {
     const o = spans[0] ?? { y: 0, m: 0, d: 0 };
-    return { years: o.y, y: o.y, m: o.m, d: o.d, days, spans, altYears: null };
+    return { years: o.y, y: o.y, m: o.m, d: o.d, days, daysNoLeap, spans, altYears: null };
   }
   const dSum = spans.reduce((n, p) => n + p.d, 0);
   const mSum = spans.reduce((n, p) => n + p.y * 12 + p.m, 0) + Math.floor(dSum / 30);
-  const y = Math.floor(mSum / 12), byDays = Math.floor(days / 365);
-  return { years: y, y, m: mSum % 12, d: dSum % 30, days, spans, altYears: y === byDays ? null : byDays };
+  const y = Math.floor(mSum / 12), byDays = Math.floor(daysNoLeap / 365);
+  return { years: y, y, m: mSum % 12, d: dSum % 30, days, daysNoLeap, spans, altYears: y === byDays ? null : byDays };
 }
 
 /** "8년 3개월 12일"(0인 단위는 뺀다) */
@@ -246,7 +262,7 @@ function deductionRate(asset: Asset, rg: Regime, h: number, r: number): { name: 
     if (rg === "now") return { name: "장기보유 특별공제", parts: [{ label: `보유 ${h}년`, pct: holdT1(h) }] };
     return { name: "장기보유 소득공제(비사업용 토지 제외)", parts: [] };
   }
-  // 1세대 1주택 특례 공제율은 거주 2년 이상(현행 시행령 §159의4, 2028~는 확실하지 않음 1)
+  // 1세대 1주택 특례 공제율은 거주 2년 이상(현행 시행령 §159의4, 2028~는 머리말 기준 1)
   const one = asset === "house1" && r >= 2;
   if (rg === "now") {
     if (one) return { name: "장기보유 특별공제(1세대 1주택 표 2)", parts: [{ label: `보유 ${h}년`, pct: curT2Hold(h) }, { label: `거주 ${r}년`, pct: curT2Res(h, r) }] };
@@ -330,7 +346,7 @@ const w = (n: number) => `${Math.floor(n).toLocaleString("ko-KR")}원`;
 export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   const rg = regimeOf(sale);
   const empty = (error: string): CgResult => ({
-    ok: false, error, regime: rg ?? "now", sale, holdYears: 0, resYears: 0, exempt: false, gainAll: 0, gain: 0, highRatio: null,
+    ok: false, error, regime: rg ?? "now", sale, holdYears: 0, resYears: 0, holdShort: false, exempt: false, gainAll: 0, gain: 0, highRatio: null,
     rateParts: [], ratePct: 0, dedName: "", dedRaw: 0, cap: null, capOrderMatters: false, ded: 0, income: 0, basic: 0, basicLong: false,
     base: 0, rateLabel: "", tax: 0, local: 0, total: 0, notes: [], steps: [],
   });
@@ -343,6 +359,9 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
 
   const isHouse = i.asset === "house1" || i.asset === "house";
   const h = fullYears(i.acq, sale);
+  // 비과세 보유 요건 2년(시행령 §154①)을 못 채운 1세대 1주택은 비과세·고가주택 안분 없이 계산한다
+  const holdShort = i.asset === "house1" && h < 2 && !i.holdWaived;
+  const one = i.asset === "house1" && !holdShort;
   const live = residenceOf(isHouse ? i.residences : [], i.acq, sale);
   const r = live.years;
   const share = i.sharePct;
@@ -358,9 +377,14 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
       : `양도차익(지분 ${share}%) = ${w(shareAmt(i.price))} − ${w(shareAmt(i.cost))} − ${w(shareAmt(i.expense))} = ${w(gainAll)} (소득세법 §97)`,
   );
 
-  const res: CgResult = { ...empty(""), ok: true, error: undefined, regime: rg, sale, holdYears: h, resYears: r, gainAll, notes, steps };
+  const res: CgResult = { ...empty(""), ok: true, error: undefined, regime: rg, sale, holdYears: h, resYears: r, holdShort, gainAll, notes, steps };
 
-  if (i.asset === "house1" && i.price <= HIGH) {
+  if (holdShort) {
+    steps.push("보유 2년 미만이라 1세대 1주택 비과세를 적용하지 않고 전액 과세 (소득세법 시행령 §154①)");
+    notes.push(`${sale.slice(0, 4)}년 양도: 보유 2년 미만이라 비과세 없이 전액 과세로 계산함(소득세법 시행령 §154①). 수용·해외이주·근무상 형편이나 같은 세대에서 상속받은 경우 등 예외에 해당하면 "보유 2년 예외"를 누르면 됨.`);
+  }
+  if (one && r < 2) notes.push("취득 당시 조정대상지역이었던 주택은 거주 2년 이상이어야 비과세됨(소득세법 시행령 §154①). 거주 요건을 못 채웠으면 \"그 밖의 주택\"으로 계산해야 함.");
+  if (one && i.price <= HIGH) {
     res.exempt = true;
     steps.push(`1세대 1주택, 양도가액 ${w(i.price)} ≤ 12억원 → 비과세 (소득세법 §89①3호)`);
     return res;
@@ -371,7 +395,7 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   }
 
   // 고가주택 안분 (시행령 §160①)
-  const high = i.asset === "house1";
+  const high = one;
   const gain = high ? mulDiv(gainAll, i.price - HIGH, i.price) : gainAll;
   res.gain = gain;
   if (high) {
@@ -383,7 +407,7 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
     const dots = (s: string) => s.replaceAll("-", ".");
     steps.push(`거주기간 합계 = ${live.spans.map((p) => `${dots(p.from)}~${dots(p.to)}(${ymdText(p)})`).join(" + ")} = ${ymdText(live)} (총 ${live.days.toLocaleString("ko-KR")}일) → ${r}년`);
     if (live.altYears !== null)
-      notes.push(`나눠 산 기간은 연·월·일로 더하면 ${live.y}년, 총일수(${live.days.toLocaleString("ko-KR")}일)를 365로 나누면 ${live.altYears}년입니다. 어느 방법인지 정한 규정을 찾지 못해 연·월·일로 더한 ${r}년으로 계산했습니다(확실하지 않음).`);
+      notes.push(`나눠 산 기간을 연·월·일로 더해 ${r}년으로 계산함. 2월 29일을 뺀 총일수(${live.daysNoLeap.toLocaleString("ko-KR")}일)를 365로 나누면 ${live.altYears}년이라 공제율이 달라질 수 있으니 신고 전 확인 필요.`);
   }
 
   const dr = deductionRate(i.asset, rg, h, r);
@@ -391,10 +415,11 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   res.dedName = dr.name;
   res.rateParts = dr.parts;
   res.ratePct = pct;
-  // 공제액: 차익 × 공제율(안분 전, 법 §95②) → 고가주택이면 × (양도가−12억)/양도가(시행령 §160①2호) → 한도(개정 §95⑤, 확실하지 않음 2)
+  // 공제액: 차익 × 공제율(안분 전, 법 §95②) → 고가주택이면 × (양도가−12억)/양도가(시행령 §160①2호) → 한도(개정 §95⑤, 머리말 기준 2)
   const dedPre = mulDiv(gainAll, pct, 100);
   if (pct === 0) {
     if (i.asset === "landNb" && rg !== "now") steps.push("비사업용 토지는 2028년부터 장기보유 소득공제를 받지 못합니다 (개정법 §95④3호)");
+    else if (!isHouse) steps.push(`${dr.name}: 보유 ${h}년이라 공제율 0% (보유 3년 이상부터)`);
     else steps.push(`${dr.name}: 보유 ${h}년·거주 ${r}년이라 공제율 0% (보유 3년 이상부터, 거주 공제는 2년 이상부터)`);
   } else {
     const how = dr.parts.map((p) => `${p.label} ${p.pct}%`).join(" + ");
@@ -424,14 +449,15 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
 
   // 기본공제 (§103①, 개정 §103①단서·④)
   let basic = 2_500_000;
-  if (i.asset === "house1" && r >= 10 && i.price <= 3_000_000_000) {
+  if (one && r >= 10 && i.price <= 3_000_000_000) {
     const full = 25_000_000;
     // 배우자 외 공동소유는 지분 안분(개정 §103④). 안분액이 본문 250만원보다 작으면 250만원
-    basic = share < 100 && !i.spouseCo ? Math.max(2_500_000, mulDiv(full, Math.round(share * 100), 10_000)) : full;
+    const split = share < 100 && !i.spouseCo;
+    const part = split ? mulDiv(full, Math.round(share * 100), 10_000) : full;
+    basic = Math.max(2_500_000, part);
     res.basicLong = true;
-    steps.push(
-      `장기거주주택(거주 ${r}년, 양도가액 30억원 이하) 기본공제 ${share < 100 && !i.spouseCo ? `2,500만원 × 지분 ${share}% = ${w(basic)}` : "2,500만원"} (개정법 §103①단서${share < 100 && !i.spouseCo ? "·④" : ""}, 2027.1.1. 이후 양도)`,
-    );
+    const how = [split ? `2,500만원 × 지분 ${share}% = ${w(part)}` : "2,500만원", part < 2_500_000 && "250만원보다 적어 250만원", basic > income && `양도소득금액까지만 ${w(income)}`].filter(Boolean).join(", ");
+    steps.push(`장기거주주택(거주 ${r}년, 양도가액 30억원 이하) 기본공제 ${how} (개정법 §103①단서${split ? "·④" : ""}, 2027.1.1. 이후 양도)`);
   }
   basic = Math.min(basic, income);
   res.basic = basic;
@@ -443,29 +469,29 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   // 세율 (§104①, 둘 이상이면 큰 세액)
   const nbTable = i.asset === "landNb" ? (rg === "now" ? NB_NOW : NB_2028) : null;
   const main = nbTable ?? PROG;
-  const cands: { label: string; n: number }[] = [
-    { label: nbTable ? `비사업용 토지 누진세율 ${bracketRate(base, main)}% 구간${rg === "now" ? "" : "(2028년~ 기본 +20%p)"}` : `기본세율 ${bracketRate(base, main)}% 구간`, n: progN(base, main) },
+  const mainJo = nbTable ? "8호" : "1호";
+  const cands: { label: string; jo: string; n: number }[] = [
+    { label: nbTable ? `비사업용 토지 누진세율 ${bracketRate(base, main)}% 구간${rg === "now" ? "" : "(2028년~ 기본 +20%p)"}` : `기본세율 ${bracketRate(base, main)}% 구간`, jo: nbTable ? "8호" : "1호 → §55①", n: progN(base, main) },
   ];
   // 단기 보유 판정은 상속이면 피상속인 취득일부터(§104②1호)
   const hs = i.inheritAcq && parse(i.inheritAcq) ? fullYears(i.inheritAcq, sale) : h;
   const shortPct = hs < 1 ? (isHouse ? 70 : 50) : hs < 2 ? (isHouse ? 60 : 40) : 0;
-  if (shortPct) cands.push({ label: `보유 ${hs < 1 ? "1년 미만" : "2년 미만"} ${shortPct}%`, n: base * shortPct });
+  const shortJo = hs < 1 ? "3호" : "2호";
+  if (shortPct) cands.push({ label: `보유 ${hs < 1 ? "1년 미만" : "2년 미만"} ${shortPct}%`, jo: shortJo, n: base * shortPct });
   const best = cands.reduce((a, b) => (b.n > a.n ? b : a));
   res.rateLabel = best.label;
   res.tax = Math.floor(best.n / 100);
   // 지방소득세: 지방세법 §103의3①의 세율표로 따로 계산(둘 이상이면 큰 것). 비사업용 토지 8호는 지방세법 개정이 없어 2028년에도 현행표
-  const localCands = [i.asset === "landNb" ? progN(base, NB_NOW) : progN(base, PROG)];
-  if (shortPct) localCands.push(base * shortPct);
-  res.local = Math.floor(Math.max(...localCands) / 1000);
+  const localMain = progN(base, i.asset === "landNb" ? NB_NOW : PROG), localShort = base * shortPct;
+  res.local = Math.floor(Math.max(localMain, localShort) / 1000);
   res.total = res.tax + res.local;
-  steps.push(
-    `산출세액 = ${w(res.tax)} (${best.label}${cands.length > 1 ? ", 단기 보유 세율과 비교해 큰 세액" : ""}, 소득세법 §104①${nbTable ? "8호" : h < 2 ? "1~3호" : "1호 → §55①"})`,
-  );
-  steps.push(`지방소득세 = ${w(res.local)} (지방세법 §103의3①${i.asset === "landNb" && rg !== "now" ? "8호 현행 세율 1.6~5.5%" : ""})`);
+  const other = best.jo === shortJo ? mainJo : shortJo;
+  steps.push(`산출세액 = ${w(res.tax)} (${best.label}, 소득세법 §104①${best.jo}${cands.length > 1 ? `. ${other} 세율로 계산한 세액과 비교해 큰 쪽` : ""})`);
+  steps.push(`지방소득세 = ${w(res.local)} (지방세법 §103의3①${localShort > localMain ? `${shortJo}, ${shortPct / 10}%` : `${mainJo}${nbTable && rg !== "now" ? " 현행 세율 1.6~5.5%" : ""}`})`);
 
   // 안내
-  if (i.asset === "house1" && r < 2) notes.push("거주 2년 미만이라 1세대 1주택 특례 공제율 대신 일반 공제율을 적용했습니다(현행 시행령 §159의4). 2028년 이후의 거주 요건은 시행령이 아직 없어 확실하지 않습니다.");
-  if (res.capOrderMatters) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"}: 한도(${man(res.cap ?? 0)})는 12억원 초과분 비율을 곱한 뒤의 공제액에 적용했습니다. 재정경제부 세제개편안 문답자료(2026.8.3.) 37쪽 계산 사례와 같은 순서입니다. 순서를 정한 시행령이 아직 없어 확실하지 않습니다.`);
+  if (one && r < 2) notes.push("거주 2년 미만이라 1세대 1주택 특례 공제율 대신 일반 공제율을 적용했습니다(현행 시행령 §159의4). 2028년 이후도 같은 거주 요건으로 계산했으며, 개정 시행령이 공포되면 결과가 바뀔 수 있습니다.");
+  if (res.capOrderMatters) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"}: 재정경제부 세제개편안 문답자료(2026.8.3.) 계산 사례에 따라, 12억원 초과분 비율을 곱한 뒤의 공제액에 한도를 적용함. 개정 시행령이 공포되면 결과가 바뀔 수 있음.`);
   if (isHouse && rg !== "now" && res.cap !== null && res.ded === res.cap) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"} 공제 한도(${man(rg === "y2028" ? 2_000_000_000 : 1_000_000_000)})에 걸렸습니다. 이 한도는 납세자별 연간 한도이기도 해서, 같은 해 다른 주택을 팔면 더 줄어들 수 있습니다.`);
   if (i.asset === "landNb" && rg !== "now") notes.push("2028년 이후 비사업용 토지 지방소득세는 현행 지방세법 §103의3①8호(1.6~5.5%)로 계산했습니다. 국세처럼 올리는 지방세법 개정은 확인되지 않았습니다.");
   return res;

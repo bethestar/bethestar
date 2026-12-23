@@ -145,6 +145,8 @@ export interface BuildingInfo {
   pk?: string;
   /** 지붕(표제부 roofCdNm, 없으면 기타지붕) */
   roof?: string;
+  /** 표제부가 없어 기본개요·층별개요로 세운 줄(연면적은 층별 합계, 건축면적·대지면적·사용승인일 없음) */
+  fromOutline?: boolean;
 }
 
 /** 건축물대장 층별개요 한 줄 (getBrFlrOulnInfo) */
