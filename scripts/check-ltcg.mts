@@ -101,6 +101,21 @@ eq(nb({}, { cost: { kind: "comparable", amount: 1, stdAcq: 1 } }).penalty, 0);
   const cv = (saleDate: string) => nb({ date: "2016-06-01" }, { saleDate }).penalty;
   eq([cv("2017-12-31"), cv("2018-01-01")], [0, 5_000_000]);
 }
+// 지방소득세분(지방세법 제103조의9②): 2020년은 환산취득가액만·증축 면적 기준 없음, 감정가액과 85㎡ 기준은 2021년부터
+{
+  const ap = { kind: "appraisal", amount: 200_000_000, stdAcq: 100_000_000 } as const;
+  const pair = (saleDate: string, p: Parameters<typeof nb>[0], cost: LtcgInput["cost"] = conv) => {
+    const r = nb({ date: "2018-06-01", ...p }, { saleDate, cost });
+    return [r.penalty, r.localPenalty];
+  };
+  const E = "extension" as const;
+  eq([pair("2019-12-31", {}), pair("2019-12-31", { kind: E, over85: true }), pair("2019-12-31", {}, ap)], [[5_000_000, 500_000], [0, 0], [0, 0]]);
+  eq([pair("2020-06-30", {}), pair("2020-06-30", { kind: E, over85: true }), pair("2020-06-30", { kind: E })], [[5_000_000, 500_000], [5_000_000, 500_000], [0, 500_000]]);
+  eq([pair("2020-06-30", {}, ap), pair("2020-06-30", { kind: E, over85: true }, ap), pair("2020-06-30", { kind: E }, ap)], [[5_000_000, 0], [5_000_000, 0], [0, 0]]);
+  eq([pair("2021-01-01", {}, ap), pair("2021-01-01", { kind: E }), pair("2021-01-01", { kind: E, over85: true })], [[5_000_000, 500_000], [0, 0], [5_000_000, 500_000]]);
+  eq([pair("2021-01-01", { contractBefore2021: true }, ap), pair("2021-01-01", { kind: E, contractBefore2021: true })], [[5_000_000, 0], [0, 500_000]]);
+  eq([pair("2021-01-01", { contractBefore2020: true }, ap), pair("2021-01-01", { kind: E, over85: true, contractBefore2020: true })], [[0, 0], [0, 0]]);
+}
 // 산출세액이 없어도 가산세(제114조의2②)
 {
   const r = nb({}, { cost: { kind: "converted", stdAcq: 500_000_000, stdSale: 400_000_000 } });
@@ -369,6 +384,25 @@ eq([stdBeforeFirst(300_000_000, 100_000_000, 150_000_001), stdBeforeFirst(300_00
   eq([f.rental!.special, f.rental!.reduced, f.rental!.ruralTax], [240_000_000, Math.floor((f.tax * 240_000_000) / f.taxBase), Math.floor(Math.floor((f.tax * 240_000_000) / f.taxBase) / 5)]);
   eq(f.total, f.tax + f.localTax - f.rental!.reduced - f.rental!.localReduced + f.rental!.ruralTax);
   eq(bad({ asset: "house", rental: { kind: "973", rate: 70, std }, split: { saleStd: { land: 1, building: 1 }, acqStd: { land: 1, building: 1 } } }), 1);
+}
+
+// ── 한 건 안에서도 호별로(제104조⑤2호) ──
+{
+  // 1년 안에 판 과세 주택과 배율 초과 토지: 주택 70%와 토지 50%가 같은 제3호
+  const cost = { kind: "actual", amount: 100_000_000 } as const;
+  const same = (saleDate: string, acqDate: string, p: Partial<LtcgInput> = {}) =>
+    run({ asset: "house", acqDate, saleDate, salePrice: 300_000_000, cost, split: { saleStd: { land: 800, building: 200 }, acqStd: { land: 800, building: 200 }, excess: { total: 800, footprint: 100, times: 4 } }, ...p });
+  // 소득 2억원(주택 쪽 1억2,000만원, 초과 토지 8,000만원), 과세표준 1억9,750만원 × 70%
+  const r = same("2025-06-30", "2025-01-02");
+  eq([r.taxBase, r.tax, r.localTax, r.apart], [197_500_000, 138_250_000, 13_825_000, Math.floor((117_500_000 * 0.7 + 80_000_000 * 0.5) * 1.1)]);
+  // 2018년 양도에는 단서가 없고(40%·50% 따로), 2019년은 국세만, 2020년부터 지방소득세도 합침
+  const flat = (y: number) => { const x = same(`${y}-06-30`, `${y}-01-02`); return [x.tax, x.localTax, x.apart === null]; };
+  const apart = 120_000_000 * 0.4 + 77_500_000 * 0.5, whole = 197_500_000 * 0.5;
+  eq([flat(2018), flat(2019), flat(2020)], [[apart, apart / 10, true], [whole, apart / 10, false], [whole, whole / 10, false]]);
+  // 율이 같아도 다른 호: 2주택 10%p(제7항 제1호)와 비사업용 10%p(제1항 제8호)는 따로 누진
+  const multi = { adjusted: true, home: { local: false, price: 500_000_000 }, others: [{ kind: "house", local: false, acquired: "2001-01-02" }] } as unknown as LtcgInput["multi"];
+  const two = same("2019-06-30", "2015-01-02", { multi });
+  eq([two.parts.map((x) => x.rateLabel), two.apart], [["다주택 중과 45% 구간", "다주택 중과 45% 구간", "비사업용 토지 34% 구간"], null]);
 }
 
 // ── 받지 않는 입력 ──

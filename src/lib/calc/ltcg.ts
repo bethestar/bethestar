@@ -44,8 +44,9 @@
  * - 토지·건물 나누기: 제100조②·③(기준시가 비율, 30% 이상 차이), 시행령 제166조⑥, 집행기준 100-166-12.
  *   주택에 딸린 토지의 단기세율은 주택부수토지로 보유한 기간으로(사전-2023-법규재산-0389 2023.6.27.), 헌 집에 딸렸던 기간은 더한다
  *   (사전-2023-법규재산-0097 2023.6.15.). 공제율은 토지 보유기간의 표 1과 주택부수토지 기간의 표 2 중 큰 율(부동산거래관리과-696 2010.5.18.).
- * - 세율이 다른 부분이 섞이면 제104조⑤: 모두 더해 기본세율로 계산한 세액과 세율별 세액의 합계 가운데 큰 것.
- * - 지방세법 제103조의3①(국세 세율의 1/10), 제103조의9②(건물분 0.5%). 2023년 세율은 2023.1.1. 이후분부터(제19230호 부칙 제11조).
+ * - 세율이 다른 부분이 섞이면 제104조⑤: 모두 더해 기본세율로 계산한 세액과 호별 세액의 합계 가운데 큰 것. 같은 호에 세율이 둘이면
+ *   과세표준을 합쳐 큰 세액(제2호 단서, 2019.1.1. 시행 법률 제16104호. 지방소득세는 2020.1.1. 시행 법률 제16855호).
+ * - 지방세법 제103조의3①(국세 세율의 1/10), 제103조의9②(건물분 0.5%, 증축은 2020년·감정가액은 2021년부터). 2023년 세율은 2023.1.1. 이후분부터(제19230호 부칙 제11조).
  */
 import { deductionRate, HOUSE_CAP, man, regimeOf, residenceOf, ymdText, type ResPeriod } from "./capitalGains.ts";
 import { highPriceThresholdOn, ltdTable2ResidenceYearsOn } from "../../data/tax-tables/residenceExemption.ts";
@@ -124,6 +125,8 @@ export interface LtcgInput {
     over85?: boolean;
     /** 2020.1.1. 전에 매매계약을 하고 계약금을 받았는지 */
     contractBefore2020?: boolean;
+    /** 2021.1.1. 전에 매매계약을 하고 계약금을 받았는지. 지방소득세 가산세만 달라진다 */
+    contractBefore2021?: boolean;
   };
   /** 토지와 건물을 나눠 계산. 위의 취득일·취득가액·자본적지출액·감가상각비는 건물 것이 된다 */
   split?: SplitInput;
@@ -222,6 +225,8 @@ export interface LtcgResult {
   localTax: number;
   localPenalty: number;
   total: number;
+  /** 같은 호의 다른 세율을 합치지 않고 따로 계산한 양도소득세와 지방소득세 합계. 합친 것이 없거나 같으면 null */
+  apart: number | null;
   steps: string[];
   cautions: string[];
 }
@@ -237,13 +242,13 @@ function validDate(d: string): boolean {
 }
 
 /** a × b ÷ c, 원 미만 버림(큰 금액도 정확하게) */
-function mulDiv(a: number, b: number, c: number): number {
+export function mulDiv(a: number, b: number, c: number): number {
   return Number((BigInt(a) * BigInt(b)) / BigInt(c));
 }
-const won = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("ko-KR")}원`;
+export const won = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("ko-KR")}원`;
 
 /** 누진세액 × 100. 국세는 100, 지방소득세(세율 1/10)는 1,000 으로 나눠 버린다 */
-function progressive100(brackets: Bracket[], base: number): { value: bigint; rate: number } {
+export function progressive100(brackets: Bracket[], base: number): { value: bigint; rate: number } {
   let lower = 0;
   for (const b of brackets) {
     if (b.upTo === null || base <= b.upTo) return { value: BigInt(b.base) * BigInt(100) + BigInt(base - lower) * BigInt(b.rate), rate: b.rate };
@@ -410,21 +415,31 @@ export function giftCarry(g: Pick<Gift, "from" | "dead" | "taken">, giftDate: st
   return { carry: true, why: "" };
 }
 
-/** 제114조의2 가산세 대상 여부와 경계일 안내 */
-function newBuildingPenalty(i: LtcgInput): { applies: boolean; caution?: string } {
+/**
+ * 신축·증축 가산세 대상 여부와 경계일 안내. 소득세(제114조의2)와 지방소득세(지방세법 제103조의9②)는 바뀐 해가 다르다.
+ * 소득세: 2018년 신축·환산취득가액, 2020년 85㎡ 초과 증축과 감정가액. 지방소득세: 2020년에는 증축(면적 기준 없음)·환산취득가액만, 2021년부터 소득세와 같다.
+ * 바뀌기 전에 계약하고 계약금을 받았으면 종전 규정(제16834호 부칙 제20조, 지방세법 제16855호 부칙 제16조·제17769호 부칙 제15조).
+ */
+function newBuildingPenalty(i: LtcgInput): { national: boolean; local: boolean; caution?: string } {
+  const none = { national: false, local: false };
   const b = i.newBuilding;
-  if (!b || i.asset === "land" || i.saleDate < "2018-01-01") return { applies: false };
-  if (i.cost.kind !== "converted" && i.cost.kind !== "appraisal") return { applies: false };
-  const old = i.saleDate < "2020-01-01" || Boolean(b.contractBefore2020);
-  if (old && (b.kind === "extension" || i.cost.kind === "appraisal")) return { applies: false };
-  if (b.kind === "extension" && !b.over85) return { applies: false };
+  if (!b || i.asset === "land" || i.saleDate < "2018-01-01") return none;
+  if (i.cost.kind !== "converted" && i.cost.kind !== "appraisal") return none;
   const five = sameDayAfter(b.date, 5);
   const last = five.date ?? five.monthEnd;
-  if (i.saleDate > last) return { applies: false };
+  if (i.saleDate > last) return none;
+  const converted = i.cost.kind === "converted";
+  const first = converted && b.kind === "new";
+  const now = b.kind === "new" || Boolean(b.over85);
+  const before2020 = i.saleDate < "2020-01-01" || Boolean(b.contractBefore2020);
+  const before2021 = i.saleDate < "2021-01-01" || Boolean(b.contractBefore2021);
+  const national = before2020 ? first : now;
+  const local = before2020 ? first : before2021 ? converted : now;
+  if (!national && !local) return none;
   // 5년째 같은 날에 팔면 초일을 넣는지에 따라 갈린다. 민법 제157조(초일 불산입)로 보아 5년 안으로 처리
   return i.saleDate === last
-    ? { applies: true, caution: "신축·증축한 날부터 딱 5년째 되는 날의 양도예요. 가산세 대상으로 계산했어요. 첫날을 기간에 넣는지에 따라 달라지니 신고 전에 확인해 주세요." }
-    : { applies: true };
+    ? { national, local, caution: "신축·증축한 날부터 딱 5년째 되는 날의 양도예요. 가산세 대상으로 계산했어요. 첫날을 기간에 넣는지에 따라 달라지니 신고 전에 확인해 주세요." }
+    : { national, local };
 }
 
 /** 양도세 1건 계산. 입력이 잘못되면 validateLtcg 의 문구로 예외 */
@@ -516,17 +531,20 @@ interface Amounts {
 }
 
 /** 세율이 같은 자산끼리 묶은 한 묶음(제104조⑤2호) */
-interface RateGroup {
+export interface RateGroup {
   name: string;
+  /** 기본세율(가산 포함)이 정해진 항·호: 제1항 제1호 "1", 제8호 "8", 제7항 각 호 "7-1" 등 */
+  ho: string;
   /** 기본세율에 더하는 %p, 지방소득세는 따로(천분율의 %p 값) */
   plus: number;
   localPlus: number;
   plusName: string;
-  flats: { rate: number; label: string }[];
+  /** 단일세율. ho 는 제1항의 호(2·3·10) */
+  flats: { rate: number; label: string; ho: string }[];
   income: number;
 }
-const groupKey = (g: RateGroup) => `${g.plus}|${g.localPlus}|${g.flats.map((x) => x.rate)}`;
-const plusBrackets = (date: string, plus: number): Bracket[] => {
+export const groupKey = (g: RateGroup) => `${g.plus}|${g.localPlus}|${g.flats.map((x) => x.rate)}`;
+export const plusBrackets = (date: string, plus: number): Bracket[] => {
   let lower = 0;
   let base = 0;
   return generalTransferBracketsOn(date)!.map((b) => {
@@ -538,6 +556,75 @@ const plusBrackets = (date: string, plus: number): Bracket[] => {
     return row;
   });
 };
+export const sum = <T,>(a: T[], f: (x: T) => number) => a.reduce((n, x) => n + f(x), 0);
+/** 세액을 매기는 한 묶음. value 는 국세 × 100 또는 지방소득세 × 1000 */
+export interface Piece {
+  ho: string;
+  kind: string;
+  label: string;
+  rate: number | null;
+  /** 기본세율에 더한 가산율과 그 이름 */
+  plus: number;
+  plusName: string;
+  ids: string[];
+  base: number;
+  exempt: number;
+  value: bigint;
+}
+/** 제104조⑤2호 단서(같은 호의 다른 세율 합산)가 생긴 양도일: 소득세 법률 제16104호, 지방소득세 법률 제16855호 */
+export const MERGE_FROM = { national: "2019-01-01", local: "2020-01-01" };
+export const MERGED = " (같은 호 합산)";
+const pieceLabel = (p: Pick<Piece, "plus" | "plusName">, rate: number) => (p.plus ? `${p.plusName} ${rate}% 구간` : `기본세율 ${rate}% 구간`);
+
+/** 세액은 호마다 따로 매긴다. 2021.5.31.까지 주택 1년 미만 40%(제3호)와 그 밖의 2년 미만 40%(제2호), 비사업용 토지 10%p(제1항 제8호)와 2주택 10%p(제7항 제1호)는 율이 같아도 호가 달라 손실만 같은 세율로 통산한다 */
+export const taxKey = (g: RateGroup) => `${groupKey(g)}|${g.ho}|${g.flats.map((f) => f.ho)}`;
+
+/** 세율 묶음마다 큰 세율을 고르고, 고른 세율의 호가 같은 묶음끼리 합쳐 다시 계산한다 */
+export function pieces<U extends { id: string; g: RateGroup }>(date: string, units: U[], local: boolean, base: Map<U, { base: number; exempt: number }>): Piece[] {
+  const plusOf = (g: RateGroup) => (local ? g.localPlus : g.plus);
+  const byKey = new Map<string, U[]>();
+  for (const u of units) if (base.get(u)!.base > 0) byKey.set(taxKey(u.g), [...(byKey.get(taxKey(u.g)) ?? []), u]);
+  const picked = new Map<string, Piece>();
+  for (const us of byKey.values()) {
+    const g = us[0].g;
+    const b = sum(us, (u) => base.get(u)!.base);
+    const ex = sum(us, (u) => base.get(u)!.exempt);
+    const ids = [...new Set(us.map((u) => u.id))];
+    const prog = progressive100(plusBrackets(date, plusOf(g)), b);
+    const own = { plus: plusOf(g), plusName: g.plusName };
+    // 한시 완화(제104조⑧, 7r)는 국세에만 있어 지방소득세는 완화가 없는 집과 같은 호
+    let top: Piece = { ...own, ho: local ? g.ho.replace("r", "") : g.ho, kind: `p${plusOf(g)}`, label: "", rate: null, ids, base: b, exempt: ex, value: prog.value };
+    for (const f of g.flats) {
+      const value = BigInt(b) * BigInt(f.rate);
+      if (value >= top.value) top = { ...own, ho: f.ho, kind: `f${f.rate}`, label: f.label, rate: f.rate, ids, base: b, exempt: ex, value };
+    }
+    const k = `${top.ho}|${top.kind}`;
+    const same = picked.get(k);
+    if (!same) picked.set(k, top);
+    else {
+      same.base += b;
+      same.exempt += ex;
+      same.ids = [...new Set([...same.ids, ...ids])];
+      same.value = same.rate === null ? progressive100(plusBrackets(date, same.plus), same.base).value : BigInt(same.base) * BigInt(same.rate);
+    }
+  }
+  return [...picked.values()].map((p) => (p.rate !== null ? p : { ...p, label: pieceLabel(p, progressive100(plusBrackets(date, p.plus), p.base).rate) }));
+}
+/** 같은 호에 세율이 둘 이상이면 과세표준을 합쳐 큰 세액으로(제104조⑤2호 단서). 단기세율과, 2021.6.1. 전후로 가산율이 다른 다주택 중과가 해당 */
+export function mergeHo(date: string, ps: Piece[]): Piece[] {
+  return [...new Set(ps.map((p) => p.ho))].flatMap((ho) => {
+    const same = ps.filter((p) => p.ho === ho);
+    if (same.length < 2) return same;
+    const all = { ids: [...new Set(same.flatMap((p) => p.ids))], base: sum(same, (p) => p.base), exempt: sum(same, (p) => p.exempt) };
+    const tries = same.map((p): Piece => {
+      if (p.rate !== null) return { ...p, ...all, label: `${p.label}${MERGED}`, value: BigInt(all.base) * BigInt(p.rate) };
+      const t = progressive100(plusBrackets(date, p.plus), all.base);
+      return { ...p, ...all, label: `${pieceLabel(p, t.rate)}${MERGED}`, value: t.value };
+    });
+    return [tries.reduce((x, y) => (y.value > x.value ? y : x))];
+  });
+}
+
 /** 한 묶음의 세액 후보. value 는 국세 × 100, local 은 지방소득세 × 1000 */
 function groupTax(date: string, g: RateGroup, base: number): { label: string; value: bigint; local: bigint }[] {
   const n = progressive100(plusBrackets(date, g.plus), base);
@@ -549,6 +636,11 @@ function groupTax(date: string, g: RateGroup, base: number): { label: string; va
 const biggest = <T extends { value: bigint }>(all: T[]) => all.reduce((a, b) => (b.value >= a.value && b.value > BigInt(0) ? b : a));
 const maxLocal = (all: { local: bigint }[]) => all.reduce((a, b) => (b.local > a ? b.local : a), BigInt(0));
 
+/** 앞 값부터 비교: 양도소득세가 같으면 지방소득세가 적은 쪽 */
+export const cheaper = (a: bigint[], b: bigint[]) => {
+  const k = a.findIndex((x, i) => x !== b[i]);
+  return k >= 0 && a[k] < b[k];
+};
 interface TaxStage {
   basic: number;
   taxBase: number;
@@ -556,81 +648,101 @@ interface TaxStage {
   rateLabel: string;
   tax: number;
   localTax: number;
-  /** 묶음마다 고른 세율(나눠 계산할 때) */
-  labels: Map<string, string>;
+  /** 부분마다 고른 세율(나눠 계산할 때) */
+  labels: Map<RateGroup, string>;
+  /** 같은 호의 다른 세율을 합치지 않고 따로 본 세액 합계. 합친 것이 없거나 같으면 null */
+  apart: number | null;
   steps: string[];
 }
 /**
  * 양도소득금액에서 산출세액까지. 둘 이상이면 손실을 통산하고(제102조②, 시행령 제167조의2) 제104조⑤의 두 세액을 비교한다.
+ * 손실은 세율이 같은 부분에서 먼저 빼고, 세액은 호마다 매긴다(같은 호의 다른 세율은 합쳐 큰 세액, 합산 계산과 같은 규칙).
  * 기본공제는 먼저 판 자산부터인데(제103조②) 토지와 건물은 같은 날 팔아 순서가 없으므로 납세자에게 유리하게 뺀다(재일46014-1685).
  */
 function taxStage(date: string, list: RateGroup[], basicRoom: number): TaxStage {
   const steps: string[] = [];
-  const groups: RateGroup[] = [];
-  for (const g of list) {
-    const same = groups.find((x) => groupKey(x) === groupKey(g));
-    if (same) {
-      same.income += g.income;
-      same.name += `·${g.name}`;
-    } else groups.push({ ...g });
-  }
-  const income = groups.reduce((n, g) => n + g.income, 0);
-  // 같은 세율끼리 먼저 통산한 뒤, 남은 손실은 다른 세율 소득에 비례해 뺀다
-  const loss = groups.reduce((n, g) => n + Math.min(g.income, 0), 0);
-  const gains = groups.filter((g) => g.income > 0);
-  if (loss < 0 && gains.length) {
-    const sum = gains.reduce((n, g) => n + g.income, 0);
-    const cut = Math.min(-loss, sum);
-    let left = cut;
-    gains.forEach((g, k) => {
-      const part = k === gains.length - 1 ? left : mulDiv(cut, g.income, sum);
-      g.income -= part;
-      left -= part;
+  const units = list.map((g) => ({ id: g.name, g, left: g.income }));
+  const spread = (us: typeof units, cut: number) => {
+    const all = sum(us, (u) => u.left);
+    let rest = cut;
+    us.forEach((u, k) => {
+      const part = k === us.length - 1 ? rest : mulDiv(cut, u.left, all);
+      u.left -= part;
+      rest -= part;
     });
-    steps.push(`양도차손 ${won(-loss)}을 다른 부분의 소득에서 뺌 (소득세법 제102조 제2항, 시행령 제167조의2)`);
+  };
+  const income = sum(units, (u) => u.left);
+  // 같은 세율끼리 먼저 통산한 뒤, 남은 손실은 다른 세율 소득에 비례해 뺀다
+  let loss = 0;
+  for (const key of new Set(list.map(groupKey))) {
+    const mine = units.filter((u) => groupKey(u.g) === key);
+    const minus = -sum(mine, (u) => Math.min(u.left, 0));
+    const plus = mine.filter((u) => u.left > 0);
+    const cut = Math.min(minus, sum(plus, (u) => u.left));
+    if (cut > 0) spread(plus, cut);
+    loss += minus - cut;
+  }
+  let gains = units.filter((u) => u.left > 0);
+  if (loss > 0 && gains.length) {
+    spread(gains, Math.min(loss, sum(gains, (u) => u.left)));
+    steps.push(`양도차손 ${won(loss)}을 다른 부분의 소득에서 뺌 (소득세법 제102조 제2항, 시행령 제167조의2)`);
+    gains = gains.filter((u) => u.left > 0);
   }
   const basic = Math.max(0, Math.min(basicRoom, income));
   const taxBase = Math.max(0, income - basic);
-  const orders = gains.length > 1 ? permutations(gains) : [gains];
-  let best: { total: bigint; local: bigint; picks: { g: RateGroup; base: number; label: string; value: bigint }[] } | null = null;
-  for (const order of orders) {
-    let room = basic;
-    const picks: { g: RateGroup; base: number; label: string; value: bigint }[] = [];
-    let local = BigInt(0);
-    for (const g of order) {
-      const base = g.income - Math.min(room, g.income);
-      room -= Math.min(room, g.income);
-      const all = groupTax(date, g, base);
-      picks.push({ g, base, ...biggest(all) });
-      local += maxLocal(all);
-    }
-    const total = picks.reduce((n, x) => n + x.value, BigInt(0));
-    if (!best || total < best.total) best = { total, local, picks };
-  }
-  const labels = new Map((best?.picks ?? []).map((x) => [groupKey(x.g), x.label]));
-  if (gains.length <= 1) {
-    const g = gains[0] ?? groups[0];
+  const keys = [...new Set(gains.map((u) => taxKey(u.g)))];
+  const labels = new Map<RateGroup, string>();
+  if (keys.length <= 1 || taxBase === 0) {
+    const g = (gains[0] ?? units[0]).g;
     const all = groupTax(date, g, taxBase);
     const top = biggest(all);
+    for (const u of units) labels.set(u.g, keys.length <= 1 ? top.label : biggest(groupTax(date, u.g, 0)).label);
     return {
       basic, taxBase, candidates: all.map((x) => ({ label: x.label, tax: Number(x.value / BigInt(100)) })), rateLabel: top.label,
-      tax: Number(top.value / BigInt(100)), localTax: Number(maxLocal(all) / BigInt(1000)), labels, steps,
+      tax: Number(top.value / BigInt(100)), localTax: Number(maxLocal(all) / BigInt(1000)), labels, apart: null, steps,
     };
   }
   const whole = progressive100(generalTransferBracketsOn(date)!, taxBase);
-  const by = best!;
-  for (const x of by.picks) steps.push(`${x.g.name}: 과세표준 ${won(x.base)}, ${x.label} = ${won(Number(x.value / BigInt(100)))}`);
-  const separate = by.total >= whole.value;
-  const top = separate ? by.total : whole.value;
-  steps.push(`둘 중 큰 세액: 모두 더해 기본세율 ${won(Number(whole.value / BigInt(100)))}, 세율별로 나눠 더한 세액 ${won(Number(by.total / BigInt(100)))} (소득세법 제104조 제5항)`);
+  const total = (ps: Piece[]) => ps.reduce((n, p) => n + p.value, BigInt(0));
+  const cheapest = (merge: boolean) => {
+    let best: { by: Piece[]; cost: bigint[] } | null = null;
+    for (const order of permutations(keys)) {
+      let room = basic;
+      const base = new Map<(typeof units)[number], { base: number; exempt: number }>();
+      for (const u of order.flatMap((k) => gains.filter((x) => taxKey(x.g) === k))) {
+        const cut = Math.min(room, u.left);
+        room -= cut;
+        base.set(u, { base: u.left - cut, exempt: 0 });
+      }
+      const side = (local: boolean) => {
+        const ps = pieces(date, gains, local, base);
+        return merge && date >= MERGE_FROM[local ? "local" : "national"] ? mergeHo(date, ps) : ps;
+      };
+      const max = (v: bigint) => (v > whole.value ? v : whole.value);
+      const by = side(false);
+      const cost = [max(total(by)), max(total(side(true))), total(by)];
+      if (!best || cheaper(cost, best.cost)) best = { by, cost };
+    }
+    return { by: best!.by, tax: Number(best!.cost[0] / BigInt(100)), localTax: Number(best!.cost[1] / BigInt(1000)) };
+  };
+  const { by, tax, localTax } = cheapest(true);
+  const alone = cheapest(false);
+  const apart = date >= MERGE_FROM.national && alone.tax + alone.localTax !== tax + localTax ? alone.tax + alone.localTax : null;
+  for (const u of gains) labels.set(u.g, by.find((p) => p.ids.includes(u.id))?.label ?? "");
+  for (const p of by) steps.push(`${p.ids.join("·")}: 과세표준 ${won(p.base)}, ${p.label} = ${won(Number(p.value / BigInt(100)))}`);
+  if (by.some((p) => p.label.endsWith(MERGED))) steps.push("같은 호에 세율이 둘 이상이라 과세표준을 합쳐 큰 세액을 적용 (소득세법 제104조 제5항 제2호 단서)");
+  const byTax = Number(total(by) / BigInt(100));
+  const separate = total(by) >= whole.value;
+  const byName = by.length > 1 ? "세율별로 나눈 합계" : by[0].label;
+  const wholeName = `모두 더해 기본세율 ${whole.rate}% 구간`;
+  steps.push(`둘 중 큰 세액: 모두 더해 기본세율 ${won(Number(whole.value / BigInt(100)))}, ${by.length > 1 ? "세율별로 나눠 더한 세액" : "같은 호로 합친 세액"} ${won(byTax)} (소득세법 제104조 제5항)`);
   return {
     basic, taxBase,
-    candidates: [{ label: `모두 더해 기본세율 ${whole.rate}% 구간`, tax: Number(whole.value / BigInt(100)) }, { label: "세율별로 나눈 합계", tax: Number(by.total / BigInt(100)) }],
-    rateLabel: separate ? "세율별로 나눈 합계" : `모두 더해 기본세율 ${whole.rate}% 구간`,
-    tax: Number(top / BigInt(100)), localTax: Number((by.local > whole.value ? by.local : whole.value) / BigInt(1000)), labels, steps,
+    candidates: [{ label: wholeName, tax: Number(whole.value / BigInt(100)) }, { label: byName, tax: byTax }],
+    rateLabel: separate ? byName : wholeName, tax, localTax, labels, apart, steps,
   };
 }
-const permutations = <T,>(a: T[]): T[][] => (a.length <= 1 ? [a] : a.flatMap((x, k) => permutations([...a.slice(0, k), ...a.slice(k + 1)]).map((r) => [x, ...r])));
+export const permutations = <T,>(a: T[]): T[][] => (a.length <= 1 ? [a] : a.flatMap((x, k) => permutations([...a.slice(0, k), ...a.slice(k + 1)]).map((r) => [x, ...r])));
 
 /** 토지와 건물의 양도가액(자산 전체, 지분 전). 제100조②·③, 시행령 제166조⑥ */
 function splitSale(i: LtcgInput): { land: number; building: number; step: string; caution?: string } {
@@ -921,20 +1033,23 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
       rateYears = siteYears;
     }
     const short = partExempt ? null : shortTermRateOn(i.saleDate, { holdYears: rateYears, housing });
-    const flats: { rate: number; label: string }[] = [];
-    if (short) flats.push({ rate: short, label: `보유 ${rateYears < 1 ? "1년" : "2년"} 미만 ${short}%` });
-    if (i.unregistered) flats.push({ rate: unregisteredRateOn(i.saleDate)!, label: `미등기 ${unregisteredRateOn(i.saleDate)!}%` });
-    let plus = 0, localPlus = 0, plusName = "";
+    const flats: RateGroup["flats"] = [];
+    if (short) flats.push({ rate: short, label: `보유 ${rateYears < 1 ? "1년" : "2년"} 미만 ${short}%`, ho: rateYears < 1 ? "3" : "2" });
+    if (i.unregistered) flats.push({ rate: unregisteredRateOn(i.saleDate)!, label: `미등기 ${unregisteredRateOn(i.saleDate)!}%`, ho: "10" });
+    let plus = 0, localPlus = 0, plusName = "", ho = "1";
     if (isNonBiz(p.kind)) {
       const n = nonBizPlus(p.acqDate, i.saleDate);
       [plus, localPlus, plusName] = [n.plus, n.localPlus, "비사업용 토지"];
+      if (!n.crisis) ho = "8";
       steps.push(n.crisis ? `${at}비사업용 토지지만 2009.3.16.~2012.12.31.에 취득해 기본세율 (법률 제9270호 부칙 제14조, 기획재정부 재산세제과-854)` : `${at}비사업용 토지 세율: 기본세율 + ${plus}%p (소득세법 제104조 제1항 제8호)`);
       if (n.crisis && regime !== "now") cautions.push("2009.3.16.~2012.12.31.에 취득한 땅의 기본세율 특례(법률 제9270호 부칙 제14조)를 2028년 이후 양도에도 적용했어요. 이 특례가 바뀐 세율표에도 적용되는지 직접 다룬 회신은 없으니 신고 전에 확인해 주세요.");
     } else if (surcharged && housing) {
       ({ plus, localPlus } = plusOf(p));
       plusName = "다주택 중과";
+      // 한시 완화 세율은 제8항·부칙에 따른 것이라 제7항 각 호와 "동일한 호"가 아니다(제104조⑤2호 단서). 지방소득세에는 완화가 없다
+      if (plus || localPlus) ho = `${i.saleDate < "2018-04-01" ? 4 : 7}${plus < localPlus ? "r" : ""}-${multi.item}`;
     }
-    return { p, gain, taxedGain, highGain, ltd, ltdRate: rate, ltdBasis: rent && rental?.used ? "임대주택 특례" : r.basis, income: taxedGain - ltd, partExempt, group: { name: nameOf(p.kind), plus, localPlus, plusName, flats, income: taxedGain - ltd } satisfies RateGroup };
+    return { p, gain, taxedGain, highGain, ltd, ltdRate: rate, ltdBasis: rent && rental?.used ? "임대주택 특례" : r.basis, income: taxedGain - ltd, partExempt, group: { name: nameOf(p.kind), ho, plus, localPlus, plusName, flats, income: taxedGain - ltd } satisfies RateGroup };
   });
 
   const income = done.reduce((n, d) => n + d.income, 0);
@@ -952,6 +1067,8 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
   steps.push(...t.steps);
   steps.push(`산출세액 = ${won(tax)} (${t.rateLabel}${t.candidates.length > 1 && !many ? ", 해당하는 세율 가운데 큰 세액" : ""}, 소득세법 제104조 ${surcharged && multi.plus ? `제${i.saleDate < "2018-04-01" ? 4 : 7}항` : many && t.candidates.length > 1 ? "제5항" : "제1항"})`);
 
+  if (t.apart !== null) cautions.push(`같은 호인데 세율이 다른 부분이 있어, 과세표준을 합쳐 큰 세액으로 계산했어요(소득세법 제104조 제5항 제2호 단서). 세율별로 따로 계산하면 양도소득세와 지방소득세 합계가 ${won(t.apart)}이에요.`);
+
   // 임대주택 감면(제97조의5)
   if (i.rental?.kind === "975" && !exempt && !i.unregistered) {
     const e = exemptIncome975(income, i.rental.std);
@@ -963,12 +1080,17 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
 
   // 신축·증축 건물 가산세
   const p = newBuildingPenalty(i);
-  if (p.applies && exempt) cautions.push("전부 비과세되는 주택이라 신축·증축 가산세는 붙지 않는 것으로 계산했어요. 신고 전에 가산세 대상인지 확인해 주세요.");
-  const penaltyBase = p.applies && !exempt ? mine(i.newBuilding!.value) : 0;
-  const penalty = mulDiv(penaltyBase, 5, 100);
-  const localPenalty = mulDiv(penaltyBase, 5, 1000);
-  if (p.applies && !exempt) {
-    steps.push(`${i.newBuilding!.kind === "new" ? "신축" : "증축"} 5년 안 양도 가산세 = 건물분 ${won(penaltyBase)} × 5% = ${won(penalty)} (소득세법 제114조의2), 지방소득세분 0.5% = ${won(localPenalty)} (지방세법 제103조의9 제2항)`);
+  const penalized = p.national || p.local;
+  if (penalized && exempt) cautions.push("전부 비과세되는 주택이라 신축·증축 가산세는 붙지 않는 것으로 계산했어요. 신고 전에 가산세 대상인지 확인해 주세요.");
+  const penaltyBase = penalized && !exempt ? mine(i.newBuilding!.value) : 0;
+  const penalty = p.national ? mulDiv(penaltyBase, 5, 100) : 0;
+  const localPenalty = p.local ? mulDiv(penaltyBase, 5, 1000) : 0;
+  if (penalized && !exempt) {
+    const head = `${i.newBuilding!.kind === "new" ? "신축" : "증축"} 5년 안 양도 가산세 = 건물분 ${won(penaltyBase)}`;
+    const localLaw = "지방세법 제103조의9 제2항";
+    steps.push(p.national
+      ? `${head} × 5% = ${won(penalty)} (소득세법 제114조의2), ${p.local ? `지방소득세분 0.5% = ${won(localPenalty)} (${localLaw})` : `감정가액의 지방소득세분은 2021년부터라 없음 (${localLaw}, 법률 제17769호)`}`
+      : `${head} × 0.5% = ${won(localPenalty)}, 지방소득세만 (${localLaw}, 법률 제16855호. 소득세법 제114조의2는 85㎡ 초과 증축만)`);
     if (p.caution) cautions.push(p.caution);
     if (usedActualExpense) cautions.push("환산취득가액 대신 자본적지출액과 양도비를 필요경비로 골랐지만, 신축·증축 가산세는 붙는 것으로 계산했어요. 신고 전에 가산세 대상인지 확인해 주세요.");
   }
@@ -1008,11 +1130,11 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
     gain: sum(gainOf), taxedGain: done.reduce((n, d) => n + d.taxedGain, 0), ltdName, ltdBasis: many ? "" : first.ltdBasis, ltdRate: many ? 0 : first.ltdRate, ltd, ltdCapped, income, basic, taxBase,
     parts: done.map((d) => ({
       kind: d.p.kind, name: nameOf(d.p.kind), sale: d.p.a.sale, expense: d.p.a.sale - d.gain, gain: d.taxedGain, ltdBasis: d.ltdBasis, ltdRate: d.ltdRate, ltd: d.ltd, income: d.income,
-      rateLabel: d.partExempt ? "비과세" : (t.labels.get(groupKey(d.group)) ?? ""),
+      rateLabel: d.partExempt ? "비과세" : (t.labels.get(d.group) ?? ""),
     })),
     multi: multi && { verdict: multi.verdict, plus: multi.plus, item: multi.item, ltdExcluded, checks: multi.checks.length, reason: multi.grounds[0]?.text ?? "", without: null, filed2027: null, plusIfFiled2027: multi.plusIfFiled2027 },
     nonBiz: nbVerdict, rental: cut,
-    candidates: t.candidates, rateLabel: t.rateLabel, tax, penalty, localTax, localPenalty,
+    candidates: t.candidates, rateLabel: t.rateLabel, apart: t.apart, tax, penalty, localTax, localPenalty,
     total: tax + penalty + localTax + localPenalty - (cut ? cut.reduced + cut.localReduced - cut.ruralTax : 0), steps, cautions,
   };
 }
