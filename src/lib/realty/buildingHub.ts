@@ -193,7 +193,7 @@ async function outlineBuildings(pnu: string): Promise<BuildingInfo[]> {
     out.push({
       name: h.name,
       dong: h.dong,
-      mainOrSub: h.mainOrSub,
+      mainOrSub: h.mainOrSub || same(mine.map((f) => f.mainOrSub)),
       purpose: same(counted.map((f) => f.purpose)),
       structure: same(counted.map((f) => f.structure)),
       platArea: null,
