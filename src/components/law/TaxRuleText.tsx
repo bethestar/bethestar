@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { RuleBoxLine, RuleBracket, RuleGrid, RuleLine, RulePoly, RuleRect, RuleKind, RuleParagraph, TaxRule, TaxRuleDoc, TaxRuleHeading } from "@/lib/taxRules";
+import AnchorSettle from "./AnchorSettle";
 import MobileToc from "./MobileToc";
 import PcToc from "./PcToc";
 import FitSpans from "./FitSpans";
@@ -67,6 +68,7 @@ export default function TaxRuleText({
       {/* 항목 제목 앞 체크박스로 골라 그 항목만 인쇄·PDF·한글 저장 (법령 본문과 같은 방식) */}
       <PrintPickProvider docName={doc.title} labels={Object.fromEntries(live.map((r) => [r.anchor, r.no]))} unit="항목">
         <article className="min-w-0">
+        <AnchorSettle />
         <div className="mb-8 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-600">
           {titleSlot ?? <span className="font-semibold text-gray-900">{doc.title}</span>}
           <span className="ml-3">

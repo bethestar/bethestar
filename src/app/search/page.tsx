@@ -50,6 +50,8 @@ export const metadata = { title: "검색 | 세무인", robots: { index: false, f
 
 const PREVIEW = 5; // 통합검색에서 분야별로 보여 줄 개수
 const PER_PAGE = 20;
+const TITLE_TOP = 3; // 판례 첫 쪽 맨 위에 보일 제목(사건명) 일치 개수
+const TITLE_FETCH = 10; // 제목 일치를 고르려고 받아 보는 개수
 /** 판례 결과 아래 발췌 분량 (검색어 앞뒤 글자 수·줄 수). */
 const SNIPPET = SNIPPET_SIZES.two;
 
@@ -201,8 +203,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
 // ───────────── 공통 ─────────────
 
 /** 검색어와 이름이 맞는 계산기·실무 도구를 통합검색 맨 위 한 줄로 보여 준다 (예: "업무용승용차" → 업무용승용차 비용 계산기). */
-const TOOL_ITEMS = [
-  ...readyCalculators.map((c) => ({ label: c.label, href: `/calculator/${c.id}` })),
+const TOOL_ITEMS: { label: string; href: string; alias?: string }[] = [
+  ...readyCalculators.map((c) => ({ label: c.label, href: `/calculator/${c.id}`, alias: c.alias })),
   ...WORK_TOOLS.map((t) => ({ label: t.label, href: t.href })),
 ];
 const squash = (s: string) => s.replace(/\s/g, "").toLowerCase();
@@ -215,9 +217,11 @@ function ToolMatches({ q, terms }: { q: string; terms: string[] }) {
   const nq = squash(q);
   const words = terms.map(squash).filter((t) => t.length >= 3 && !GENERIC.has(t));
   const hits = TOOL_ITEMS.filter((t) => {
-    const label = squash(t.label);
-    const stem = toolStem(t.label);
-    return label.includes(nq) || (stem.length >= 3 && nq.includes(stem)) || words.some((w) => label.includes(w));
+    return [t.label, ...(t.alias ? [t.alias] : [])].some((name) => {
+      const label = squash(name);
+      const stem = toolStem(name);
+      return label.includes(nq) || (stem.length >= 3 && nq.includes(stem)) || words.some((w) => label.includes(w));
+    });
   }).slice(0, 4);
   if (hits.length === 0) return null;
   return (
@@ -572,17 +576,39 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
     );
   }
   let data: CaseList | TribunalList;
+  // 사건명이 맞는 판례 (첫 쪽 맨 위). 본문검색은 사건명을 찾지 못해 따로 찾는다.
+  let titleHits: CaseList | undefined;
   try {
-    data =
-      court !== "tribunal"
-        ? await searchCasesByCourt(apiQ, court, page, perPage)
-        : claimQ
-          ? await searchTribunal(claimQ, page, perPage, { titleOnly: true })
-          : await searchTribunal(apiQ, page, perPage);
+    if (court !== "tribunal" && page === 1) {
+      // 가운뎃점이 든 사건명("건물인도·손해배상(기)")은 그대로 보내면 0건이고 빈칸으로 바꾸면 찾는다 (2026-12-22 실호출).
+      const words = caseQueryGroups(q.replace(/[·ㆍ]/g, " "));
+      const [body, title] = await Promise.all([
+        searchCasesByCourt(apiQ, court, page, perPage),
+        // 제목 검색만 실패하면 본문 결과는 그대로 보인다.
+        searchCasesByCourt(words.join(" ") || q, court, 1, TITLE_FETCH, "title").catch(() => undefined),
+      ]);
+      data = body;
+      // 판례명 검색은 사건번호가 맞은 판례·낱말이 일부만 맞은 판례도 돌려준다. 사건명에 낱말이 모두 든 것만 "제목 일치"로 둔다.
+      const flat = (t: string) => t.replace(/[\s·ㆍ]/g, "");
+      const keys = words.map(flat).filter(Boolean);
+      const hits = title && keys.length ? title.items.filter((c) => keys.every((k) => flat(c.name).includes(k))) : [];
+      if (title && hits.length) {
+        // 법제처가 준 건수에는 사건명에 낱말이 다 들지 않은 판례도 섞인다("부당행위계산" 하급심 428건 중 앞 100건에 3건, 2026-12-22 실호출).
+        // 받은 것을 모두 확인했고 걸러 낸 것이 없을 때만 건수를 적는다 (아니면 total 0).
+        const exact = hits.length === title.items.length && title.total <= title.items.length;
+        titleHits = { ...title, items: hits.slice(0, TITLE_TOP), total: exact ? title.total : 0 };
+      }
+    } else if (court !== "tribunal") {
+      data = await searchCasesByCourt(apiQ, court, page, perPage);
+    } else {
+      data = claimQ ? await searchTribunal(claimQ, page, perPage, { titleOnly: true }) : await searchTribunal(apiQ, page, perPage);
+    }
   } catch (err) {
     return <Notice>{errorText(err)}</Notice>;
   }
-  return <CaseListBody court={court} q={q} terms={terms} page={page} perPage={perPage} paged={paged} data={data} />;
+  return (
+    <CaseListBody court={court} q={q} terms={terms} page={page} perPage={perPage} paged={paged} data={data} titleHits={titleHits} />
+  );
 }
 
 async function TribunalAllTerms(props: Omit<CaseBodyProps, "data" | "pending"> & { groups: string[] }) {
@@ -606,9 +632,11 @@ interface CaseBodyProps {
   data: CaseList | TribunalList | TribunalMultiList;
   /** 본문 확인 전 제목 일치 결과(심판원 여러 낱말) */
   pending?: boolean;
+  /** 사건명이 맞는 판례 (판례 첫 쪽 맨 위) */
+  titleHits?: CaseList;
 }
 
-function CaseListBody({ court, q, terms, page, perPage, paged = false, data, pending = false }: CaseBodyProps) {
+function CaseListBody({ court, q, terms, page, perPage, paged = false, data, pending = false, titleHits }: CaseBodyProps) {
   const label = SOURCE_LABEL[court];
   const multi = "pivot" in data ? (data as TribunalMultiList) : null;
   const searching = (
@@ -617,12 +645,26 @@ function CaseListBody({ court, q, terms, page, perPage, paged = false, data, pen
       본문까지 찾는 중이에요{data.items.length ? ". 제목에서 찾은 결정을 먼저 보여 드려요." : "."}
     </p>
   );
-  if (!data.items.length) return pending ? searching : <Notice>{label} 결과가 없어요.</Notice>;
+  const top = titleHits?.items ?? [];
+  const topIds = new Set(top.map((c) => c.id));
+  // 제목 일치로 이미 보인 판례는 본문 결과에서 뺀다. 통합검색(쪽 없음)은 합쳐서 perPage 줄을 넘지 않게 하되 본문 결과를 2줄은 남긴다.
+  let bodyCases = court === "tribunal" ? [] : (data as CaseList).items.filter((c) => !topIds.has(c.id));
+  if (!paged && top.length) bodyCases = bodyCases.slice(0, Math.max(perPage - top.length, 2));
+  const caseRows = [...top, ...bodyCases];
+  if (!data.items.length && !top.length) return pending ? searching : <Notice>{label} 결과가 없어요.</Notice>;
   return (
     <>
       <p className="pt-2 text-sm text-gray-500">
         {label} {pending ? "제목 일치 " : ""}
-        {data.total.toLocaleString("ko-KR")}건 · 최신순
+        {top.length ? (
+          <>
+            제목 일치 {titleHits!.total ? `${titleHits!.total.toLocaleString("ko-KR")}건` : `최신 ${top.length}건`}
+            {titleHits!.total > top.length ? `(최신 ${top.length}건 표시)` : ""} · 본문 {data.total.toLocaleString("ko-KR")}건
+          </>
+        ) : (
+          <>{data.total.toLocaleString("ko-KR")}건</>
+        )}{" "}
+        · 최신순
       </p>
       {pending && searching}
       {!pending && multi && multi.checked < multi.candidates && (
@@ -642,8 +684,8 @@ function CaseListBody({ court, q, terms, page, perPage, paged = false, data, pen
                 </p>
               </li>
             ))
-          : (data as CaseList).items.map((c) => (
-              <li key={c.id} className="border-b border-gray-100 py-3 last:border-0">
+          : caseRows.map((c) => (
+              <li key={c.id} className="border-b border-gray-100 py-3 last:border-0" data-hit={topIds.has(c.id) ? "title" : "body"}>
                 {c.hasDetail ? (
                   <Link href={`/search/case/${c.id}`} className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">
                     <Highlight text={c.name} terms={terms} />

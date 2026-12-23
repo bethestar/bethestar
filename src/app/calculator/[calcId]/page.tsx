@@ -10,7 +10,12 @@ import RetireSettleCalc from "@/components/calc/RetireSettleCalc";
 import NetPayCalc from "@/components/calc/NetPayCalc";
 import BookkeepingDutyCalc from "@/components/calc/BookkeepingDutyCalc";
 import SimpleVatCalc from "@/components/calc/SimpleVatCalc";
+import WinWinRentalCalc from "@/components/calc/WinWinRentalCalc";
+import RentalTypeFinder from "@/components/calc/RentalTypeFinder";
 import ComprehensiveRealEstateTaxCalc from "@/components/calc/ComprehensiveRealEstateTaxCalc";
+import CapitalGainsCalc from "@/components/calc/CapitalGainsCalc";
+import WithholdingCalc from "@/components/calc/WithholdingCalc";
+import FxCalc from "@/components/calc/FxCalc";
 
 /** 실제로 계산되는 계산기. 모두 같은 틀(src/components/calc/CalcKit.tsx)을 쓴다. */
 const READY: Record<string, () => React.ReactElement> = {
@@ -20,7 +25,12 @@ const READY: Record<string, () => React.ReactElement> = {
   "net-pay": NetPayCalc,
   "bookkeeping-duty": BookkeepingDutyCalc,
   "simple-vat": SimpleVatCalc,
+  "win-win-rental": WinWinRentalCalc,
+  "rental-type": RentalTypeFinder,
   "comprehensive-real-estate-tax-calc": ComprehensiveRealEstateTaxCalc,
+  "capital-gains-calc": CapitalGainsCalc,
+  "withholding-tax-calc": WithholdingCalc,
+  fx: FxCalc,
 };
 
 export default function CalculatorDetailPage({

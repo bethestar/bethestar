@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import LotsLandTable from "@/components/realty/LotsLandTable";
 import { floorLabel, floorsOf, isAreaExcluded, isUnderFloor, sortFloors } from "@/lib/realty/floors";
 import { getFloorsData } from "@/lib/realty/remote";
+import { useRealtyReload } from "@/lib/realty/reload";
 import type { AttachedLot, BuildingInfo, BuildingRecap, FloorInfo } from "@/lib/realty/types";
 
 const num = (v: number | null) => (v === null ? "-" : v.toLocaleString("ko-KR", { maximumFractionDigits: 2 }));
@@ -166,7 +167,6 @@ export default function BuildingSection({
   address,
   buildings,
   buildingsMessage,
-  buildingsFailed = false,
   recap,
   lots,
   lotsMessage,
@@ -174,14 +174,13 @@ export default function BuildingSection({
   moreHref,
   pnu,
   asOf,
+  loading = false,
 }: {
   address: string;
   /** 대표 지번의 PNU. 있으면 대표 지번 줄에도 토지정보 링크를 단다 */
   pnu?: string;
   buildings: BuildingInfo[];
   buildingsMessage: string;
-  /** 건축물대장 조회가 실패했다(빈 목록을 "0동"·"건물 없음"으로 보이지 않는다) */
-  buildingsFailed?: boolean;
   /** 총괄표제부(단지 전체). 있으면 건물 표 위에 단지 대지면적 등을 한 줄로 보인다 */
   recap?: BuildingRecap | null;
   lots: AttachedLot[];
@@ -191,17 +190,21 @@ export default function BuildingSection({
   moreHref?: string;
   /** 기준일(YYYY-MM-DD). 부수토지 표의 개별공시지가 연도를 고를 때 쓴다. 없으면 최근 연도 */
   asOf?: string;
+  /** 건축물대장을 아직 받는 중(화면 나머지는 먼저 보인다) */
+  loading?: boolean;
 }) {
   const [openBuildings, setOpenBuildings] = useState(false);
   const [openLots, setOpenLots] = useState(false);
-  // 층별 현황: 필지 하나의 층별개요를 한 번 받아 동마다 나눠 보인다. 1동이면 처음부터 펼치고, 여러 동이면 누를 때 받는다.
+  // 층별 현황: 필지 하나의 층별개요를 한 번 받아 동마다 나눠 보인다. 동 수와 관계없이 처음엔 접어 두고, 처음 누를 때 받는다(사용자 12/23 "깔끔하게").
   const [floorsState, setFloorsState] = useState<FloorsState>({ status: "idle", data: [], message: "" });
-  /** 이용자가 누른 줄. 1동이면 누른 줄이 접힌 줄, 여러 동이면 누른 줄이 펼친 줄 */
+  /** 이용자가 펼친 줄 */
   const [toggled, setToggled] = useState<Set<number>>(() => new Set());
-  const [floorsFor, setFloorsFor] = useState(pnu);
-  if (floorsFor !== pnu) {
-    // 다른 필지로 바뀌면 처음 상태로
-    setFloorsFor(pnu);
+  const reload = useRealtyReload();
+  const floorsKey = `${pnu ?? ""}|${reload}`;
+  const [floorsFor, setFloorsFor] = useState(floorsKey);
+  if (floorsFor !== floorsKey) {
+    // 다른 필지로 바뀌거나 조회를 다시 누르면 처음 상태로
+    setFloorsFor(floorsKey);
     setFloorsState({ status: "idle", data: [], message: "" });
     setToggled(new Set());
   }
@@ -211,13 +214,9 @@ export default function BuildingSection({
     getFloorsData(forPnu).then((r) => setFloorsState({ status: "done", data: r.data, message: r.source === "error" ? (r.message ?? "조회 실패") : "" }));
   }, [pnu]);
   // 동별 표제부가 없고 총괄표제부만 있으면(수원시청 등) 총괄표제부를 한 줄로 세워 층별개요를 그 아래 펼친다
-  const recapOnly = !buildings.length && !buildingsFailed && Boolean(recap) && Boolean(pnu);
+  const recapOnly = !loading && !buildings.length && !buildingsMessage && Boolean(recap) && Boolean(pnu);
   const rows: BuildingInfo[] = recapOnly && recap ? [recapRow(recap)] : buildings;
-  const single = rows.length === 1;
-  const isOpen = (i: number) => (single ? !toggled.has(i) : toggled.has(i));
-  useEffect(() => {
-    if (single && pnu && floorsState.status === "idle") fetchFloors();
-  }, [single, pnu, floorsState.status, fetchFloors]);
+  const isOpen = (i: number) => toggled.has(i);
   const toggleFloors = (i: number) => {
     setToggled((cur) => {
       const next = new Set(cur);
@@ -235,10 +234,22 @@ export default function BuildingSection({
   const shownLots = limit && !openLots ? lots.slice(0, Math.max(limit - 1, 0)) : lots; // 대표 지번까지 합쳐 limit 줄
   const region = regionOf(address);
   const head = shortLot(address, region);
+  if (loading) {
+    return (
+      <>
+        <h3 className="text-[15px] font-bold text-gray-900">
+          건물 정보 <span className="font-normal text-gray-500">받는 중…</span>
+        </h3>
+        <p className="mt-2 animate-pulse rounded-xl border border-gray-200 bg-gray-50 px-3 py-3 text-sm text-gray-600 print:animate-none">
+          건축물대장(건물 정보·부수토지)을 받는 중입니다. 공공데이터포털이 늦으면 20초 넘게 걸릴 수 있습니다.
+        </p>
+      </>
+    );
+  }
   return (
     <>
       <h3 className="text-[15px] font-bold text-gray-900">
-        건물 정보 <span className="font-normal text-gray-500">{buildings.length ? `${buildings.length}동` : buildingsFailed ? "불러오지 못함" : recap ? "동별 자료 못 찾음" : "0동"}</span>
+        건물 정보 <span className="font-normal text-gray-500">{buildings.length ? `${buildings.length}동` : buildingsMessage ? "조회 실패" : recap ? "동별 자료 못 찾음" : "0동"}</span>
       </h3>
       {recap && (
         <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm sm:grid-cols-4 print:rounded-none">
@@ -312,17 +323,11 @@ export default function BuildingSection({
           </table>
         </div>
       ) : (
-        buildingsFailed ? (
-          <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
-            건축물대장을 불러오지 못했습니다{buildingsMessage ? ` (${buildingsMessage})` : ""}. 건물이 없다는 뜻이 아닙니다. 잠시 뒤 다시 열어 보세요.
-          </p>
-        ) : (
-        <p className="mt-2 rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm text-gray-600">{buildingsMessage || (recap ? "총괄표제부 자료만 받았고, 동별 표제부 자료는 건축물대장 API에서 받지 못했습니다. 위 숫자는 총괄표제부 기준입니다." : "건축물대장에 등록된 건물이 없습니다.")}</p>
-        )
+        <p className="mt-2 rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm text-gray-600">{buildingsMessage ? `${buildingsMessage}. 공공데이터포털 일시 오류라면 위 주소 칸의 조회를 누르면 다시 받습니다.` : (recap ? "총괄표제부 자료만 받았고, 동별 표제부 자료는 건축물대장 API에서 받지 못했습니다. 위 숫자는 총괄표제부 기준입니다." : "건축물대장에 등록된 건물이 없습니다.")}</p>
       )}
       <More href={moreHref} rest={rows.length - shownBuildings.length} unit="동" onOpen={() => setOpenBuildings(true)} onClose={limit && openBuildings && rows.length > limit ? () => setOpenBuildings(false) : undefined} />
       {rows.length > 0 && <p className="mt-2 text-[13px] text-gray-500 sm:hidden print:hidden">폰에서는 건물·동·주용도·연면적과 층별 현황만 보입니다. 나머지 칸은 PC 화면에서 볼 수 있습니다.</p>}
-      <p className="mt-2 text-[13px] text-gray-500">{buildingsFailed && !buildings.length ? "건축물대장 표제부 기준입니다." : recapOnly ? "동별 표제부 자료는 건축물대장 API에서 받지 못해, 총괄표제부와 층별개요로 보입니다." : (buildings.length && buildingsMessage) || (recap && !buildings.length ? "건축물대장 총괄표제부 기준입니다." : recap ? "건축물대장 기준입니다. 단지 대지면적 등 위 칸은 총괄표제부, 아래 표는 동별 표제부입니다. 동별 대장에는 대지면적이 없어 - 로 보입니다." : "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다.")}</p>
+      <p className="mt-2 text-[13px] text-gray-500">{recapOnly ? "동별 표제부 자료는 건축물대장 API에서 받지 못해, 총괄표제부와 층별개요로 보입니다." : (buildings.length && buildingsMessage) || (recap && !buildings.length ? "건축물대장 총괄표제부 기준입니다." : recap ? "건축물대장 기준입니다. 단지 대지면적 등 위 칸은 총괄표제부, 아래 표는 동별 표제부입니다. 동별 대장에는 대지면적이 없어 - 로 보입니다." : "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다.")}</p>
 
       <h3 className="mt-6 text-[15px] font-bold text-gray-900">
         부수토지 지번 <span className="font-normal text-gray-500">{lots.length + 1}필지</span>

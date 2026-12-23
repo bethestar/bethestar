@@ -1,4 +1,4 @@
-/** 실무 도구 목록. 상단 메뉴·폰 서랍·/tools 화면이 같이 쓴다. */
+/** 실무 도구 목록. "계산기·도구" 메뉴 묶음(src/lib/calcTools.ts)·통합검색이 같이 쓴다. /tools 주소는 /calculator로 넘긴다. */
 export const WORK_TOOLS = [
   { href: "/close", short: "월 마감", label: "월 마감 도우미", desc: "이번 달 신고·납부·제출 기한과 알림 메일" },
   { href: "/yearend", short: "연말정산", label: "연말정산 도우미", desc: "직원별 동의·공제신고서·서류 체크와 기한 D-day" },

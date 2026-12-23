@@ -1,6 +1,7 @@
 // 조정대상지역 판정 점검: node --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-regions.mts
 import assert from "node:assert/strict";
 import { adjustmentArea, adjustmentAreaForResidence } from "../src/lib/realty/regions.ts";
+import { tempTwoBothAdjusted } from "../src/lib/realty/tempTwoAdjusted.ts";
 
 const v = (ld: string, d: string) => adjustmentAreaForResidence(ld, d).verdict;
 
@@ -33,5 +34,22 @@ for (const [ld, d] of [
 
 // 기존 함수(부동산 조회·중과용)는 그대로: 2017.11.9.까지 제도 시행 전
 assert.equal(adjustmentArea("서울특별시 강남구 대치동", "2017-09-01").verdict, "na");
+
+// 일시적 2주택: 종전·신규 주택이 모두 조정대상지역인지
+const tt = (oldLd: string, newLd: string, newAcqDate: string, newContractDate?: string) =>
+  tempTwoBothAdjusted({ oldLd, newLd, newAcqDate, newContractDate }).verdict;
+const GN = "서울특별시 강남구 대치동";
+const SH = "부산광역시 사하구 하단동"; // 2020.12.18. 지정
+assert.equal(tt(GN, "서울특별시 송파구 잠실동", "2019-03-01"), "yes");
+assert.equal(tt(GN, "대구광역시 수성구 범어동", "2019-03-01"), "no");
+assert.equal(tt("대구광역시 수성구 범어동", GN, "2019-03-01"), "no");
+assert.equal(tt(GN, SH, "2021-03-01"), "yes");
+assert.equal(tt(GN, SH, "2021-03-01", "2020-12-19"), "yes");
+assert.equal(tt(GN, SH, "2021-03-01", "2020-12-18"), "no"); // 공고일 당일 계약
+assert.equal(tt(GN, SH, "2021-03-01", "2020-11-01"), "no"); // 공고 전 계약
+assert.equal(tt(GN, SH, "2020-12-18"), "no"); // 공고일 당일 취득
+assert.equal(tt(SH, GN, "2021-03-01", "2020-11-01"), "check"); // 종전 주택 지역만 지정 전
+assert.equal(tt(GN, "경기도 화성시 반송동", "2019-03-01"), "check"); // 동탄2 여부 미확정
+assert.equal(tt(GN, "서울특별시 노원구 상계동", "2024-03-01"), "no"); // 2023.1.5. 해제
 
 console.log("조정대상지역 판정 점검 통과");

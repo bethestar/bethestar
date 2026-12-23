@@ -46,7 +46,7 @@ export async function unsubscribeLawChangeByToken(_prev: AlertState, form: FormD
   const token = String(form.get("t") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(token)) return { error: "링크가 올바르지 않아요." };
   const db = adminClient();
-  if (!db) return { error: "지금은 처리할 수 없어요. 개정 법령 시행 일정 화면에서 해지해 주세요." };
+  if (!db) return { error: "지금은 처리할 수 없어요. 연도별 세법 개정 화면에서 해지해 주세요." };
   const { error } = await db.from("law_change_alert_subs").delete().eq("unsub_token", token);
   if (error) return { error: "처리하지 못했어요. 잠시 뒤 다시 해 주세요." };
   return { done: "알림을 그만 보내고 이메일을 지웠어요." };

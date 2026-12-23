@@ -1,6 +1,6 @@
 import { withUnit } from "./unitName";
 import { APT_ADJUSTMENTS } from "./aptNotice";
-import type { AptPrice, AttachedLot, BuildingInfo, BuildingRecap, DataSource } from "./types";
+import type { AptPrice, DataSource } from "./types";
 import { lotLabel } from "./pnu";
 import { getAptDongs, getAptPrices, getAptUnits, findLotsByName, getHousePrices, getLandLedger, getLandPrices } from "./vworld";
 import { getBuildingData, getCommercialPrices } from "./remote";
@@ -65,16 +65,6 @@ export interface Detail {
   dongs: string[];
   curDong: string;
   needUnit: boolean;
-  /** 부수토지(건축물대장 부속지번). 토지 화면에는 없다. */
-  lots: AttachedLot[];
-  lotsMessage: string;
-  /** 건물 정보(건축물대장 표제부). 토지 화면에는 없다. */
-  buildings: BuildingInfo[];
-  buildingsMessage: string;
-  /** 건축물대장(표제부) 조회 자체가 실패했다. 이때 빈 목록은 "건물 없음"이 아니다 */
-  buildingsFailed: boolean;
-  /** 총괄표제부(여러 동 단지 전체). 없으면 null */
-  recap: BuildingRecap | null;
   source: DataSource;
   message: string;
   /** 표 아래 덧붙일 말 */
@@ -175,12 +165,6 @@ export async function loadDetail(kind: Kind, pnu: string, opt: LoadOpt = {}): Pr
     dongs: [],
     curDong: "",
     needUnit: false,
-    lots: [],
-    lotsMessage: "",
-    buildings: [],
-    buildingsMessage: "",
-    buildingsFailed: false,
-    recap: null,
     source: "live",
     message: "",
     notes: [],
@@ -200,19 +184,10 @@ export async function loadDetail(kind: Kind, pnu: string, opt: LoadOpt = {}): Pr
     };
   }
 
-  // 건축물대장(서버 경로)은 가격 자료와 동시에 받는다.
+  // 건축물대장(서버 경로)은 가격 자료와 동시에 받기 시작만 하고 기다리지 않는다. 건물 정보 칸은 useBuildingData 가
+  // 같은 요청(remote.ts 가 한 번만 보냄)을 받아 따로 채운다. 포털이 늦어도 가격 화면은 먼저 보인다.
   const buildingData = getBuildingData(pnu, ldName);
-  const priced = await loadPriced(kind, pnu, base, opt, buildingData);
-  const { lots, buildings, recap } = await buildingData;
-  return {
-    ...priced,
-    lots: lots.data,
-    lotsMessage: lots.source === "live" ? "" : (lots.message ?? ""),
-    buildings: buildings.data,
-    buildingsMessage: buildings.source === "live" ? "" : (buildings.message ?? ""),
-    buildingsFailed: buildings.source === "error",
-    recap: recap?.data ?? null,
-  };
+  return loadPriced(kind, pnu, base, opt, buildingData);
 }
 
 /** 주택·상업용 가격 부분 (건물 정보·부수토지는 loadDetail 이 붙인다) */
@@ -255,10 +230,11 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt, b
     const a = await getAptPrices(pnu, { dong: unit.dong || undefined, ho: unit.ho });
     // 동 이름이 없는 단지는 dongNm 없이 호만으로 조회되므로, 동까지 같은 줄만 남긴다
     const own = a.data.filter((r) => r.dong === (unit.dong ?? "") && r.ho === unit.ho);
-    const { rows: mine, joined } = await joinOtherLots(pnu, base.ldName, own, unit.dong ?? "", unit.ho ?? "", buildingData);
+    const { rows: mine, joined, lotsSkipped } = await joinOtherLots(pnu, base.ldName, own, unit.dong ?? "", unit.ho ?? "", buildingData);
     const notes = joined.length
       ? [`같은 단지(단지코드 ${mine.find((r) => r.code)?.code})의 같은 동·호가 연도에 따라 다른 지번에 등록돼 있어 이어서 보여 줍니다: ${joinedNote(pnu, mine)}.`]
       : [];
+    if (lotsSkipped) notes.push("건축물대장 응답이 늦어, 빠진 연도를 다른 지번에서 찾을 때 부속지번은 빼고 단지 이름으로만 찾았습니다. 빠진 연도가 있으면 위 주소 칸의 조회를 눌러 다시 보세요.");
     notes.push(aptNoticeNote(mine));
     return {
       ...base,
@@ -307,6 +283,9 @@ async function loadPriced(kind: Kind, pnu: string, base: Detail, opt: LoadOpt, b
  * 2026년은 1259) 고른 지번에 없는 연도를 다른 지번에서 찾아 잇는다. 후보 지번은 건축물대장 부속지번과
  * 단지 이름 주소 검색 결과이고, 브이월드 단지코드(aphusCode)가 같은 줄만 쓴다. 고른 지번에 있는 연도는 그대로 둔다.
  */
+/** 다른 지번 잇기에서 건축물대장 부속지번을 기다리는 최대 시간 */
+const LOTS_WAIT_MS = 3000;
+
 async function joinOtherLots(
   pnu: string,
   ldName: string,
@@ -314,18 +293,23 @@ async function joinOtherLots(
   dong: string,
   ho: string,
   buildingData?: ReturnType<typeof getBuildingData>,
-): Promise<{ rows: AptPrice[]; joined: string[] }> {
+): Promise<{ rows: AptPrice[]; joined: string[]; lotsSkipped?: boolean }> {
   const code = own.find((r) => r.code)?.code;
   if (!code) return { rows: own, joined: [] };
   const cands = new Set<string>();
-  if (buildingData) (await buildingData).lots.data.forEach((l) => cands.add(l.pnu));
+  // 건축물대장 부속지번도 후보로 쓰되, 포털이 늦으면 화면 전체가 묶이지 않게 잠깐만 기다린다
+  const lotsReady = buildingData
+    ? await Promise.race([buildingData.then((b) => b.lots.data), new Promise<null>((r) => setTimeout(() => r(null), LOTS_WAIT_MS))])
+    : [];
+  const lotsSkipped = lotsReady === null;
+  (lotsReady ?? []).forEach((l) => cands.add(l.pnu));
   const dongName = ldName.split(" ").pop() ?? "";
   const complex = (own[0]?.complex ?? "").replace(/\s+/g, "");
   if (dongName && complex) (await findLotsByName(`${dongName} ${complex}`)).forEach((p) => cands.add(p));
   cands.delete(pnu);
   // 같은 시군구 안의 지번만, 너무 많이 부르지 않게 최대 6곳
   const others = [...cands].filter((p) => p.slice(0, 5) === pnu.slice(0, 5)).slice(0, 6);
-  if (!others.length) return { rows: own, joined: [] };
+  if (!others.length) return { rows: own, joined: [], lotsSkipped };
   const have = new Set(own.map((r) => r.year));
   const extra: AptPrice[] = [];
   const joined: string[] = [];
@@ -341,7 +325,7 @@ async function joinOtherLots(
     }
   });
   const rows = [...own.map((r) => ({ ...r, pnu: r.pnu || pnu })), ...extra].sort((a, b) => b.year - a.year);
-  return { rows, joined };
+  return { rows, joined, lotsSkipped };
 }
 
 /** "2026년 1259, 2016~2025년 1258" 꼴 */

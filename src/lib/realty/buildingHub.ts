@@ -38,25 +38,41 @@ export function quoteLongIds(text: string): string {
   return text.replace(/("[A-Za-z]*Pk"\s*:\s*)(-?\d+)(?=\s*[,}\]])/g, '$1"$2"');
 }
 
-/** 한 쪽 요청. 응답이 JSON 이 아니면(공공데이터포털 일시 오류 쪽지 등) 캐시를 거치지 않고 한 번 더 받는다. */
+/** 다시 시도하기 전 기다리는 시간(ms). 길이 = 다시 시도 횟수 */
+const RETRY_WAIT = [400, 1200];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * 한 쪽 요청. 공공데이터포털이 잠깐 막히면(503 SERVICETIMEOUT_ERROR, 일시 오류 쪽지 등 JSON 이 아닌 응답)
+ * 조금 기다렸다 캐시를 거치지 않고 최대 두 번 더 받는다. 4xx(키·신청 문제)는 다시 받아도 같으므로 바로 알린다.
+ */
 async function fetchPage(url: string): Promise<Row> {
   for (let attempt = 0; ; attempt++) {
     const init = attempt === 0 ? ({ next: { revalidate: 60 * 60 * 24 } } as RequestInit) : ({ cache: "no-store" } as RequestInit);
-    const res = await fetch(url, init);
-    const text = await res.text();
+    let res: Response | null = null;
+    let text = "";
+    try {
+      res = await fetch(url, init);
+      text = await res.text();
+    } catch {
+      res = null; // 연결 끊김 등
+    }
     // 공공데이터포털은 키·신청 문제를 XML 이나 다른 모양의 JSON 으로 알려 준다. 사유 코드만 뽑아 보인다(키·주소는 넣지 않는다).
     const reason = /<returnAuthMsg>([^<]+)</.exec(text)?.[1] ?? /"(?:errMsg|returnAuthMsg|resultMsg)"\s*:\s*"([^"]+)"/.exec(text)?.[1] ?? "";
     let json: Row | null = null;
     try {
-      json = res.ok ? (JSON.parse(quoteLongIds(text)) as Row) : null;
+      json = res?.ok ? (JSON.parse(quoteLongIds(text)) as Row) : null;
     } catch {
       json = null;
     }
     if (json) return json;
-    if (attempt >= 1) {
+    const clientError = res !== null && res.status >= 400 && res.status < 500;
+    if (attempt >= RETRY_WAIT.length || clientError) {
+      if (!res) throw new Error("건축물대장 연결 오류");
       if (!res.ok) throw new Error(`건축물대장 응답 오류 ${res.status}${reason ? ` (${reason})` : ""}`);
       throw new Error(`건축물대장 응답을 읽지 못했습니다${reason ? ` (${reason})` : ""}`);
     }
+    await sleep(RETRY_WAIT[attempt]);
   }
 }
 

@@ -12,6 +12,7 @@ import { useAddressMap } from "@/components/realty/AddressMap";
 import { pickYears } from "@/lib/realty/pickYears";
 import UnitPicker from "@/components/realty/UnitPicker";
 import { useDetail } from "@/components/realty/useDetail";
+import { useBuildingData } from "@/components/realty/useBuildingData";
 import { isPnu } from "@/lib/realty/pnu";
 import { formatCell, readDetailParams, type Cell, type Detail } from "@/lib/realty/detail";
 import { adjustmentArea, fmt, overcrowdedArea, todayKst, type RegionResult } from "@/lib/realty/regions";
@@ -33,6 +34,7 @@ export default function RealtyUnifiedView() {
   const apt = useDetail("apt", pnu, { unit: readDetailParams(sp, "apt").unit });
   const house = useDetail("house", pnu);
   const commercial = useDetail("commercial", pnu, { unit: readDetailParams(sp, "commercial").unit });
+  const bld = useBuildingData(pnu, land?.ldName ?? "");
   const map = useAddressMap(land?.address ?? "");
   const road = useRoadAddress(isPnu(pnu) ? pnu : "", land?.address ?? "");
   if (!isPnu(pnu)) {
@@ -128,7 +130,7 @@ export default function RealtyUnifiedView() {
           <UnitSection d={apt} prefix="" label="동·호" asOf={asOf} cols={["area", "price"]} head={["전용면적(㎡)", "공동주택가격(원)"]} />
           {/* 공동주택가격 화면과 같은 실거래가 한 줄 요약(기본 접힘) */}
           {apt.units.length > 0 && (
-            <AptTradesSection pnu={pnu} complex={typeof apt.rows[0]?.complex === "string" ? apt.rows[0].complex : ""} unitArea={typeof apt.rows[0]?.area === "number" ? apt.rows[0].area : null} className="mt-4" />
+            <AptTradesSection pnu={pnu} complex={typeof apt.rows[0]?.complex === "string" ? apt.rows[0].complex : ""} unitArea={typeof apt.rows[0]?.area === "number" ? apt.rows[0].area : null} ld={land.ldName} className="mt-4" />
           )}
         </Card>
       )}
@@ -162,7 +164,7 @@ export default function RealtyUnifiedView() {
       {/* 건축물대장이 비었거나 조회에 실패해도 칸은 남겨 그 사실을 보인다(전에는 칸 전체가 숨어 "건물 정보가 사라진" 것처럼 보였다) */}
       <section className="mt-4 rounded-xl border border-gray-200 bg-white p-2 sm:p-5">
         {/* 나머지 건물·필지는 그 자리에서 펼친다(상세 화면으로 가면 기준일이 빠진다) */}
-        <BuildingSection pnu={pnu} address={land.address} buildings={house.buildings} buildingsMessage={house.buildingsMessage} buildingsFailed={house.buildingsFailed} recap={house.recap} lots={house.lots} lotsMessage={house.lotsMessage} asOf={asOf} limit={5} />
+        <BuildingSection pnu={pnu} address={land.address} buildings={bld.buildings} buildingsMessage={bld.buildingsMessage} recap={bld.recap} lots={bld.lots} lotsMessage={bld.lotsMessage} loading={bld.loading} asOf={asOf} limit={5} />
       </section>
 
       <TransferRatesCard
@@ -292,7 +294,9 @@ function TransferRatesCard({ keep, sale, today, acq, asset, live }: { keep: URLS
         />
       )}
       <p className="mt-2 text-[13px] text-gray-500">
-        보유기간은 취득일부터 양도일까지(소득세법 제95조 제4항·제104조 제2항, 첫날 불산입: 국세기본법 제4조·민법 제157조). 상속·이월과세 등 취득일 특례는 반영하지 않습니다.
+        보유기간은 취득일부터 양도일까지(소득세법 제95조 제4항·제104조 제2항)이며 취득일을 첫날로 넣어 셉니다(
+        <a href="https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=010000000000017528" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">재산46014-205</a>
+        ). 상속·이월과세 등 취득일 특례는 반영하지 않습니다.
         세율·공제율은 양도일 당시 소득세법 제104조 제1항·제95조 제2항 표에서 고릅니다. 다주택 중과(제104조 제7항, 조정대상지역 여부는 위 칸 참고)·비사업용 토지·미등기 세율과 1세대 1주택 비과세·고가주택 계산, 1세대 1주택 거주요건은 판단하지 않습니다.
       </p>
     </Card>
