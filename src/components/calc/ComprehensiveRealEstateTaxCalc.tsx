@@ -65,7 +65,7 @@ const INITIAL = {
 const STATUS: { value: Status; label: string; sub: string }[] = [
   { value: "one", label: "1주택 (단독명의)", sub: "세대원 중 나만 1채" },
   { value: "couple", label: "부부 공동명의 1주택", sub: "각자 vs 특례 비교" },
-  { value: "onePlus", label: "1주택 + 특례주택", sub: "일시적 2주택·상속·지방 저가" },
+  { value: "onePlus", label: "1주택 + 특례주택", sub: "일시적 2주택·상속·지방 저가 등" },
   { value: "other", label: "그 밖 (다주택 등)", sub: "공제 9억원" },
 ];
 
@@ -75,6 +75,8 @@ const SPECIALS: { value: Special; label: string }[] = [
   { value: "inherit", label: "상속주택" },
   { value: "local", label: "지방 저가주택(4억원 이하)" },
   { value: "land", label: "다른 주택의 부속토지" },
+  { value: "pop", label: "인구감소지역 주택(조특법 §71의2)" },
+  { value: "unsold", label: "지방 준공후미분양주택(조특법 §98의9)" },
 ];
 
 const toIn = (h: HouseState): HouseIn => ({
@@ -453,7 +455,7 @@ export default function ComprehensiveRealEstateTaxCalc() {
           {d.installment > 0 && (
             <div className="mt-3">
               <Notice>
-                분납 가능: 종부세 중 <b className="tabular-nums">{won(d.installment)}원</b>까지 납부기한 뒤 6개월 안에 나눠 낼 수 있습니다(법 제20조, 시행령 제16조).
+                분납 가능: 종부세 중 <b className="tabular-nums">{won(d.installment)}원</b>까지 납부기한 뒤 6개월 안에 나눠 낼 수 있습니다(법 제20조, 시행령 제16조). 주택분·토지분이 둘 다 있으면 두 종부세를 합친 금액으로 다시 판단합니다.
               </Notice>
             </div>
           )}
@@ -510,7 +512,7 @@ export default function ComprehensiveRealEstateTaxCalc() {
         {lr.installment > 0 && (
           <div className="mt-3">
             <Notice>
-              분납 가능: 종부세 중 <b className="tabular-nums">{won(lr.installment)}원</b>까지 납부기한 뒤 6개월 안에 나눠 낼 수 있습니다(법 제20조, 시행령 제16조).
+              분납 가능: 종부세 중 <b className="tabular-nums">{won(lr.installment)}원</b>까지 납부기한 뒤 6개월 안에 나눠 낼 수 있습니다(법 제20조, 시행령 제16조). 주택분·토지분이 둘 다 있으면 두 종부세를 합친 금액으로 다시 판단합니다.
             </Notice>
           </div>
         )}
@@ -536,6 +538,8 @@ export default function ComprehensiveRealEstateTaxCalc() {
         items={[
           { text: "주택 과세표준(공제 12억·9억·법인 0원, 공정시장가액비율) — 종합부동산세법 제8조①, 시행령 제2조의4①(60%)", href: lawUrl("종합부동산세법", "제8조") },
           { text: "1주택 + 부속토지·일시적 2주택·상속주택·지방 저가주택 = 1세대 1주택자 — 같은 법 제8조④, 시행령 제4조의2", href: lawUrl("종합부동산세법시행령", "제4조의2") },
+          { text: "1주택 + 인구감소지역 주택 = 1세대 1주택자 — 조세특례제한법 제71조의2②", href: lawUrl("조세특례제한법", "제71조의2") },
+          { text: "1주택 + 수도권 밖 준공후미분양주택 = 1세대 1주택자 — 조세특례제한법 제98조의9②", href: lawUrl("조세특례제한법", "제98조의9") },
           { text: "주택 세율(2주택 이하·3주택 이상·법인), 재산세 공제, 1세대 1주택자 세액공제(80% 한도) — 같은 법 제9조", href: lawUrl("종합부동산세법", "제9조") },
           { text: "재산세 공제 계산식·주택 수 계산 — 시행령 제4조의3, 분자 세율 0.4%·분모 누진세율은 시행규칙 별지 제35호서식 작성요령", href: lawUrl("종합부동산세법시행령", "제4조의3") },
           { text: "세부담 상한 150% — 같은 법 제10조, 시행령 제5조(직전 연도 법령으로 다시 계산)", href: lawUrl("종합부동산세법", "제10조") },

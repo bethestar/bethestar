@@ -358,8 +358,30 @@ import { calcWithholding, type WhInput } from "../src/lib/calc/withholding.ts";
   assert.ok(d.warnings.some((w) => w.includes("50.625%")));
 }
 
+{
+  // 1주택 15억 + 인구감소지역 주택 3억(조특법 §71의2②) → 1세대 1주택자(12억 공제), 주택 수 1. 68세·16년 보유 80%
+  // 과세표준 (18억 − 12억) × 60% = 3.6억, 산출 1,920,000, 재산세 3,240,000 × (3.6억×60%×0.4%) ÷ 누진(10.8억) = 758,634
+  // 2026: 제9조⑦이 4종만 열거 → 세액공제 1,161,366 × 80% = 929,092 → 232,270 (독립 Python 검산 일치)
+  const H = (sp: "pop" | "unsold") => calcHouseTax({ who: "person", status: "onePlus", houses: [crtH(1_500_000_000), crtH(300_000_000, { special: sp })], birth: "1958-01-01", acquired: "2010-01-01", prevTotal: null });
+  for (const sp of ["pop", "unsold"] as const) {
+    const [d] = crtOne(H(sp));
+    assert.deepEqual([d.deduct, d.base, d.houseCount, d.propCredit, d.credit, d.crt, d.farm], [1_200_000_000, 360_000_000, 1, 758_634, 929_092, 232_270, 46_450]);
+  }
+}
+
 /* ── 종부세 2027년(법률 제22153호, 2026.12.22. 공포) ── */
 const e = (n: number, res: boolean[], resYears: number | null = null) => ({ prices: Array(n).fill(null) as (number | null)[], resident: res, resYears, ratio: 70 });
+{
+  // 2027: 개정법 제9조⑦5·6호 — 인구감소지역·지방 준공후미분양 주택분 산출세액을 세액공제에서 뺌 → 지방 저가주택과 같은 결과
+  const run = (sp: "pop" | "unsold" | "local") => crtOne(calcHouseTax2027({ who: "person", status: "onePlus", houses: [crtH(1_500_000_000), crtH(300_000_000, { special: sp })], birth: "1958-01-01", acquired: "2010-01-01", prevTotal: null }, e(2, [true, false], 16)))[0];
+  const loc = run("local");
+  for (const sp of ["pop", "unsold"] as const) {
+    const d = run(sp);
+    assert.deepEqual([d.houseCount, d.credit, d.crt], [loc.houseCount, loc.credit, loc.crt]);
+    assert.ok(d.credit < Math.floor((d.afterProp * d.creditRate) / 100));
+    assert.ok(d.warnings.some((w) => w.includes(sp === "pop" ? "2029.12.31." : "2027.12.31.")));
+  }
+}
 {
   // 1주택 거주 20억, 비율 70%: (20억 − 14억) × 70% = 4.2억 → 150만 + 1.2억 × 0.7% = 234만
   // 재산세(2027년은 1주택 특례비율 없음 → 60%) 12억 → 417만, 공제 = 4.2억 × 60% × 0.4% = 1,008,000 → 1,332,000
@@ -1334,4 +1356,4 @@ let crtN = 0;
   eqc({ kind: "none" }, {}, "- fail reg", "등록 안 함");
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 16건(국세청 회신 예시 1건 포함), 종부세 2027년 8건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 18건(국세청 회신 예시 1건 포함), 종부세 2027년 9건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
