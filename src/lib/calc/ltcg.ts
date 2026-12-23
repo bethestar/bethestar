@@ -945,7 +945,8 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
     } else if (surcharged && housing) {
       ({ plus, localPlus } = plusOf(p));
       plusName = "다주택 중과";
-      if (plus || localPlus) ho = `${i.saleDate < "2018-04-01" ? 4 : 7}-${multi.item}`;
+      // 한시 완화 세율은 제8항·부칙에 따른 것이라 제7항 각 호와 "동일한 호"가 아니다(제104조⑤2호 단서). 지방소득세에는 완화가 없다
+      if (plus || localPlus) ho = `${i.saleDate < "2018-04-01" ? 4 : 7}${plus < localPlus ? "r" : ""}-${multi.item}`;
     }
     return { p, gain, taxedGain, highGain, ltd, ltdRate: rate, ltdBasis: rent && rental?.used ? "임대주택 특례" : r.basis, income: taxedGain - ltd, partExempt, group: { name: nameOf(p.kind), ho, plus, localPlus, plusName, flats, income: taxedGain - ltd } satisfies RateGroup };
   });

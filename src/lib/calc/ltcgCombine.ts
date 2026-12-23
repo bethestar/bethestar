@@ -13,7 +13,9 @@
  *   2027년부터 장기거주주택이 있으면 2,500만원, 250만원을 넘는 몫은 그 집의 소득에서만(법률 제22151호 제103조①단서).
  * - 세액: 제104조⑤. ① 과세표준 합계에 기본세율 ② 자산별 세액의 합계 가운데 큰 것(감면이 있으면 감면을 뺀 뒤 큰 쪽).
  *   "자산별"은 제104조 각 호별로 합산한 자산(기준-2018-법령해석재산-0098, 기획재정부 재산세제과-536).
- *   같은 호인데 세율이 둘이면(1년 미만 토지 50%·주택 70%) 세율별로 따로 계산하고, 합쳐서 높은 세율로 본 세액을 sameHo 로 함께 준다.
+ *   같은 호인데 세율이 둘이면(1년 미만 토지 50%·주택 70%) 과세표준을 합쳐 큰 세액으로 한다(제2호 단서, 2019.1.1. 시행 법률 제16104호.
+ *   지방소득세는 2020.1.1. 시행 법률 제16855호). 세율별로 따로 본 세액은 apart 로 함께 준다. 그 전 양도는 단서가 없어 세율별로 계산한다.
+ *   감면을 뺀 뒤 비교하는 것은 국세·지방소득세 모두 2020.1.1. 시행본부터이고, 그 전에는 산출세액끼리 비교한다.
  * - 감면세액: 제90조①. 산출·감면세액을 각 호별로 계산(서면-2021-부동산-7697).
  * - 2028년부터 주택 공제 한도는 납세자별 한 해 합계(법률 제22151호 제95조⑤1호). 먼저 판 집부터 쓴다(해석, 시행령 개정 전).
  * - 지방소득세: 지방세법 제103조의3⑥으로 따로 비교한다.
@@ -78,8 +80,10 @@ export interface CombineResult {
   paid: number;
   /** 더 낼 양도소득세. 음수면 돌려받을 금액 */
   due: number;
-  /** 같은 호의 다른 세율을 합쳐 높은 세율로 본 합계. 해당하지 않거나 같으면 null */
-  sameHo: number | null;
+  /** 같은 호의 다른 세율을 합치지 않고 따로 계산한 합계. 합친 것이 없거나 같으면 null */
+  apart: number | null;
+  /** 2027.1.1. 이후 신고해 중과 한시 완화를 받을 때의 합계(법률 제22151호 부칙 제14조②). 해당하지 않으면 null */
+  filed2027: number | null;
   /** 이월과세를 합산 세액으로 비교하면 합계가 더 커지는 자산 */
   carry: { id: string; total: number; applied: boolean }[];
   steps: string[];
@@ -115,61 +119,71 @@ interface Piece {
   kind: string;
   label: string;
   rate: number | null;
+  /** 기본세율에 더한 가산율과 그 이름 */
+  plus: number;
+  plusName: string;
   ids: string[];
   base: number;
   exempt: number;
   value: bigint;
 }
 const cutOf = (p: { value: bigint; base: number; exempt: number }) => (p.base > 0 ? (p.value * BigInt(p.exempt)) / BigInt(p.base) : ZERO);
+/** 제104조⑤2호 단서(같은 호의 다른 세율 합산)와 감면을 뺀 뒤 비교하는 규정이 생긴 양도일 */
+const MERGE_FROM = { national: "2019-01-01", local: "2020-01-01" };
+const NET_FROM = "2020-01-01";
+const gross = (ps: Piece[]) => ps.reduce((n, p) => n + p.value, ZERO);
 const net = (ps: Piece[]) => ps.reduce((n, p) => n + p.value - cutOf(p), ZERO);
+
+const MERGED = " (같은 호 합산)";
+const pieceLabel = (p: Pick<Piece, "plus" | "plusName">, rate: number) => (p.plus ? `${p.plusName} ${rate}% 구간` : `기본세율 ${rate}% 구간`);
+
+/** 세액은 호마다 따로 매긴다. 2021.5.31.까지 주택 1년 미만 40%(제3호)와 그 밖의 2년 미만 40%(제2호), 비사업용 토지 10%p(제1항 제8호)와 2주택 10%p(제7항 제1호)는 율이 같아도 호가 달라 손실만 같은 세율로 통산한다 */
+const taxKey = (u: Unit) => `${u.key}|${u.g.ho}|${u.g.flats.map((f) => f.ho)}`;
 
 /** 세율 묶음마다 큰 세율을 고르고, 고른 세율의 호가 같은 묶음끼리 합쳐 다시 계산한다 */
 function pieces(date: string, units: Unit[], local: boolean, base: Map<Unit, { base: number; exempt: number }>): Piece[] {
   const plusOf = (g: RateGroup) => (local ? g.localPlus : g.plus);
   const byKey = new Map<string, Unit[]>();
-  for (const u of units) if (base.get(u)!.base > 0) byKey.set(u.key, [...(byKey.get(u.key) ?? []), u]);
-  const picked = new Map<string, Piece & { g: RateGroup }>();
+  for (const u of units) if (base.get(u)!.base > 0) byKey.set(taxKey(u), [...(byKey.get(taxKey(u)) ?? []), u]);
+  const picked = new Map<string, Piece>();
   for (const us of byKey.values()) {
     const g = us[0].g;
     const b = sum(us, (u) => base.get(u)!.base);
     const ex = sum(us, (u) => base.get(u)!.exempt);
     const ids = [...new Set(us.map((u) => u.id))];
     const prog = progressive100(plusBrackets(date, plusOf(g)), b);
-    let top: Piece = { ho: g.ho, kind: `p${plusOf(g)}`, label: "", rate: null, ids, base: b, exempt: ex, value: prog.value };
+    const own = { plus: plusOf(g), plusName: g.plusName };
+    // 한시 완화(제104조⑧, 7r)는 국세에만 있어 지방소득세는 완화가 없는 집과 같은 호
+    let top: Piece = { ...own, ho: local ? g.ho.replace("r", "") : g.ho, kind: `p${plusOf(g)}`, label: "", rate: null, ids, base: b, exempt: ex, value: prog.value };
     for (const f of g.flats) {
       const value = BigInt(b) * BigInt(f.rate);
-      if (value >= top.value) top = { ho: f.ho, kind: `f${f.rate}`, label: f.label, rate: f.rate, ids, base: b, exempt: ex, value };
+      if (value >= top.value) top = { ...own, ho: f.ho, kind: `f${f.rate}`, label: f.label, rate: f.rate, ids, base: b, exempt: ex, value };
     }
     const k = `${top.ho}|${top.kind}`;
     const same = picked.get(k);
-    if (!same) picked.set(k, { ...top, g });
+    if (!same) picked.set(k, top);
     else {
       same.base += b;
       same.exempt += ex;
       same.ids = [...new Set([...same.ids, ...ids])];
-      same.value = same.rate === null ? progressive100(plusBrackets(date, plusOf(g)), same.base).value : BigInt(same.base) * BigInt(same.rate);
+      same.value = same.rate === null ? progressive100(plusBrackets(date, same.plus), same.base).value : BigInt(same.base) * BigInt(same.rate);
     }
   }
-  return [...picked.values()].map(({ g, ...p }) => {
-    if (p.rate !== null) return p;
-    const rate = progressive100(plusBrackets(date, plusOf(g)), p.base).rate;
-    return { ...p, label: g.ho !== "1" && g.plus ? `${g.plusName} ${rate}% 구간` : `기본세율 ${rate}% 구간` };
-  });
+  return [...picked.values()].map((p) => (p.rate !== null ? p : { ...p, label: pieceLabel(p, progressive100(plusBrackets(date, p.plus), p.base).rate) }));
 }
-/** 같은 호에 단일세율이 둘 이상이면 합쳐서 높은 세율로 */
-function mergeHo(ps: Piece[]): Piece[] {
-  const out: Piece[] = [];
-  for (const p of ps) {
-    const same = p.rate === null ? undefined : out.find((x) => x.ho === p.ho && x.rate !== null);
-    if (!same) out.push({ ...p });
-    else {
-      same.rate = Math.max(same.rate!, p.rate!);
-      same.base += p.base;
-      same.exempt += p.exempt;
-      same.value = BigInt(same.base) * BigInt(same.rate);
-    }
-  }
-  return out;
+/** 같은 호에 세율이 둘 이상이면 과세표준을 합쳐 큰 세액으로(제104조⑤2호 단서). 단기세율과, 2021.6.1. 전후로 가산율이 다른 다주택 중과가 해당 */
+function mergeHo(date: string, ps: Piece[]): Piece[] {
+  return [...new Set(ps.map((p) => p.ho))].flatMap((ho) => {
+    const same = ps.filter((p) => p.ho === ho);
+    if (same.length < 2) return same;
+    const all = { ids: [...new Set(same.flatMap((p) => p.ids))], base: sum(same, (p) => p.base), exempt: sum(same, (p) => p.exempt) };
+    const tries = same.map((p): Piece => {
+      if (p.rate !== null) return { ...p, ...all, label: `${p.label}${MERGED}`, value: BigInt(all.base) * BigInt(p.rate) };
+      const t = progressive100(plusBrackets(date, p.plus), all.base);
+      return { ...p, ...all, label: `${pieceLabel(p, t.rate)}${MERGED}`, value: t.value };
+    });
+    return [tries.reduce((x, y) => (y.value > x.value ? y : x))];
+  });
 }
 
 /** 손실을 소득에 비례해 뺀다. 마지막 자산이 원 단위 나머지를 맡는다 */
@@ -188,6 +202,8 @@ export function calcCombined(list: CombineItem[]): CombineResult {
   const errors = validateCombine(list);
   if (errors.length) throw new Error(errors.join(" "));
   const out = run(list);
+  if (out.rows.some((x) => (x.r.multi?.plusIfFiled2027 ?? null) !== null))
+    out.filed2027 = run(list.map((x) => (x.input.multi ? { ...x, input: { ...x.input, multi: { ...x.input.multi, filed: "2027-01-01" } } } : x))).total;
   // 이월과세 유불리(제97조의2②3호)를 합산 세액으로 비교하면 뒤집히는지
   for (const row of out.rows) {
     if (!row.r.carry) continue;
@@ -249,11 +265,14 @@ function run(list: CombineItem[]): CombineResult {
   const long = Math.max(0, ...items.map((x) => x.r.combine.basicLimit)) - BASIC_DEDUCTION;
   const dates = [...new Set(left.map((u) => u.date))].sort();
   let orders: Unit[][] = [[]];
+  /** 앞선 날의 감면소득이 아닌 소득. 250만원이 차면 그 뒤로는 순서를 비교할 것이 없다 */
+  let before = 0;
   for (const d of dates) {
     const day = left.filter((u) => u.date === d && !u.noBasic);
-    const keys = [...new Set(day.map((u) => u.key))];
-    const ways = (keys.length <= 5 ? permutations(keys) : [keys]).map((ks) => ks.flatMap((k) => day.filter((u) => u.key === k)));
-    orders = orders.flatMap((o) => ways.map((w) => [...o, ...w])).slice(0, 720);
+    const keys = [...new Set(day.map(taxKey))];
+    const ways = before >= BASIC_DEDUCTION && !(long > 0 && day.some((u) => u.g.longLive)) ? [day] : day.length <= 5 ? permutations(day) : (keys.length <= 5 ? permutations(keys) : [keys]).map((ks) => ks.flatMap((k) => day.filter((u) => taxKey(u) === k)));
+    orders = orders.flatMap((o) => ways.map((w) => [...o, ...w])).slice(0, 2000);
+    before += sum(day, (u) => u.left - u.exempt);
   }
   const allot = (order: Unit[]) => {
     const got = new Map(left.map((u) => [u, { plain: 0, exempt: 0 }]));
@@ -273,23 +292,24 @@ function run(list: CombineItem[]): CombineResult {
   const flat = (base: Map<Unit, { base: number; exempt: number }>): Piece => {
     const b = sum(left, (u) => base.get(u)!.base);
     const p = progressive100(plusBrackets(date, 0), b);
-    return { ho: "1", kind: "p0", label: `기본세율 ${p.rate}% 구간`, rate: null, ids: items.map((x) => x.id), base: b, exempt: sum(left, (u) => base.get(u)!.exempt), value: p.value };
+    return { ho: "1", kind: "p0", plus: 0, plusName: "", label: `기본세율 ${p.rate}% 구간`, rate: null, ids: items.map((x) => x.id), base: b, exempt: sum(left, (u) => base.get(u)!.exempt), value: p.value };
   };
-  const evaluate = (order: Unit[], merge = false) => {
+  const weigh = date >= NET_FROM ? net : gross;
+  const evaluate = (order: Unit[], merge: boolean) => {
     const base = allot(order);
     const side = (local: boolean) => {
       const whole = flat(base);
       const raw = pieces(date, left, local, base);
-      const by = merge ? mergeHo(raw) : raw;
-      const pickBy = net(by) >= net([whole]);
+      const by = merge && date >= MERGE_FROM[local ? "local" : "national"] ? mergeHo(date, raw) : raw;
+      const pickBy = weigh(by) >= weigh([whole]);
       return { whole, by, pickBy, chosen: pickBy ? by : [whole] };
     };
     const n = side(false);
     const l = side(true);
     return { base, n, l, key: net(n.chosen), by: net(n.by) };
   };
-  const cheapest = (merge = false) => orders.map((o) => evaluate(o, merge)).reduce((a, b) => (b.key < a.key || (b.key === a.key && b.by < a.by) ? b : a));
-  const best = cheapest();
+  const cheapest = (merge: boolean) => orders.map((o) => evaluate(o, merge)).reduce((a, b) => (b.key < a.key || (b.key === a.key && b.by < a.by) ? b : a));
+  const best = cheapest(true);
 
   const finish = (e: ReturnType<typeof evaluate>) => {
     const value = (ps: Piece[]) => ps.reduce((n, p) => n + p.value, ZERO);
@@ -317,19 +337,19 @@ function run(list: CombineItem[]): CombineResult {
   if (left.length) {
     steps.push(`① 모두 더해 기본세율: ${won(taxBase)}에 ${best.n.whole.label} = ${won(whole)}`);
     for (const p of best.n.by) steps.push(`② ${p.ids.map((id) => names.get(id)).join("·")}: ${won(p.base)}에 ${p.label} = ${won(div(p.value, 100))}`);
+    if (best.n.by.some((p) => p.label.endsWith(MERGED))) steps.push("같은 호에 세율이 둘 이상이라 과세표준을 합쳐 큰 세액을 적용 (소득세법 제104조 제5항 제2호 단서)");
     if (best.n.by.length > 1) steps.push(`② 합계 = ${won(byRate)}`);
-    steps.push(`산출세액 = ${best.n.pickBy ? "②" : "①"} ${won(f.tax)}, 둘 중 큰 세액${f.reduced || best.n.whole.exempt ? "(감면을 뺀 뒤 비교)" : ""} (소득세법 제104조 제5항)`);
+    steps.push(`산출세액 = ${best.n.pickBy ? "②" : "①"} ${won(f.tax)}, 둘 중 큰 세액${date >= NET_FROM && (f.reduced || best.n.whole.exempt) ? "(감면을 뺀 뒤 비교)" : ""} (소득세법 제104조 제5항)`);
   }
   if (f.reduced) steps.push(`감면세액 = ${won(f.reduced)} (소득세법 제90조 제1항, 조세특례제한법 제97조의5), 농어촌특별세 20% = ${won(f.ruralTax)}`);
   if (f.penalty) steps.push(`신축·증축 건물 가산세 합계 = ${won(f.penalty)} (소득세법 제114조의2), 지방소득세분 ${won(f.localPenalty)}`);
   steps.push(`지방소득세 = ${won(f.localTax)}, 지방세법 세율로 두 세액을 따로 비교 (지방세법 제103조의3 제6항)`);
 
-  // 같은 호에 세율이 둘인 때의 다른 해석. 공제 순서도 그 해석에서 다시 고른다
-  const twoRates = (ps: Piece[]) => ps.some((p) => p.rate !== null && ps.some((q) => q !== p && q.rate !== null && q.ho === p.ho));
-  let sameHo: number | null = null;
-  if (twoRates(best.n.by) || twoRates(best.l.by)) {
-    const alt = finish(cheapest(true));
-    if (alt.total !== f.total) sameHo = alt.total;
+  // 같은 호의 다른 세율을 합쳤으면, 따로 계산한 세액도 구한다. 공제 순서도 그 계산에서 다시 고른다
+  let apart: number | null = null;
+  if (date >= MERGE_FROM.national) {
+    const alt = finish(cheapest(false));
+    if (alt.total !== f.total) apart = alt.total;
   }
 
   const paid = sum(items, (x) => x.paid);
@@ -343,6 +363,6 @@ function run(list: CombineItem[]): CombineResult {
     }),
     income, offset, lost, basic, taxBase, whole, byRate, picked: best.n.pickBy ? "byRate" : "whole", wholeLabel: best.n.whole.label,
     groups: best.n.by.map((p) => ({ label: p.label, ids: p.ids, taxBase: p.base, tax: div(p.value, 100) })),
-    ...f, paid, due: f.national - paid, sameHo, carry: [], steps, cautions,
+    ...f, paid, due: f.national - paid, apart, filed2027: null, carry: [], steps, cautions,
   };
 }

@@ -10,7 +10,7 @@ import { calcCombined, validateCombine, type CombineItem } from "../src/lib/calc
 if (process.argv.includes("--json")) {
   const { readFileSync, writeSync } = await import("node:fs");
   const list = JSON.parse(readFileSync(0, "utf8")) as CombineItem[][];
-  const out = Buffer.from(JSON.stringify(list.map((x) => { const r = calcCombined(x); return [r.income, r.taxBase, r.tax, r.localTax, r.reduced, r.ruralTax, r.localReduced, r.total, r.whole, r.byRate, r.sameHo]; })));
+  const out = Buffer.from(JSON.stringify(list.map((x) => { const r = calcCombined(x); return [r.income, r.taxBase, r.tax, r.localTax, r.reduced, r.ruralTax, r.localReduced, r.total, r.whole, r.byRate, r.apart]; })));
   for (let at = 0; at < out.length; ) at += writeSync(1, out, at);
   process.exit(0);
 }
@@ -61,18 +61,43 @@ eq(calcCombined([item(50 * M), exemptHome()]).taxBase, 47_500_000);
   eq([r.tax, r.localTax, r.total, r.groups.length], [55_110_000, 5_511_000, 60_621_000, 1]);
   eq(r.rows.map((x) => x.basic), [2_500_000, 0]);
 }
-// 같은 제3호, 세율 50%·70%: 토지를 먼저 팔면 따로 1억 1,875만, 합쳐서 70%면 1억 3,825만(지방소득세 10% 더함)
+// 같은 제3호, 세율 50%·70%: 합쳐서 70%면 1억 3,825만, 토지를 먼저 팔고 따로 하면 1억 1,875만(지방소득세 10% 더함). 제104조⑤2호 단서
 {
   const r = calcCombined([land50(100 * M, "2026-03-31"), house70(100 * M, "2026-06-30")]);
-  eq([r.tax, r.picked, r.total, r.sameHo], [118_750_000, "byRate", 130_625_000, 152_075_000]);
+  eq([r.tax, r.picked, r.total, r.apart, r.groups.length, r.groups[0].ids.length], [138_250_000, "byRate", 152_075_000, 130_625_000, 1, 2]);
 }
-// 같은 제2호 40%·60%도 같다. 호가 다르면(50%·60%) 다른 해석이 없다
-eq(calcCombined([land40(100 * M), house60(100 * M, "2026-08-31")]).sameHo, R(197_500_000 * 0.6 * 1.1));
-eq(calcCombined([land50(100 * M), house60(100 * M, "2026-08-31")]).sameHo, null);
-// 같은 날 팔면 기본공제는 유리하게(높은 세율에서): 50%와 70%
-eq(calcCombined([land50(100 * M), house70(100 * M)]).tax, R(50 * M + 97_500_000 * 0.7));
+// 같은 제2호 40%·60%도 같다. 호가 다르면(50%·60%) 합치지 않는다
+eq(calcCombined([land40(100 * M), house60(100 * M, "2026-08-31")]).total, R(197_500_000 * 0.6 * 1.1));
+eq(calcCombined([land50(100 * M), house60(100 * M, "2026-08-31")]).apart, null);
 // 먼저 판 자산부터: 토지 50%가 먼저면 토지에서
-eq(calcCombined([house70(100 * M, "2026-08-31"), land50(100 * M, "2026-07-31")]).tax, R(97_500_000 * 0.5 + 70 * M));
+eq(calcCombined([house60(100 * M, "2026-08-31"), land50(100 * M, "2026-07-31")]).tax, R(97_500_000 * 0.5 + 60 * M));
+// 합치는 규정의 시행: 소득세 2019.1.1.(법률 제16104호), 지방소득세 2020.1.1.(제16855호). 당시 1년 미만은 토지 50%·주택 40%
+for (const [year, tax, localTax, apart] of [[2018, 88_750_000, 8_875_000, null], [2019, 98_750_000, 8_875_000, 97_625_000], [2020, 98_750_000, 9_875_000, 97_625_000]] as const) {
+  const r = calcCombined([land50(100 * M, `${year}-03-31`), house70(100 * M, `${year}-06-30`)]);
+  eq([r.tax, r.localTax, r.apart], [tax, localTax, apart]);
+}
+// 다주택 중과: 2021.6.1. 전후로 같은 호의 가산율이 10%p·20%p로 갈리면 합쳐서 20%p
+const second = (saleDate: string, acqDate: string) => item(100 * M, saleDate, { asset: "house", acqDate, multi: { adjusted: true, home: { local: false, price: 500 * M }, others: [{ kind: "house", local: false, acquired: "2008-01-01" }] } } as Partial<LtcgInput>);
+{
+  const r = calcCombined([second("2021-03-31", "2019-01-02"), second("2021-08-31", "2019-01-02")]);
+  eq([r.tax, r.apart], [R(197_500_000 * 0.58 - 19_400_000), R((97_500_000 * 0.45 - 14_900_000 + 100 * M * 0.55 - 14_900_000) * 1.1)]);
+}
+// 가산율이 같아도 호가 다르면 세액은 따로: 2주택 10%p(제7항 제1호)와 비사업용 토지 10%p(제1항 제8호)
+{
+  const r = calcCombined([second("2021-03-31", "2019-01-02"), item(100 * M, "2021-04-30", { ...nonBiz, acqDate: "2019-01-02" })]);
+  eq([r.byRate, r.groups.length], [R(97_500_000 * 0.45 - 14_900_000 + 100 * M * 0.45 - 14_900_000), 2]);
+}
+// 율이 같은 40%라도 주택 1년 미만은 제3호, 상가 2년 미만은 제2호(2021.5.31.까지). 토지 50%(제3호)와는 주택만 합친다
+{
+  const shop40 = item(100 * M, "2020-02-28", { acqDate: "2018-06-01" });
+  const r = calcCombined([shop40, house70(100 * M, "2020-03-31"), land50(100 * M, "2020-04-30")]);
+  eq(r.tax, R(97_500_000 * 0.4 + 200 * M * 0.5));
+}
+// 2026.5.10.~12.31. 중과 주택을 2027년에 확정신고하면 국세만 5%p(법률 제22151호 부칙 제14조②)
+{
+  const r = calcCombined([item(100 * M, "2026-05-31"), second("2026-06-30", "2023-01-02")]);
+  eq([r.tax, r.total, r.filed2027], [58_245_000, R(58_245_000 * 1.1), 55_110_000 + 5_824_500]);
+}
 // 먼저 판 자산이 손실이면 다음 자산에서, 소득이 250만원보다 작으면 나머지는 다음 자산에서
 eq(calcCombined([item(-10 * M, "2026-01-31"), item(100 * M)]).taxBase, 87_500_000);
 eq(calcCombined([land50(1 * M, "2026-01-31"), item(100 * M)]).rows.map((x) => x.basic), [1 * M, 1_500_000]);

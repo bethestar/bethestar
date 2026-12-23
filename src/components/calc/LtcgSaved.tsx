@@ -216,7 +216,8 @@ export default function LtcgSaved() {
           ...rowsOf(c).map((x) => [x.label, x.value, x.sub].join("\t")),
           ["합계", c.total].join("\t"),
           ...(c.paid ? [["예정신고한 양도소득세", minus(c.paid)].join("\t"), [c.due < 0 ? "돌려받을 양도소득세" : "더 낼 양도소득세", Math.abs(c.due)].join("\t")] : []),
-          ...(c.sameHo !== null ? [["같은 호의 다른 세율을 합쳐 계산하면 합계", c.sameHo].join("\t")] : []),
+          ...(c.apart !== null ? [["같은 호의 다른 세율을 따로 계산하면 합계", c.apart].join("\t")] : []),
+          ...(c.filed2027 !== null ? [["2027.1.1. 이후 확정신고하면 합계", c.filed2027].join("\t")] : []),
           ...c.cautions,
         ].join("\n")
       : "";
@@ -287,7 +288,7 @@ export default function LtcgSaved() {
               ))}
             </div>
 
-            {c.taxBase > 0 && c.groups.length > 1 && (
+            {c.taxBase > 0 && (c.groups.length > 1 || c.byRate !== c.whole) && (
               <>
                 <h3 className="mb-2 mt-5 text-sm font-semibold text-gray-900">큰 세액을 적용</h3>
                 <dl data-compare className="space-y-1 text-[13px] leading-relaxed text-gray-600">
@@ -308,9 +309,14 @@ export default function LtcgSaved() {
         )}
         {c && (
           <div className="mt-4 space-y-2 print:mt-2 print:space-y-1">
-            {c.sameHo !== null && (
+            {c.apart !== null && (
               <Notice tone="warn">
-                같은 호인데 세율이 다른 자산이 있어 세율별로 따로 계산했어요. 과세표준을 합쳐 높은 세율로 계산하면 합계 <b className="tabular-nums">{won(c.sameHo)}원</b>이에요(소득세법 제104조 제5항 제2호 단서). 이 경우를 직접 다룬 회신은 없으니 신고 전에 관할 세무서에 확인해 주세요.
+                같은 호인데 세율이 다른 자산이 있어, 과세표준을 합쳐 큰 세액으로 계산했어요(소득세법 제104조 제5항 제2호 단서). 세율별로 따로 계산하면 합계 <b className="tabular-nums">{won(c.apart)}원</b>이에요. 신고서는 세율코드별로 나눠 적게 되어 있고 이 경우를 직접 다룬 회신은 찾지 못했으니, 신고 전에 관할 세무서에 확인해 주세요.
+              </Notice>
+            )}
+            {c.filed2027 !== null && (
+              <Notice tone="warn">
+                2027.1.1. 이후 확정신고하면 다주택 중과가 낮아져 합계 <b className="tabular-nums">{won(c.filed2027)}원</b>이에요(법률 제22151호 부칙 제14조 제2항). 대상 주택은 시행령으로 정해져 바뀔 수 있어요.
               </Notice>
             )}
             {c.carry.map((x) => (
@@ -379,6 +385,7 @@ export default function LtcgSaved() {
           { text: "2028년부터 주택 공제 한도는 한 사람 한 해 합계 — 소득세법 법률 제22151호 제95조 제5항 제1호", href: "https://www.law.go.kr/법령/소득세법/(20280101,22151,20261222)/제95조" },
         ]}
         notes={[
+          "같은 호의 세율이 둘 이상일 때 합치는 규정은 소득세 2019년, 지방소득세 2020년 양도분부터 적용합니다. 그 전 양도는 세율별로 계산합니다.",
           "한 건 계산에서 '기본공제 이미 씀'에 넣은 금액은 합산에 쓰지 않습니다. 기본공제를 여기서 한 번만 뺍니다.",
           "고가 1세대 1주택에서 난 손실은 과세되는 비율만큼만 뺍니다.",
           "주식·파생상품·신탁수익권은 부동산과 합산하지 않습니다(소득세법 제102조 제1항).",
