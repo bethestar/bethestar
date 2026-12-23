@@ -196,7 +196,7 @@ export default function RealtyDetailView({ kind }: { kind: Kind }) {
           <AptTradesSection pnu={pnu} complex={typeof d.rows[0]?.complex === "string" ? d.rows[0].complex : ""} unitArea={typeof d.rows[0]?.area === "number" ? d.rows[0].area : null} ld={d.ldName} />
         )}
 
-        {kind !== "land" && (hasRows || bld.loading || bld.lots.length > 0 || bld.buildings.length > 0) && (
+        {kind !== "land" && (
           <div className="mt-6">
             <BuildingSection pnu={pnu} address={d.address} buildings={bld.buildings} buildingsMessage={bld.buildingsMessage} recap={bld.recap} lots={bld.lots} lotsMessage={bld.lotsMessage} loading={bld.loading} asOf={asOf} limit={5} />
           </div>
