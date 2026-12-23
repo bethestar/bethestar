@@ -379,6 +379,7 @@ const e = (n: number, res: boolean[], resYears: number | null = null) => ({ pric
     const d = run(sp);
     assert.deepEqual([d.houseCount, d.credit, d.crt], [loc.houseCount, loc.credit, loc.crt]);
     assert.ok(d.credit < Math.floor((d.afterProp * d.creditRate) / 100));
+    assert.ok(d.warnings.some((w) => w.includes(sp === "pop" ? "2029.12.31." : "2027.12.31.")));
   }
 }
 {
