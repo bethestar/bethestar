@@ -40,7 +40,7 @@ export default function FxBatch() {
     else if (day?.ok && !official) [state, bad] = [`${r.cur} 자료 없음, 직접 입력`, true];
     else if (day?.ok && day.gap) [state, bad] = [`${fmtDate(applied)} 환율, 확인 필요`, true];
     else if (applied && applied !== r.date) state = `직전 고시일 ${fmtDate(applied)}`;
-    return { r, unit, rate, manual, krw, applied, state, bad };
+    return { r, unit, rate, bok: !manual && official?.src === "bok", manual, krw, applied, state, bad };
   });
   const done = lines.filter((l) => l.krw !== null);
   const total = done.reduce((t, l) => t + l.krw!, BigInt(0));
@@ -79,7 +79,7 @@ export default function FxBatch() {
       const { saveFxExcel } = await import("./fxExcel");
       await saveFxExcel(
         use,
-        done.map((l) => ({ memo: l.r.memo, date: l.r.date, cur: l.r.cur, amount: l.r.amount, unit: l.unit, rate: l.rate!, applied: l.applied, manual: l.manual, krw: l.krw! })),
+        done.map((l) => ({ memo: l.r.memo, date: l.r.date, cur: l.r.cur, amount: l.r.amount, unit: l.unit, rate: l.rate!, applied: l.applied, manual: l.manual, bok: l.bok, krw: l.krw! })),
       );
       setMsg(`${done.length}줄을 엑셀로 받았어요.${pending > 0 ? ` 계산되지 않은 ${pending}줄은 뺐어요.` : ""}`);
     } catch {

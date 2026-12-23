@@ -4,7 +4,7 @@ import { useState } from "react";
 import { FX_COMMON_BASIS, commaNum, defaultUnit, fmtDate, fxUse, isAmount, rateOf, toKrw, typeNum, type FxUseId } from "@/lib/calc/fx";
 import { Basis, CalcPage, Card, DateInput, Field, Notice, ResultTools, Select, Steps, useSavedState } from "./CalcKit";
 import FxBatch from "./FxBatch";
-import { CUR_OPTIONS, FX_NOTES, USE_OPTIONS } from "./fxShared";
+import { CUR_OPTIONS, FX_NOTES, USE_OPTIONS, rateSource } from "./fxShared";
 import { useFxRates } from "./useFxRates";
 
 const INITIAL = { use: "vat" as FxUseId, date: "", cur: "USD", amount: "", manual: "" };
@@ -29,7 +29,7 @@ export default function FxCalc() {
   const applied = day?.ok ? day.applied : "";
   const moved = !manual && applied !== "" && applied !== s.date;
   const krwText = krw === null ? "" : krw.toLocaleString("ko-KR");
-  const source = manual ? "직접 넣은 환율" : applied ? `${fmtDate(applied)} 고시, 서울외국환중개 매매기준율` : "";
+  const source = manual ? "직접 넣은 환율" : applied ? `${fmtDate(applied)} 고시, ${rateSource(official)}` : "";
 
   const copyText = () =>
     [
@@ -96,7 +96,7 @@ export default function FxCalc() {
         ) : !day ? (
           <p className="text-sm text-gray-500">환율을 불러오는 중이에요…</p>
         ) : day.ok ? (
-          <Notice tone="warn">{s.cur} 환율은 조회 자료에 없어요. 서울외국환중개에서 확인해 직접 넣어 주세요.</Notice>
+          <Notice tone="warn">{s.cur} 환율은 이 날짜의 조회 자료에 없어요. 서울외국환중개에서 확인해 직접 넣어 주세요.</Notice>
         ) : (
           <Notice tone="warn">
             {day.message}

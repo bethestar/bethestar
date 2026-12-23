@@ -157,7 +157,7 @@ export const CURRENCIES: { code: string; name: string }[] = [
   { code: "KWD", name: "쿠웨이트 디나르" },
   { code: "BHD", name: "바레인 디나르" },
   { code: "BND", name: "브루나이 달러" },
-  // 아래는 수출입은행 API가 주지 않아 환율을 직접 넣어야 하는 통화(서울외국환중개는 고시한다, 2026-12-21 확인)
+  // 아래는 수출입은행 API가 주지 않아 한국은행 ECOS에서 받는 통화(ECOS_ITEMS, 2015년부터)
   { code: "TWD", name: "대만 달러" },
   { code: "VND", name: "베트남 동" },
   { code: "PHP", name: "필리핀 페소" },
@@ -182,6 +182,8 @@ export function currencyCode(raw: string): string | null {
 export interface FxRate {
   rate: string;
   unit: number;
+  /** 한국은행 ECOS에서 받은 값. 없으면 수출입은행 API */
+  src?: "bok";
 }
 export type FxRates = Record<string, FxRate>;
 
@@ -203,9 +205,34 @@ export function parseEximRows(rows: unknown): FxRates | null {
   return Object.keys(out).length ? out : null;
 }
 
+/** 한국은행 ECOS 통계표 731Y001(주요국 통화의 대원화환율, 작성기관 서울외국환중개)의 항목. 자료는 2015-01-02부터 있다 */
+const ECOS_ITEMS: Record<string, { cur: string; unit: number }> = {
+  "0000031": { cur: "TWD", unit: 1 },
+  "0000034": { cur: "PHP", unit: 1 },
+  "0000035": { cur: "VND", unit: 100 },
+  "0000037": { cur: "INR", unit: 1 },
+};
+export const ECOS_FROM = "2015-01-02";
+
+/** ECOS StatisticSearch 응답 → 수출입은행 API에 없는 통화. 그날 자료가 없으면 null, 읽을 수 없는 응답이면 undefined */
+export function parseEcos(json: unknown, date: string): FxRates | null | undefined {
+  const o = json as { RESULT?: { CODE?: string }; StatisticSearch?: { row?: Record<string, unknown>[] } } | null;
+  if (o?.RESULT?.CODE === "INFO-200") return null;
+  const rows = o?.StatisticSearch?.row;
+  if (!Array.isArray(rows)) return undefined;
+  const out: FxRates = {};
+  for (const r of rows) {
+    const item = ECOS_ITEMS[String(r.ITEM_CODE1)];
+    const rate = String(r.DATA_VALUE ?? "").replace(/,/g, "").trim();
+    if (!item || String(r.TIME) !== date.replaceAll("-", "") || !/^\d+(\.\d+)?$/.test(rate) || Number(rate) <= 0) continue;
+    out[item.cur] = { rate, unit: item.unit, src: "bok" };
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 /** GET /api/fx?date= 의 응답 */
 export type FxResponse =
-  | { ok: true; date: string; applied: string; rates: FxRates; gap?: boolean }
+  | { ok: true; date: string; applied: string; rates: FxRates; gap?: boolean; partial?: boolean }
   | { ok: false; date: string; code: FxErrorCode; message: string };
 export type FxErrorCode = "date" | "future" | "pending" | "none" | "quota" | "key" | "unavailable";
 
