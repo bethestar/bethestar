@@ -70,6 +70,7 @@ export const INITIAL = {
   nbValue: null as number | null,
   nbOver85: false,
   nbOldContract: false,
+  nbContract2020: false,
   depreciation: null as number | null,
   basicUsed: null as number | null,
   /** 계정에 저장한 계산을 열었으면 그 번호·의뢰인과 저장할 때의 날짜. 주소는 저장하지 않아 찾은 값만 남아 있다 */
@@ -199,7 +200,7 @@ export function read(s: State): { missing: string[]; input: LtcgInput } {
       ...(s.on.multi && multiCan(s) && { multi: readMulti(s.multi, multiCtx(s), put) }),
       ...(s.on.nonBiz && s.asset === "land" && !s.on.unregistered && { nonBiz: readNonBiz(s.nonBiz, s.sale, put) }),
       ...(s.on.rental && rentalCan(s) && { rental: readRental(s.rental, { place: at, acq: s.acq, sale: s.sale }, put) }),
-      ...(nb && { newBuilding: { kind: s.nbKind, date: s.nbDate, value: nbValue, over85: s.nbOver85, contractBefore2020: s.nbOldContract } }),
+      ...(nb && { newBuilding: { kind: s.nbKind, date: s.nbDate, value: nbValue, over85: s.nbOver85, contractBefore2020: s.nbOldContract, contractBefore2021: s.nbContract2020 } }),
     },
   };
 }

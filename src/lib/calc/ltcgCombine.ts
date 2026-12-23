@@ -21,7 +21,7 @@
  * - 지방소득세: 지방세법 제103조의3⑥으로 따로 비교한다.
  * - 이미 낸 세금: 제111조③. 신축·증축 가산세는 산출세액이 없어도 붙어 마지막에 더한다(제114조의2②).
  */
-import { BASIC_DEDUCTION, calcLtcg, groupKey, mulDiv, permutations, plusBrackets, progressive100, won, type LtcgInput, type LtcgResult, type RateGroup } from "./ltcg.ts";
+import { BASIC_DEDUCTION, calcLtcg, cheaper, groupKey, MERGE_FROM, MERGED, mergeHo, mulDiv, permutations, pieces, plusBrackets, progressive100, sum, taxKey, won, type LtcgInput, type LtcgResult, type Piece, type RateGroup } from "./ltcg.ts";
 
 /** 한 번에 합산하는 건수 */
 export const COMBINE_MAX = 20;
@@ -90,7 +90,6 @@ export interface CombineResult {
   cautions: string[];
 }
 
-const sum = <T,>(a: T[], f: (x: T) => number) => a.reduce((n, x) => n + f(x), 0);
 const ZERO = BigInt(0);
 const div = (a: bigint, b: number) => Number(a / BigInt(b));
 
@@ -113,78 +112,11 @@ interface Unit {
   exempt: number;
   noBasic: boolean;
 }
-/** 세액을 매기는 한 묶음. value 는 국세 × 100 또는 지방소득세 × 1000 */
-interface Piece {
-  ho: string;
-  kind: string;
-  label: string;
-  rate: number | null;
-  /** 기본세율에 더한 가산율과 그 이름 */
-  plus: number;
-  plusName: string;
-  ids: string[];
-  base: number;
-  exempt: number;
-  value: bigint;
-}
 const cutOf = (p: { value: bigint; base: number; exempt: number }) => (p.base > 0 ? (p.value * BigInt(p.exempt)) / BigInt(p.base) : ZERO);
-/** 제104조⑤2호 단서(같은 호의 다른 세율 합산)와 감면을 뺀 뒤 비교하는 규정이 생긴 양도일 */
-const MERGE_FROM = { national: "2019-01-01", local: "2020-01-01" };
+/** 감면을 뺀 뒤 비교하는 규정이 생긴 양도일 */
 const NET_FROM = "2020-01-01";
 const gross = (ps: Piece[]) => ps.reduce((n, p) => n + p.value, ZERO);
 const net = (ps: Piece[]) => ps.reduce((n, p) => n + p.value - cutOf(p), ZERO);
-
-const MERGED = " (같은 호 합산)";
-const pieceLabel = (p: Pick<Piece, "plus" | "plusName">, rate: number) => (p.plus ? `${p.plusName} ${rate}% 구간` : `기본세율 ${rate}% 구간`);
-
-/** 세액은 호마다 따로 매긴다. 2021.5.31.까지 주택 1년 미만 40%(제3호)와 그 밖의 2년 미만 40%(제2호), 비사업용 토지 10%p(제1항 제8호)와 2주택 10%p(제7항 제1호)는 율이 같아도 호가 달라 손실만 같은 세율로 통산한다 */
-const taxKey = (u: Unit) => `${u.key}|${u.g.ho}|${u.g.flats.map((f) => f.ho)}`;
-
-/** 세율 묶음마다 큰 세율을 고르고, 고른 세율의 호가 같은 묶음끼리 합쳐 다시 계산한다 */
-function pieces(date: string, units: Unit[], local: boolean, base: Map<Unit, { base: number; exempt: number }>): Piece[] {
-  const plusOf = (g: RateGroup) => (local ? g.localPlus : g.plus);
-  const byKey = new Map<string, Unit[]>();
-  for (const u of units) if (base.get(u)!.base > 0) byKey.set(taxKey(u), [...(byKey.get(taxKey(u)) ?? []), u]);
-  const picked = new Map<string, Piece>();
-  for (const us of byKey.values()) {
-    const g = us[0].g;
-    const b = sum(us, (u) => base.get(u)!.base);
-    const ex = sum(us, (u) => base.get(u)!.exempt);
-    const ids = [...new Set(us.map((u) => u.id))];
-    const prog = progressive100(plusBrackets(date, plusOf(g)), b);
-    const own = { plus: plusOf(g), plusName: g.plusName };
-    // 한시 완화(제104조⑧, 7r)는 국세에만 있어 지방소득세는 완화가 없는 집과 같은 호
-    let top: Piece = { ...own, ho: local ? g.ho.replace("r", "") : g.ho, kind: `p${plusOf(g)}`, label: "", rate: null, ids, base: b, exempt: ex, value: prog.value };
-    for (const f of g.flats) {
-      const value = BigInt(b) * BigInt(f.rate);
-      if (value >= top.value) top = { ...own, ho: f.ho, kind: `f${f.rate}`, label: f.label, rate: f.rate, ids, base: b, exempt: ex, value };
-    }
-    const k = `${top.ho}|${top.kind}`;
-    const same = picked.get(k);
-    if (!same) picked.set(k, top);
-    else {
-      same.base += b;
-      same.exempt += ex;
-      same.ids = [...new Set([...same.ids, ...ids])];
-      same.value = same.rate === null ? progressive100(plusBrackets(date, same.plus), same.base).value : BigInt(same.base) * BigInt(same.rate);
-    }
-  }
-  return [...picked.values()].map((p) => (p.rate !== null ? p : { ...p, label: pieceLabel(p, progressive100(plusBrackets(date, p.plus), p.base).rate) }));
-}
-/** 같은 호에 세율이 둘 이상이면 과세표준을 합쳐 큰 세액으로(제104조⑤2호 단서). 단기세율과, 2021.6.1. 전후로 가산율이 다른 다주택 중과가 해당 */
-function mergeHo(date: string, ps: Piece[]): Piece[] {
-  return [...new Set(ps.map((p) => p.ho))].flatMap((ho) => {
-    const same = ps.filter((p) => p.ho === ho);
-    if (same.length < 2) return same;
-    const all = { ids: [...new Set(same.flatMap((p) => p.ids))], base: sum(same, (p) => p.base), exempt: sum(same, (p) => p.exempt) };
-    const tries = same.map((p): Piece => {
-      if (p.rate !== null) return { ...p, ...all, label: `${p.label}${MERGED}`, value: BigInt(all.base) * BigInt(p.rate) };
-      const t = progressive100(plusBrackets(date, p.plus), all.base);
-      return { ...p, ...all, label: `${pieceLabel(p, t.rate)}${MERGED}`, value: t.value };
-    });
-    return [tries.reduce((x, y) => (y.value > x.value ? y : x))];
-  });
-}
 
 /** 손실을 소득에 비례해 뺀다. 마지막 자산이 원 단위 나머지를 맡는다 */
 function spread(units: Unit[], cut: number) {
@@ -269,8 +201,8 @@ function run(list: CombineItem[]): CombineResult {
   let before = 0;
   for (const d of dates) {
     const day = left.filter((u) => u.date === d && !u.noBasic);
-    const keys = [...new Set(day.map(taxKey))];
-    const ways = before >= BASIC_DEDUCTION && !(long > 0 && day.some((u) => u.g.longLive)) ? [day] : day.length <= 5 ? permutations(day) : (keys.length <= 5 ? permutations(keys) : [keys]).map((ks) => ks.flatMap((k) => day.filter((u) => taxKey(u) === k)));
+    const keys = [...new Set(day.map((u) => taxKey(u.g)))];
+    const ways = before >= BASIC_DEDUCTION && !(long > 0 && day.some((u) => u.g.longLive)) ? [day] : day.length <= 5 ? permutations(day) : (keys.length <= 5 ? permutations(keys) : [keys]).map((ks) => ks.flatMap((k) => day.filter((u) => taxKey(u.g) === k)));
     orders = orders.flatMap((o) => ways.map((w) => [...o, ...w])).slice(0, 2000);
     before += sum(day, (u) => u.left - u.exempt);
   }
@@ -306,9 +238,9 @@ function run(list: CombineItem[]): CombineResult {
     };
     const n = side(false);
     const l = side(true);
-    return { base, n, l, key: net(n.chosen), by: net(n.by) };
+    return { base, n, l, cost: [net(n.chosen), net(l.chosen), net(n.by)] };
   };
-  const cheapest = (merge: boolean) => orders.map((o) => evaluate(o, merge)).reduce((a, b) => (b.key < a.key || (b.key === a.key && b.by < a.by) ? b : a));
+  const cheapest = (merge: boolean) => orders.map((o) => evaluate(o, merge)).reduce((a, b) => (cheaper(b.cost, a.cost) ? b : a));
   const best = cheapest(true);
 
   const finish = (e: ReturnType<typeof evaluate>) => {

@@ -204,6 +204,8 @@ export default function LtcgCalc() {
   );
   const askPenalty = penaltyPossible(s);
   const askOldContract = s.sale >= "2020-01-01" && (s.nbKind === "extension" || s.substitute === "appraisal");
+  // 2020년에 계약했으면 지방소득세 가산세만 달라진다: 감정가액은 없고, 85㎡ 이하 증축은 환산취득가액이면 있음(지방세법 제103조의9②)
+  const askContract2020 = s.sale >= "2021-01-01" && !s.nbOldContract && (s.substitute === "appraisal" ? s.nbKind === "new" || s.nbOver85 : s.nbKind === "extension" && !s.nbOver85);
 
   const copyText = () =>
     r
@@ -520,7 +522,8 @@ export default function LtcgCalc() {
               </div>
               <div className="flex flex-wrap gap-2">
                 {s.nbKind === "extension" && <Chip on={s.nbOver85} onClick={() => set({ nbOver85: !s.nbOver85 })}>증축 면적 85㎡ 초과</Chip>}
-                {askOldContract && <Chip on={s.nbOldContract} onClick={() => set({ nbOldContract: !s.nbOldContract })}>2019년까지 계약금 받음</Chip>}
+                {askOldContract && <Chip on={s.nbOldContract} onClick={() => set({ nbOldContract: !s.nbOldContract, nbContract2020: false })}>2019년까지 계약금 받음</Chip>}
+                {askContract2020 && <Chip on={s.nbContract2020} onClick={() => set({ nbContract2020: !s.nbContract2020 })}>2020년에 계약금 받음</Chip>}
               </div>
             </div>
           )}
