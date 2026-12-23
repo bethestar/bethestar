@@ -227,7 +227,7 @@ export default function RentalTypeFinder() {
   const has = (id: string) => r.legacy.some((x) => x.id === id);
   /** 건설사가 임대하던 미분양(제98조의6①1호)은 날짜로 알 수 없어 고르게 한다 */
   const askBuilder = s.supply === "buy" && s.acquired >= LEGACY_LIMITS.a98_6.builderFrom;
-  const okCount = [...r.benefits, ...r.legacy].filter((b) => b.verdict === "ok").length;
+  const okCount = [...r.benefits, ...r.legacy, ...(r.type ? [crt] : [])].filter((b) => b.verdict === "ok").length;
   const oneOf = r.benefits.filter((b) => b.oneOf).length;
   const oldOneOf = r.legacy.some((b) => b.oneOf);
 
@@ -579,11 +579,11 @@ export default function RentalTypeFinder() {
           { text: "준공 후 미분양 과세특례(2015년) — 같은 법 제98조의8", href: "/tax/tax-incentive/law#a98-8" },
           { text: "감면이 겹칠 때 하나만 — 같은 법 제127조 제7항", href: "/tax/tax-incentive/law#a127" },
           { text: "종부세 합산배제 임대주택 — 종합부동산세법 제8조 제2항 제1호", href: "/tax/comprehensive-real-estate-tax/law#a8" },
-          { text: "합산배제 요건 11가지 — 같은 법 시행령 제3조", href: "/tax/comprehensive-real-estate-tax/enforcement-decree#a3" },
+          { text: "합산배제 임대주택 11가지와 요건 — 같은 법 시행령 제3조", href: "/tax/comprehensive-real-estate-tax/enforcement-decree#a3" },
           { text: "줄어든 세금을 돌려내는 경우 — 같은 법 제17조 제5항", href: "/tax/comprehensive-real-estate-tax/law#a17" },
           { text: "돌려내지 않는 경우와 이자 — 같은 영 제10조", href: "/tax/comprehensive-real-estate-tax/enforcement-decree#a10" },
           { text: "종부세 공시가격은 임대 시작일과 처음 신고하는 해 가운데 하나 — 국세청 서면-2020-부동산-5030", href: nts("010000000000584680") },
-          { text: "2018.4.2.까지 등록한 장기임대의 종부세 기간은 5년 — 국세청 서면-2020-부동산-4233", href: nts("010000000000574854") },
+          { text: "장기임대도 두 등록을 2018.4.2.까지 마쳤으면 제2호, 그 뒤면 제8호 — 국세청 서면-2020-부동산-4233", href: nts("010000000000574854") },
           { text: "2018.4.2.까지 등록하고 나중에 장기로 바꾼 집 — 국세청 서면-2023-부동산-2171", href: nts("200000000000004635") },
           { text: "2018.3.31. 등록 기한은 토요일이라 4.2.까지 — 국세청 서면-2020-법규재산-3534", href: nts("010000000000585196") },
           { text: "개인은 6.1. 현재 조정대상지역인 집만 제외 — 국세청 서면-2022-부동산-5052", href: nts("010000000000584817") },

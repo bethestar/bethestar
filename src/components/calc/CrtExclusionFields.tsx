@@ -64,12 +64,14 @@ export default function CrtExclusionFields({
             <Segmented ariaLabel="소유자" value={c.owner} onChange={(v) => set({ owner: v })} options={[{ value: "person", label: "개인" }, { value: "corp", label: "법인" }]} />
           </div>
         </div>
-        <Segmented
-          ariaLabel="6.1. 임대 상태"
-          value={c.status === "never" && !build ? "empty" : c.status}
-          onChange={(v) => set({ status: v })}
-          options={[{ value: "rented", label: "6.1.에 임대 중" }, { value: "empty", label: "비어 있음" }, ...(build ? [{ value: "never" as const, label: "세놓은 적 없음" }] : [])]}
-        />
+        <Ask q={`${c.year}.6.1.에 세입자가 있었나요?`}>
+          <Segmented
+            ariaLabel="6.1. 임대 상태"
+            value={c.status === "never" && !build ? "empty" : c.status}
+            onChange={(v) => set({ status: v })}
+            options={[{ value: "rented", label: "임대 중" }, { value: "empty", label: "비어 있음" }, ...(build ? [{ value: "never" as const, label: "첫 임대 전" }] : [])]}
+          />
+        </Ask>
         {asks.has("vacatedAt") && (
           <Field label="세입자가 나간 날">
             <DateInput ariaLabel="세입자가 나간 날" value={c.vacatedAt} onChange={(v) => set({ vacatedAt: v })} />
