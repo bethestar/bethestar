@@ -243,6 +243,7 @@ function BuildingPicker({ buildings, floors, floorsMessage, lots, tax, k, ctx, h
       )}
       <p className="text-[13px] text-gray-500">
         건축물대장: {name(b)} · 구조 {b.structure || "-"} · 주용도 {b.purpose || "-"} · 연면적 {num(b.totalArea)}㎡ · 지상 {b.floorsUp ?? "-"}층{b.floorsDown ? `/지하 ${b.floorsDown}층` : ""} · 사용승인 {b.approvalDate ? b.approvalDate.replace(/-/g, ".") : "-"}
+        {b.fromOutline && <span className="block text-amber-700">표제부 자료를 API에서 받지 못해 층별개요로 채웠습니다. 사용승인일이 없으니 아래 신축연도를 직접 넣으세요.</span>}
       </p>
       {floorsMessage && <p className="mt-1 text-[13px] text-amber-700">층별개요를 받지 못해 건물 전체를 주용도 하나로 넣었습니다({floorsMessage}). 층마다 용도가 다르면 부분을 추가하세요.</p>}
       <Calculator key={`${k}|${idx}|${tax}`} tax={tax} building={b} floors={floorsOf(b, floors, buildings.length)} lots={lots} ctx={ctx} hist={hist} />

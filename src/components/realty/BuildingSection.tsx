@@ -327,7 +327,7 @@ export default function BuildingSection({
       )}
       <More href={moreHref} rest={rows.length - shownBuildings.length} unit="동" onOpen={() => setOpenBuildings(true)} onClose={limit && openBuildings && rows.length > limit ? () => setOpenBuildings(false) : undefined} />
       {rows.length > 0 && <p className="mt-2 text-[13px] text-gray-500 sm:hidden print:hidden">폰에서는 건물·동·주용도·연면적과 층별 현황만 보입니다. 나머지 칸은 PC 화면에서 볼 수 있습니다.</p>}
-      <p className="mt-2 text-[13px] text-gray-500">{recapOnly ? "동별 표제부 자료는 건축물대장 API에서 받지 못해, 총괄표제부와 층별개요로 보입니다." : (buildings.length && buildingsMessage) || (recap && !buildings.length ? "건축물대장 총괄표제부 기준입니다." : recap ? "건축물대장 기준입니다. 단지 대지면적 등 위 칸은 총괄표제부, 아래 표는 동별 표제부입니다. 동별 대장에는 대지면적이 없어 - 로 보입니다." : "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다.")}</p>
+      <p className="mt-2 text-[13px] text-gray-500">{buildings.some((b) => b.fromOutline) ? "표제부 자료는 건축물대장 API에서 받지 못해, 기본개요·층별개요로 보입니다. 연면적은 층별 면적 합계(연면적 제외 층 빼고)이고, 건축면적·대지면적·사용승인일은 표제부에만 있어 - 로 보입니다." : recapOnly ? "동별 표제부 자료는 건축물대장 API에서 받지 못해, 총괄표제부와 층별개요로 보입니다." : (buildings.length && buildingsMessage) || (recap && !buildings.length ? "건축물대장 총괄표제부 기준입니다." : recap ? "건축물대장 기준입니다. 단지 대지면적 등 위 칸은 총괄표제부, 아래 표는 동별 표제부입니다. 동별 대장에는 대지면적이 없어 - 로 보입니다." : "건축물대장 표제부 기준입니다. 여러 동으로 된 단지는 동별 대장에 대지면적이 없어 - 로 보입니다.")}</p>
 
       <h3 className="mt-6 text-[15px] font-bold text-gray-900">
         부수토지 지번 <span className="font-normal text-gray-500">{lots.length + 1}필지</span>

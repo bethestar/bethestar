@@ -1,6 +1,7 @@
 import "server-only";
 import type { AttachedLot, BuildingInfo, BuildingRecap, Fetched, FloorInfo } from "./types";
 import * as demo from "./demo";
+import { isAreaExcluded, isUnderFloor } from "./floors";
 import { lotLabel, makePnu, parsePnu } from "./pnu";
 
 /**
@@ -148,10 +149,69 @@ export async function getBuildings(pnu: string): Promise<Fetched<BuildingInfo[]>
         Number(b.mainOrSub.startsWith("주")) - Number(a.mainOrSub.startsWith("주")) ||
         (a.dong || a.name).localeCompare(b.dong || b.name, "ko", { numeric: true }),
     );
+    if (!out.length) return { data: await outlineBuildings(pnu), source: "live" };
     return { data: out, source: "live" };
   } catch (e) {
     return { data: [], source: "error", message: e instanceof Error ? e.message : "조회 실패" };
   }
+}
+
+/** 모든 값이 같을 때만 그 값(층마다 다르면 고르지 않는다) */
+const same = (vals: string[]) => {
+  const u = [...new Set(vals.filter(Boolean))];
+  return u.length === 1 ? u[0] : "";
+};
+
+/**
+ * 표제부가 0건인데 대장은 있는 필지(건축HUB 가 표제부를 빼고 주는 경우, 수원 인계동 946-6 등)는 "건물 없음"이 아니다.
+ * 기본개요(getBrBasisOulnInfo)와 층별개요로 건물을 세운다. 연면적은 층별개요의 연면적 산입 합계, 층수는 층별개요의 가장 높은·깊은 층.
+ * 건축면적·대지면적·사용승인일은 표제부에만 있어 비워 둔다. 둘 다 0건이면 빈 목록(정말 건물 없음).
+ */
+async function outlineBuildings(pnu: string): Promise<BuildingInfo[]> {
+  const [basis, floors] = await Promise.all([
+    call("getBrBasisOulnInfo", pnu).catch(() => [] as Row[]),
+    getFloors(pnu),
+  ]);
+  const fl = floors.data;
+  // 기본개요에는 총괄표제부·전유부 줄도 섞여 온다. 건물(표제부) 단위만 남긴다.
+  const heads = new Map<string, { name: string; dong: string; mainOrSub: string }>();
+  for (const r of basis) {
+    const kind = s(r.regstrKindCdNm);
+    if (/총괄|전유/.test(kind)) continue;
+    const pk = s(r.mgmBldrgstPk);
+    if (pk && !heads.has(pk)) heads.set(pk, { name: s(r.bldNm), dong: s(r.dongNm), mainOrSub: s(r.mainAtchGbCdNm) });
+  }
+  // 기본개요가 비어도 층별개요가 있으면 그 관리번호로 세운다
+  for (const f of fl) if (f.pk && !heads.has(f.pk)) heads.set(f.pk, { name: "", dong: f.dong, mainOrSub: f.mainOrSub });
+  const out: BuildingInfo[] = [];
+  for (const [pk, h] of heads) {
+    const mine = fl.filter((f) => f.pk === pk);
+    const counted = mine.filter((f) => !isAreaExcluded(f));
+    const total = counted.length ? Math.round(counted.reduce((a, f) => a + (f.area ?? 0), 0) * 100) / 100 : null;
+    const up = mine.filter((f) => !isUnderFloor(f) && !/옥탑/.test(`${f.floorKind}${f.floorName}`) && f.floorNo !== null).map((f) => f.floorNo as number);
+    const down = mine.filter((f) => isUnderFloor(f) && f.floorNo !== null).map((f) => f.floorNo as number);
+    out.push({
+      name: h.name,
+      dong: h.dong,
+      mainOrSub: h.mainOrSub,
+      purpose: same(counted.map((f) => f.purpose)),
+      structure: same(counted.map((f) => f.structure)),
+      platArea: null,
+      archArea: null,
+      totalArea: total,
+      floorsUp: up.length ? Math.max(...up) : null,
+      floorsDown: down.length ? Math.max(...down) : null,
+      approvalDate: "",
+      pk,
+      fromOutline: true,
+    });
+  }
+  out.sort(
+    (a, b) =>
+      Number(b.mainOrSub.startsWith("주")) - Number(a.mainOrSub.startsWith("주")) ||
+      (a.dong || a.name).localeCompare(b.dong || b.name, "ko", { numeric: true }),
+  );
+  return out;
 }
 
 /**
