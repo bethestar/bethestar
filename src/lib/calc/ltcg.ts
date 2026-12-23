@@ -113,6 +113,10 @@ export interface LtcgInput {
   valuation?: Valuation;
   /** 같은 해 다른 양도에서 이미 쓴 기본공제 */
   basicUsed: number;
+  /** 같은 해 먼저 판 주택에서 받은 장기거주 소득공제(2028년~, 제95조⑤1호 납세자별 연간 한도). 합산 계산에서 넣는다 */
+  ltdUsed?: number;
+  /** 이월과세를 세액 비교와 달리 정해 계산(합산에서 반대쪽 세액을 보일 때) */
+  carryPick?: "with" | "without";
   /** 5년 안에 신축·증축한 건물이 있으면 */
   newBuilding?: {
     kind: "new" | "extension";
@@ -222,6 +226,8 @@ export interface LtcgResult {
   localTax: number;
   localPenalty: number;
   total: number;
+  /** 같은 해 여러 건 합산(ltcgCombine.ts)에 넘기는 값. 전부 비과세면 groups 가 비어 있다 */
+  combine: { groups: (RateGroup & { longLive: boolean })[]; basicLimit: number; houseLtd: number };
   steps: string[];
   cautions: string[];
 }
@@ -237,13 +243,13 @@ function validDate(d: string): boolean {
 }
 
 /** a × b ÷ c, 원 미만 버림(큰 금액도 정확하게) */
-function mulDiv(a: number, b: number, c: number): number {
+export function mulDiv(a: number, b: number, c: number): number {
   return Number((BigInt(a) * BigInt(b)) / BigInt(c));
 }
-const won = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("ko-KR")}원`;
+export const won = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("ko-KR")}원`;
 
 /** 누진세액 × 100. 국세는 100, 지방소득세(세율 1/10)는 1,000 으로 나눠 버린다 */
-function progressive100(brackets: Bracket[], base: number): { value: bigint; rate: number } {
+export function progressive100(brackets: Bracket[], base: number): { value: bigint; rate: number } {
   let lower = 0;
   for (const b of brackets) {
     if (b.upTo === null || base <= b.upTo) return { value: BigInt(b.base) * BigInt(100) + BigInt(base - lower) * BigInt(b.rate), rate: b.rate };
@@ -459,7 +465,7 @@ function calcCarry(i: LtcgInput): LtcgResult {
   const moved = onLand
     ? calcOne({ ...i, split: { ...i.split!, land: { acqDate: g.acqDate, cost: g.cost, capex: i.split!.land!.capex + more } } }, { giftTax: g.tax })
     : calcOne({ ...i, acqDate: g.acqDate, cost: g.cost, capex: i.capex + more }, { giftTax: g.tax, verdict: oneHouseOf(i, g), giftedOn: i.acqDate });
-  const applied = moved.tax >= plain.tax;
+  const applied = i.carryPick ? i.carryPick === "with" : moved.tax >= plain.tax;
   const pick = applied ? moved : plain;
   if (g.from === "spouse" && plain.one?.ok === false && moved.one?.ok && applied) extra.push("증여받을 때 1세대 1주택이던 집을 배우자에게 받은 것으로 보고 이월과세를 비교했어요(서면-2022-부동산-0068).");
   pick.steps.unshift(
@@ -516,17 +522,20 @@ interface Amounts {
 }
 
 /** 세율이 같은 자산끼리 묶은 한 묶음(제104조⑤2호) */
-interface RateGroup {
+export interface RateGroup {
   name: string;
+  /** 기본세율(가산 포함)이 정해진 항·호: 제1항 제1호 "1", 제8호 "8", 제7항 각 호 "7-1" 등 */
+  ho: string;
   /** 기본세율에 더하는 %p, 지방소득세는 따로(천분율의 %p 값) */
   plus: number;
   localPlus: number;
   plusName: string;
-  flats: { rate: number; label: string }[];
+  /** 단일세율. ho 는 제1항의 호(2·3·10) */
+  flats: { rate: number; label: string; ho: string }[];
   income: number;
 }
-const groupKey = (g: RateGroup) => `${g.plus}|${g.localPlus}|${g.flats.map((x) => x.rate)}`;
-const plusBrackets = (date: string, plus: number): Bracket[] => {
+export const groupKey = (g: RateGroup) => `${g.plus}|${g.localPlus}|${g.flats.map((x) => x.rate)}`;
+export const plusBrackets = (date: string, plus: number): Bracket[] => {
   let lower = 0;
   let base = 0;
   return generalTransferBracketsOn(date)!.map((b) => {
@@ -630,7 +639,7 @@ function taxStage(date: string, list: RateGroup[], basicRoom: number): TaxStage 
     tax: Number(top / BigInt(100)), localTax: Number((by.local > whole.value ? by.local : whole.value) / BigInt(1000)), labels, steps,
   };
 }
-const permutations = <T,>(a: T[]): T[][] => (a.length <= 1 ? [a] : a.flatMap((x, k) => permutations([...a.slice(0, k), ...a.slice(k + 1)]).map((r) => [x, ...r])));
+export const permutations = <T,>(a: T[]): T[][] => (a.length <= 1 ? [a] : a.flatMap((x, k) => permutations([...a.slice(0, k), ...a.slice(k + 1)]).map((r) => [x, ...r])));
 
 /** 토지와 건물의 양도가액(자산 전체, 지분 전). 제100조②·③, 시행령 제166조⑥ */
 function splitSale(i: LtcgInput): { land: number; building: number; step: string; caution?: string } {
@@ -840,7 +849,9 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
   const winwin = verdict !== null && i.oneFacts?.waiver === "winwin" && i.saleDate >= "2022-08-02" && i.saleDate <= "2029-12-31";
   const table2 = claimed && !exempt && (winwin || Math.max(verdict.tableLive, liveYears ?? 0) >= ltdTable2ResidenceYearsOn(i.saleDate)!);
   const ltdName = regime === "now" ? "장기보유특별공제" : isHouse ? "장기거주 소득공제" : "장기보유 소득공제";
-  let capLeft = regime !== "now" && isHouse ? mine(HOUSE_CAP[regime]) : null;
+  // 양도 주택별 한도는 지분만큼(제95조⑤2호), 납세자별 연간 한도에서 먼저 판 집의 공제를 뺀다(1호)
+  const capFull = regime !== "now" && isHouse ? mine(HOUSE_CAP[regime]) : null;
+  let capLeft = capFull === null ? null : Math.min(capFull, Math.max(0, HOUSE_CAP[regime as keyof typeof HOUSE_CAP] - (i.ltdUsed ?? 0)));
   const cap = capLeft;
   let ltdCapped: number | null = null;
   let ltdHighCut = false;
@@ -910,7 +921,7 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
             : `${at}${housing || regime === "now" ? ltdName : "장기보유 소득공제"} = ${r.basis} ${rate}% = ${won(ltdAll)} (소득세법 ${r.law})`,
     );
     if (highGain !== null && ltdAll > 0 && !rent) steps.push(`${at}고가주택 공제액 = ${won(ltdAll)} × 같은 비율 = ${won(ltdRaw)} (소득세법 시행령 제160조 제1항 제2호)`);
-    if (ltd < ltdRaw && !rent) steps.push(`공제 한도 ${won(HOUSE_CAP[regime as keyof typeof HOUSE_CAP])}${shared ? " × 지분" : ""} 적용 = ${won(ltd)} (소득세법 제95조 제5항, 법률 제22151호)`);
+    if (ltd < ltdRaw && !rent) steps.push(`공제 한도 ${won(HOUSE_CAP[regime as keyof typeof HOUSE_CAP])}${cap !== capFull ? `에서 같은 해 먼저 판 집의 공제 ${won(i.ltdUsed!)}을 빼고` : shared ? " × 지분" : ""} 적용 = ${won(ltd)} (소득세법 제95조 제5항, 법률 제22151호)`);
 
     // 세율: 상속이면 단기 보유 여부는 피상속인 취득일부터(제104조②1호)
     let rateYears = p.inheritAcq ? holdYears(p.inheritAcq, i.saleDate) : y;
@@ -921,20 +932,22 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
       rateYears = siteYears;
     }
     const short = partExempt ? null : shortTermRateOn(i.saleDate, { holdYears: rateYears, housing });
-    const flats: { rate: number; label: string }[] = [];
-    if (short) flats.push({ rate: short, label: `보유 ${rateYears < 1 ? "1년" : "2년"} 미만 ${short}%` });
-    if (i.unregistered) flats.push({ rate: unregisteredRateOn(i.saleDate)!, label: `미등기 ${unregisteredRateOn(i.saleDate)!}%` });
-    let plus = 0, localPlus = 0, plusName = "";
+    const flats: RateGroup["flats"] = [];
+    if (short) flats.push({ rate: short, label: `보유 ${rateYears < 1 ? "1년" : "2년"} 미만 ${short}%`, ho: rateYears < 1 ? "3" : "2" });
+    if (i.unregistered) flats.push({ rate: unregisteredRateOn(i.saleDate)!, label: `미등기 ${unregisteredRateOn(i.saleDate)!}%`, ho: "10" });
+    let plus = 0, localPlus = 0, plusName = "", ho = "1";
     if (isNonBiz(p.kind)) {
       const n = nonBizPlus(p.acqDate, i.saleDate);
       [plus, localPlus, plusName] = [n.plus, n.localPlus, "비사업용 토지"];
+      if (!n.crisis) ho = "8";
       steps.push(n.crisis ? `${at}비사업용 토지지만 2009.3.16.~2012.12.31.에 취득해 기본세율 (법률 제9270호 부칙 제14조, 기획재정부 재산세제과-854)` : `${at}비사업용 토지 세율: 기본세율 + ${plus}%p (소득세법 제104조 제1항 제8호)`);
       if (n.crisis && regime !== "now") cautions.push("2009.3.16.~2012.12.31.에 취득한 땅의 기본세율 특례(법률 제9270호 부칙 제14조)를 2028년 이후 양도에도 적용했어요. 이 특례가 바뀐 세율표에도 적용되는지 직접 다룬 회신은 없으니 신고 전에 확인해 주세요.");
     } else if (surcharged && housing) {
       ({ plus, localPlus } = plusOf(p));
       plusName = "다주택 중과";
+      if (plus || localPlus) ho = `${i.saleDate < "2018-04-01" ? 4 : 7}-${multi.item}`;
     }
-    return { p, gain, taxedGain, highGain, ltd, ltdRate: rate, ltdBasis: rent && rental?.used ? "임대주택 특례" : r.basis, income: taxedGain - ltd, partExempt, group: { name: nameOf(p.kind), plus, localPlus, plusName, flats, income: taxedGain - ltd } satisfies RateGroup };
+    return { p, gain, taxedGain, highGain, ltd, ltdRate: rate, ltdBasis: rent && rental?.used ? "임대주택 특례" : r.basis, income: taxedGain - ltd, partExempt, group: { name: nameOf(p.kind), ho, plus, localPlus, plusName, flats, income: taxedGain - ltd } satisfies RateGroup };
   });
 
   const income = done.reduce((n, d) => n + d.income, 0);
@@ -1013,6 +1026,12 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
     multi: multi && { verdict: multi.verdict, plus: multi.plus, item: multi.item, ltdExcluded, checks: multi.checks.length, reason: multi.grounds[0]?.text ?? "", without: null, filed2027: null, plusIfFiled2027: multi.plusIfFiled2027 },
     nonBiz: nbVerdict, rental: cut,
     candidates: t.candidates, rateLabel: t.rateLabel, tax, penalty, localTax, localPenalty,
-    total: tax + penalty + localTax + localPenalty - (cut ? cut.reduced + cut.localReduced - cut.ruralTax : 0), steps, cautions,
+    total: tax + penalty + localTax + localPenalty - (cut ? cut.reduced + cut.localReduced - cut.ruralTax : 0),
+    combine: {
+      groups: exempt ? [] : taxedParts.map((d) => ({ ...d.group, longLive: longLive && freed(d.p.kind) })),
+      basicLimit: i.unregistered ? 0 : basicLimit,
+      houseLtd: regime !== "now" && isHouse ? done.reduce((n, d) => n + (d.p.kind === "excess" ? 0 : d.ltd), 0) : 0,
+    },
+    steps, cautions,
   };
 }
