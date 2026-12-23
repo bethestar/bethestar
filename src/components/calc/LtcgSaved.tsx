@@ -10,7 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { calcLtcg, validateLtcg, type LtcgInput, type LtcgResult } from "@/lib/calc/ltcg";
 import { calcCombined, COMBINE_MAX, type CombineResult } from "@/lib/calc/ltcgCombine";
 import { addSave, deleteAllSaves, deleteSave, listSaves, SaveError, updateSave, type LtcgSave } from "@/lib/ltcgSaves";
-import { Basis, CalcPage, Card, Field, MoneyInput, Notice, ResultTools, Select, signed, Steps, won } from "./CalcKit";
+import { Basis, CalcPage, Card, Field, MoneyInput, Notice, ResultTools, signed, Steps, won } from "./CalcKit";
+import { Pick } from "./LtcgExtraFields";
 import { SAVED_PATH } from "./LtcgSaveBox";
 import { openState, read, saveTitle, STATE_KEY, type State } from "./ltcgState";
 import { useMember } from "./useMember";
@@ -136,14 +137,14 @@ export default function LtcgSaved() {
         ) : (
           <div className="space-y-4">
             {clients.length > 1 && (
-              <Select ariaLabel="의뢰인" value={String(who)} onChange={(v) => { setClient(Number(v)); setPicked([]); }} options={clients.map((n) => ({ value: String(n), label: `의뢰인 ${n}` }))} />
+              <Pick label="의뢰인" value={String(who)} onChange={(v) => { setClient(Number(v)); setPicked([]); }} options={clients.map((n) => ({ value: String(n), label: `의뢰인 ${n}` }))} />
             )}
             {years.map((y) => {
               const group = mine.filter((e) => e.row.sale_year === y);
               const ids = group.filter((e) => e.r).slice(0, COMBINE_MAX).map((e) => e.row.id);
               const all = ids.length > 1 && ids.every((id) => picked.includes(id));
               return (
-                <section key={y} aria-label={`${y}년 양도`} data-year={y}>
+                <section key={y} aria-label={`${y}년 양도`} data-year={y} className={year !== null && year !== y ? "print:hidden" : ""}>
                   <div className="mb-1 flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-gray-900">{clients.length > 1 ? "" : `의뢰인 ${who} · `}{y}년 양도</h3>
                     {ids.length > 1 && <button type="button" onClick={() => setPicked(all ? [] : ids)} className={`${small} print:hidden`}>{all ? "모두 해제" : "모두 고르기"}</button>}
@@ -167,7 +168,7 @@ export default function LtcgSaved() {
                           )}
                           {on && e.r && !e.r.exempt && (
                             <div className="mt-2 pl-8">
-                              <Field label="예정신고한 양도소득세" hint="지방소득세는 빼고. 신고 전이면 비워 두세요">
+                              <Field label="예정신고한 양도소득세" hint={e === chosen[0] ? "지방소득세는 빼고. 신고 전이면 비워 두세요" : undefined}>
                                 <MoneyInput ariaLabel={`${e.title} 예정신고한 양도소득세`} value={e.row.prelim_tax || null} onChange={(v) => setPaid(e.row.id, v)} />
                               </Field>
                             </div>
@@ -286,7 +287,7 @@ export default function LtcgSaved() {
               ))}
             </div>
 
-            {c.taxBase > 0 && (
+            {c.taxBase > 0 && c.groups.length > 1 && (
               <>
                 <h3 className="mb-2 mt-5 text-sm font-semibold text-gray-900">큰 세액을 적용</h3>
                 <dl data-compare className="space-y-1 text-[13px] leading-relaxed text-gray-600">

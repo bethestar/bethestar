@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { addSave, CLIENT_MAX, listClients, SaveError, updateSave } from "@/lib/ltcgSaves";
-import { Select } from "./CalcKit";
+import { Pick } from "./LtcgExtraFields";
 import { keepState, type State } from "./ltcgState";
 import { useMember } from "./useMember";
 
@@ -79,7 +79,7 @@ export default function LtcgSaveBox({ s, total, onSaved }: { s: State; total: nu
         <div className="space-y-3">
           <label className="block">
             <span className="mb-1 block text-[13px] font-medium text-gray-600">누구의 계산인가요</span>
-            <Select ariaLabel="의뢰인 번호" value={String(client)} onChange={(v) => setClient(Number(v))} options={options.map((n) => ({ value: String(n), label: `의뢰인 ${n}${clients.includes(n) ? "" : " (새 번호)"}` }))} />
+            <Pick label="의뢰인 번호" value={String(client)} onChange={(v) => setClient(Number(v))} options={options.map((n) => ({ value: String(n), label: `의뢰인 ${n}${clients.includes(n) ? "" : " (새 번호)"}` }))} />
           </label>
           <p className="text-xs leading-relaxed text-gray-400">같은 사람이 판 것은 같은 번호로 저장하세요. 이름과 주소는 저장하지 않아요.</p>
           <div className="flex flex-wrap gap-2">

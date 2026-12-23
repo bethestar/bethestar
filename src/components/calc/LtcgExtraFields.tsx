@@ -24,7 +24,8 @@ type Need = <T>(v: T | null | "", name: string, empty: T) => T;
 type YesNo = "unknown" | "no" | "yes";
 const yn = (v: YesNo) => (v === "unknown" ? undefined : v === "yes");
 
-function Pick<T extends string>(p: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+/** 화살표가 보이는 고르기 칸 */
+export function Pick<T extends string>(p: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
     <span className="relative block">
       <Select ariaLabel={p.label} value={p.value} onChange={p.onChange} options={p.options} />
