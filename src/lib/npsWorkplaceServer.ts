@@ -9,6 +9,8 @@ const KEY = RAW.includes("%") ? decodeURIComponent(RAW) : RAW;
 const BASE = "https://apis.data.go.kr/B552015/NpsBplcInfoInqireServiceV2";
 /** 공단 자료는 한 달에 한 번 바뀌므로 하루 동안 다시 부르지 않는다 */
 const DAY = 60 * 60 * 24;
+const PAGE = 100;
+const SCAN_PAGES = 5;
 
 export const npsConfigured = Boolean(KEY);
 export class NpsError extends Error {}
@@ -37,12 +39,24 @@ async function call(op: string, params: Record<string, string>): Promise<{ items
 
 /** 사업장명(필수)·사업자번호 앞 6자리·시도로 찾고, 앞 20곳은 상세(가입자 수 등)를 붙인다. */
 export async function searchNps(name: string, bNo6: string, sido: string): Promise<NpsSearchResult> {
-  const params: Record<string, string> = { wkplNm: name, pageNo: "1", numOfRows: "100" };
+  const params: Record<string, string> = { wkplNm: name, pageNo: "1", numOfRows: String(PAGE) };
   if (bNo6) params.bzowrRgstNo = bNo6;
-  const { items, total } = await call("getBassInfoSearchV2", params);
+  const first = await call("getBassInfoSearchV2", params);
+  const total = first.total;
+  let items = first.items;
+  // 지역으로 거를 때는 앞 500곳까지 살핀다(시도 코드 대신 도로명 주소로 거른다)
+  if (sido && total > PAGE) {
+    const pages = Math.min(Math.ceil(total / PAGE), SCAN_PAGES);
+    const more = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => call("getBassInfoSearchV2", { ...params, pageNo: String(i + 2) })));
+    items = items.concat(...more.map((m) => m.items));
+  }
   const picked = items.filter((it) => inSido(String(it.wkplRoadNmDtlAddr ?? ""), sido));
-  // 등록된 곳 먼저, 그다음 이름이 짧은(검색어와 가까운) 곳
-  picked.sort((a, b) => Number(String(a.wkplJnngStcd) === "2") - Number(String(b.wkplJnngStcd) === "2") || String(a.wkplNm ?? "").length - String(b.wkplNm ?? "").length);
+  // 등록된 곳 먼저, 일용 공사 현장은 뒤로, 그다음 이름이 짧은(검색어와 가까운) 곳
+  const rank = (it: Item) => {
+    const nm = String(it.wkplNm ?? "");
+    return (String(it.wkplJnngStcd) === "2" ? 2 : 0) + (nm.includes("/일용/") ? 1 : 0);
+  };
+  picked.sort((a, b) => rank(a) - rank(b) || String(a.wkplNm ?? "").length - String(b.wkplNm ?? "").length);
   const shown = picked.slice(0, NPS_MAX_SHOWN);
   let failed = 0;
   const details: (Item | null)[] = [];
@@ -64,6 +78,7 @@ export async function searchNps(name: string, bNo6: string, sido: string): Promi
   return {
     data: shown.map((it, i) => toWorkplace(it, details[i])),
     total: sido ? picked.length : total,
+    ...(sido && items.length < total ? { scanned: items.length } : {}),
     ...(failed ? { message: `${failed}곳은 가입자 수를 불러오지 못했어요. 잠시 뒤 다시 찾아 주세요.` } : {}),
   };
 }

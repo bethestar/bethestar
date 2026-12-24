@@ -88,7 +88,11 @@ export default function NpsSearch() {
           <p className="text-sm text-gray-600">
             <b className="text-gray-900">{res.total.toLocaleString()}곳</b>
             {ymText(ym) && <> · {ymText(ym)} 기준</>}
-            {res.total > res.data.length && <span className="text-gray-400"> · 앞 {res.data.length}곳만 보여요. 지역이나 사업자번호로 좁혀 보세요.</span>}
+            {res.scanned ? (
+              <span className="text-gray-400"> · 이름이 같은 곳이 많아 앞 {res.scanned.toLocaleString()}곳 중에서 지역에 맞는 곳을 골랐어요. 사업자번호를 넣으면 더 좁혀져요.</span>
+            ) : (
+              res.total > res.data.length && <span className="text-gray-400"> · 앞 {res.data.length}곳만 보여요. 지역이나 사업자번호로 좁혀 보세요.</span>
+            )}
           </p>
           {res.message && <p className="mt-2 rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-800">{res.message}</p>}
           {res.data.length === 0 ? (
@@ -123,7 +127,7 @@ function Card({ w }: { w: NpsWorkplace }) {
       </div>
       <p className="mt-1 break-words text-sm text-gray-500">
         {[w.kind, w.industry, w.address].filter(Boolean).join(" · ")}
-        {w.bNo6 && <span className="font-mono"> · {w.bNo6.slice(0, 3)}-{w.bNo6.slice(3)}…</span>}
+        {w.bNo6 && <span className="whitespace-nowrap font-mono"> · {w.bNo6.slice(0, 3)}-{w.bNo6.slice(3)}…</span>}
       </p>
       <p className="mt-1 text-sm text-gray-700">
         {w.members !== null ? (

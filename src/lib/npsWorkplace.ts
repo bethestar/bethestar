@@ -30,6 +30,8 @@ export interface NpsSearchResult {
   data: NpsWorkplace[];
   /** 이름으로 찾은 전체 수(보인 것보다 많을 수 있음) */
   total: number;
+  /** 지역으로 거를 때 살펴본 수(이름으로 찾은 곳이 많으면 앞에서부터 일부만 살핀다) */
+  scanned?: number;
   /** 상세를 못 받은 곳이 있으면 안내 */
   message?: string;
 }
@@ -61,6 +63,11 @@ const numOrNull = (v: unknown) => {
   return Number.isFinite(n) ? n : null;
 };
 /** YYYYMMDD → YYYY.MM.DD */
+/** 공단 자료는 날짜가 없을 때 00010101을 넣는다 */
+const realDate = (v: unknown) => {
+  const s = str(v);
+  return /^\d{8}$/.test(s) && !s.startsWith("0001") ? s : "";
+};
 export const dot = (d: string) => (/^\d{8}$/.test(d) ? `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6)}` : d);
 
 export function toWorkplace(base: Record<string, unknown>, detail: Record<string, unknown> | null): NpsWorkplace {
@@ -77,7 +84,7 @@ export function toWorkplace(base: Record<string, unknown>, detail: Record<string
     billed: detail ? numOrNull(detail.crrmmNtcAmt) : null,
     industry: str(detail?.vldtVlKrnNm),
     industryCode: str(detail?.wkplIntpCd),
-    since: str(detail?.adptDt),
-    leftOn: str(detail?.scsnDt),
+    since: realDate(detail?.adptDt),
+    leftOn: realDate(detail?.scsnDt),
   };
 }
