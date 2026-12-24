@@ -8,139 +8,24 @@
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { man } from "@/lib/calc/capitalGains";
-import { highPriceThresholdOn, holdingRestartOn, HOLDING_RESTART, ltdTable2ResidenceYearsOn } from "@/data/tax-tables/residenceExemption";
-import { calcLtcg, carryOf, oneHouseOf, RESIDENCE_FROM, validateLtcg, valuationPeriod, type AssetKind, type Cost, type Gift, type LtcgInput, type LtcgResult, type Valuation } from "@/lib/calc/ltcg";
-import { adjustmentArea, adjustmentAreaForResidence } from "@/lib/realty/regions";
-import { requirementDate, WAIVERS, type OneHouseFacts, type OneHouseVerdict, type OneHouseWaiver } from "@/lib/calc/oneHouse";
+import { highPriceThresholdOn, holdingRestartOn, HOLDING_RESTART } from "@/data/tax-tables/residenceExemption";
+import { calcLtcg, oneHouseOf, RESIDENCE_FROM, validateLtcg, valuationPeriod, type LtcgInput, type LtcgResult, type Valuation } from "@/lib/calc/ltcg";
+import { adjustmentArea } from "@/lib/realty/regions";
+import { requirementDate, WAIVERS, type OneHouseVerdict } from "@/lib/calc/oneHouse";
 import type { StdPlace } from "@/lib/realty/stdAt";
-import { NO_STD, StdPriceField, stdValue, type StdEntry } from "./StdPriceField";
+import { NO_STD, StdPriceField, type StdEntry } from "./StdPriceField";
 import StdPriceFinder from "./StdPriceFinder";
-import { MULTI_INITIAL, MultiFields, multiLine, NONBIZ_INITIAL, NonBizFields, readMulti, readNonBiz, readRental, readSplit, RENTAL_INITIAL, RentalFields, SPLIT_INITIAL, SplitFields } from "./LtcgExtraFields";
-import { ResidenceFields, usedPeriods, type Period } from "./ResidenceFields";
+import { MultiFields, multiLine, NonBizFields, RentalFields, SplitFields } from "./LtcgExtraFields";
+import { askGiver, askLive, costPlace, exemptOf, factsOf, free, freeMain, givenAcq, giverCarry, INITIAL, isOne, known, limitOf, longLiveEra, multiCan, multiCtx, oneInput, penaltyPossible, placeOf, read, regionAt, rentalCan, separate, splitOn, STATE_KEY, verdictOf, type Extra, type State } from "./ltcgState";
+import LtcgSaveBox from "./LtcgSaveBox";
+import { ResidenceFields } from "./ResidenceFields";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, NumberInput, ResultTools, Segmented, Select, signed, Steps, useSavedState, won } from "./CalcKit";
-
-type Extra = "multi" | "rental" | "nonBiz" | "split" | "related" | "inherit" | "gift" | "expense" | "share" | "newBuilding" | "depreciation" | "basicUsed" | "unregistered";
-const INITIAL = {
-  asset: "house" as AssetKind,
-  /** 1세대 1주택으로 고름. 보유·거주 요건은 oneHouse.ts 가 판정 */
-  oneHouse: true,
-  /** 취득 때 조정대상지역이었는지. 주소로 알면 쓰지 않는다 */
-  adjusted: "unknown" as "unknown" | "no" | "yes",
-  /** 보유·거주 요건의 예외 */
-  waiver: "none" as OneHouseWaiver | "none",
-  /** 다른 집을 팔아 1주택이 된 날(2021.1.1.~2022.5.9. 양도) */
-  lastSold: "",
-  /** 상속·증여한 분과 같은 세대였는지, 같은 세대로 보유하기 시작한 날 */
-  family: false,
-  familyFrom: "",
-  acq: "",
-  sale: "",
-  price: null as number | null,
-  known: true,
-  /** 산 금액을 모를 때 대신 쓸 금액 */
-  substitute: "converted" as Exclude<Cost["kind"], "actual">,
-  actual: null as number | null,
-  estimated: null as number | null,
-  /** 주소로 찾은 해마다의 기준시가 */
-  place: null as StdPlace | null,
-  stdAcq: NO_STD,
-  stdSale: NO_STD,
-  /** 상속·증여 취득가액: 고른 가격 종류와 종류마다 넣은 금액 */
-  valuation: "filed" as Valuation,
-  val: { filed: null, appraisal: null, sale: null, similar: null, taken: null } as Record<Exclude<Valuation, "std">, number | null>,
-  stdVal: NO_STD,
-  /** 증여 이월과세 */
-  giver: "lineal" as Gift["from"],
-  giverDead: false,
-  giftTaken: false,
-  giverAcq: "",
-  giverKnown: true,
-  giverActual: null as number | null,
-  giverStd: NO_STD,
-  giverCapex: null as number | null,
-  giftTax: null as number | null,
-  multi: MULTI_INITIAL,
-  rental: RENTAL_INITIAL,
-  nonBiz: NONBIZ_INITIAL,
-  split: SPLIT_INITIAL,
-  on: { multi: false, rental: false, nonBiz: false, split: false, related: false, inherit: false, gift: false, expense: false, share: false, newBuilding: false, depreciation: false, basicUsed: false, unregistered: false } as Record<Extra, boolean>,
-  lived: false,
-  resFrom: "",
-  resTo: "",
-  resMore: [] as Period[],
-  spouseCo: true,
-  inheritAcq: "",
-  capex: null as number | null,
-  selling: null as number | null,
-  shareNum: 1 as number | null,
-  shareDen: 2 as number | null,
-  nbKind: "new" as "new" | "extension",
-  nbDate: "",
-  nbValue: null as number | null,
-  nbOver85: false,
-  nbOldContract: false,
-  nbContract2020: false,
-  depreciation: null as number | null,
-  basicUsed: null as number | null,
-};
-type State = typeof INITIAL;
 
 const LAW = "/tax/income-tax/law";
 const DECREE = "/tax/income-tax/enforcement-decree";
 const COMPARE = "/calculator/capital-gains-calc";
 const two = "grid grid-cols-[repeat(auto-fit,minmax(8.25rem,1fr))] gap-3";
 
-const free = (s: State) => s.on.inherit || s.on.gift;
-/** 토지와 건물을 나눠 계산. separate 이면 위의 취득일·취득가액은 건물 것이다 */
-const splitOn = (s: State) => s.on.split && s.asset !== "land";
-const separate = (s: State) => splitOn(s) && s.split.how === "separate";
-/** 상속·증여가 토지 것이면 위 칸은 건물을 사거나 지은 값이다 */
-const landGiven = (s: State) => free(s) && separate(s) && s.split.given === "land";
-const freeMain = (s: State) => free(s) && !landGiven(s);
-/** 상속·증여는 그때 평가액이 취득가액이라 환산 등을 고르지 않는다(시행령 제163조⑨) */
-const known = (s: State) => s.known || freeMain(s);
-/** 건물만의 기준시가는 주소 자료(토지 포함 가격)로 채우지 않는다 */
-const costPlace = (s: State) => (separate(s) ? null : placeOf(s));
-/** 자산을 바꾸면 그 자산의 주소만 쓴다 */
-const placeOf = (s: State) => (s.place && { apt: "house", house: "house", commercial: "building", landOnly: "building", land: "land" }[s.place.kind] === s.asset ? s.place : null);
-/** 고른 종류의 상속·증여 취득가액 */
-const valueOf = (s: State) => (s.valuation === "std" ? stdValue(s.stdVal, placeOf(s), s.acq, false) : s.val[s.valuation]);
-const giftOf = (s: State) => ({ from: s.giver, dead: s.giverDead, taken: s.giftTaken });
-/** 증여한 분의 취득가액을 물어야 하는지(이월과세를 비교하는 증여) */
-const giverCarry = (s: State) => carryOf({ ...oneInput(s), ...(separate(s) && { split: { given: s.split.given, land: { acqDate: s.split.landAcq, cost: { kind: "actual", amount: 0 }, capex: 0 } } }), gift: { ...giftOf(s), acqDate: s.giverAcq, cost: { kind: "actual", amount: 0 }, capex: 0, tax: 0 } });
-const askGiver = (s: State) => s.on.gift && giverCarry(s).carry;
-/** 상속·증여한 분의 취득일 */
-const givenAcq = (s: State) => (s.on.inherit ? s.inheritAcq : s.on.gift ? s.giverAcq : "");
-function factsOf(s: State): OneHouseFacts {
-  const family = freeMain(s) && s.family && givenAcq(s) ? { acqDate: givenAcq(s), from: s.familyFrom || undefined } : undefined;
-  const v = regionAt(s, requirementDate(s.acq, { family }));
-  return {
-    adjusted: v === "yes" ? true : v === "no" || v === "na" ? false : s.adjusted === "unknown" ? null : s.adjusted === "yes",
-    waiver: s.waiver === "none" ? null : s.waiver,
-    family,
-    lastSold: holdingRestartOn(s.sale) && s.lastSold ? s.lastSold : undefined,
-  };
-}
-/** 주소로 본 취득 때 조정대상지역. 주소가 없거나 일부만 지정된 곳이면 직접 고른다 */
-const regionAt = (s: State, date: string) => (placeOf(s) && date ? adjustmentAreaForResidence(placeOf(s)!.ldName, date).verdict : "unknown");
-const oneInput = (s: State) => ({ asset: s.asset, oneHouse: s.oneHouse, unregistered: s.on.unregistered, acqDate: s.acq, saleDate: s.sale, residences: s.lived ? usedPeriods(s) : [], oneFacts: factsOf(s) });
-/** 1세대 1주택 요건 판정. 날짜가 다 들어오기 전에는 null */
-const verdictOf = (s: State) => (s.acq && s.sale && s.acq <= s.sale ? oneHouseOf(oneInput(s)) : null);
-const isOne = (s: State) => s.asset === "house" && s.oneHouse && !s.on.unregistered;
-/** 고가주택 기준금액(9억, 2021.12.8. 양도부터 12억). 양도일을 넣기 전에는 지금 기준 */
-const limitOf = (s: State) => highPriceThresholdOn(s.sale || "2026-12-22") ?? 0;
-/** 1세대 1주택이고 양도가액이 기준금액 이하라 취득가액 없이도 비과세로 끝나는지 */
-const exemptOf = (s: State) => isOne(s) && !splitOn(s) && verdictOf(s)?.ok !== false && s.sale !== "" && s.price !== null && s.price > 0 && s.price <= limitOf(s);
-/** 거주기간이 공제를 바꾸는 양도인지: 2028년~ 모든 주택(법률 제22151호 제95조②), 1세대 1주택은 2020년~(시행령 제159조의4) */
-/** 다주택 중과를 물을 집: 과세되는 주택 */
-const multiCan = (s: State) => s.asset === "house" && !s.on.unregistered && (!s.oneHouse || verdictOf(s)?.ok === false);
-const rentalCan = (s: State) => s.asset === "house" && !s.on.unregistered && !exemptOf(s) && !splitOn(s);
-const askLive = (s: State) =>
-  s.asset === "house" && !s.on.unregistered && (Boolean(verdictOf(s)?.needLive) || !exemptOf(s)) && (Boolean(verdictOf(s)?.needLive) || s.waiver === "hardship" || s.sale >= RESIDENCE_FROM || (isOne(s) && (ltdTable2ResidenceYearsOn(s.sale) ?? 0) > 0));
-/** 장기거주주택 기본공제 2,500만원이 있는 양도인지(제103조①단서) */
-const longLiveEra = (s: State) => isOne(s) && s.sale >= "2027-01-01" && !exemptOf(s);
-
-/** 신축·증축 가산세 칸을 볼 필요가 있는지: 건물이 있고 감정가액·환산취득가액을 쓸 때만(소득세법 제114조의2) */
 const VALUATIONS: { value: Valuation; label: string }[] = [
   { value: "filed", label: "신고·결정가액" },
   { value: "std", label: "공시가격" },
@@ -167,81 +52,6 @@ function regionNote(s: State): string {
   if (!at || s.asset !== "house" || !s.sale || isOne(s)) return "";
   const v = adjustmentArea(at.ldName, s.sale).verdict;
   return v === "yes" ? "양도일 기준 조정대상지역. 다주택이면 중과 대상인지 확인하세요." : v === "check" ? "일부만 조정대상지역인 곳. 다주택이면 지정 여부를 확인하세요." : "";
-}
-
-const penaltyPossible = (s: State) => s.asset !== "land" && !known(s) && s.substitute !== "comparable";
-
-const multiCtx = (s: State) => ({ place: placeOf(s), sale: s.sale, std: placeOf(s) && s.sale ? stdValue(s.stdSale, placeOf(s), s.sale) : null });
-
-function read(s: State): { missing: string[]; input: LtcgInput } {
-  const missing: string[] = [];
-  const need = (n: number | null, name: string) => {
-    if (n === null) missing.push(name);
-    return n ?? 0;
-  };
-  if (!s.acq) missing.push("취득일");
-  if (!s.sale) missing.push("양도일");
-  const salePrice = need(s.price || null, "양도가액");
-  const at = placeOf(s);
-  const put = <T,>(v: T | null | "", name: string, empty: T): T => {
-    if (v === null || v === "") {
-      if (!missing.includes(name)) missing.push(name);
-      return empty;
-    }
-    return v;
-  };
-  const stdAcq = () => need(stdValue(s.stdAcq, costPlace(s), s.acq) || null, separate(s) ? "건물 취득 때 기준시가" : "취득 때 기준시가");
-  const stdSale = () => (separate(s) ? put(s.split.saleBld, "양도 때 건물 기준시가", 0) : need(stdValue(s.stdSale, at, s.sale) || null, "양도 때 기준시가"));
-  const split = splitOn(s) ? readSplit(s.split, { house: s.asset === "house", sale: s.sale, free: free(s), converted: !known(s) && s.substitute === "converted" }, put) : undefined;
-  let cost: Cost;
-  if (exemptOf(s)) cost = { kind: "actual", amount: 0 };
-  else if (known(s)) cost = { kind: "actual", amount: need(freeMain(s) ? valueOf(s) : s.actual, separate(s) ? "건물 취득가액" : "취득가액") };
-  else if (s.substitute === "converted") cost = { kind: "converted", stdAcq: stdAcq(), stdSale: stdSale() };
-  else cost = { kind: s.substitute, amount: need(s.estimated, s.substitute === "appraisal" ? "감정가액" : "매매사례가액"), stdAcq: stdAcq() };
-  const live = askLive(s) && s.lived;
-  if (live && !s.resFrom) missing.push("거주 시작일");
-  const inherit = s.on.inherit && !exemptOf(s);
-  if (s.family && free(s) && isOne(s) && !givenAcq(s) && exemptOf(s)) missing.push(s.on.inherit ? "돌아가신 분의 취득일" : "증여한 분의 취득일");
-  if (inherit && !s.inheritAcq) missing.push("돌아가신 분의 취득일");
-  const giver = askGiver(s) && !exemptOf(s);
-  if (giver && !s.giverAcq) missing.push("증여한 분의 취득일");
-  const giverCost: Cost = !giver
-    ? { kind: "actual", amount: 0 }
-    : s.giverKnown
-      ? { kind: "actual", amount: need(s.giverActual, "증여한 분의 취득가액") }
-      : { kind: "converted", stdAcq: need(stdValue(s.giverStd, costPlace(s), s.giverAcq) || null, "증여한 분의 취득 때 기준시가"), stdSale: landGiven(s) ? put(s.split.saleLand, "양도 때 토지 기준시가", 0) : stdSale() };
-  const nb = s.on.newBuilding && penaltyPossible(s) && !exemptOf(s);
-  if (nb && !s.nbDate) missing.push(s.nbKind === "new" ? "신축 건물 취득일" : "증축일");
-  const nbValue = nb ? need(s.nbValue, s.nbKind === "new" ? "건물분 가액" : "증축분 가액") : 0;
-  return {
-    missing,
-    input: {
-      asset: s.asset,
-      acqDate: s.acq,
-      saleDate: s.sale,
-      salePrice,
-      cost,
-      capex: s.on.expense ? (s.capex ?? 0) : 0,
-      sellingCost: s.on.expense ? (s.selling ?? 0) : 0,
-      depreciation: s.on.depreciation ? (s.depreciation ?? 0) : 0,
-      share: s.on.share && !exemptOf(s) ? { num: s.shareNum ?? 0, den: s.shareDen ?? 0 } : { num: 1, den: 1 },
-      unregistered: s.on.unregistered,
-      oneHouse: s.asset === "house" && s.oneHouse,
-      ...(isOne(s) && { oneFacts: factsOf(s) }),
-      ...(live && { residences: usedPeriods(s) }),
-      spouseCo: s.on.share && s.spouseCo && longLiveEra(s),
-      relatedBuyer: s.on.related && longLiveEra(s),
-      ...(inherit && { inheritAcq: s.inheritAcq }),
-      ...(s.on.gift && !exemptOf(s) && { gift: { ...giftOf(s), acqDate: s.giverAcq, cost: giverCost, capex: s.giverCapex ?? 0, tax: s.giftTax ?? 0 } }),
-      ...(freeMain(s) && !exemptOf(s) && { valuation: s.valuation }),
-      basicUsed: s.on.basicUsed ? (s.basicUsed ?? 0) : 0,
-      ...(split && { split }),
-      ...(s.on.multi && multiCan(s) && { multi: readMulti(s.multi, multiCtx(s), put) }),
-      ...(s.on.nonBiz && s.asset === "land" && !s.on.unregistered && { nonBiz: readNonBiz(s.nonBiz, s.sale, put) }),
-      ...(s.on.rental && rentalCan(s) && { rental: readRental(s.rental, { place: at, acq: s.acq, sale: s.sale }, put) }),
-      ...(nb && { newBuilding: { kind: s.nbKind, date: s.nbDate, value: nbValue, over85: s.nbOver85, contractBefore2020: s.nbOldContract, contractBefore2021: s.nbContract2020 } }),
-    },
-  };
 }
 
 /** 빼는 금액. 0이 "-0"으로 찍히지 않게 */
@@ -345,7 +155,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export default function LtcgCalc() {
-  const [s, set, reset] = useSavedState("semuin-calc-ltcg-v2", INITIAL);
+  const [s, set, reset] = useSavedState(STATE_KEY, INITIAL);
   const { missing, input } = useMemo(() => read(s), [s]);
   // 빈칸이 남아 있으면 금액 오류 대신 날짜 오류만 먼저 알린다
   const errors = useMemo(() => {
@@ -780,12 +590,15 @@ export default function LtcgCalc() {
           </>
         )}
         <div className="mt-4 space-y-2 print:mt-2 print:space-y-1">
+          {s.saved && !s.place && (s.saved.acq !== s.acq || s.saved.sale !== s.sale) && <Notice tone="warn">저장한 뒤 날짜를 바꿨어요. 주소는 저장하지 않으니, 공시가격과 조정대상지역을 이 날짜에 맞게 다시 넣거나 주소를 찾아 주세요.</Notice>}
           {r?.cautions.map((c) => <Notice key={c} tone="warn">{c}</Notice>)}
         </div>
         <div className="mt-4 border-t border-gray-100 pt-4">
           <ResultTools copyText={copyText} onReset={reset} />
         </div>
       </Card>
+
+      {r && <LtcgSaveBox s={s} total={r.total} onSaved={(saved) => set({ saved })} />}
 
       {r && (
         <details className="group rounded-2xl border border-gray-200 bg-white">
@@ -852,7 +665,7 @@ export default function LtcgCalc() {
           "함께 계산하지 못하는 것: 임대주택 특례와 토지·건물 나누기, 임대주택 특례와 이월과세, 함께 취득한 넓은 땅과 이월과세.",
           "헐고 새로 지은 집은 비과세 보유·거주 기간을 새 집 취득일부터 셉니다. 헌 집 기간을 더할 수 있으면 결과가 달라집니다(서면-2021-부동산-2690).",
           "배율을 넘는 땅은 내내 비사업용으로 보고, 건물 가액이 토지의 2%가 안 되는 땅은 따로 가리지 않습니다.",
-          "계산하지 않는 것: 분양권·입주권, 부담부증여, 증여의 부당행위계산, 임대주택·어린이집·재건축 공사기간의 거주기간 특례, 주택을 상가 등으로 바꾼 건물, 8년 자경농지·공익사업 수용 등 임대주택 말고 다른 감면, 같은 해 여러 건 합산, 1985년 전에 취득한 자산.",
+          "계산하지 않는 것: 분양권·입주권, 부담부증여, 증여의 부당행위계산, 임대주택·어린이집·재건축 공사기간의 거주기간 특례, 주택을 상가 등으로 바꾼 건물, 8년 자경농지·공익사업 수용 등 임대주택 말고 다른 감면, 1985년 전에 취득한 자산. 같은 해에 여러 건을 팔았으면 저장한 뒤 저장 목록에서 합산합니다.",
           "공시가격은 국토교통부(브이월드)와 국세청 자료이며 면적은 현재 토지대장 기준입니다. 분할·합병된 토지, 이의신청으로 조정된 가격은 다를 수 있습니다.",
           "증여한 분이 신축·증축한 지 5년 안에 판 건물을 환산할 때의 가산세(소득세법 제114조의2)는 계산하지 않습니다.",
           "기준시가가 고시되기 전에 상속·증여받은 자산은 취득가액을 따로 비교합니다(시행령 제163조 제9항 단서). 비교한 금액을 넣어 주세요.",

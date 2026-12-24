@@ -7,7 +7,7 @@
  *   다주택 중과(multiHomeSurcharge.ts), 비사업용 토지(nonBusinessLand.ts), 임대주택 공제·감면(rentalDeduction.ts),
  *   토지와 건물의 취득일이 다르거나 딸린 토지가 배율을 넘는 경우(split).
  * 다루지 않는 것(결과 cautions 에 알림): 1세대인지와 일시적 2주택 등 특례 판정, 분양권·조합원입주권, 겸용주택,
- *   증여의 부당행위계산(제101조②), 임대주택 말고 다른 감면, 같은 해 여러 건 합산, 신고·납부 가산세.
+ *   증여의 부당행위계산(제101조②), 임대주택 말고 다른 감면, 신고·납부 가산세. 같은 해 여러 건 합산은 ltcgCombine.ts.
  *
  * 근거(2026-12-22 국가법령정보센터 연혁본·부칙, 법률 제22151호 공포본 확인. 양도일 2017.1.1.~)
  * - 소득세법 제97조①: 취득가액은 실지거래가액, 확인할 수 없을 때만 매매사례가액·감정가액·환산취득가액을 순서대로.
@@ -114,6 +114,10 @@ export interface LtcgInput {
   valuation?: Valuation;
   /** 같은 해 다른 양도에서 이미 쓴 기본공제 */
   basicUsed: number;
+  /** 같은 해 먼저 판 주택에서 받은 장기거주 소득공제(2028년~, 제95조⑤1호 납세자별 연간 한도). 합산 계산에서 넣는다 */
+  ltdUsed?: number;
+  /** 이월과세를 세액 비교와 달리 정해 계산(합산에서 반대쪽 세액을 보일 때) */
+  carryPick?: "with" | "without";
   /** 5년 안에 신축·증축한 건물이 있으면 */
   newBuilding?: {
     kind: "new" | "extension";
@@ -227,6 +231,8 @@ export interface LtcgResult {
   total: number;
   /** 같은 호의 다른 세율을 합치지 않고 따로 계산한 양도소득세와 지방소득세 합계. 합친 것이 없거나 같으면 null */
   apart: number | null;
+  /** 같은 해 여러 건 합산(ltcgCombine.ts)에 넘기는 값. 전부 비과세면 groups 가 비어 있다 */
+  combine: { groups: (RateGroup & { longLive: boolean })[]; basicLimit: number; houseLtd: number };
   steps: string[];
   cautions: string[];
 }
@@ -474,7 +480,7 @@ function calcCarry(i: LtcgInput): LtcgResult {
   const moved = onLand
     ? calcOne({ ...i, split: { ...i.split!, land: { acqDate: g.acqDate, cost: g.cost, capex: i.split!.land!.capex + more } } }, { giftTax: g.tax })
     : calcOne({ ...i, acqDate: g.acqDate, cost: g.cost, capex: i.capex + more }, { giftTax: g.tax, verdict: oneHouseOf(i, g), giftedOn: i.acqDate });
-  const applied = moved.tax >= plain.tax;
+  const applied = i.carryPick ? i.carryPick === "with" : moved.tax >= plain.tax;
   const pick = applied ? moved : plain;
   if (g.from === "spouse" && plain.one?.ok === false && moved.one?.ok && applied) extra.push("증여받을 때 1세대 1주택이던 집을 배우자에게 받은 것으로 보고 이월과세를 비교했어요(서면-2022-부동산-0068).");
   pick.steps.unshift(
@@ -965,7 +971,9 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
   const winwin = verdict !== null && i.oneFacts?.waiver === "winwin" && i.saleDate >= "2022-08-02" && i.saleDate <= "2029-12-31";
   const table2 = claimed && !exempt && (winwin || Math.max(verdict.tableLive, liveYears ?? 0) >= ltdTable2ResidenceYearsOn(i.saleDate)!);
   const ltdName = regime === "now" ? "장기보유특별공제" : isHouse ? "장기거주 소득공제" : "장기보유 소득공제";
-  let capLeft = regime !== "now" && isHouse ? mine(HOUSE_CAP[regime]) : null;
+  // 양도 주택별 한도는 지분만큼(제95조⑤2호), 납세자별 연간 한도에서 먼저 판 집의 공제를 뺀다(1호)
+  const capFull = regime !== "now" && isHouse ? mine(HOUSE_CAP[regime]) : null;
+  let capLeft = capFull === null ? null : Math.min(capFull, Math.max(0, HOUSE_CAP[regime as keyof typeof HOUSE_CAP] - (i.ltdUsed ?? 0)));
   const cap = capLeft;
   let ltdCapped: number | null = null;
   let ltdHighCut = false;
@@ -1035,7 +1043,7 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
             : `${at}${housing || regime === "now" ? ltdName : "장기보유 소득공제"} = ${r.basis} ${rate}% = ${won(ltdAll)} (소득세법 ${r.law})`,
     );
     if (highGain !== null && ltdAll > 0 && !rent) steps.push(`${at}고가주택 공제액 = ${won(ltdAll)} × 같은 비율 = ${won(ltdRaw)} (소득세법 시행령 제160조 제1항 제2호)`);
-    if (ltd < ltdRaw && !rent) steps.push(`공제 한도 ${won(HOUSE_CAP[regime as keyof typeof HOUSE_CAP])}${shared ? " × 지분" : ""} 적용 = ${won(ltd)} (소득세법 제95조 제5항, 법률 제22151호)`);
+    if (ltd < ltdRaw && !rent) steps.push(`공제 한도 ${won(HOUSE_CAP[regime as keyof typeof HOUSE_CAP])}${cap !== capFull ? `에서 같은 해 먼저 판 집의 공제 ${won(i.ltdUsed!)}을 빼고` : shared ? " × 지분" : ""} 적용 = ${won(ltd)} (소득세법 제95조 제5항, 법률 제22151호)`);
 
     // 세율: 상속이면 단기 보유 여부는 피상속인 취득일부터(제104조②1호)
     let rateYears = p.inheritAcq ? holdYears(p.inheritAcq, i.saleDate) : y;
@@ -1111,7 +1119,7 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
   }
   steps.push(`지방소득세 = ${won(localTax)} (지방세법 제103조의3 제${surcharged && multi.basePlus && i.saleDate >= "2018-04-01" ? 10 : 1}항)`);
 
-  if (income < 0 && !exempt) cautions.push("양도차손이에요. 같은 해 다른 양도와의 통산은 계산하지 않았어요.");
+  if (income < 0 && !exempt) cautions.push("양도차손이에요. 같은 해에 판 다른 부동산이 있으면 저장한 뒤 합산해 보세요.");
   if (multi) {
     if (multi.verdict === "old") cautions.push("2017.1.1. 전 양도의 다주택 중과는 계산하지 않아요.");
     cautions.push(...multi.checks, ...multi.notes);
@@ -1150,6 +1158,12 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
     multi: multi && { verdict: multi.verdict, plus: multi.plus, item: multi.item, ltdExcluded, checks: multi.checks.length, reason: multi.grounds[0]?.text ?? "", without: null, filed2027: null, plusIfFiled2027: multi.plusIfFiled2027 },
     nonBiz: nbVerdict, rental: cut,
     candidates: t.candidates, rateLabel: t.rateLabel, apart: t.apart, tax, penalty, localTax, localPenalty,
-    total: tax + penalty + localTax + localPenalty - (cut ? cut.reduced + cut.localReduced - cut.ruralTax : 0), steps, cautions,
+    total: tax + penalty + localTax + localPenalty - (cut ? cut.reduced + cut.localReduced - cut.ruralTax : 0),
+    combine: {
+      groups: exempt ? [] : taxedParts.map((d) => ({ ...d.group, longLive: longLive && freed(d.p.kind) })),
+      basicLimit: i.unregistered ? 0 : basicLimit,
+      houseLtd: regime !== "now" && isHouse ? done.reduce((n, d) => n + (d.p.kind === "excess" ? 0 : d.ltd), 0) : 0,
+    },
+    steps, cautions,
   };
 }
