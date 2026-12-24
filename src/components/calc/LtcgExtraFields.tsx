@@ -312,7 +312,7 @@ export function multiLine(r: NonNullable<LtcgResult["multi"]>): string {
   if (r.verdict === "none") return `중과 아님: ${r.reason}`;
   if (r.verdict === "old") return "2017년 전 양도라 판정하지 않음";
   const rate = r.plus ? `기본세율 + ${r.plus}%p` : "기본세율(2009.3.16.~2012.12.31. 취득)";
-  return `${r.verdict === "check" ? "확인할 것이 남아 중과로 계산" : "중과 대상"}: ${rate}${r.ltdExcluded ? ", 장기보유특별공제 없음" : ""}`;
+  return `${r.verdict === "check" ? "비어 있는 칸이 있어 중과로 계산" : r.disputes ? "해석이 갈려 중과로 계산" : "중과 대상"}: ${rate}${r.ltdExcluded ? ", 장기보유특별공제 없음" : ""}`;
 }
 
 /* ── 임대등록한 집 ─────────────────────────────────────── */
@@ -369,7 +369,7 @@ export function RentalFields({ s, set, ctx: c }: { s: RentalState; set: (p: Part
         kind, start: b.calc!.start, end: b.calc!.end === c.sale ? "" : b.calc!.end,
         ...(kind === "973" && { rate973: rate as RentalState["rate973"] }), ...(kind === "974" && { add974: rate as RentalState["add974"] }),
       });
-      setMsg(`${b.name}로 채웠어요.${b.verdict === "check" ? " 유형 찾기에 확인할 요건이 남아 있어요." : ""}${hits.length > 1 ? ` ${hits.slice(1).map((x) => x.name).join(", ")}도 되니 바꿔서 비교해 보세요.` : ""}`);
+      setMsg(`${b.name}로 채웠어요.${hits.length > 1 ? ` ${hits.slice(1).map((x) => x.name).join(", ")}도 되니 바꿔서 비교해 보세요.` : ""}`);
     } catch {
       setMsg("불러오지 못했어요. 아래에 직접 골라 주세요.");
     }

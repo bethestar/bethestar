@@ -7,8 +7,10 @@
  *   5호 미만으로 임대한 기간은 빼고 셈(영 제97조⑤4호). 상속받은 집은 피상속인의 임대기간을 합치고(같은 항 3호),
  *   피상속인이 요건을 갖췄으면 5호 미만을 상속받아도 됨(기준-2024-법규재산-0062).
  * - 제97조의 건설임대 5년 면제는 임대사업자로 등록한 집만(대법원 2025두32968). 등록하지 않았어도 10년을 임대했으면 면제(국심1999전2476).
+ * - 1994.12.31.까지 임대를 시작한 집의 5년 면제는 종전 조세감면규제법 제67조(법률 제5584호 부칙 제14조③)에 따라 임대주택건설촉진법의 임대주택,
+ *   곧 사업계획승인을 받아 지은 임대주택만(대법원 2025두32968). 그 밖의 집은 5년 50%, 10년 면제.
  * - 제97조의2: 시·군·구 임대사업자 등록이 있어야 함(부동산거래관리과-1275, 서울고법 2013누22545). 늦게 등록해도 기간은 실제 임대한 날부터(재재산-1291).
- *   분양권을 사서 취득한 집은 국세청(서면-2016-부동산-5643)은 안 된다고, 대법원 2009두17483은 된다고 봐 "확인 필요"로 둔다.
+ *   분양권을 사서 취득한 집은 국세청(서면-2016-부동산-5643)에 따라 안 되는 것으로 판정하고, 된다고 본 대법원 2009두17483을 함께 보인다.
  * - 제98조: 5년 이상 보유하거나 임대하면 됨(재산46014-346, 서면4팀-1122). 처음 분양받은 집만(재산46014-128).
  * - 비거주자가 양도하면 제97조·제97조의2는 안 됨(서면4팀-1205, 재산세제과-551). 제98조의6은 국내사업장 없는 비거주자도 됨(법 제98조의6①).
  */
@@ -47,13 +49,15 @@ export interface LegacyInput {
   leaseSigned: string;
   /** 건설사가 2011년까지 임대계약을 맺어 2년 이상 임대하던 준공 후 미분양을 처음 샀는지 */
   builderRented: boolean;
+  /** 1994년까지 임대를 시작한 건설임대가 사업계획승인(당시 20호·20세대 이상)을 받아 지은 임대주택인지 */
+  approved: YesNo;
   /** 양도할 때 비거주자 */
   nonResident: boolean;
 }
 
 export const NO_LEGACY: LegacyInput = {
   rentFrom: "", rentTo: "", units: "", built: "", empty86: "", empty99: "", how: "", marked: "", seoul: "",
-  stdPrice: null, dealPrice: null, sizeOk: "", leaseSigned: "", builderRented: false, nonResident: false,
+  stdPrice: null, dealPrice: null, sizeOk: "", leaseSigned: "", builderRented: false, approved: "", nonResident: false,
 };
 
 export interface LegacyJudgement {
@@ -76,7 +80,7 @@ export interface LegacyJudgement {
 }
 
 const max = (...d: string[]) => d.filter(Boolean).sort().at(-1) ?? "";
-const RANK: Record<ReqStatus, number> = { ok: 0, wait: 1, check: 2, fail: 3 };
+const RANK: Record<ReqStatus, number> = { ok: 0, wait: 1, fail: 2 };
 const worst = (reqs: TypeReq[]) => reqs.reduce<ReqStatus>((a, r) => (RANK[r.status] > RANK[a] ? r.status : a), "ok");
 const eok = (n: number) => `${n / 100_000_000}억원`;
 
@@ -128,6 +132,15 @@ export function legacyOf(t: LegacyType, i: RentalTypeInput): LegacyHit {
   return { hit: true, why: "", askContract: near, until };
 }
 
+/** 1994년까지 임대를 시작한 건설임대가 10년을 못 채웠으면 사업계획승인 여부로 면제와 50%가 갈린다 */
+function asksApproval(i: RentalTypeInput): boolean {
+  const o = i.old ?? NO_LEGACY;
+  if (i.supply !== "build" || !o.rentFrom) return false;
+  const start = max(o.rentFrom, i.acquired);
+  const end = [o.rentTo, i.sold].filter(Boolean).sort()[0] ?? "";
+  return start <= X.a97.oldLawTo && !!end && fullMonths(start, end) < X.exemptTerm;
+}
+
 /** 후보인 유형을 판정하는 데 필요한 질문. 화면은 이 목록에 있는 칸만 보인다 */
 export function legacyAsks(i: RentalTypeInput): Set<keyof LegacyInput> {
   const o = i.old ?? NO_LEGACY;
@@ -143,6 +156,7 @@ export function legacyAsks(i: RentalTypeInput): Set<keyof LegacyInput> {
       if (buy) add("built");
       if (buy && (t.id === "97-2" || i.acquired >= X.a97.buyFrom)) add("how");
       if (built && t.id === "97" && built < X.a97.builtFrom) add("empty86");
+      if (t.id === "97" && asksApproval(i)) add("approved");
       if (built && t.id === "97-2" && built < X.a97_2.builtFrom) add("empty99");
     } else if (t.id === "98") {
       add("how", "marked", "nonResident");
@@ -180,7 +194,7 @@ export function judgeLegacy(t: LegacyType, h: LegacyHit, i: RentalTypeInput, r: 
   /** 등록·취득 전 임대는 뺀 임대기간의 첫날 */
   const startWith = (...d: string[]) => (o.rentFrom ? max(o.rentFrom, i.acquired, ...d) : "");
 
-  if (h.askContract) add("contract", "계약일", t.id === "ra" ? mok : law, "check", `계약일이 기간 안인지 확인이 필요해요. ${t.outside}`);
+  if (h.askContract) add("contract", "계약일", t.id === "ra" ? mok : law, "wait", `계약일을 넣어 주세요. ${t.outside}`);
 
   const how = (ref: string) => add("how", "처음 분양받은 집", ref, o.how === "first" ? "ok" : o.how ? "fail" : "wait", o.how === "first" ? "건설사 등과 처음 계약했어요" : o.how === "resale" ? "분양권이나 집을 다른 사람에게서 샀으면 받을 수 없어요" : o.how === "used" ? "누가 살던 집은 받을 수 없어요" : "어떻게 샀는지 골라 주세요");
   const marked = (ref: string, doc: string) => add("marked", "시·군·구의 미분양 확인", ref, yes(o.marked), o.marked === "no" ? `${doc}이 있어야 해요` : doc);
@@ -238,7 +252,7 @@ export function judgeLegacy(t: LegacyType, h: LegacyHit, i: RentalTypeInput, r: 
       const over = !two && built > X.a97.builtTo;
       add("built", "지은 때", `${law} ${part}`, over ? "fail" : "ok", over ? `${fmtDate(X.a97.builtTo)}까지 지은 집만 돼요` : `${fmtDate(built)} 사용승인`);
     } else add("built", "지은 때", `${law} ${part}`, yes(empty), `${fmtDate(line)} 전에 지었으면 그날 아무도 입주한 적 없는 공동주택만 돼요`);
-    if (two && buy) add("how", "아무도 살지 않은 새집", `${law} ①2호`, o.how === "first" ? "ok" : o.how === "resale" ? "check" : o.how === "used" ? "fail" : "wait", o.how === "first" ? "건설사 등과 처음 계약했어요" : o.how === "resale" ? "분양권을 산 집은 국세청은 안 된다고, 대법원은 된다고 봤어요" : o.how === "used" ? "누가 살던 집은 받을 수 없어요" : "어떻게 샀는지 골라 주세요");
+    if (two && buy) add("how", "아무도 살지 않은 새집", `${law} ①2호`, o.how === "first" ? "ok" : o.how ? "fail" : "wait", o.how === "first" ? "건설사 등과 처음 계약했어요" : o.how === "resale" ? "분양권을 산 집은 국세청이 감면해 주지 않아요(서면-2016-부동산-5643). 대법원은 감면된다고 봤어요(2009두17483)" : o.how === "used" ? "누가 살던 집은 받을 수 없어요" : "어떻게 샀는지 골라 주세요");
     if (two) registered(`${law} ①${buy ? "2" : "1"}호`, "시·군·구");
     units(`${D} ①`, two ? 2 : 5, two ? "새집 1호를 넣어 2호 이상 임대" : undefined);
     const start = startWith();
@@ -247,12 +261,18 @@ export function judgeLegacy(t: LegacyType, h: LegacyHit, i: RentalTypeInput, r: 
     j.from = term("영 §97 ⑤", start, end) || null;
     const reg = i.kind !== "none" && !!i.applied;
     const newBuy = buy && i.acquired >= X.a97.buyFrom && (o.how === "first" || o.how === "resale");
-    const five = two || (reg && (!buy || newBuy));
+    /** 1994년까지 임대를 시작했으면 종전 법에 따라 사업계획승인을 받아 지은 임대주택만 5년 면제 */
+    const oldLaw = !two && !!start && start <= X.a97.oldLawTo;
+    if (!two && asksApproval(i)) {
+      if (o.approved === "") add("approved", "사업계획승인 여부", `${law} ①`, "wait", `${fmtDate(X.a97.oldLawTo)}까지 임대를 시작했으면 이 답으로 면제(100%)와 50% 감면이 갈려요`);
+      else add("approved", "사업계획승인 여부", `${law} ①`, "ok", o.approved === "yes" ? "종전 법에 따라 5년 이상 임대로 면제돼요" : "승인을 받지 않은 집은 5년이면 50%, 10년이면 면제예요");
+    }
+    const five = two || (oldLaw ? !buy && o.approved === "yes" : reg && (!buy || newBuy));
     const ten = !!start && (!end || fullMonths(start, end) >= X.exemptTerm);
     if (start && !five && ten) j.from = addMonths(start, X.exemptTerm);
     const free = five || ten;
     j.gain = free ? "양도세를 면제해요" : start ? "양도세 50%를 감면해요" : t.gain;
-    if (!two && !free && start) j.notes.push(buy ? "10년 이상 임대했거나, 1995년 이후 새집을 사서 임대사업자로 등록했으면 면제예요." : "10년 이상 임대했거나, 임대사업자로 등록한 건설임대면 면제예요.");
+    if (!two && !free && start) j.notes.push(oldLaw ? "10년 이상 임대했거나, 사업계획승인을 받아 지은 임대주택이면 면제예요(법률 제5584호 부칙 제14조 제3항, 대법원 2025두32968)." : buy ? "10년 이상 임대했거나, 1995년 이후 새집을 사서 임대사업자로 등록했으면 면제예요." : "10년 이상 임대했거나, 임대사업자로 등록한 건설임대면 면제예요.");
     no3(true);
     j.also.push("다른 집을 팔 때 주택 수에서 제외", `감면세액에 농어촌특별세 ${X.farmTax}%`);
     j.notes.push(two ? "함께 임대하는 집은 새집이 아니어도 돼요. 신축임대주택 감면은 새집만 받아요." : "5호 모두 지은 때와 면적 요건을 갖춰야 하고, 5호보다 적게 임대한 기간은 빼고 세요. 돌아가신 분이 요건을 모두 갖춘 뒤 상속받은 집은 5호보다 적어도 돼요(국세청 기준-2024-법규재산-0062).");
@@ -328,7 +348,7 @@ export function judgeLegacy(t: LegacyType, h: LegacyHit, i: RentalTypeInput, r: 
       const T = `${fmtDate(lim.leaseTo)}까지 임대계약`;
       const early = !!o.rentFrom && o.rentFrom <= lim.leaseTo;
       const signed = early ? o.rentFrom : o.rentFrom ? o.leaseSigned : "";
-      add("lease", T, item, !o.rentFrom ? "wait" : !signed ? "check" : signed <= lim.leaseTo ? "ok" : "fail", !o.rentFrom ? "임대 시작일을 넣어 주세요" : !signed ? "임대 시작이 기한 뒤라 임대계약일을 넣어 주세요" : signed <= lim.leaseTo ? `${fmtDate(signed)} ${early ? "임대 시작" : "계약"}` : `${fmtDate(signed)} 계약이라 기한을 넘겼어요`);
+      add("lease", T, item, !o.rentFrom ? "wait" : !signed ? "wait" : signed <= lim.leaseTo ? "ok" : "fail", !o.rentFrom ? "임대 시작일을 넣어 주세요" : !signed ? "임대 시작이 기한 뒤라 임대계약일을 넣어 주세요" : signed <= lim.leaseTo ? `${fmtDate(signed)} ${early ? "임대 시작" : "계약"}` : `${fmtDate(signed)} 계약이라 기한을 넘겼어요`);
       j.from = term(`${D} ⑤`, both ? startWith(both) : "", endOf(true)) || null;
     }
     const five = addMonths(i.acquired, X.term);
@@ -348,4 +368,4 @@ export function judgeLegacy(t: LegacyType, h: LegacyHit, i: RentalTypeInput, r: 
 }
 
 const LATE_NOTE = "아파트라도 도시형 생활주택은 이 중과 배제 양도 기한이 없고, 재건축·재개발 인가를 받았거나 2027년에 새로 조정대상지역이 된 곳이면 기한이 더 늦어질 수 있어요(소득세법 시행령 제167조의3 제3호·제11항).";
-const HOME_NOTE = "살던 집 비과세(소득세법 시행령 제155조 제20항)에서도 임대주택으로 봐요. 살던 집에 2년 거주, 팔 때 등록 유지, 임대료 5% 이하 인상 요건은 따로 봐요.";
+const HOME_NOTE = "살던 집 비과세(소득세법 시행령 제155조 제20항)에서도 임대주택으로 봐요. 그 결과는 \"받을 수 있는 혜택\"의 살던 집 비과세 줄에 있어요.";

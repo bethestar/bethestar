@@ -7,6 +7,7 @@
  * 근거(2026-12-23 국가법령정보센터 현행본과 법률 제22151호·제22152호 시행예정본, 국세청 회신 본문 확인)
  * - 제97조의3: 시행령 제97조의3⑤ 임대기간 중 양도차익 = 양도차익 × (임대 끝 − 임대 시작) ÷ (양도 − 취득) 기준시가.
  *   분자가 분모 이상이면 양도차익 전체(사전-2026-법규재산-0671), 둘 다 음수면 없음(사전-2026-법규재산-0906).
+ *   분자만 양수고 분모가 0 이하인 경우는 회신이 없어, 산식으로 나눌 수 없는 임대기간분을 0으로 보고 전체로 볼 때의 금액을 함께 알린다.
  *   나머지 양도차익에는 자산 전체 보유기간의 일반 공제율(사전-2021-법령해석재산-1392, 사전-2026-법규재산-0439).
  * - 제97조의4: 전체 양도차익 × (보유기간별 공제율 + 추가공제율)(사전-2025-법규재산-0557). 1세대 1주택 표 2를 쓰면 더하지 않는다(제1항 단서).
  * - 제97조의5: 시행령 제97조의5② 감면소득 = 양도소득금액 × (임대 끝 − 취득) ÷ (양도 − 취득) 기준시가, 100% 감면.
@@ -96,8 +97,8 @@ export function deduct973(i: CommonInput & { rate: number; std: StdPrices }): De
   const checks: string[] = [];
   const gain = Math.max(i.gain, 0);
   const rent = shareByStdPrice(gain, i.std.rentEnd - i.std.rentStart, i.std.sale - i.std.acquired);
-  if (rent.kind === "unknown") checks.push("임대기간에는 기준시가가 올랐는데 보유기간 전체로는 오르지 않아 시행령 산식으로 나눌 수 없어요. 특례를 빼고 계산했으니 관할 세무서에 확인해 주세요.");
-  if (i.ltdExcluded && rent.amount > 0) checks.push("다주택 중과 대상이면 일반 공제는 없지만, 제97조의3은 소득세법 제95조 제2항에도 불구하고 적용한다고 정해 임대기간분만 공제했어요. 신고 전에 관할 세무서에 확인해 주세요.");
+  if (rent.kind === "unknown") checks.push(`임대기간에는 기준시가가 올랐는데 보유기간 전체로는 오르지 않아 시행령 제97조의3 제5항 산식의 분모가 0 이하예요. 임대기간분 양도차익을 0원으로 보고 계산했어요. 양도차익 전체를 임대기간분으로 보면 공제액은 ${Math.min(pct(gain, i.rate), i.cap ?? Infinity).toLocaleString("ko-KR")}원이에요.`);
+  if (i.ltdExcluded && rent.amount > 0) checks.push("다주택 중과 대상이라 일반 공제는 없지만, 제97조의3은 소득세법 제95조 제2항에도 불구하고 공제한다고 정해 임대기간분만 공제했어요. 중과면 이 공제도 없다고 보면 공제액은 0원이에요.");
   const general = i.ltdExcluded ? 0 : pct(gain - rent.amount, i.generalRate);
   return finish(i, general, pct(rent.amount, i.rate), rent, checks);
 }
@@ -107,7 +108,7 @@ export function deduct974(i: CommonInput & { add: number; /** 1세대 1주택 �
   const checks: string[] = [];
   const gain = Math.max(i.gain, 0);
   // 받는 집(시행령 제167조의3①2호 가·다목)은 중과에서도 빠지므로, 둘이 함께 들어오면 입력이 어긋난 것
-  if (i.ltdExcluded) checks.push("추가 공제를 받는 임대주택은 다주택 중과에서도 빠져요. 중과 판정에 임대주택으로 넣었는지 확인해 주세요.");
+  if (i.ltdExcluded) checks.push("추가 공제를 받는 임대주택은 다주택 중과에서도 빠져요. 다주택 칸에서 팔 집의 사유를 \"장기임대주택\"으로 골라 주세요.");
   const general = i.ltdExcluded ? 0 : pct(gain, i.generalRate);
   const special = i.ltdExcluded || i.table2 ? 0 : pct(gain, i.generalRate + i.add) - general;
   return finish(i, general, special, null, checks);
@@ -119,7 +120,7 @@ export function exemptIncome975(income: number, std: Pick<StdPrices, "acquired" 
   const den = std.sale - std.acquired;
   const s = shareByStdPrice(income, num, den);
   const checks: string[] = [];
-  if (s.kind === "unknown") checks.push("임대기간에는 기준시가가 올랐는데 보유기간 전체로는 오르지 않아 시행령 산식으로 나눌 수 없어요. 감면을 빼고 계산했으니 관할 세무서에 확인해 주세요.");
+  if (s.kind === "unknown") checks.push("임대기간에는 기준시가가 올랐는데 보유기간 전체로는 오르지 않아 시행령 제97조의5 제2항 산식의 분모가 0 이하예요. 감면소득을 0원으로 보고 계산했어요. 소득 전체를 임대기간분으로 보면 양도소득세가 모두 감면돼요.");
   else if (income > 0 && (num > den || num <= 0)) checks.push("기준시가가 내린 기간이 있어, 같은 산식을 쓰는 제97조의3의 국세청 회신(사전-2026-법규재산-0671·0906)에 맞춰 계산했어요.");
   return { ...s, checks };
 }

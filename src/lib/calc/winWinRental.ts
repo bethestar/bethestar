@@ -221,7 +221,7 @@ export function judgeWinWin(i: WinWinInput): WinWinResult {
     const title = "보증금·월세 증가율 5% 이하";
     const r = increase(prev, next);
     if (i.raised) add("rate", title, "①1호", "fail", "임대기간 중에 올리면 상생 계약으로 보지 않아요(서면-2026-부동산-2375)");
-    else if (!r) add("rate", title, "①1호·②", "wait", next.signed && next.signed < "2020-03-17" ? "체결일을 확인해 주세요" : "두 계약의 보증금·월세가 필요해요");
+    else if (!r) add("rate", title, "①1호·②", "wait", next.signed && next.signed < "2020-03-17" ? "상생 계약은 2021.12.20. 이후 맺은 계약이에요. 체결일을 고쳐 주세요" : "두 계약의 보증금·월세가 필요해요");
     else {
       const max = r.maxDeposit !== null ? `${r.convBp && next.rent ? "월세 없이 " : ""}보증금 ${won(r.maxDeposit)}원까지 가능` : `보증금 ${won(next.deposit ?? 0)}원이면 월세 ${won(r.maxRent ?? 0)}원까지 가능`;
       add("rate", title, r.convBp ? "①1호·②" : "①1호", r.over ? "fail" : "ok", `${r.rate < 0 ? "내림" : ""}${ratePct(Math.abs(r.rate))} · ${max}`);

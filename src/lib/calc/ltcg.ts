@@ -211,8 +211,8 @@ export interface LtcgResult {
   taxBase: number;
   /** 나눠 계산한 부분들. 나누지 않았으면 하나 */
   parts: PartResult[];
-  /** 다주택 중과 판정. verdict 가 check 이면 중과한 세액이 기본값이고 without 이 중과하지 않을 때의 합계 */
-  multi: { verdict: MultiHomeResult["verdict"]; plus: number; item: MultiHomeResult["item"]; ltdExcluded: boolean; checks: number; reason: string; without: number | null; filed2027: number | null; plusIfFiled2027: number | null } | null;
+  /** 다주택 중과 판정. verdict 가 check(빈칸)이거나 disputes(해석이 갈림)가 있으면 중과한 세액이 기본값이고 without 이 중과하지 않을 때의 합계 */
+  multi: { verdict: MultiHomeResult["verdict"]; plus: number; item: MultiHomeResult["item"]; ltdExcluded: boolean; checks: number; disputes: number; reason: string; without: number | null; filed2027: number | null; plusIfFiled2027: number | null } | null;
   nonBiz: NonBizVerdict | null;
   /** 임대주택 특례. special 은 특례로 더 공제한 금액(제97조의5는 감면소득) */
   rental: { kind: "973" | "974" | "975"; used: boolean; special: number; reduced: number; ruralTax: number; localReduced: number } | null;
@@ -446,7 +446,7 @@ function newBuildingPenalty(i: LtcgInput): { national: boolean; local: boolean; 
 export function calcLtcg(i: LtcgInput): LtcgResult {
   const r = calcCarry(i);
   // 중과인지 갈리거나 신고 시기에 따라 세율이 달라지면 그 세액도 함께 돌려준다
-  if (r.multi?.verdict === "check" && r.multi.item !== null) r.multi.without = calcCarry({ ...i, multi: undefined }).total;
+  if (r.multi && (r.multi.verdict === "check" || r.multi.disputes > 0) && r.multi.item !== null) r.multi.without = calcCarry({ ...i, multi: undefined }).total;
   if (r.multi && r.multi.plusIfFiled2027 !== null) r.multi.filed2027 = calcCarry({ ...i, multi: { ...i.multi!, filed: "2027-01-01" } }).total;
   return r;
 }
@@ -1114,7 +1114,7 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
   if (income < 0 && !exempt) cautions.push("양도차손이에요. 같은 해 다른 양도와의 통산은 계산하지 않았어요.");
   if (multi) {
     if (multi.verdict === "old") cautions.push("2017.1.1. 전 양도의 다주택 중과는 계산하지 않아요.");
-    cautions.push(...multi.checks, ...multi.notes);
+    cautions.push(...multi.checks, ...multi.disputes, ...multi.notes);
     if (surcharged && multi.basePlus !== multi.plus && multi.relief) cautions.push(`한시 완화는 소득세법에만 있어, 지방소득세는 지방세법대로 ${multi.basePlus / 10}%포인트를 더했어요(지방세법 제103조의3 제10항). 지방세법이 고쳐지면 결과가 바뀔 수 있어요.`);
   } else if (isHouse && !claimed && i.saleDate >= "2026-05-10" && i.saleDate <= "2026-12-31") {
     // 법률 제22151호 제104조⑧·부칙 제14조. 대상 주택은 시행령으로 정하는데 2026.12.22. 현재 시행령은 고쳐지지 않았다
@@ -1147,7 +1147,7 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
       kind: d.p.kind, name: nameOf(d.p.kind), sale: d.p.a.sale, expense: d.p.a.sale - d.gain, gain: d.taxedGain, ltdBasis: d.ltdBasis, ltdRate: d.ltdRate, ltd: d.ltd, income: d.income,
       rateLabel: d.partExempt ? "비과세" : (t.labels.get(d.group) ?? ""),
     })),
-    multi: multi && { verdict: multi.verdict, plus: multi.plus, item: multi.item, ltdExcluded, checks: multi.checks.length, reason: multi.grounds[0]?.text ?? "", without: null, filed2027: null, plusIfFiled2027: multi.plusIfFiled2027 },
+    multi: multi && { verdict: multi.verdict, plus: multi.plus, item: multi.item, ltdExcluded, checks: multi.checks.length, disputes: multi.disputes.length, reason: multi.grounds[0]?.text ?? "", without: null, filed2027: null, plusIfFiled2027: multi.plusIfFiled2027 },
     nonBiz: nbVerdict, rental: cut,
     candidates: t.candidates, rateLabel: t.rateLabel, apart: t.apart, tax, penalty, localTax, localPenalty,
     total: tax + penalty + localTax + localPenalty - (cut ? cut.reduced + cut.localReduced - cut.ruralTax : 0), steps, cautions,

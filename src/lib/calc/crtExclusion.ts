@@ -16,8 +16,8 @@ import {
   CRT_BIG_FROM_YEAR, CRT_CLAUSES, CRT_DATES as D, CRT_NEVER_MONTHS, CRT_PRICE as P, CRT_VACANT_MONTHS, crtDeadline,
   type CrtClause, type CrtClauseNo,
 } from "../../data/tax-tables/crtExclusionRules.ts";
-import { RENTAL_DATES as R } from "../../data/tax-tables/rentalHousingRules.ts";
-import { dutyOf, isAbolished, type ReqStatus, type YesNo } from "./longTermRental.ts";
+import { shortDutyYears } from "../../data/tax-tables/rentalHousingRules.ts";
+import { autoCancelOf, dutyOf, isAbolished, type ReqStatus, type YesNo } from "./longTermRental.ts";
 import { toRental, type RentalTypeInput, type TypeReq } from "./rentalType.ts";
 import { addMonths, fmtDate } from "./winWinRental.ts";
 
@@ -69,7 +69,7 @@ export interface CrtResult {
 const max = (...d: string[]) => d.filter(Boolean).sort().at(-1) ?? "";
 const min = (...d: string[]) => d.filter(Boolean).sort()[0] ?? "";
 const won = (n: number) => `${n / 100_000_000}억원`;
-const RANK: Record<ReqStatus, number> = { ok: 0, wait: 1, check: 2, fail: 3 };
+const RANK: Record<ReqStatus, number> = { ok: 0, wait: 1, fail: 2 };
 const worst = (reqs: TypeReq[]) => reqs.reduce<ReqStatus>((a, r) => (RANK[r.status] > RANK[a] ? r.status : a), "ok");
 const ref = (part: string) => `종부령 §3 ${part}`;
 
@@ -79,7 +79,7 @@ export function crtStart(i: RentalTypeInput, no: CrtClauseNo): string {
   const rentFrom = max(i.applied, i.leaseStart);
   if (no === 3) return max(rentFrom, D.before2005);
   if ((no === 7 || no === 8) && i.converted) {
-    const duty = i.applied < "2015-12-29" ? 60 : 48;
+    const duty = shortDutyYears(i.supply, i.applied) * 12;
     if (i.converted >= addMonths(rentFrom, duty)) return max(addMonths(i.converted, -duty), i.bizReg);
   }
   return max(rentFrom, i.bizReg, D.before2005);
@@ -88,10 +88,7 @@ export function crtStart(i: RentalTypeInput, no: CrtClauseNo): string {
 /** 폐지유형이 의무기간이 끝나 자동 말소되는 날(민간임대주택법 제6조⑤). 해당 없으면 빈 값 */
 function autoCancel(i: RentalTypeInput): string {
   const r = toRental(i);
-  if (!r || !isAbolished(r) || !i.applied) return "";
-  const from = max(i.applied, i.leaseStart);
-  const end = dutyOf(r)?.end ?? (i.converted ? addMonths(crtStart(i, 8) || i.converted, 96) : addMonths(from, i.kind === "long" ? 120 : 60));
-  return max(end, R.cancelFrom);
+  return r ? autoCancelOf(r) : "";
 }
 
 function pickClause(i: RentalTypeInput, c: CrtInput, taxDay: string): CrtClauseNo | null {
@@ -135,10 +132,10 @@ export function judgeCrt(input: RentalTypeInput, c: CrtInput): CrtResult {
     if (i.state !== "active") {
       if (!i.cancelled) return req("reg", t, "①", "wait", "말소일을 넣어 주세요");
       if (i.cancelled < taxDay) return req("reg", t, "①", "fail", `${fmtDate(i.cancelled)} 말소돼 ${c.year}.6.1.에는 등록임대가 아니에요`);
-      if (i.cancelled === taxDay) return req("reg", t, "①", "check", "6.1. 당일 말소예요. 그날 등록이 남아 있었는지 시·군·구에 확인해 주세요");
+      if (i.cancelled === taxDay) return req("reg", t, "①", "fail", "6.1. 당일에 말소돼 그날 등록임대가 아닌 것으로 봐요(해석). 말소일이 6.2. 이후면 그날을 넣어 주세요");
     } else {
       const auto = autoCancel(i);
-      if (auto && auto <= taxDay) return req("reg", t, "①", "check", `의무기간이 끝나 ${fmtDate(auto)}쯤 자동 말소됐을 집이에요. 등록 상태를 확인해 주세요`);
+      if (auto && auto <= taxDay) return req("reg", t, "①", "fail", `의무기간이 끝나 ${fmtDate(auto)}에 자동 말소되는 집이라 ${c.year}.6.1.에는 등록임대가 아니에요`);
     }
     return req("reg", t, "①", "ok", `${fmtDate(max(i.applied, i.bizReg))}까지 모두 등록`);
   };
@@ -157,8 +154,7 @@ export function judgeCrt(input: RentalTypeInput, c: CrtInput): CrtResult {
     const last = addMonths(c.vacatedAt, CRT_VACANT_MONTHS);
     if (last >= taxDay) return req("rent", t, "⑦4호", "ok", `비어 있어도 ${fmtDate(last)}까지 새 세입자가 들어오면 계속 임대로 봐요`);
     if (i.supply === "build" && no !== 3) {
-      const end = dutyOf(toRental(i)!)?.end;
-      if (!end) return req("rent", t, "⑦6호", "check", "직접 지은 집은 임대의무기간까지 계속 임대로 봐요. 의무기간이 끝났는지 확인해 주세요");
+      const end = dutyOf(toRental(i)!)!.end;
       if (end >= taxDay) return req("rent", t, "⑦6호", "ok", `직접 지은 집은 의무기간(${fmtDate(end)})까지 계속 임대로 봐요`);
     }
     return req("rent", t, "⑦4호", "fail", "2년 넘게 비어 있으면 계속 임대로 보지 않아요");
@@ -174,6 +170,8 @@ export function judgeCrt(input: RentalTypeInput, c: CrtInput): CrtResult {
     return c.firstPrice <= cap ? req("price", t, part, "ok", `${area}, 처음 신고하는 해 6.1. 기준`) : req("price", t, part, "fail", `${area}, 임대를 시작한 날과 처음 신고하는 해 6.1. 모두 넘었어요`);
   };
 
+  /** 2021.2.17. 전 사용승인이라 한도가 6억원과 9억·12억원으로 갈리는 값인지 */
+  let capSplit = false;
   const buildPrice = (no: 1 | 4 | 7): TypeReq => {
     const part = `①${no}호${no === 4 ? "나" : "가"}목`;
     const tier = big && no !== 4 ? P.build.big : P.build.few;
@@ -189,7 +187,8 @@ export function judgeCrt(input: RentalTypeInput, c: CrtInput): CrtResult {
     const old = single(P.buildOld);
     if (c.year < CRT_BIG_FROM_YEAR || no === 4 || old.status !== "fail") return old;
     if (Math.min(i.price ?? Infinity, c.firstPrice ?? Infinity) > tier) return { ...old, title: `공시가격 ${won(tier)} 이하` };
-    return req("price", "공시가격 한도", part, "check", `${fmtDate(D.buildCapFrom)} 전에 사용승인을 받은 집이라 한도가 6억원인지 ${won(tier)}인지 갈려요. 신고 전에 국세청에 확인해 주세요`);
+    capSplit = true;
+    return { ...old, detail: `${fmtDate(D.buildCapFrom)} 전에 사용승인을 받아 한도를 ${won(P.buildOld)}으로 봤어요(제31447호 부칙 제2조). 2025년에 바뀐 한도 ${won(tier)}으로 보면 요건에 맞아요` };
   };
 
   const price = (no: CrtClauseNo): TypeReq => {
@@ -211,7 +210,7 @@ export function judgeCrt(input: RentalTypeInput, c: CrtInput): CrtResult {
     const part = `①${no}호가목`;
     if (i.area85) return req("area", "전용 149㎡ 이하", part, "ok", "전용 85㎡ 이하");
     asks.add("area149");
-    return req("area", "전용 149㎡ 이하", part, c.area149 === "yes" ? "ok" : c.area149 === "no" ? "fail" : "wait", c.area149 ? "건축물대장의 전용면적 기준" : "전용면적을 확인해 주세요");
+    return req("area", "전용 149㎡ 이하", part, c.area149 === "yes" ? "ok" : c.area149 === "no" ? "fail" : "wait", c.area149 ? "건축물대장의 전용면적 기준" : "전용 149㎡ 이하인지 골라 주세요");
   };
 
   const term = (cl: CrtClause): { q: TypeReq | null; end: string } => {
@@ -226,7 +225,7 @@ export function judgeCrt(input: RentalTypeInput, c: CrtInput): CrtResult {
     // 폐지유형의 자진·자동 말소는 기간을 못 채워도 돌려내지 않는다(제10조③). 말소 뒤에 판 것도 같다
     const stop = min(i.state === "active" ? "" : i.cancelled, i.sold);
     const forgiven = gone && i.state !== "active" && !!i.cancelled && (!i.sold || i.sold >= i.cancelled);
-    if (stop && stop < end && !forgiven) return { q: req("term", t, "종부령 §10 ①", "check", `${fmtDate(end)} 전에 말소되거나 팔면 그동안 줄어든 세금과 이자를 내야 해요`), end };
+    if (stop && stop < end && !forgiven) return { q: req("term", t, "종부령 §10 ①", "fail", `${fmtDate(end)}까지 임대해야 하는데 ${fmtDate(stop)}에 ${stop === i.sold ? "팔아" : "말소돼"}, 그동안 줄어든 세금과 이자를 내야 해요`), end };
     if (stop && stop < end) return { q: req("term", t, "종부령 §10 ③", "ok", `${fmtDate(i.cancelled)} 말소. 폐지된 유형이라 기간이 모자라도 줄어든 세금을 돌려내지 않아요`), end };
     return { q: req("term", t, part, "ok", span), end };
   };
@@ -292,7 +291,7 @@ export function judgeCrt(input: RentalTypeInput, c: CrtInput): CrtResult {
       if (!c.noticeAt) return add("wait", "조정대상지역 지정 공고일을 넣어 주세요");
       const line = c.owner === "corp" ? max(c.noticeAt, D.corpExemptTo) : c.noticeAt;
       if (day <= line) return add("ok", `${what}이 공고일(${fmtDate(line)})보다 늦지 않아요`);
-      if (first <= line) return add("check", `임대사업자 등록은 ${fmtDate(line)}까지 했지만 사업자등록이 늦어요. 세무서에 확인해 주세요`);
+      if (first <= line) return add("fail", `임대사업자 등록은 ${fmtDate(line)}까지 했지만 사업자등록이 늦어요. 두 등록을 모두 신청해야 "사업자등록등"을 신청한 것으로 봐요(제1항 제1호 단서의 정의에 따른 해석)`);
       return add("fail", c.owner === "corp" ? `법인이 ${fmtDate(line)} 뒤에 등록을 신청한 집은 빠져요` : `다른 집이 있는 세대가 공고일(${fmtDate(line)}) 뒤에 산 집은 빠져요`);
     }
   };
@@ -339,7 +338,7 @@ export function judgeCrt(input: RentalTypeInput, c: CrtInput): CrtResult {
     ...(cl.years ? [`의무기간을 못 채우면 그동안 줄어든 세금에 하루 10만분의 22의 이자를 더해 내요(종부세법 제17조 제5항, 영 제10조). 상속이면 돌아가신 분의 임대기간을 이어서 세요.`] : []),
     ...(no === 1 || no === 7 ? [`2호 이상 임대를 시작한 날의 공시가격과 기간으로 봐요. 임대 시작일이 집마다 다르면 두 번째 집을 세놓은 날을 넣으세요.`] : []),
     ...(reqs.some((q) => q.key === "adjusted" && q.status !== "ok") || (no === 8 && c.owner === "person") ? ["집이 없는 세대가 같은 날 여러 채를 사면 한 채만 조정대상지역 제외를 피해요(서면-2020-법령해석재산-2650)."] : []),
-    ...(reqs.some((q) => q.key === "price" && q.status === "check")
+    ...(capSplit && reqs.some((q) => q.key === "price" && q.status === "fail")
       ? [
           "6억원으로 보는 근거: 대통령령 제31447호 부칙 제2조가 9억원 한도를 2021.2.17. 이후 사용승인분에만 적용하고, 국세청 집행기준 8-3-2도 그 조건을 그대로 적고 있어요.",
           "9억원(30호 이상 12억원)으로 보는 근거: 대통령령 제35352호가 2025.2.28. 이 목을 새로 쓰면서 부칙 제2조 제1항에 그날 이후 납세의무가 성립하는 분부터 적용한다고만 적었어요.",

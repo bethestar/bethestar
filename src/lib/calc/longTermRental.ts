@@ -13,10 +13,12 @@
  * - 자진 말소가 처리되기 전에 팔면 사목 아님(서면-2021-법규재산-6894).
  * - 말소 뒤 5년: 임대·5%·사업자등록 유지 불요(기재부 재산세제과-151). 2020.8.18. 전에 말소한 집은 대상 아님,
  *   그 전에 의무기간이 끝난 집은 2020.8.18. 말소로 봄(서면-2024-법규재산-2300).
- * - 말소된 뒤에 산 집은 거주주택 특례를 못 받음(기재부 재산세제과-1308).
- * - 여러 채면 가장 먼저 말소된 날부터 5년(서면-2023-법규재산-2340). 폐지유형을 다 팔고 그 밖의 임대주택만 남으면 5년 제한 없음(기재부 재산세제과-1420).
+ * - 여러 채면 가장 먼저 말소된 날부터 5년이고, 그 집을 이미 팔았어도 같음(기재부 재산세제과-1308, 서면-2023-법규재산-2340).
+ *   그래서 첫 말소 뒤에 산 집은 특례를 못 받는 것으로 본다(해석). 직권 말소나 의무기간 절반을 못 채운 자진 말소는
+ *   제155조㉓의 말소가 아니라 첫 말소에 넣지 않는다(서면-2023-법규재산-1863, 서면-2024-법규재산-3773).
+ * - 폐지유형을 다 팔고 그 밖의 임대주택만 남으면 5년 제한 없음(기재부 재산세제과-1420).
  */
-import { RENTAL_CLAUSES, RENTAL_DATES as R, clausePrice, clauseYears, type RentalClause, type RentalClauseRule } from "../../data/tax-tables/rentalHousingRules.ts";
+import { DUTY, OLD_BUILD, RENTAL_CLAUSES, RENTAL_DATES as R, clausePrice, clauseYears, shortDutyYears, type RentalClause, type RentalClauseRule } from "../../data/tax-tables/rentalHousingRules.ts";
 import { addMonths, fmtDate } from "./winWinRental.ts";
 
 /** 거주주택 특례·조특법 혜택: 이보다 앞선 양도는 옛 요건(평생 한 번 등)이라 판정하지 않는다 */
@@ -45,6 +47,11 @@ export interface RentalInput {
   converted: string;
   /** 임대개시일 당시 기준시가(주택+토지) */
   price: number | null;
+  /** 취득 당시 기준시가. 2011.10.14. 전 등록한 가·다목만 쓴다 */
+  acqPrice?: number | null;
+  /** 2005.5.31. 전에 사용승인을 받은 건설임대의 국민주택규모·5호 이상 */
+  area85?: boolean;
+  fiveUnits?: YesNo;
   /** 건설임대: 2호 이상 / 면적 요건 */
   twoUnits: boolean;
   areaOk: boolean;
@@ -57,6 +64,8 @@ export interface RentalInput {
   /** 취득(계약) 때 조정대상지역이었는지 */
   adjusted: YesNo;
   state: RentalState;
+  /** settleState가 이 상태에서 자동 말소로 바꿨는지 */
+  settled?: "self" | "active";
   cancelled: string;
   /** 임대주택 양도(예정)일 */
   sold: string;
@@ -68,7 +77,8 @@ export interface RentalInput {
   firstCancelled: string;
 }
 
-export type ReqStatus = "ok" | "fail" | "check" | "wait";
+/** wait = 입력이 모자람. 해석이 갈리는 요건도 국세청 회신이나 조문대로 ok·fail을 정하고 반대 결론을 detail·notes에 적는다 */
+export type ReqStatus = "ok" | "fail" | "wait";
 export interface RentalReq {
   key: "reg" | "term" | "price" | "units" | "rent" | "adjusted" | "cancel" | "sale" | "lived" | "homeAcq";
   title: string;
@@ -95,7 +105,7 @@ export interface RentalResult {
 
 const max = (...d: string[]) => d.filter(Boolean).sort().at(-1) ?? "";
 const won = (n: number) => `${(n / 100_000_000).toLocaleString("ko-KR")}억원`;
-const RANK: Record<ReqStatus, number> = { ok: 0, wait: 1, check: 2, fail: 3 };
+const RANK: Record<ReqStatus, number> = { ok: 0, wait: 1, fail: 2 };
 const worst = (reqs: RentalReq[]): ReqStatus => reqs.reduce<ReqStatus>((a, r) => (RANK[r.status] > RANK[a] ? r.status : a), "ok");
 
 /** 법률 제17482호 부칙 제5조①의 폐지유형: 옛 4년 단기, 아파트 장기 매입임대 */
@@ -103,15 +113,50 @@ export const isAbolished = (i: Pick<RentalInput, "kind" | "supply" | "apt" | "ap
   i.applied < R.cancelFrom && i.kind !== "short6" && ((i.kind === "short4" && !i.converted) || (i.supply === "buy" && i.apt));
 
 /**
- * 민간임대주택법의 의무기간 시작·햇수(자동 말소일·절반 계산용). 2015.12.29. 전 등록분과
- * 의무기간이 끝난 뒤 장기로 바꾼 집은 옛 규정을 확인해야 해서 null.
+ * 임대사업자 등록의 의무기간 시작·햇수·끝(자동 말소일·절반 계산용). 등록일이 없으면 null.
+ * sure = 계산법이 법령에 적혀 있는지. 2015.12.29.~2017.9.18.에 장기로 바꾼 집은 기산일 규정이 없어 그 뒤와 같은 방식으로 세고,
+ * 이용자가 고른 말소 종류·날짜와 어긋나도 따지지 않는다.
  */
-export function dutyOf(i: RentalInput): { start: string; years: number; end: string } | null {
-  const start = max(i.applied, i.leaseStart);
-  if (!start || i.applied < "2015-12-29") return null;
-  const years = i.kind === "short6" ? 6 : i.kind === "short4" && !i.converted ? 4 : i.applied < R.cancelFrom ? 8 : 10;
-  if (i.converted && i.converted > addMonths(start, 48)) return null;
-  return { start, years, end: addMonths(start, years * 12) };
+export function dutyOf(i: Pick<RentalInput, "supply" | "kind" | "applied" | "leaseStart" | "converted">): { start: string; years: number; end: string; sure: boolean } | null {
+  const first = max(i.applied, i.leaseStart);
+  if (!i.applied) return null;
+  const out = (start: string, years: number, sure = true) => ({ start, years, end: addMonths(start, years * 12), sure });
+  const longYears = (day: string) => (day < DUTY.newLawFrom ? 10 : day < R.cancelFrom ? 8 : 10);
+  if (i.kind === "short6") return out(first, 6);
+  if (i.kind === "long") return out(first, longYears(i.applied));
+  const short = shortDutyYears(i.supply, i.applied);
+  if (!i.converted) return out(first, short);
+  const years = longYears(i.converted);
+  if (i.converted < DUTY.newLawFrom) return out(i.converted < DUTY.halfCreditFrom ? i.converted : halfBack(first, i.converted, 60), years);
+  return out(shortBack(first, i.converted, short), years, i.converted >= DUTY.convertRuleFrom);
+}
+
+/** 단기 임대 기간의 절반(cap 개월까지)만큼 바꾼 날에서 거슬러 올라간 날 */
+export function halfBack(first: string, converted: string, cap: number): string {
+  if (converted <= first) return converted;
+  const days = Math.floor((Date.parse(converted) - Date.parse(first)) / 86_400_000 / 2);
+  return max(new Date(Date.parse(converted) - days * 86_400_000).toISOString().slice(0, 10), addMonths(converted, -cap));
+}
+/** 단기 의무기간 안에 바꿨으면 처음 임대한 날, 끝난 뒤면 바꾼 날에서 그 의무기간만큼 거슬러 올라간 날 */
+const shortBack = (first: string, converted: string, shortYears: number) => (converted < addMonths(first, shortYears * 12) ? first : addMonths(converted, -shortYears * 12));
+
+/** 의무기간이 끝나 법에 따라 자동 말소되는 날(민간임대주택법 제6조⑤, 법률 제17482호 부칙 제7조). 폐지유형이 아니거나 기산일 규정이 없으면 빈 값 */
+export function autoCancelOf(i: RentalInput): string {
+  const d = isAbolished(i) ? dutyOf(i) : null;
+  return d?.sure ? max(d.end, R.cancelFrom) : "";
+}
+
+/**
+ * 폐지유형은 의무기간이 끝나면 법에 따라 자동 말소되므로, 이용자가 고른 상태가 어긋나면 되묻지 않고 바로잡아 판정한다.
+ * - 의무기간이 끝난 뒤의 자진 말소 → 자동 말소(말소일은 넣은 날 그대로)
+ * - "등록 중"인데 그 뒤에 파는 집 → 의무기간이 끝난 날 자동 말소
+ */
+export function settleState(i: RentalInput): RentalInput {
+  if (i.state !== "self" && i.state !== "active") return i;
+  const auto = autoCancelOf(i);
+  if (!auto) return i;
+  if (i.state === "self") return i.cancelled >= auto ? { ...i, state: "auto", settled: "self" } : i;
+  return max(i.sold, i.homeSold) > auto && !(i.sold && i.sold <= auto) ? { ...i, state: "auto", cancelled: auto, settled: "active" } : i;
 }
 
 /** 신고한 유형으로 볼 수 있는 목. 유리한 순서가 아니라 조문 순서 */
@@ -139,6 +184,7 @@ function commonReqs(i: RentalInput, c: RentalClauseRule, benefit: "surcharge" | 
   if (!i.applied || !i.bizReg) Object.assign(reg, { status: "wait", detail: "임대사업자 등록일과 사업자등록일을 넣어 주세요" });
   else if (old && benefit === "surcharge") {
     reg.detail = both <= c.registeredTo! ? `${fmtDate(both)} 등록 · 기한 ${fmtDate(c.registeredTo!)}` : `${fmtDate(both)}에 등록을 마쳐 기한 ${fmtDate(c.registeredTo!)}을 넘겼어요`;
+    if (both >= "2018-03-15" && both <= "2018-04-30") reg.detail += ". 신청한 날이 아니라 등록된 날로 봐요(국세청 서면-2021-법규재산-3280)";
     if (both > c.registeredTo!) reg.status = "fail";
   } else if (old) {
     Object.assign(reg, { ref: "§155⑳" });
@@ -153,22 +199,37 @@ function commonReqs(i: RentalInput, c: RentalClauseRule, benefit: "surcharge" | 
   } else if (c.registeredFrom && i.apt) {
     Object.assign(reg, { status: "fail", detail: "아파트는 6년 단기로 등록할 수 없어요" });
   } else reg.detail = `${fmtDate(i.applied)} 등록${i.converted ? ` · ${fmtDate(i.converted)} 장기로 변경` : ""}`;
-  // 2020.7.11.~8.17.에 장기로 바꾼 집: 거주주택 특례는 안 됨(서면-2021-법규재산-0684). 중과 배제 가·다목은 직접 다룬 회신을 찾지 못했다
+  // 2020.7.11.~8.17.에 장기로 바꾼 집: 거주주택 특례는 안 됨(서면-2021-법규재산-0684). 중과 배제 가·다목에는 그런 제외 문구가 없어 된다고 본다(해석)
   if (old && benefit === "home" && reg.status === "ok" && i.converted >= R.abolishedFrom) Object.assign(reg, { status: "fail", detail: `${fmtDate(R.abolishedFrom)} 이후 단기에서 장기로 바꾼 집은 빠져요` });
-  else if (old && reg.status === "ok" && i.converted >= R.abolishedFrom && !before(R.abolishedSoldFrom)) Object.assign(reg, { status: "check", detail: `${fmtDate(R.abolishedFrom)} 이후 장기로 바꾼 집이라 이 목으로 볼 수 있는지 확인이 필요해요` });
+  else if (old && reg.status === "ok" && i.converted >= R.abolishedFrom && !before(R.abolishedSoldFrom)) reg.detail += `. ${fmtDate(R.abolishedFrom)} 이후 장기로 바꿨지만 ${c.clause}목에는 그런 집을 빼는 문구가 없어요(조문 해석)`;
   reqs.push(reg);
 
   // 기준시가
-  const cap = i.applied ? clausePrice(c, both || i.applied, i.capital) : null;
-  reqs.push({
-    key: "price",
-    title: "임대 시작 때 기준시가",
-    ref: `①2호 ${c.clause}목`,
-    status: i.price === null || cap === null ? "wait" : i.price <= cap ? "ok" : "fail",
-    detail: cap === null ? "등록일을 넣으면 한도가 나와요" : `한도 ${won(cap)}${i.supply === "buy" ? (i.capital ? "(수도권)" : "(수도권 밖)") : ""}`,
-  });
+  const oldBuild = isOldBuild(i) && c.clause === "다";
+  // 가·다목의 가액 기준 시점은 임대사업자 등록일로 갈린다(제23218호 부칙 제3조 "임대주택으로 등록하는 주택부터")
+  const lim = i.applied ? clausePrice(c, old ? i.applied : both || i.applied, i.capital) : null;
+  const atAcq = lim?.at === "acquired";
+  const price = atAcq ? (i.acqPrice ?? null) : i.price;
+  if (!oldBuild)
+    reqs.push({
+      key: "price",
+      title: atAcq ? "취득 때 기준시가" : "임대 시작 때 기준시가",
+      ref: `①2호 ${c.clause}목`,
+      status: price === null || !lim ? "wait" : price <= lim.cap ? "ok" : "fail",
+      detail: !lim ? "등록일을 넣으면 한도가 나와요" : `한도 ${won(lim.cap)}${i.supply === "buy" ? (i.capital ? "(수도권)" : "(수도권 밖)") : ""}${atAcq ? ` · ${fmtDate("2011-10-14")} 전에 등록해 취득할 때 가격으로 봐요(제23218호 부칙 제3조)` : ""}`,
+    });
 
-  if (c.units > 1)
+  if (oldBuild) {
+    const five = i.fiveUnits ?? "";
+    const why = `${fmtDate(OLD_BUILD.builtBefore)} 전에 사용승인을 받아 옛 요건으로 봐요(제18850호 부칙 제3항). 기준시가 한도는 없어요`;
+    reqs.push({
+      key: "units",
+      title: "국민주택규모 5호 이상",
+      ref: `①2호 ${c.clause}목`,
+      status: i.area85 === false || five === "no" ? "fail" : five === "yes" ? "ok" : "wait",
+      detail: i.area85 === false ? "전용 85㎡(수도권 밖 읍·면은 100㎡)를 넘으면 안 돼요" : five === "" ? `몇 호를 임대했는지 골라 주세요. ${why}` : five === "no" ? "5호보다 적으면 받을 수 없어요" : why,
+    });
+  } else if (c.units > 1)
     reqs.push({
       key: "units",
       title: "2호 이상 · 대지 298㎡·연면적 149㎡ 이하",
@@ -204,21 +265,23 @@ function commonReqs(i: RentalInput, c: RentalClauseRule, benefit: "surcharge" | 
   return { reqs, start, years, termEnd: start ? addMonths(start, years * 12) : "" };
 }
 
+/** 2005.5.31. 전에 사용승인을 받은 건설임대인지. 직접 지은 집은 취득일이 사용승인일이다 */
+export const isOldBuild = (i: Pick<RentalInput, "supply" | "acquired">) => i.supply === "build" && !!i.acquired && i.acquired < OLD_BUILD.builtBefore;
+
 /** 말소 상태에서 두 특례가 함께 보는 것: 폐지유형인지, 절반을 채웠는지 */
 export function cancelReq(i: RentalInput): { req: RentalReq; date: string } {
   const req: RentalReq = { key: "cancel", title: i.state === "auto" ? "자동 말소" : "자진 말소", ref: i.state === "auto" ? "①2호 단서" : "사목", status: "ok", detail: "" };
   if (!i.cancelled) return { req: { ...req, status: "wait", detail: "말소된 날을 넣어 주세요" }, date: "" };
   if (!isAbolished(i)) return { req: { ...req, status: "fail", detail: "옛 4년 단기와 아파트 장기 매입임대만 이 말소를 인정해요" }, date: i.cancelled };
-  const duty = dutyOf(i);
-  if (i.cancelled < R.cancelFrom) return { req: { ...req, status: "check", detail: `${fmtDate(R.cancelFrom)} 전 말소라 이 규정을 쓸 수 없어요. 의무기간이 그 전에 끝났다면 말소일은 ${fmtDate(R.cancelFrom)}이에요` }, date: i.cancelled };
+  const duty = dutyOf(i)!;
+  if (i.cancelled < R.cancelFrom) return { req: { ...req, status: "fail", detail: `${fmtDate(R.cancelFrom)} 전에 말소한 집은 받을 수 없어요(국세청 서면-2024-법규재산-2300). 그날까지 등록이 남아 있던 집이면 말소일에 ${fmtDate(R.cancelFrom)}을 넣어 주세요` }, date: i.cancelled };
   if (i.state === "auto") {
-    if (duty && i.cancelled < max(duty.end, R.cancelFrom)) return { req: { ...req, status: "check", detail: `의무기간은 ${fmtDate(duty.end)}에 끝나는데 말소일이 더 빨라요` }, date: i.cancelled };
+    if (duty.sure && i.cancelled < duty.end) return { req: { ...req, status: "wait", detail: `의무기간(${duty.years}년)은 ${fmtDate(duty.end)}에 끝나요. 그 전에 신청해서 말소했으면 "자진 말소"를 골라 주세요` }, date: i.cancelled };
+    if (i.settled) return { req: { ...req, detail: `의무기간(${duty.years}년)이 ${fmtDate(duty.end)}에 끝나 ${i.settled === "self" ? "자진 말소가 아니라 자동 말소로 봐요" : `${fmtDate(i.cancelled)}에 자동 말소된 것으로 봐요`}. 등록 뒤에 임대를 시작했으면 "등록 뒤에 임대 시작"을 눌러 날짜를 넣어 주세요` }, date: i.cancelled };
     return { req: { ...req, detail: `${fmtDate(i.cancelled)} 말소 · 임대기간을 채운 것으로 봐요` }, date: i.cancelled };
   }
-  if (!duty) return { req: { ...req, status: "check", detail: "의무기간의 절반을 임대했는지 옛 규정으로 확인해 주세요" }, date: i.cancelled };
   const half = addMonths(duty.start, duty.years * 6);
   if (i.cancelled < half) return { req: { ...req, status: "fail", detail: `절반(${fmtDate(half)})을 채우기 전에 말소했어요` }, date: i.cancelled };
-  if (i.cancelled >= duty.end) return { req: { ...req, status: "check", detail: `의무기간이 ${fmtDate(duty.end)}에 끝나 자동 말소 대상이에요` }, date: i.cancelled };
   return { req: { ...req, detail: `절반(${fmtDate(half)})을 채우고 ${fmtDate(i.cancelled)} 말소` }, date: i.cancelled };
 }
 
@@ -249,9 +312,8 @@ function surcharge(i: RentalInput, c: RentalClauseRule): BenefitResult {
     if (date) from = date;
     if (i.state === "self" && date && !filled) until = addMonths(date, R.selfCancelMonths);
     // 아파트는 사목이면 1년, 아니면 제11항 기한
-    // 사목은 2020.8.18. 이후, 의무기간 안에 자진 말소한 집만이다. 의무기간을 알 수 없으면 짧은 1년으로 보고 알린다
-    const inDuty = i.state === "self" && date >= R.cancelFrom && (!duty || date < duty.end);
-    if (inDuty && aptRule && !duty) notes.push(`의무기간이 끝난 뒤 말소한 집이면 양도 기한은 ${fmtDate(R.aptDeadline)}이에요.`);
+    // 사목은 2020.8.18. 이후, 의무기간 안에 자진 말소한 집만이다
+    const inDuty = i.state === "self" && date >= R.cancelFrom;
     if (aptRule && date) until = inDuty ? addMonths(date, R.selfCancelMonths) : i.state === "self" ? R.aptDeadline : date >= R.aptLateTermFrom ? max(R.aptDeadline, addMonths(date, 12)) : R.aptDeadline;
   } else if (i.state === "ended") {
     const q = term();
@@ -268,7 +330,6 @@ function surcharge(i: RentalInput, c: RentalClauseRule): BenefitResult {
     if (autoDay && autoDay < termEnd) q.detail = `${fmtDate(autoDay)}에 자동 말소되면 채운 것으로 봐요`;
     reqs.push(q);
     if (aptRule) until = autoDay >= R.aptLateTermFrom ? max(R.aptDeadline, addMonths(autoDay, 12)) : R.aptDeadline;
-    if (aptRule && !duty) notes.push("의무기간이 2027.1.1. 이후 끝나면 양도 기한이 말소일부터 1년까지 늘어날 수 있어요.");
   }
   if (aptRule) notes.push("재건축·재개발 인가를 받았거나 2027년에 새로 조정대상지역이 된 곳이면 아파트 양도 기한이 더 늦어질 수 있어요(제167조의3⑪).");
   reqs.push(saleReq(i.sold, from, until, until ? (i.state === "self" && until !== R.aptDeadline ? "사목" : "⑪") : "①2호", "양도 기한"));
@@ -295,7 +356,7 @@ function homeBenefit(i: RentalInput, c: RentalClauseRule): BenefitResult {
     const q: RentalReq = { key: "homeAcq", title: "말소 전에 산 거주주택", ref: "§155㉓", status: "ok", detail: "" };
     if (!i.homeAcquired || !date) Object.assign(q, { status: "wait", detail: "거주주택 취득일을 넣어 주세요" });
     else if (i.homeAcquired > date) Object.assign(q, { status: "fail", detail: `${fmtDate(date)} 말소된 뒤에 산 집은 특례를 못 받아요` });
-    else if (i.homeAcquired > first) Object.assign(q, { status: "check", detail: `가장 먼저 말소된 ${fmtDate(first)} 뒤에 산 집이라 확인이 필요해요` });
+    else if (i.homeAcquired > first) Object.assign(q, { status: "fail", detail: `가장 먼저 말소된 ${fmtDate(first)} 뒤에 산 집이에요. 말소된 집을 이미 팔았어도 첫 말소일로 봐요(기획재정부 재산세제과-1308에 따른 해석)` });
     else q.detail = `${fmtDate(i.homeAcquired)} 취득`;
     reqs.push(q);
     if (date) notes.push("말소 뒤에는 계속 임대하지 않아도, 5%를 넘겨 올려도, 사업자등록을 닫아도 돼요(기획재정부 재산세제과-151).");
@@ -329,19 +390,14 @@ function best(list: BenefitResult[]): BenefitResult {
 
 export function judgeRental(input: RentalInput): RentalResult {
   // 장기·6년 단기에 남아 있는 변경 신고일은 무시한다
-  const i = input.kind === "short4" ? input : { ...input, converted: "" };
+  const i = settleState(input.kind === "short4" ? input : { ...input, converted: "" });
   const errors: string[] = [];
-  if (i.kind === "short4" && i.applied >= R.cancelFrom) errors.push(`4년 단기는 ${fmtDate(R.cancelFrom)}에 없어졌어요. 등록일이나 유형을 확인해 주세요.`);
+  if (i.kind === "short4" && i.applied >= R.cancelFrom) errors.push(`4년 단기는 ${fmtDate(R.cancelFrom)}에 없어졌어요. 그 전에 등록했으면 등록일을, 그 뒤에 등록했으면 유형을 바꿔 주세요.`);
   if (i.kind === "short6" && i.applied && i.applied < "2025-06-04") errors.push("6년 단기는 2025.6.4.부터 등록할 수 있어요.");
   if (i.converted && i.applied && i.converted < i.applied) errors.push("장기로 바꾼 날이 등록일보다 빨라요.");
   if (i.converted >= R.cancelFrom) errors.push(`${fmtDate(R.cancelFrom)}부터는 단기를 장기로 바꿀 수 없어요.`);
   if (i.state !== "active" && i.cancelled && i.applied && i.cancelled < i.applied) errors.push("말소일이 등록일보다 빨라요.");
   if ((i.state === "auto" || i.state === "ended") && i.cancelled && i.sold && i.sold < i.cancelled) errors.push('말소 전에 파는 거라면 등록 상태를 "등록 중"으로 바꿔 주세요.');
-  if (i.state === "active" && isAbolished(i)) {
-    const d = dutyOf(i);
-    const last = max(i.sold, i.homeSold);
-    if (d && last && last > max(d.end, R.cancelFrom)) errors.push(`이 유형은 ${fmtDate(max(d.end, R.cancelFrom))}에 자동 말소돼요. 등록 상태를 "자동 말소"로 바꿔 주세요.`);
-  }
   const empty = (verdict: BenefitResult["verdict"]): BenefitResult => ({ verdict, clause: null, clauseLabel: "", from: null, until: null, reqs: [], notes: [] });
   if (errors.length) return { errors, surcharge: empty("wait"), home: empty("wait") };
   const cs = clausesOf(i);

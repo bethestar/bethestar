@@ -125,11 +125,11 @@ export interface Ground {
 }
 
 export interface MultiHomeResult {
-  /** apply=중과, none=중과 아님, check=답이 갈릴 수 있어 확인 필요, old=2017.1.1. 전 양도라 판정 안 함 */
+  /** apply=중과, none=중과 아님, check=입력이 모자라 중과로 계산(checks에 고를 칸), old=2017.1.1. 전 양도라 판정 안 함 */
   verdict: "apply" | "none" | "check" | "old";
   /** 제104조 제7항의 호. 2018.3.31.까지 양도는 제4항 제1호를 3, 제2호를 4로 나타내요 */
   item: 1 | 2 | 3 | 4 | null;
-  /** 기본세율에 더할 %p(완화·취득시기 특례 반영). check 이면 확인 결과가 불리할 때 값 */
+  /** 기본세율에 더할 %p(완화·취득시기 특례 반영). check 이면 모자란 입력이 불리할 때 값 */
   plus: number;
   /** 완화 전 %p */
   basePlus: number;
@@ -146,7 +146,10 @@ export interface MultiHomeResult {
   /** 중과 판정에 쓴 수 */
   count: { houses: number; rights: number };
   grounds: Ground[];
+  /** 모자란 입력. 채우면 판정이 정해진다 */
   checks: string[];
+  /** 해석이 갈리는 곳. 조문 문언이나 국세청 회신대로 중과로 판정하고 반대 견해를 적는다. 있으면 중과가 아닐 때 세액도 함께 보인다 */
+  disputes: string[];
   notes: string[];
 }
 
@@ -250,16 +253,16 @@ const PAIR_NO = { study: { 1: "3", 2: "4" }, outsideCapital: { 1: "4", 2: "5" },
 const OLD_PAIR_NO = { temp: ["8", "1"], right: [null, "1"], elders: ["5", "6"], marriage: ["6", "7"], inherited: ["13", null], rental: ["14", null], other: [null, null] } as const;
 
 /** 2023.2.27.까지 양도하는 2주택·1주택+권리의 합가·혼인·일시적 2주택. 호 번호, 확인할 말, 해당 없음 */
-function oldPairGround(i: MultiHomeInput, item: 1 | 2, only: Holding | undefined): { no?: string; text?: string; check?: string }[] {
+function oldPairGround(i: MultiHomeInput, item: 1 | 2, only: Holding | undefined): { no?: string; text?: string; check?: string; dispute?: string }[] {
   const { sold, home } = i;
-  const out: { no?: string; text?: string; check?: string }[] = [];
+  const out: { no?: string; text?: string; check?: string; dispute?: string }[] = [];
   // 수에서는 빠지지만 실제로 더 가진 집(2주택은 주택, 1주택+권리는 권리까지)
   const extra = i.others.some((h) => h !== only && (h.kind === "house" || (item === 2 && h.kind === "right")));
   const add = (by: keyof typeof OLD_PAIR_NO, text: string) => {
     const no = OLD_PAIR_NO[by][item - 1];
     if (!no) return;
     if (!extra) out.push({ no, text });
-    else out.push({ check: `${text}. 다만 수에서 빠지는 집을 더 가지고 있어 국세청은 중과한다고 보고(서면-2018-부동산-1836), 수원지방법원은 중과하지 않는다고 봤어요(2021구단14237).` });
+    else out.push({ dispute: `${text}. 다만 수에서 빠지는 집을 더 가지고 있어, 국세청 회신(서면-2018-부동산-1836)대로 중과로 계산했어요. 수원지방법원은 중과하지 않는다고 봤어요(2021구단14237).` });
   };
   const by1 = i.oneHome ? i.oneHomeBy : undefined;
   if (only && item === 1) {
@@ -292,10 +295,11 @@ export function judgeMultiHome(i: MultiHomeInput): MultiHomeResult {
   const all: Holding[] = [home, ...i.others];
   const grounds: Ground[] = [];
   const checks: string[] = [];
+  const disputes: string[] = [];
   const notes: string[] = [];
   const result = (verdict: MultiHomeResult["verdict"], more: Partial<MultiHomeResult> = {}): MultiHomeResult => ({
     verdict, item: null, plus: 0, basePlus: 0, relief: false, plusIfFiled2027: null, ltdExcluded: false, compareShortTerm: false, crisis: false,
-    count: { houses, rights }, grounds, checks, notes, ...more,
+    count: { houses, rights }, grounds, checks, disputes, notes, ...more,
   });
 
   const counted = all.filter((h) => !notCounted(h, sold));
@@ -366,7 +370,7 @@ export function judgeMultiHome(i: MultiHomeInput): MultiHomeResult {
           rights = left.length - houses;
           return result("none");
         }
-        checks.push("혼인 5년 규정으로 배우자 집을 빼면 2채가 남아요. 이때 2주택 중과로 보는지 직접 다룬 회신이 없어 신고 전에 확인이 필요해요.");
+        disputes.push(`혼인 5년 규정(시행령 ${ref})으로 배우자 집을 빼도 ${next === 1 ? "2채가" : "집 한 채와 권리 1개가"} 남아, ${next === 1 ? "2주택" : "1주택+권리"} 중과로 계산했어요. ${next === 1 ? "2주택을 정한 시행령 제167조의10 제2항" : "1주택+권리를 정한 시행령 제167조의11 제3항"}은 혼인 5년 규정을 끌어 쓰지 않아요. 이 규정이 중과 자체를 빼 주는 것으로 보면 중과하지 않아요.`);
       }
       item = next;
       houses = left.filter((h) => h.kind === "house").length;
@@ -390,7 +394,7 @@ export function judgeMultiHome(i: MultiHomeInput): MultiHomeResult {
     const on = common || pair ? tagOn(t, sold, true) : false;
     const n = common ? no.common || TAG_TEXT[t.type].no : PAIR_NO[t.type as keyof typeof PAIR_NO][item as 1 | 2];
     if (on) put(n, `${TAG_TEXT[t.type].text}이에요`);
-    else if (on === null) checks.push(tagAsk(t, sold) ?? `${TAG_TEXT[t.type].text}의 기간 요건을 채웠으면 중과하지 않아요. 요건을 확인해 주세요.`);
+    else if (on === null) checks.push(tagAsk(t, sold) ?? `${TAG_TEXT[t.type].text}의 기간 요건을 채웠는지에 따라 달라져요. 채웠으면 중과하지 않아요.`);
   }
   if (no.small && home.price !== undefined && home.price <= M.smallPriceMax) {
     if (home.redevZone === false) put(no.small, "기준시가 1억원 이하 주택이에요");
@@ -413,13 +417,13 @@ export function judgeMultiHome(i: MultiHomeInput): MultiHomeResult {
     const from = home.houseFrom && home.houseFrom > home.acquired ? home.houseFrom : home.acquired;
     if ((holdingPeriod(from, sold)?.years ?? 0) >= M.hold10Years) put(no.hold10, "10년 이상 보유하고 2020.6.30.까지 판 집이에요");
   }
-  if (i.oneHome && periodOn(pair ? "oneHomePair" : "oneHomeMany", sold)) put(no.oneHome, "특례로 1세대 1주택이 되고 비과세 요건을 모두 갖췄어요");
-  else if (i.oneHome && item === 4 && sold >= M.presaleFrom)
-    checks.push("특례 1세대 1주택을 빼 주는 제167조의4 제3항 제7호는 2021.2.17. 시행됐는데, 부칙(대통령령 제31442호 제10조 제2항)은 이 항을 2021.1.1. 양도분부터 적용한다고 적고 있어 확인이 필요해요.");
+  // 제167조의4 제3항 제7호는 2021.2.17. 시행됐지만 부칙(제31442호 제10조 제2항)이 2021.1.1. 이후 양도분부터 적용한다고 정했다
+  if (i.oneHome && (periodOn(pair ? "oneHomePair" : "oneHomeMany", sold) || (item === 4 && sold >= M.presaleFrom))) put(no.oneHome, "특례로 1세대 1주택이 되고 비과세 요건을 모두 갖췄어요");
   if (pair && periodOn("oldPair", sold)) {
     const others = base.filter((h) => h !== home && !(married && h.spouse));
     for (const g of oldPairGround(i, item as 1 | 2, others[0])) {
       if (g.no) put(g.no, g.text!);
+      else if (g.dispute) disputes.push(g.dispute);
       else checks.push(g.check!);
     }
   }
@@ -435,7 +439,7 @@ export function judgeMultiHome(i: MultiHomeInput): MultiHomeResult {
       if (mine.some((h) => h !== home && h.tag && ["rental", "legacyRental", "employee", "daycare"].includes(h.tag.type) && !(h.tag as { met?: boolean }).met))
         notes.push("임대·사용 기간을 채우기 전에 이 집을 팔아도 돼요. 나중에 채우지 못하면 그달 말일부터 2개월 안에 덜 낸 세금을 내야 해요(제167조의3 제5항).");
     } else if (rest.every((h) => h.newHome)) {
-      checks.push("주택 수에서 빼는 새 주택(제12호)을 함께 가지고 있어요. 한 채만 남는지 볼 때도 빼는지는 시행령에 적혀 있지 않아 신고 전에 확인이 필요해요.");
+      disputes.push(`주택 수에서 빼는 새 주택을 함께 가지고 있어요. 한 채만 남는지 볼 때 빼는 집으로 ${no.art} 제${no.only}호가 새 주택(제${no.newHome}호)을 적지 않아, 문언대로 중과로 계산했어요. 새 주택도 뺀다고 보면 중과하지 않아요.`);
     }
     // 임대주택 등을 빼면 일시적 2주택인 3주택: 배제 규정이 없고 판결이 갈린다
     const next = item === 3 && rest.length === 1 && mine.length > 2 ? rest[0].acquired : undefined;
@@ -451,7 +455,7 @@ export function judgeMultiHome(i: MultiHomeInput): MultiHomeResult {
   if (item >= 3 && i.others.some((h) => h.kind !== "house" && h.local && h.price === undefined)) checks.push("지방 입주권·분양권의 가액이 3억원 이하이면 결과가 달라져요. 가액을 넣어 주세요.");
   if (sold >= M.presaleFrom && i.others.some((h) => h.kind === "presale" && !h.acquired)) checks.push("분양권은 2021년부터 취득한 것만 세어요. 취득일(분양계약일)을 넣어 주세요.");
 
-  if (grounds.length) return ((checks.length = 0), result("none", { item }));
+  if (grounds.length) return ((checks.length = disputes.length = 0), result("none", { item }));
 
   // 4) 중과: 세율과 한시 완화
   const kind = pair ? "twoHouses" : "threeHouses";
@@ -465,7 +469,7 @@ export function judgeMultiHome(i: MultiHomeInput): MultiHomeResult {
   let relief = false;
   let plusIfFiled2027: number | null = null;
   if (crisis && !era) {
-    checks.push("2009.3.16.~2012.12.31.에 취득한 집의 기본세율 특례(법률 제9270호 부칙 제14조)는 제104조 제1항만 적고 있어, 지정지역에 더하는 10%p까지 빼는지 확인이 필요해요.");
+    disputes.push("2009.3.16.~2012.12.31.에 취득한 집의 기본세율 특례(법률 제9270호 부칙 제14조 제1항)는 제104조 제1항의 세율만 적고 제4항은 적지 않아, 지정지역 10%p를 더해 계산했어요. 10%p도 빠진다고 보면 기본세율이에요.");
   } else if (crisis) {
     plus = 0;
     grounds.push({ ref: CRISIS_ACQUISITION.source, text: "2009.3.16.~2012.12.31.에 취득한 집이라 기본세율이에요. 장기보유특별공제는 받지 못해요" });
@@ -484,9 +488,8 @@ export function judgeMultiHome(i: MultiHomeInput): MultiHomeResult {
       }
     }
   }
-  if (home.giftedOn && inCrisis(home.giftedOn) !== crisis) checks.push("이월과세 주택은 증여자 취득일과 증여일 중 어느 날로 2009~2012년 취득을 보는지에 따라 세율이 달라져요.");
-  if (inArea === undefined) checks.push(`파는 날 ${area}인지 확인해 주세요.`);
-  if (married) notes.push("2주택 중과로 볼 때의 값이에요.");
+  if (home.giftedOn && inCrisis(home.giftedOn) !== crisis) notes.push(`이월과세 주택이라 2009.3.16.~2012.12.31. 취득인지를 증여자 취득일(${fmtDate(home.acquired)})로 봤어요. 증여받은 날(${fmtDate(home.giftedOn)})로 보면 ${crisis ? "중과세율이에요" : "기본세율이에요"}.`);
+  if (inArea === undefined) checks.push(`파는 날 ${area}이었는지 골라 주세요. 아니었으면 중과하지 않아요.`);
   return result(checks.length ? "check" : "apply", { item, plus, basePlus, relief, plusIfFiled2027, ltdExcluded: era, compareShortTerm: rateHold < (periodOn("shortUnder2", sold) ? 2 : 1), crisis });
 }
 

@@ -150,7 +150,7 @@ export default function WinWinRentalCalc() {
               {c}
             </Notice>
           ))}
-          {(r.verdict === "ok" || r.verdict === "wait") && <Notice>양도할 때 1세대 1주택(1주택으로 보는 경우 포함)이어야 하고, 보유기간 요건은 따로 봐요. 신고기한까지 특례적용신고서와 두 계약서를 내야 해요.</Notice>}
+          {(r.verdict === "ok" || r.verdict === "wait") && <Notice>양도할 때 1세대 1주택(1주택으로 보는 경우 포함)이고 2년 이상 보유했어야 해요(취득 때 조정대상지역이어도 거주기간은 안 봐요). 신고기한까지 특례적용신고서와 두 계약서를 내야 해요.</Notice>}
         </div>
         <div className="mt-4 border-t border-gray-100 pt-4">
           <p className="mb-3 break-keep text-[13px] text-gray-600 print:hidden">
