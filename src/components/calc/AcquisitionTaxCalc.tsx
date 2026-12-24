@@ -15,6 +15,8 @@ const INITIAL = {
   houses: 1,
   adjusted: false,
   temp2: false,
+  temp2PrevAdjusted: false,
+  temp2OldRule: false,
   excluded: false,
   inheritOneHouse: false,
   giftOver3: false,
@@ -39,6 +41,8 @@ export default function AcquisitionTaxCalc() {
         houses: s.houses,
         adjusted: s.adjusted,
         temp2: s.temp2,
+        temp2PrevAdjusted: s.temp2PrevAdjusted,
+        temp2OldRule: s.temp2OldRule,
         excluded: s.excluded,
         inheritOneHouse: s.inheritOneHouse,
         giftOver3: s.giftOver3,
@@ -174,6 +178,26 @@ export default function AcquisitionTaxCalc() {
                 </Chip>
               )}
             </div>
+            {buyHouse && who === "person" && s.houses === 2 && s.adjusted && s.temp2 && !s.excluded && (
+              <Field label="종전 주택등 처분 기한" hint={s.temp2PrevAdjusted ? "예전 규정: 2026.9.30.까지 취득했거나, 1주택일 때 2026.8.26.까지 계약하고 계약금을 낸 경우" : undefined}>
+                <div className="flex flex-wrap gap-2">
+                  <Chip on={s.temp2PrevAdjusted} onClick={() => set({ temp2PrevAdjusted: !s.temp2PrevAdjusted })}>
+                    종전 주택도 조정대상지역
+                  </Chip>
+                  {s.temp2PrevAdjusted && (
+                    <Chip on={s.temp2OldRule} onClick={() => set({ temp2OldRule: !s.temp2OldRule })}>
+                      예전 규정 적용
+                    </Chip>
+                  )}
+                </div>
+              </Field>
+            )}
+            {s.cause === "gift" && s.adjusted && (
+              <p className="text-xs leading-relaxed text-gray-400">
+                3억원은 지분이나 부속토지만 받아도 전체 주택의 시가표준액으로 따집니다.
+                {s.giftOver3 && " 배우자·직계에는 직계존속의 배우자(계부모)와 배우자의 직계비속(의붓자녀)도 들어가고, 사실혼은 빠집니다."} (지방세법 시행령 제28조의6)
+              </p>
+            )}
             {buyHouse && s.excluded && (
               <p className="text-xs leading-relaxed text-gray-400">
                 중과 제외 주택: 시가표준액 1억원 이하(수도권 밖 2억원 이하, 정비구역 등 제외), 문화유산, 가정어린이집·노인복지주택, 멸실 목적 주택 등(지방세법 시행령 제28조의2 각 호).
@@ -252,16 +276,19 @@ export default function AcquisitionTaxCalc() {
         items={[
           { text: "부동산 취득 표준세율(상속·무상·원시·유상, 주택 1~3%) — 지방세법 제11조①", href: lawUrl("지방세법", "제11조") },
           { text: "법인·다주택 주택 취득, 조정대상지역 주택 무상취득 중과 — 같은 법 제13조의2, 주택 수 — 제13조의3", href: lawUrl("지방세법", "제13조의2") },
-          { text: "중과 제외 주택 — 같은 법 시행령 제28조의2, 일시적 2주택 — 제28조의5, 무상취득 3억원·제외 — 제28조의6", href: lawUrl("지방세법시행령", "제28조의2") },
+          { text: "중과 제외 주택 — 같은 법 시행령 제28조의2, 일시적 2주택 — 제28조의5·부칙(제36736호) 제2조, 무상취득 3억원·제외 — 제28조의6", href: lawUrl("지방세법시행령", "제28조의2") },
           { text: "상속 1가구 1주택 세율 특례(표준세율 − 2%) — 같은 법 제15조①2호가목, 시행령 제29조", href: lawUrl("지방세법", "제15조") },
           { text: "중과기준세율 1천분의 20 — 같은 법 제6조19호", href: lawUrl("지방세법", "제6조") },
           { text: "지방교육세 — 같은 법 제151조①1호", href: lawUrl("지방세법", "제151조") },
           { text: "농어촌특별세(표준세율을 2%로 본 취득세액 × 10%) — 농어촌특별세법 제5조①6호", href: lawUrl("농어촌특별세법", "제5조") },
           { text: "농어촌특별세 비과세(85㎡ 이하 서민주택, 상속 1가구 1주택 등) — 같은 법 제4조10의4호·11호, 시행령 제4조⑤", href: lawUrl("농어촌특별세법", "제4조") },
+          { text: "면세점(취득가액 50만원 이하) — 지방세법 제17조", href: lawUrl("지방세법", "제17조") },
+          { text: "배우자·직계존비속에게서 산 부동산 — 같은 법 제7조⑪, 시행령 제11조의3", href: lawUrl("지방세법", "제7조") },
           { text: "10원 미만 끝수 — 지방회계법 제55조, 국고금 관리법 제47조①", href: lawUrl("지방회계법", "제55조") },
         ]}
         notes={[
           "반영하지 않은 것: 생애최초 등 감면, 사치성재산·대도시 법인 중과, 비영리사업자 무상취득(2.8%), 공유물 분할 등 그 밖 특례, 조례로 정한 세율 가감, 차량·회원권 등 부동산 외 물건.",
+          "배우자·직계존비속에게서 사면 증여로 봅니다. 대가를 치른 사실이 소득·재산으로 증명되면 매매로 보되, 대가가 시가인정액보다 3억원 이상 또는 30% 이상 낮으면 증여로 계산합니다(지방세법 제7조⑪, 시행령 제11조의3). 증여로 보는 경우 취득 원인에서 증여를 고르세요.",
           "85㎡ 이하 농특세 비과세는 부속토지가 용도지역별 배율(주택 바닥면적의 3~7배) 안일 때입니다(농어촌특별세법 시행령 제4조⑤).",
           "주택 수·조정대상지역은 취득일 기준입니다. 조정대상지역 지정 전 계약은 지정 전 취득으로 봅니다(지방세법 제13조의2④).",
         ]}
@@ -273,7 +300,7 @@ export default function AcquisitionTaxCalc() {
     <CalcPage
       title="취득세 계산기"
       lead="부동산을 사거나 상속·증여받거나 새로 지을 때 내는 취득세·지방교육세·농어촌특별세를 한 번에 계산합니다."
-      asOf="2026년 12월 14일 현행 지방세법 기준"
+      asOf="2026년 12월 25일 현행 지방세법 기준"
       inputs={inputs}
       result={result}
       mobileBar={

@@ -10,7 +10,7 @@ import { NO_CRT, judgeCrt, type CrtInput } from "../src/lib/calc/crtExclusion.ts
 import { prevHomeIncome } from "../src/lib/calc/prevResidenceHome.ts";
 import { calcCar, type CarInput } from "../src/lib/calc/carExpense.ts";
 import { calcSettle, defaultWorkMonths } from "../src/lib/calc/retireSettle.ts";
-import { calcAcq, houseRateBp, type AcqInput } from "../src/lib/calc/acquisitionTax.ts";
+import { calcAcq, temp2Years, houseRateBp, type AcqInput } from "../src/lib/calc/acquisitionTax.ts";
 import { calcCapitalGains, fullYears, residenceOf, type CgInput } from "../src/lib/calc/capitalGains.ts";
 import { calcHouseTax, calcHouseTax2027, calcLandTax, housePropTax, ageAt, yearsHeld, type HouseIn } from "../src/lib/calc/comprehensiveRealEstateTax.ts";
 import { increase, judgeWinWin, leaseMonths, saleDeadline, type WinWinInput } from "../src/lib/calc/winWinRental.ts";
@@ -184,6 +184,18 @@ for (const [name, patch, want] of acqCases) {
   const r = calcAcq({ ...acq0, ...patch });
   assert.ok(r.ok, name);
   if (r.ok) assert.deepEqual(r.rows.map((x) => x.amount), want, name);
+}
+// 면세점(지방세법 제17조①): 50만원까지 0, 50만 1원부터 과세(상가 4% → 20,000.04 → 20,000)
+for (const [price, want] of [[499_999, 0], [500_000, 0], [500_001, 20_000]]) {
+  const r = calcAcq({ ...acq0, kind: "other", price });
+  assert.ok(r.ok && r.rows[0].amount === want, `면세점 ${price}`);
+}
+// 일시적 2주택 처분 기한(시행령 제28조의5①, 부칙 제36736호 제2조): [종전도 조정, 예전 규정] → 년
+for (const [prev, old, want] of [[false, false, 3], [false, true, 3], [true, true, 3], [true, false, 2]] as [boolean, boolean, 2 | 3][]) {
+  const i = { ...acq0, price: 600_000_000, houses: 2, adjusted: true, temp2: true, temp2PrevAdjusted: prev, temp2OldRule: old };
+  assert.equal(temp2Years(i), want);
+  const r = calcAcq(i);
+  assert.ok(r.ok && r.warnings.some((w) => w.includes(`취득한 날부터 ${want}년 안에`)));
 }
 // 6억 초과 9억 이하 세율 경계: 6억 1원 → 1.00%, 9억 → 3.00%
 assert.equal(houseRateBp(600_000_001), 100);

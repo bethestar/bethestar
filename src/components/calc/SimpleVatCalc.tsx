@@ -209,7 +209,7 @@ export default function SimpleVatCalc() {
           </ul>
         )}
         <div className="mt-4 space-y-2">
-          {r.exemptHint && <Notice>그 과세기간 공급대가가 {won(RENT_LIMIT)}원 미만이면 간이과세자 납부의무가 면제돼요(제69조①).</Notice>}
+          {r.exemptHint && <Notice>그 과세기간 공급대가가 {won(RENT_LIMIT)}원 미만이면 간이과세자 납부의무가 면제돼요(제69조①). 그해에 개업·휴업·폐업했거나 과세유형이 바뀌었으면 12개월로 환산한 금액으로 봐요(제69조③).</Notice>}
           {s.mode === "starting" && r.ok && <Notice>사업자등록을 신청할 때 간이과세 적용 여부를 함께 신고해야 최초 과세기간에 간이과세자가 돼요(제61조③④).</Notice>}
           {r.ok && noticeApplies(s.biz) && <Notice>고시 배제 종목·지역에 해당하지 않는 것으로 판정했어요. 해당하면 3번 칸에서 고르세요.</Notice>}
         </div>
@@ -232,7 +232,7 @@ export default function SimpleVatCalc() {
           { text: "납부의무 면제 4천800만원 — 같은 법 제69조", href: lawUrl("부가가치세법", "제69조") },
         ]}
         notes={[
-          "2026년 12월 14일 국가법령정보센터 현행 조문으로 확인했습니다.",
+          "2026년 12월 25일 국가법령정보센터 현행 조문과 2027년 시행 개정법(2026.12.22. 공포)으로 확인했습니다.",
           "직전 연도 중 휴업 기간이 있으면 그 기간을 빼고 12개월로 환산합니다(영 제109조③). 이 계산기는 개업 연도 환산만 합니다.",
         ]}
       />
@@ -243,7 +243,7 @@ export default function SimpleVatCalc() {
     <CalcPage
       title="간이과세 판정"
       lead="공급대가와 업종을 넣으면 간이과세자가 될 수 있는지, 언제부터 적용되는지 바로 보여 줍니다."
-      asOf="2026년 12월 14일 현행 법령 기준"
+      asOf="2026년 12월 25일 현행 법령 기준"
       inputs={inputs}
       result={result}
       mobileBar={
