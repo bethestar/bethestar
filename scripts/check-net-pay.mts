@@ -107,6 +107,29 @@ const amt = (r: ReturnType<typeof calcNetPay>, k: string) => (r.ok ? r.lines.fin
   eq(amt(r, "emp"), undefined);
   eq(amt(r, "tax"), 56_800);
 }
+{
+  // 소액 부징수(소득세법 제86조 1호): 1,060천원 가족 1명 1,040원 × 80% = 832 → 830 < 1,000 → 0. 1,090천원 1,460 × 80% = 1,168 → 1,160
+  eq(amt(calcNetPay({ ...base, gross: 1_060_000, nonTax: 0, ratio: 80 }), "tax"), 0);
+  eq(amt(calcNetPay({ ...base, gross: 1_060_000, nonTax: 0, ratio: 80 }), "local"), 0);
+  eq(amt(calcNetPay({ ...base, gross: 1_060_000, nonTax: 0 }), "tax"), 1_040);
+  eq(amt(calcNetPay({ ...base, gross: 1_090_000, nonTax: 0, ratio: 80 }), "tax"), 1_160);
+  // 자녀 공제 뒤: 2,260천원 가족 2명 20,880 − 20,830 = 50 → 0, 2,290천원 21,840 − 20,830 = 1,010
+  eq(amt(calcNetPay({ ...base, gross: 2_260_000, nonTax: 0, family: 2, kids: 1 }), "tax"), 0);
+  eq(amt(calcNetPay({ ...base, gross: 2_290_000, nonTax: 0, family: 2, kids: 1 }), "tax"), 1_010);
+}
+{
+  // 2026년 1~6월분 상한 637만원 × 4.75% = 302,575 → 302,570, 하한 40만원 × 4.75% = 19,000(고시 제2025-24호)
+  const h1 = (gross: number, year: 2026 | 2027 = 2026) => {
+    const r = calcNetPay({ ...base, gross, nonTax: 0, year });
+    return r.ok ? r.warnings.filter((w) => w.includes("1~6월분")).join() : "";
+  };
+  assert.ok(h1(7_000_000).includes("302,570원"));
+  assert.ok(h1(6_500_000).includes("302,570원"));
+  assert.ok(h1(300_000).includes("국민연금 19,000원"));
+  eq(h1(6_370_000), "");
+  eq(h1(410_000), "");
+  eq(h1(7_000_000, 2027), "");
+}
 assert.equal(calcNetPay({ ...base, kids: 1 }).ok, false); // 가족 1명에 자녀 1명 불가
 
 console.log(`월급 실수령액 점검 통과: ${n}건`);

@@ -10,14 +10,16 @@
  *   상한·하한(합계 9,183,480원·20,160원)은 「월별 건강보험료액의 상한과 하한에 관한 고시」(제2025-222호, 2026년분).
  * - 장기요양: 건강보험료 × (장기요양보험료율 ÷ 건강보험료율, 소수점 다섯째자리 반올림) — 노인장기요양보험법 제9조①.
  *   2026년 100만분의 9,448(시행령 제4조) → 13.14%. 2027년 0.9994%(2026.10.30. 장기요양위원회 의결) → 13.90%,
- *   시행령 개정 전이라 확실하지 않음.
+ *   시행령 개정 전(2026-12-25 시행예정본까지 확인).
  * - 고용보험(근로자): 보수 × 실업급여 보험료율 1천분의 18의 1/2 — 고용산재보험료징수법 제13조②, 시행령 제12조①2호.
  * - 소득세: 근로소득 간이세액표(소득세법 시행령 별표 2, 2026.2.27. 개정)의 세액(같은 영 제194조①),
  *   근로자 신청 시 80%·120%(같은 항 단서). 8~20세 자녀 공제는 별표 2 비고 3.
  * - 지방소득세: 원천징수 소득세의 10% — 지방세법 제103조의13①.
+ * - 소액 부징수: 원천징수할 소득세가 1천원 미만이면 떼지 않음 — 소득세법 제86조 1호. 자녀 공제·80% 선택 뒤 금액으로 판단.
  * - 비과세 식사대 월 20만원 이하 — 소득세법 제12조제3호러목.
  *
- * 끝수: 4대보험은 10원 미만 버림(retireSettle.ts와 같음, 4대사회보험료 모의계산 대조. 조문은 확실하지 않음),
+ * 끝수: 4대보험은 10원 미만 버림(retireSettle.ts와 같음, 4대사회보험료 모의계산 대조. 
+ *   건강보험료는 국민건강보험법 제107조·국고금 관리법 제47조),
  *   80%·120% 소득세와 지방소득세는 10원 미만 버림(국고금 관리법 제47조①).
  */
 
@@ -28,6 +30,10 @@ export type PayYear = 2026 | 2027;
 const PENSION_RATE = { 2026: { num: 475, den: 10_000 }, 2027: { num: 500, den: 10_000 } } as const;
 export const PENSION_MIN = 410_000;
 export const PENSION_MAX = 6_590_000;
+/** 2025.7월분~2026.6월분 하한·상한(보건복지부고시 제2025-24호) */
+const PENSION_2026H1 = { min: 400_000, max: 6_370_000 };
+/** 소액 부징수(소득세법 제86조 1호) */
+const SMALL_TAX = 1_000;
 const HEALTH_HALF = { num: 719, den: 20_000 };
 const LTC_RATIO = { 2026: { num: 1_314, den: 10_000 }, 2027: { num: 1_390, den: 10_000 } } as const;
 const EMP_RATE = { num: 9, den: 1_000 };
@@ -101,6 +107,13 @@ export function calcNetPay(i: NetPayInput): NetPayResult {
     const r = PENSION_RATE[i.year];
     const amt = floor10(mul(std, r));
     lines.push({ key: "pension", label: "국민연금", amount: amt, note: `기준소득월액 ${won(std)} × ${(r.num / 100).toFixed(2)}%` });
+    if (i.year === 2026) {
+      const stdH1 = Math.min(Math.max(reported, PENSION_2026H1.min), PENSION_2026H1.max);
+      if (stdH1 !== std)
+        warnings.push(
+          `국민연금은 2026년 7월분부터의 ${std < PENSION_MAX ? "하한" : "상한"}으로 계산했습니다. 2026년 1~6월분은 기준소득월액 ${won(stdH1)}원, 국민연금 ${won(floor10(mul(stdH1, r)))}원입니다(보건복지부고시 제2025-24호).`,
+        );
+    }
     steps.push(`국민연금: 기준소득월액 ${won(std)}원${std !== reported ? `(신고 ${won(reported)}원 → ${std === PENSION_MAX ? "상한" : "하한"})` : ""} × ${(r.num / 100).toFixed(2)}% = ${won(amt)}원`);
   }
 
@@ -126,14 +139,17 @@ export function calcNetPay(i: NetPayInput): NetPayResult {
   const raw = tableTax(taxable, i.family);
   const kc = kidsCredit(i.kids);
   const afterKids = Math.max(0, raw - kc);
-  const tax = i.ratio === 100 ? afterKids : floor10((afterKids * i.ratio) / 100);
+  const calcTax = i.ratio === 100 ? afterKids : floor10((afterKids * i.ratio) / 100);
+  const small = calcTax > 0 && calcTax < SMALL_TAX;
+  const tax = small ? 0 : calcTax;
   const local = floor10(tax / 10);
   lines.push({ key: "tax", label: "소득세", amount: tax, note: `간이세액표 ${i.family}명${i.kids ? `·자녀 ${i.kids}명` : ""}${i.ratio !== 100 ? ` × ${i.ratio}%` : ""}` });
   lines.push({ key: "local", label: "지방소득세", amount: local, note: "소득세 × 10%" });
   steps.push(
     `소득세: 과세 급여 ${won(taxable)}원(비과세 ${won(i.nonTax)}원 제외), 공제대상가족 ${i.family}명 → 간이세액표 ${won(raw)}원` +
       (kc ? ` − 8~20세 자녀 ${i.kids}명 ${won(kc)}원 = ${won(afterKids)}원` : "") +
-      (i.ratio !== 100 ? ` × ${i.ratio}% = ${won(tax)}원(10원 미만 버림)` : ""),
+      (i.ratio !== 100 ? ` × ${i.ratio}% = ${won(calcTax)}원(10원 미만 버림)` : "") +
+      (small ? " → 1천원 미만이라 떼지 않음(소득세법 제86조 1호)" : ""),
   );
   steps.push(`지방소득세: 소득세 ${won(tax)}원 × 10% = ${won(local)}원(10원 미만 버림)`);
 
@@ -143,6 +159,6 @@ export function calcNetPay(i: NetPayInput): NetPayResult {
 
   if (i.nonTax > 200_000) warnings.push(`비과세 ${won(i.nonTax)}원을 모두 과세에서 뺐습니다. 식사대는 월 20만원까지, 6세 이하 자녀 보육수당은 자녀 1명당 월 20만원까지만 비과세입니다(소득세법 제12조제3호러목·머목).`);
   if (i.year === 2027) warnings.push("2027년 장기요양보험료율(0.9994%)은 위원회 의결값이고 시행령 개정 전입니다. 건강보험료 상한·하한(2027년분)과 국민연금 기준소득월액 상한·하한(2027년 7월분부터)은 고시 전이라 지금 값을 썼습니다.");
-  if (taxable >= 10_000_000) warnings.push("월 과세 급여 1,000만원 이상은 간이세액표 비고의 산식으로 계산했습니다.");
+  if (taxable > 10_000_000) warnings.push("월 과세 급여 1,000만원 초과분은 간이세액표 비고의 산식으로 계산했습니다.");
   return { ok: true, taxable, lines, deductions, net, steps, warnings };
 }

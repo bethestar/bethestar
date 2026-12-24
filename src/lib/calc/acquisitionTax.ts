@@ -1,7 +1,7 @@
 /**
  * 부동산 취득세 계산 (취득세 + 지방교육세 + 농어촌특별세)
  *
- * 근거(2026.12.14. 현행본으로 확인):
+ * 근거(2026.12.14. 현행본으로 확인, 2026.12.25. 현행본·2027.1.1. 시행예정본 재확인):
  * - 지방세법 제11조① 표준세율: 상속 농지 23/1000·그 밖 28/1000(1호), 그 밖 무상 35/1000(2호),
  *   원시취득 28/1000(3호), 그 밖 원인 농지 30/1000·그 밖 40/1000(7호),
  *   유상 주택 8호: 6억 이하 10/1000, 6억 초과 9억 이하 (가액×2/3억−3)×1/100(소수점 다섯째자리 반올림),
@@ -10,6 +10,10 @@
  * - 지방세법 제13조의2①: 법인 주택 = 40/1000 + 중과기준세율×400% (12%),
  *   1세대 2주택 조정·3주택 비조정 = 40/1000 + ×200% (8%), 3주택 이상 조정·4주택 이상 비조정 = 12%.
  *   일시적 2주택(시행령 제28조의5)은 제외. 중과 제외 주택은 시행령 제28조의2.
+ *   처분 기한: 3년, 종전·신규 모두 조정대상지역이면 2년(2026.9.30. 개정). 2년은 2026.10.1. 이후 납세의무 성립분부터이고,
+ *   종전 주택등 1개를 가진 채 2026.8.26. 이전에 신규 주택 매매·분양계약을 하고 계약금을 낸 사실이 증명되면 3년(부칙 대통령령 제36736호 제2조).
+ *   입주권·분양권에 의한 주택은 그 주택 취득일부터 기산(시행령 제28조의5②).
+ * - 지방세법 제17조①: 취득가액 50만원 이하는 취득세를 부과하지 않음(면세점).
  * - 지방세법 제13조의2②: 조정대상지역 시가표준액 3억원 이상(시행령 제28조의6①) 주택 무상취득 = 12%.
  *   1세대 1주택자의 주택을 배우자·직계존비속이 무상취득하는 경우 등 제외(시행령 제28조의6②).
  * - 지방세법 제15조①2호가목: 상속으로 인한 1가구 1주택(시행령 제29조) = 표준세율 − 중과기준세율.
@@ -44,6 +48,10 @@ export interface AcqInput {
   adjusted: boolean;
   /** 일시적 2주택 */
   temp2: boolean;
+  /** 일시적 2주택: 종전 주택등도 조정대상지역 */
+  temp2PrevAdjusted?: boolean;
+  /** 일시적 2주택: 2026.9.30. 이전 취득이거나 2026.8.26. 이전 계약·계약금 지급(시행령 부칙 제36736호 제2조) */
+  temp2OldRule?: boolean;
   /** 중과 제외 주택(시행령 제28조의2) */
   excluded: boolean;
   /** 상속: 1가구 1주택 특례 */
@@ -108,6 +116,12 @@ export function houseRateBp(whole: number): number {
   return Number(r) - 300;
 }
 
+/** 면세점(지방세법 제17조①) */
+const EXEMPT_LIMIT = 500_000;
+
+/** 일시적 2주택 처분 기한(년) — 시행령 제28조의5①, 부칙(대통령령 제36736호) 제2조 */
+export const temp2Years = (i: Pick<AcqInput, "temp2PrevAdjusted" | "temp2OldRule">): 2 | 3 => (i.temp2PrevAdjusted && !i.temp2OldRule ? 2 : 3);
+
 export function calcAcq(i: AcqInput): AcqResult {
   if (!(i.price > 0)) return { ok: false, message: "과세표준(취득가액)을 넣어 주세요." };
   if (i.sharePct !== null && !(i.sharePct > 0 && i.sharePct <= 100)) return { ok: false, message: "지분율은 0%보다 크고 100% 이하로 넣어 주세요." };
@@ -115,6 +129,19 @@ export function calcAcq(i: AcqInput): AcqResult {
   if (i.cause === "build" && i.kind === "farm") return { ok: false, message: "원시취득(신축)은 건물을 고르세요." };
 
   const P = i.price;
+  if (P <= EXEMPT_LIMIT) {
+    const zero = (key: TaxRow["key"], label: string): TaxRow => ({ key, label, ratePct: "없음", amount: 0 });
+    return {
+      ok: true,
+      mode: "면세점 이하",
+      heavy: false,
+      rows: [zero("acq", "취득세"), zero("edu", "지방교육세"), zero("farm", "농어촌특별세")],
+      total: 0,
+      effPct: "0%",
+      steps: [`취득가액 ${W(P)}원 ≤ 50만원 → 취득세를 부과하지 않음 (지방세법 제17조①)`],
+      warnings: ["취득한 날부터 1년 안에 붙어 있는 토지·건축물을 또 취득하면 앞뒤 취득을 한 건으로 합쳐 50만원을 따집니다(지방세법 제17조②)."],
+    };
+  }
   const steps: string[] = [];
   const warnings: string[] = [];
   const house = i.kind === "house";
@@ -192,7 +219,7 @@ export function calcAcq(i: AcqInput): AcqResult {
       acqNum = std;
       mode = { inherit: "상속", gift: "무상취득(증여)", build: "원시취득(신축)", buy: "유상취득" }[i.cause];
       steps.push(`세율 = ${pct(std)} (지방세법 제11조①${jo})`);
-      if (i.cause === "gift" && house && i.adjusted && i.giftOver3 && i.giftFamilyOneHouse) steps.push("1세대 1주택자의 주택을 배우자·직계존비속이 받음 → 중과 제외 (시행령 제28조의6②1호)");
+      if (i.cause === "gift" && house && i.adjusted && i.giftOver3 && i.giftFamilyOneHouse) steps.push("1세대 1주택자의 주택을 배우자·직계존비속 등이 받음 → 중과 제외 (시행령 제28조의6②1호)");
       farmNum = 20;
       farmNote = "2% × 10%";
     }
@@ -214,7 +241,15 @@ export function calcAcq(i: AcqInput): AcqResult {
   if (house && i.cause === "buy" && i.who === "person" && i.houses >= 2 && !heavy && !i.excluded && !(i.houses === 2 && i.adjusted && i.temp2))
     warnings.push(`세대 주택 수를 ${i.houses}채로 계산했습니다. 이 수에는 조합원입주권·주택분양권과 주택으로 재산세가 나오는 오피스텔도 들어갑니다(지방세법 제13조의3).`);
   if (house && i.cause === "buy" && i.who === "person" && i.houses === 2 && i.adjusted && i.temp2)
-    warnings.push("일시적 2주택은 신규 주택 취득 후 3년(둘 다 조정대상지역이면 2년) 안에 종전 주택등을 처분해야 합니다(지방세법 시행령 제28조의5①).");
+    warnings.push(
+      `신규 주택을 취득한 날부터 ${temp2Years(i)}년 안에 종전 주택등을 처분해야 합니다. ${
+        !i.temp2PrevAdjusted
+          ? "종전 주택등이 조정대상지역 밖이라 3년입니다"
+          : i.temp2OldRule
+            ? "둘 다 조정대상지역이지만 2026년 10월 1일 전 규정이 적용돼 3년입니다"
+            : "둘 다 조정대상지역이고 2026년 10월 1일 이후 취득이라 2년입니다"
+      }(지방세법 시행령 제28조의5①${i.temp2PrevAdjusted ? ", 부칙 제36736호 제2조" : ""}). 종전 주택등이 입주권·분양권이면 그 권리로 받은 주택을 취득한 날부터 셉니다(같은 조 ②).`,
+    );
   if (i.sharePct !== null) warnings.push("지분 세액만 계산했습니다. 공동 취득자는 각자 자기 지분으로 따로 계산합니다.");
 
   const rows: TaxRow[] = [
