@@ -1271,14 +1271,19 @@ export async function searchTribunalTitleTerms(terms: string[], page = 1, perPag
   const db = await searchTribunalDb(terms);
   if (db?.items.length) return pageOf({ ...db, page: 1, perPage: 0, pivot: "", candidates: 0, checked: 0 }, page, perPage);
   const key = terms.join("\u0001");
-  return tribunalMultiPool(key).then((p) => {
-    const items = p.pool.filter((it) => p.hasAll(`${it.name} ${it.claimNo}`));
-    return pageOf(
-      { total: items.length, page: 1, perPage: items.length, items, pivot: p.pivot, candidates: p.candidates, checked: p.pool.length },
-      page,
-      perPage,
-    );
-  });
+  let p: TribunalMultiPool;
+  try {
+    p = await tribunalMultiPool(key);
+  } catch (err) {
+    if (!db) throw err; // 보관소는 읽었으면 그 결과(0건)로 두고, 이어지는 전체 결과가 기준일을 알린다
+    return pageOf({ ...db, page: 1, perPage: 0, pivot: "", candidates: 0, checked: 0 }, page, perPage);
+  }
+  const items = p.pool.filter((it) => p.hasAll(`${it.name} ${it.claimNo}`));
+  return pageOf(
+    { total: items.length, page: 1, perPage: items.length, items, pivot: p.pivot, candidates: p.candidates, checked: p.pool.length },
+    page,
+    perPage,
+  );
 }
 
 function pageOf(all: TribunalMultiList, page: number, perPage: number): TribunalMultiList {
