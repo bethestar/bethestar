@@ -24,7 +24,7 @@ export default function MoreMenu({
   commentId?: string;
   authorId: string;
   authorName: string;
-  /** 신고 창에 보일 이름(세무 Q&A 답변이면 "답변") */
+  /** 신고 창에 보일 이름(세무·회계 Q&A 답변이면 "답변") */
   what?: string;
 }) {
   const [open, setOpen] = useState(false);

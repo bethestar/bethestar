@@ -75,7 +75,7 @@ export default async function BoardPage({
   }
 
   const isQna = board.id === "qna";
-  // 거르기 값: f 는 그 게시판의 말머리 또는 세무 Q&A의 인기·답변 대기·채택된 답, t 는 뒤의 셋과 함께 거를 말머리. 모르는 값이면 전체
+  // 거르기 값: f 는 그 게시판의 말머리 또는 세무·회계 Q&A의 인기·답변 대기·채택된 답, t 는 뒤의 셋과 함께 거를 말머리. 모르는 값이면 전체
   const f = typeof rawF === "string" ? rawF : "";
   const status = isQnaStatus(board.id, f) ? f : "";
   const picked = status ? rawT : f;

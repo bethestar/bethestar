@@ -2,8 +2,8 @@ import Link from "next/link";
 import { BOARD_TAGS, boardHref, QNA_STATUS, tagLabel } from "@/lib/communityShared";
 
 /**
- * 게시판 목록 위 거르기 줄. 맨 앞 "전체", 세무 Q&A는 인기·답변 대기·채택된 답이 더 붙고, 뒤에 그 게시판의 말머리.
- * 세무 Q&A는 답변 상태와 말머리를 함께 걸 수 있다(채택된 답 + 양도). 켜진 것을 다시 누르면 그것만 풀린다.
+ * 게시판 목록 위 거르기 줄. 맨 앞 "전체", 세무·회계 Q&A는 인기·답변 대기·채택된 답이 더 붙고, 뒤에 그 게시판의 말머리.
+ * 세무·회계 Q&A는 답변 상태와 말머리를 함께 걸 수 있다(채택된 답 + 양도). 켜진 것을 다시 누르면 그것만 풀린다.
  * 폰에서는 묶음마다 한 줄로 옆으로 밀고, PC에서는 줄을 바꿔 다 보인다.
  */
 export default function TagFilter({ boardId, status = "", tag = "" }: { boardId: string; status?: string; tag?: string }) {

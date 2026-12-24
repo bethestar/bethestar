@@ -31,7 +31,7 @@ export default async function CaseDetailView({ caseId, basePath = "/search/case"
     ["전문", detail.body],
   ];
 
-  // 세무 Q&A 칩: 글에 적힌 사건번호(case:2015두12345)로 센다
+  // 세무·회계 Q&A 칩: 글에 적힌 사건번호(case:2015두12345)로 센다
   const caseKey = normalizeCaseNo(detail.caseNo ?? "");
   const qna = caseKey
     ? { scope: "case", anchor: caseKey, noun: "판례", askHref: `/community/qna/write?ask=case:${encodeURIComponent(caseKey)}`, domId: "case" }

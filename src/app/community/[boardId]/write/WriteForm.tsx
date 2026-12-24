@@ -40,7 +40,7 @@ export default function WriteForm({
   userId?: string;
   /** 세무사 전용 게시판에 쓸 수 있는가 */
   semusaOk?: boolean;
-  /** 근거 조문 찾기에 쓰는 법령 목록 (세무 Q&A에서만 보인다) */
+  /** 근거 조문 찾기에 쓰는 법령 목록 (세무·회계 Q&A에서만 보인다) */
   lawDocs?: CatalogDoc[];
   /** 새 글 본문 처음 값 (법령 화면 "이 조문으로 질문하기"에서 온 조문) */
   defaultBody?: string;
@@ -51,7 +51,7 @@ export default function WriteForm({
   const [board, setBoard] = useState(boardId);
   const [tag, setTag] = useState(initial?.tag ?? initialTag);
   const [semusaNote, setSemusaNote] = useState(false);
-  // 세무 Q&A 새 질문에서 비슷한 질문을 찾을 제목
+  // 세무·회계 Q&A 새 질문에서 비슷한 질문을 찾을 제목
   const [titleText, setTitleText] = useState("");
   const [offer, setOffer] = useState<WriteDraft | null>(null);
   const formRef = useRef<HTMLFormElement>(null);

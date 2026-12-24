@@ -42,7 +42,7 @@ export default function CommentForm({
 
   const reply = Boolean(parentId);
   const isQna = boardId === "qna";
-  // 세무 Q&A: 글에 바로 단 것은 답변, 그 아래는 댓글이라 부른다
+  // 세무·회계 Q&A: 글에 바로 단 것은 답변, 그 아래는 댓글이라 부른다
   const what = isQna ? (reply ? "댓글" : "답변") : reply ? "답글" : "댓글";
   const hint = isQna && !reply ? (asker ? "직접 찾은 답이 있으면 남겨 주세요" : "아는 답을 남겨 주세요. 근거 조문을 적으면 자동으로 연결돼요") : `${what}을 남겨 주세요`;
   const fieldId = reply ? `reply-${parentId}` : "comment";

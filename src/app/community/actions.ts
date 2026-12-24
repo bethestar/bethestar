@@ -25,7 +25,7 @@ async function requireUser() {
 type Supa = NonNullable<Awaited<ReturnType<typeof createClient>>>;
 
 /**
- * 세무 Q&A 글·댓글의 근거 조문을 post_refs 에 다시 적는다(법령 화면 "Q&A n" 칩이 센다, DB 0013).
+ * 세무·회계 Q&A 글·댓글의 근거 조문을 post_refs 에 다시 적는다(법령 화면 "Q&A n" 칩이 센다, DB 0013).
  * 본문에서 찾은 조문을 조 단위로 적고, 예전 것은 지운다. 표가 아직 없거나 실패해도 글 저장은 그대로 둔다.
  */
 async function syncRefs(supabase: Supa, boardId: string, postId: number, commentId: number | null, body: string | null) {
@@ -119,7 +119,7 @@ export async function addComment(_prev: FormState, form: FormData): Promise<Form
   const parentRaw = String(form.get("parentId") ?? "");
   if (!/^\d+$/.test(postId)) return { error: "글을 찾을 수 없어요." };
   if (parentRaw && !/^\d+$/.test(parentRaw)) return { error: "댓글을 찾을 수 없어요." };
-  // 세무 Q&A: 글에 바로 단 것은 답변, 그 아래는 댓글이라 부른다
+  // 세무·회계 Q&A: 글에 바로 단 것은 답변, 그 아래는 댓글이라 부른다
   const what = boardId === "qna" ? (parentRaw ? "댓글" : "답변") : parentRaw ? "답글" : "댓글";
   if (body.length < 1 || body.length > 5000) return { error: `${what} 내용을 1~5,000자로 써 주세요.` };
 
@@ -163,7 +163,7 @@ export async function toggleLike(form: FormData) {
   revalidatePath(`/community/${boardId}/${postId}`);
 }
 
-/** 세무 Q&A 답변 추천·추천 취소. 내 답변은 추천할 수 없다(DB 0025) */
+/** 세무·회계 Q&A 답변 추천·추천 취소. 내 답변은 추천할 수 없다(DB 0025) */
 export async function toggleAnswerLike(form: FormData) {
   const commentId = String(form.get("commentId") ?? "");
   const postId = String(form.get("postId") ?? "");

@@ -67,7 +67,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
     getRelatedPosts(post),
   ]);
   const isQna = boardId === "qna";
-  // 세무 Q&A의 답변 = 글에 바로 단 댓글
+  // 세무·회계 Q&A의 답변 = 글에 바로 단 댓글
   const answers = isQna ? rawComments.filter((c) => !c.parentId && !c.deleted && !c.hidden) : [];
   const likedAnswers = me ? await getMyAnswerLikes(answers.filter((c) => c.likes > 0).map((c) => c.id)) : [];
   // 운영 정책에 따라 가려진 글·댓글이 있을 때만: 글쓴이 본인(과 운영자)에게 사유와 원래 내용을 보인다

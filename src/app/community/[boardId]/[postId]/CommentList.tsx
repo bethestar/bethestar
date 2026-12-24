@@ -16,7 +16,7 @@ import { HiddenNote } from "@/components/community/ModNotes";
  * 댓글 목록. 답글은 한 단까지: 댓글 바로 아래에 들여 쓴다.
  * 답글에 답글을 달면 같은 댓글 아래에 "@닉네임"을 붙여 이어 쓴다.
  * 내 댓글·답글에는 수정·삭제가, 남의 댓글에는 ⋯(신고·차단)이 붙는다.
- * 세무 Q&A에서는 댓글을 "답변", 답글을 "댓글"이라 부르고, 답변마다 추천을 받고, 질문한 회원이 하나를 채택한다(맨 위 고정, 나머지는 추천순).
+ * 세무·회계 Q&A에서는 댓글을 "답변", 답글을 "댓글"이라 부르고, 답변마다 추천을 받고, 질문한 회원이 하나를 채택한다(맨 위 고정, 나머지는 추천순).
  * 차단한 회원의 댓글은 접어 두고, 운영 정책에 따라 가려진 댓글은 안내만 보인다.
  */
 export default function CommentList({
@@ -46,9 +46,9 @@ export default function CommentList({
   originals?: Record<string, HiddenOriginal>;
   /** 글쓰기 제한 중이면 false: 답글·수정 버튼을 숨긴다 */
   canWrite?: boolean;
-  /** 채택된 답변 id (세무 Q&A) */
+  /** 채택된 답변 id (세무·회계 Q&A) */
   acceptedId?: string;
-  /** 내가 추천한 답변 id (세무 Q&A) */
+  /** 내가 추천한 답변 id (세무·회계 Q&A) */
   likedIds?: string[];
 }) {
   // 열린 답글 칸: 어느 댓글 묶음 아래인지 + 미리 넣을 "@닉네임"

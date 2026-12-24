@@ -547,7 +547,7 @@ export function AskScene({ t }: { t: number }) {
       </div>
       <div className={`mt-2.5 rounded-xl border border-gray-200 bg-white p-3 text-xs transition-all duration-500 ${write ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"}`}>
         <div className="flex items-center gap-1.5">
-          <span className="rounded-full bg-brand-50 px-2 py-0.5 font-semibold text-brand-700">세무 Q&amp;A</span>
+          <span className="rounded-full bg-brand-50 px-2 py-0.5 font-semibold text-brand-700">세무·회계 Q&amp;A</span>
           <span className="text-gray-400">글쓰기</span>
         </div>
         <div className="mt-2 rounded-md border border-gray-200 p-2 leading-relaxed text-gray-700">
@@ -580,7 +580,7 @@ export function ArticleQnaScene({ t }: { t: number }) {
       </div>
       <Open on={open}>
         <div className="rounded-lg border border-gray-200 bg-gray-50 p-2.5">
-          <div className="font-semibold text-gray-900">이 조문을 근거로 단 세무 Q&amp;A</div>
+          <div className="font-semibold text-gray-900">이 조문을 근거로 단 세무·회계 Q&amp;A</div>
           <div className="mt-2 space-y-2">
             {[0, 1].map((i) => (
               <Fade key={i} on={t >= 7 + i * 2} className="space-y-1">

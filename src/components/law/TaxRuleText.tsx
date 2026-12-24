@@ -35,7 +35,7 @@ export default function TaxRuleText({
   const items = doc.items.filter((i) => i.kind === "heading" || !i.deleted);
   const live = items.filter((i): i is TaxRule => i.kind === "rule" && i.no !== "부칙");
   const deletedCount = doc.items.filter((i) => i.kind === "rule" && i.deleted).length;
-  // 세무 Q&A 칩: 국세 통칙·집행기준만(글 속 번호 알아보기와 같은 범위). 지방세 운영예규·사무처리규정은 번호 체계가 달라 뺀다.
+  // 세무·회계 Q&A 칩: 국세 통칙·집행기준만(글 속 번호 알아보기와 같은 범위). 지방세 운영예규·사무처리규정은 번호 체계가 달라 뺀다.
   const kind = doc.kind ?? "bsc";
   const qna = kind === "bsc" || kind === "exe" ? { kind, menu: doc.id } : undefined;
 

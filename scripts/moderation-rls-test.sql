@@ -48,7 +48,7 @@ begin
   insert into t_result (name, ok) values (name || ' → ' || got || case when got = want then '' else ' (기대 ' || want || ')' end, got = want);
 end $$;
 
--- 준비: A 가 글 2개(자유, 세무 Q&A), E 가 세무사 전용 글, B·C 가 댓글
+-- 준비: A 가 글 2개(자유, 세무·회계 Q&A), E 가 세무사 전용 글, B·C 가 댓글
 select pg_temp.run('a', $$insert into posts (board_id, title, body) values ('free', '원래 제목', '원래 본문')$$);
 select pg_temp.run('a', $$insert into posts (board_id, title, body, tag) values ('qna', '질문 제목', '질문 본문', '양도')$$);
 select pg_temp.run('e', $$insert into posts (board_id, title, body) values ('semusa', '세무사 글', '세무사 본문')$$);

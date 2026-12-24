@@ -393,7 +393,7 @@ export function ResultTools({ copyText, onReset }: { copyText: () => string; onR
       <button type="button" onClick={onReset} className="min-h-10 rounded-xl border border-gray-300 px-4 text-sm text-gray-700 hover:bg-gray-50">
         처음 값으로
       </button>
-      {/* 입력값·결과·근거를 세무 Q&A 본문에 채워 둔다. 글쓰기 화면에서 고치거나 지울 수 있다 */}
+      {/* 입력값·결과·근거를 세무·회계 Q&A 본문에 채워 둔다. 글쓰기 화면에서 고치거나 지울 수 있다 */}
       <Link
         href="/community/qna/write?from=calc"
         onClick={() => {

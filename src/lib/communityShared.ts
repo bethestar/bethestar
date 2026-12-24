@@ -16,7 +16,7 @@ export interface Post {
   freshComment?: boolean;
   comments: number;
   likes: number;
-  /** 세무 Q&A 글만 쓴다 */
+  /** 세무·회계 Q&A 글만 쓴다 */
   answer?: AnswerState;
   /** 쓴 사람이 "AI 작성"을 켠 글 */
   ai?: boolean;
@@ -38,7 +38,7 @@ export interface PostDetail extends Post {
   edited?: boolean;
   /** 운영 정책에 따라 가려진 글(제목·본문은 안내 문구로 바뀌어 온다) */
   hidden?: boolean;
-  /** 채택된 답변(댓글) id. 세무 Q&A만, 로그인했을 때만 온다 */
+  /** 채택된 답변(댓글) id. 세무·회계 Q&A만, 로그인했을 때만 온다 */
   acceptedId?: string;
 }
 
@@ -57,7 +57,7 @@ export interface Comment {
   edited?: boolean;
   /** 운영 정책에 따라 가려진 댓글(본문은 안내 문구로 바뀌어 온다) */
   hidden?: boolean;
-  /** 세무 Q&A 답변(글에 바로 단 댓글)이 받은 추천 수 */
+  /** 세무·회계 Q&A 답변(글에 바로 단 댓글)이 받은 추천 수 */
   likes: number;
   /** 쓴 사람이 "AI 작성"을 켠 댓글 */
   ai?: boolean;
@@ -66,7 +66,7 @@ export interface Comment {
 }
 
 export interface TagGroup {
-  /** 묶음 이름(세무 Q&A만 두 묶음) */
+  /** 묶음 이름(세무·회계 Q&A만 두 묶음) */
   label?: string;
   tags: readonly string[];
 }
@@ -102,7 +102,7 @@ export function writeHref(boardId: string, tag = ""): string {
   return `/community/${boardId}/write${isBoardTag(boardId, tag) ? `?tag=${encodeURIComponent(tag)}` : ""}`;
 }
 
-/** 세무 Q&A 목록을 답변 상태·인기로 거르는 값(?f=). 말머리와 함께 걸 수 있다(?f=accepted&t=양도) */
+/** 세무·회계 Q&A 목록을 답변 상태·인기로 거르는 값(?f=). 말머리와 함께 걸 수 있다(?f=accepted&t=양도) */
 export const QNA_STATUS = [
   { id: "popular", label: "인기" },
   { id: "waiting", label: "답변 대기" },

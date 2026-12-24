@@ -54,7 +54,7 @@ async function TribunalView({ id, claimNo }: { id: string; claimNo: string }) {
     ["관련법령", d.relatedLaws],
     ["참조결정", d.refDecisions],
   ];
-  // 세무 Q&A 칩: 글에 적힌 청구번호(case:조심2026서2935)로 센다. 청구번호를 모르면(주소에 ?no= 없음) 칩을 그리지 않는다.
+  // 세무·회계 Q&A 칩: 글에 적힌 청구번호(case:조심2026서2935)로 센다. 청구번호를 모르면(주소에 ?no= 없음) 칩을 그리지 않는다.
   const caseKey = normalizeCaseNo(d.claimNo || claimNo);
   const qna = caseKey
     ? { scope: "case", anchor: caseKey, noun: "결정", askHref: `/community/qna/write?ask=case:${encodeURIComponent(caseKey)}`, domId: "tribunal" }
