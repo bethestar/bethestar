@@ -28,6 +28,8 @@ export interface StockSeries {
   rows: PriceRow[];
   /** 이 구간에 증시가 열린 날(시세 자료가 있는 날) */
   days: string[];
+  /** 조회한 날(한국 시각) */
+  asOf: string;
 }
 export interface StockHit {
   code: string;
@@ -218,6 +220,15 @@ export interface StockResult {
 }
 export type StockOutcome = StockResult | { ok: false; message: string };
 
+/** 종가는 다음 영업일 오후에 들어온다. 가장 긴 연휴(2025년 추석 10/3~10/9)를 넘겨 이만큼 지나면 그 앞 종가는 모두 들어와 있다 */
+export const SETTLE_DAYS = 12;
+/** to 까지의 종가가 아직 더 나올 수 있나. 끝날이 휴장일이면 마지막 종가가 끝날보다 앞이어도 확정이다 */
+function pendingAfter(last: string, to: string, asOf: string): boolean {
+  if (to < addDays(asOf, -SETTLE_DAYS)) return false;
+  for (let d = addDays(last, 1); d <= to; d = addDays(d, 1)) if (!isWeekend(d)) return true;
+  return false;
+}
+
 export function evaluateStock(date: string, item: StockItem, s: StockSeries): StockOutcome {
   if (!/^(KOSPI|KOSDAQ)/.test(s.market))
     return { ok: false, message: s.market === "KONEX" ? "코넥스 주식은 이 방법으로 평가할 수 없어요. 비상장주식 평가방법을 확인해 주세요(상증법 제63조 제1항 제1호 나목)." : "유가증권시장·코스닥시장 주식만 계산해요." };
@@ -272,7 +283,7 @@ export function evaluateStock(date: string, item: StockItem, s: StockSeries): St
     avg,
     premium,
     used,
-    ...(period.to > last ? { until: last } : {}),
+    ...(pendingAfter(last, period.to, s.asOf) ? { until: last } : {}),
     alts,
     // 구간 첫 거래일에도 자료가 없던 종목 = 기간 안에 상장(또는 거래 시작)
     short: s.days.some((d) => d >= period.from && d < first),

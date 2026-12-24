@@ -1,6 +1,6 @@
 import "server-only";
 import { addDays, isIsoDate } from "./calc/fx";
-import { DATA_FROM, fullWindow, isStockCode, parseApi, searchHits, toHits, toPriceRows, type PriceResponse, type PriceRow, type SearchResponse, type StockErrorCode, type StockHit } from "./calc/listedStock";
+import { DATA_FROM, SETTLE_DAYS, fullWindow, isStockCode, parseApi, searchHits, toHits, toPriceRows, type PriceResponse, type PriceRow, type SearchResponse, type StockErrorCode, type StockHit } from "./calc/listedStock";
 import { later, readStored, writeStored } from "./lawStore";
 import { todayKst } from "./realty/regions";
 
@@ -100,7 +100,7 @@ interface Series {
   market: string;
   rows: PriceRow[];
 }
-/** 한 종목의 from~to 종가. to 가 일주일 넘게 지난 구간만 저장한다 */
+/** 한 종목의 from~to 종가. 종가가 다 들어온 구간만 저장한다 */
 function seriesOf(code: string, from: string, to: string): Promise<Series> {
   return cached<Series>(`stock/${code}/${from}_${to}`, async () => {
     const rows = await callAll({ likeSrtnCd: code, beginBasDt: compact(from), endBasDt: compact(addDays(to, 1)) }, 300);
@@ -110,7 +110,7 @@ function seriesOf(code: string, from: string, to: string): Promise<Series> {
       throw new StockError("unavailable", "받은 종가 자료를 읽지 못했어요. 확인이 필요해요.");
     }
     const latest = toHits([...rows].sort((a, b) => (String(a.basDt) < String(b.basDt) ? 1 : -1)))[0];
-    return { value: { name: latest?.name ?? "", market: latest?.market ?? "", rows: prices }, keep: prices.length > 0 && to < addDays(todayKst(), -7) };
+    return { value: { name: latest?.name ?? "", market: latest?.market ?? "", rows: prices }, keep: prices.length > 0 && to < addDays(todayKst(), -SETTLE_DAYS) };
   });
 }
 
@@ -134,7 +134,7 @@ export async function lookupPrices(code: string, date: string): Promise<PriceRes
   try {
     const [own, ref] = await Promise.all([seriesOf(code, from, to), seriesOf(REFERENCE, from, to)]);
     if (!own.rows.length) return fail("none", "이 기간에 이 종목의 종가가 없어요. 상장일과 평가기준일을 확인해 주세요.");
-    return { ok: true, series: { code, name: own.name, market: own.market, rows: own.rows, days: ref.rows.map((r) => r[0]) } };
+    return { ok: true, series: { code, name: own.name, market: own.market, rows: own.rows, days: ref.rows.map((r) => r[0]), asOf: today } };
   } catch (e) {
     return failOf(e, "prices");
   }

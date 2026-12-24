@@ -60,7 +60,7 @@ eq(B("2026-05-01", new Set(["2026-04-30"])), ["2026-04-30", true, false]); // 20
 // 4. 평가액: 시안의 예시와 다른 식(BigInt 아닌 분수)으로 무작위 대조
 let seed = 20261224;
 const rnd = (m: number) => (seed = (seed * 48271) % 2147483647) % m;
-const series = (rows: PriceRow[], days = rows.map((r) => r[0]), market = "KOSPI"): StockSeries => ({ code: "000000", name: "예시", market, rows, days });
+const series = (rows: PriceRow[], days = rows.map((r) => r[0]), market = "KOSPI", asOf = "2024-07-01"): StockSeries => ({ code: "000000", name: "예시", market, rows, days, asOf });
 const make = (): PriceRow[] => {
   let c = 10_000 + rnd(9_000) * 10; // 5로 나눠도 정수
   return open.map((d) => {
@@ -102,6 +102,10 @@ eq(ok(E("2024-03-05", {})).alts, []);
 eq(ok(E("2024-03-05", { qty: "" })).avg.value, null);
 // 끝날 전, 신규 상장, 거래 없는 날, 기준가가 바뀐 날
 eq(ok(E("2024-05-20", {})).until, "2024-06-28");
+// 끝날이 휴장일이면 마지막 종가가 끝날보다 앞이어도 확정(12/24 실제 자료에서 찾은 3건의 날짜, 종가는 만든 숫자)
+const until = (date: string, last: string, asOf: string) => ok(E(date, {}, series([[date, 100, 0, 1], [last, 100, 0, 1]], undefined, "KOSPI", asOf))).until;
+eq([until("2026-10-14", "2026-12-11", "2026-12-24"), until("2020-04-01", "2020-05-29", "2026-12-24"), until("2022-01-10", "2022-03-08", "2026-12-24")], [undefined, undefined, undefined]);
+eq([until("2026-10-14", "2026-12-10", "2026-12-12"), until("2026-12-10", "2026-12-23", "2026-12-24"), until("2026-10-24", "2026-12-21", "2026-12-23")], ["2026-12-10", "2026-12-23", "2026-12-21"]);
 eq(E("2024-07-03", {}).ok, false);
 eq(ok(E("2024-06-30", {})).day.base, "2024-06-28");
 const late = base.filter((r) => r[0] >= "2024-02-20");
