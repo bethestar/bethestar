@@ -46,7 +46,7 @@ export const STOCK_BASIS = [
 ];
 export const STOCK_NOTES = [
   "종가는 금융위원회 주식시세정보(공공데이터포털, 한국거래소 자료)입니다. 수정주가가 아니라 그날의 실제 종가이고, 다음 영업일 오후 1시 이후에 들어옵니다. 신고 전에 한국거래소 자료와 대조하세요.",
-  "1주당 평균은 소수점까지 그대로 계산에 쓰고 화면에는 소수 둘째 자리로 보입니다. 평가액의 원 미만은 버립니다. 단수 처리를 정한 규정은 없습니다.",
+  "1주당 가액은 종가 평균의 원 미만을 버린 금액이고, 여기에 주식 수를 곱합니다(할증이 있으면 20%를 더한 뒤 다시 원 미만을 버립니다). 단수 처리를 정한 규정이 없어 홈택스 평가 화면과 같은 방식으로 맞췄습니다.",
   "끝나는 달에 해당일이 없으면 그달 말일을 끝날로 합니다(국세기본법 제4조, 민법 제160조③).",
   "감자와 회사 분할도 액면분할처럼 바뀐 가격으로 거래가 시작된 날부터(기준일 뒤면 그 전날까지) 평균합니다(기본통칙 63-0…2②와 서일46014-10382를 적용한 해석).",
   "우선주는 그 우선주의 종가로 평균합니다. ETF 등 집합투자증권은 평가기준일의 기준가격으로 평가하고(시행령 제58조③), 상장 준비 중인 주식과 증자로 받은 미상장 신주는 제63조②에 따라 따로 평가하므로 여기서 계산하지 않습니다.",
@@ -351,7 +351,7 @@ const listDays = (d: string[]) => `${d.slice(0, 3).map(dayDow).join(", ")}${d.le
 /** 결과 앞에 꼭 알릴 것 */
 export function StockNotices({ r, date, item, onJump }: { r: StockResult; date: string; item: StockItem; onJump?: (day: string) => void }) {
   const alt = (why: "closing" | "monthEnd") => r.alts.find((a) => a.why === why)?.avg;
-  const money = (a: NonNullable<ReturnType<typeof alt>>) => (a.value === null ? `1주당 평균 ${perShare(a)}원` : `평가액 ${wonText(a.value)}원`);
+  const money = (a: NonNullable<ReturnType<typeof alt>>) => (a.value === null ? `1주당 ${wonText(a.unit)}원` : `평가액 ${wonText(a.value)}원`);
   const closing = alt("closing");
   const monthEnd = alt("monthEnd");
   const blankDate = item.events.some((e) => !e.date);
@@ -370,14 +370,14 @@ export function StockNotices({ r, date, item, onJump }: { r: StockResult; date: 
         </Notice>
       )}
       {blankDate && <Notice tone="warn">날짜를 넣지 않은 사유는 계산에 반영되지 않았어요.</Notice>}
-      {r.day.moved && (
+      {r.day.moved && !r.day.closing && (
         <Notice>
           평가기준일 {dayDow(date)}은 매매가 없는 날이라 전일인 <b>{dayDow(r.day.base)}</b>을 기준으로 계산했어요(시행령 제52조의2④).
         </Notice>
       )}
       {closing && (
-        <Notice tone="warn">
-          {dayDow(r.day.base)}은 증시 휴장일이지만 관공서 공휴일은 아니라 기준일을 옮기지 않았어요(시행령 제52조의2④). 앞선 거래일을 기준으로 하면 {dayText(closing.from)}~{dayText(closing.to)}, {money(closing)}이에요. 납회기간을 전일 기준으로 본 회신(서일46014-10598, 2002.5.7.)이 있어요.
+        <Notice>
+          증시가 쉰 날이라 직전 거래일인 <b>{dayDow(r.day.base)}</b>을 기준으로 계산했어요. 홈택스 평가 화면과 같은 방식이고, 납회기간을 전일 기준으로 본 회신(서일46014-10598, 2002.5.7.)도 있어요. {dayDow(r.day.closing!)}은 관공서 공휴일이 아니라서(시행령 제52조의2④) 기준일을 옮기지 않고 세면 {dayText(closing.from)}~{dayText(closing.to)}, {money(closing)}이에요.
         </Notice>
       )}
       {monthEnd && (
@@ -419,7 +419,7 @@ export function StockSteps({ r, item }: { r: StockResult; item: StockItem }) {
       k: "할증",
       v: r.premium ? "최대주주등 20%" : item.major ? "없음(제외 사유)" : "없음",
       sub: item.major && exempt ? exempt.label : "",
-      out: `${perShare(r.avg, r.premium)}원`,
+      out: "",
       law: item.major && exempt ? "시행령 제53조⑧" : "상증법 제63조③",
       href: item.major && exempt ? LAW.exempt : LAW.premium,
     },
@@ -440,8 +440,13 @@ export function StockSteps({ r, item }: { r: StockResult; item: StockItem }) {
         </div>
       ))}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-2.5 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto]">
+        <dt className="col-span-2 text-[13px] text-gray-500 sm:col-span-1">1주당 가액</dt>
+        <dd className="min-w-0 tabular-nums text-gray-900">{r.premium ? `${wonText(BigInt(r.avg.sum) / BigInt(r.avg.n))} × 120%, 원 미만 버림` : "평균의 원 미만 버림"}</dd>
+        <dd className="text-right font-semibold tabular-nums text-gray-900">{wonText(r.avg.unit)}원</dd>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-2.5 sm:grid-cols-[5.5rem_minmax(0,1fr)_auto]">
         <dt className="col-span-2 text-[13px] text-gray-500 sm:col-span-1">평가액</dt>
-        <dd className="min-w-0 tabular-nums text-gray-900">{r.avg.value === null ? "주식 수를 넣으면 나와요" : `1주당 가액 × ${Number(item.qty).toLocaleString("ko-KR")}주`}</dd>
+        <dd className="min-w-0 tabular-nums text-gray-900">{r.avg.value === null ? "주식 수를 넣으면 나와요" : `${wonText(r.avg.unit)} × ${Number(item.qty).toLocaleString("ko-KR")}주`}</dd>
         <dd className="text-right font-semibold tabular-nums text-gray-900">{r.avg.value === null ? "" : `${wonText(r.avg.value)}원`}</dd>
       </div>
     </dl>
@@ -483,7 +488,7 @@ export function stockCopy(date: string, item: StockItem, r: StockResult): string
     ["종가 합계", String(r.avg.sum)],
     ["1주당 평균", perShare(r.avg)],
     ["할증", r.premium ? "20%" : "없음"],
-    ["1주당 가액", perShare(r.avg, r.premium)],
+    ["1주당 가액", String(r.avg.unit)],
     ["주식 수", item.qty],
     ["평가액", r.avg.value === null ? "" : String(r.avg.value)],
     ...(r.until ? [["상태", `잠정(${r.until}까지)`]] : []),

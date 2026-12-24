@@ -48,14 +48,24 @@ const weekdays = (from: string, to: string, skip: ReadonlySet<string> = holidays
 const open = weekdays("2023-10-02", "2024-06-28");
 const B = (d: string, set: ReadonlySet<string> = new Set(open)) => {
   const x = baseDay(d, set);
-  return [x.base, x.moved, x.closing];
+  return [x.base, x.moved, x.closing ?? ""];
 };
-eq(B("2024-03-05"), ["2024-03-05", false, false]);
-eq(B("2024-03-03"), ["2024-02-29", true, false]); // 일요일 → 토 → 3·1절 → 2.29.
-eq(B("2024-02-12"), ["2024-02-08", true, false]); // 설 연휴
-eq(B("2024-05-01"), ["2024-05-01", false, true]); // 2025년까지 노동절은 공휴일이 아님
-eq(B("2023-12-31"), ["2023-12-29", true, true]); // 일요일 → 연말 휴장일(금)
-eq(B("2026-05-01", new Set(["2026-04-30"])), ["2026-04-30", true, false]); // 2026년부터 공휴일
+eq(B("2024-03-05"), ["2024-03-05", false, ""]);
+eq(B("2024-03-03"), ["2024-02-29", true, ""]); // 일요일 → 토 → 3·1절 → 2.29.
+eq(B("2024-02-12"), ["2024-02-08", true, ""]); // 설 연휴
+eq(B("2024-05-01"), ["2024-04-30", true, "2024-05-01"]); // 2025년까지 노동절은 공휴일이 아니지만 홈택스처럼 직전 거래일로
+eq(B("2023-12-31"), ["2023-12-28", true, "2023-12-29"]); // 일요일 → 연말 휴장일(금) → 직전 거래일
+eq(B("2026-05-01", new Set(["2026-04-30"])), ["2026-04-30", true, ""]); // 2026년부터 공휴일
+// 홈택스 "상속·증여재산 평가하기" 2026-12-24 조회와 금액이 맞은 6개 기준일의 평가기간(19건)
+const HT: [string, string[], string, string, string][] = [
+  ["2025-10-06", ["2025-10-02"], "2025-10-02", "2025-08-03", "2025-12-01"],
+  ["2026-04-30", ["2026-04-30"], "2026-04-30", "2026-03-01", "2026-06-29"],
+  ["2025-07-31", ["2025-07-31"], "2025-07-31", "2025-06-01", "2025-09-30"],
+  ["2026-01-10", ["2026-01-09"], "2026-01-09", "2025-11-10", "2026-03-08"],
+  ["2025-12-31", ["2025-12-30"], "2025-12-30", "2025-10-31", "2026-02-28"],
+  ["2025-05-01", ["2025-04-30"], "2025-04-30", "2025-03-01", "2025-06-29"],
+];
+for (const [d, days, b, from, to] of HT) eq([B(d, new Set(days))[0], ...span(b)], [b, from, to]);
 
 // 4. 평가액: 시안의 예시와 다른 식(BigInt 아닌 분수)으로 무작위 대조
 let seed = 20261224;
@@ -83,9 +93,9 @@ for (let i = 0; i < 2000; i++) {
   const byDay = new Map(rows.map((x) => [x[0], x[1]]));
   for (let d = p.from; d <= p.to; d = addDays(d, 1)) if (byDay.has(d)) [sum, cnt] = [sum + byDay.get(d)!, cnt + 1];
   assert.deepEqual([r.avg.sum, r.avg.n], [sum, cnt]);
-  const num = sum * (major ? 6 : 5) * qty; // ÷(5×cnt), 2^53 아래
-  assert.ok(num < Number.MAX_SAFE_INTEGER);
-  assert.equal(r.avg.value, BigInt((num - (num % (5 * cnt))) / (5 * cnt)));
+  const mean = (sum - (sum % cnt)) / cnt; // 홈택스: 원 미만을 버린 뒤 주식 수를 곱한다
+  const unit = major ? (mean * 6 - ((mean * 6) % 5)) / 5 : mean;
+  assert.deepEqual([r.avg.unit, r.avg.value], [BigInt(unit), BigInt(unit) * BigInt(qty)]);
 }
 n++;
 const base = make();
@@ -95,9 +105,13 @@ const ok = (r: ReturnType<typeof E>) => {
   return r;
 };
 eq([ok(E("2024-03-05", { major: true })).premium, ok(E("2024-03-05", { major: true, exempt: "9" })).premium, ok(E("2024-03-05", { exempt: "9" })).premium], [20, 0, 0]);
-eq([perShare({ sum: 4523200, n: 79 }), perShare({ sum: 4523200, n: 79 }, 20), perShare({ sum: 5, n: 100 })], ["57,255.70", "68,706.84", "0.05"]);
+eq([perShare({ sum: 4523200, n: 79 }), perShare({ sum: 5, n: 100 }), perShare({ sum: 1999, n: 1000 })], ["57,255.69", "0.05", "1.99"]);
+// 홈택스 화면의 삼성전자 2025.5.1. 1,500주 = 56,869 × 1,500. 평균 56,869.5원이 되게 만든 종가다
+const ht = evaluateStock("2024-03-05", item({ qty: "1500" }), series([["2024-03-05", 56_869, 0, 1], ["2024-03-06", 56_870, 1, 1]]));
+assert.ok(ht.ok);
+eq([ht.avg.unit, ht.avg.value], [BigInt(56_869), BigInt(85_303_500)]);
 // 두 해석을 함께 내는 경우와 아닌 경우
-eq(ok(E("2023-12-31", {})).alts.map((a) => [a.why, a.avg.from, a.avg.to]), [["closing", "2023-10-29", "2024-02-27"]]);
+eq(ok(E("2023-12-31", {})).alts.map((a) => [a.why, a.avg.from, a.avg.to]), [["closing", "2023-10-30", "2024-02-28"]]);
 eq(ok(E("2024-03-05", {})).alts, []);
 eq(ok(E("2024-03-05", { qty: "" })).avg.value, null);
 // 끝날 전, 신규 상장, 거래 없는 날, 기준가가 바뀐 날

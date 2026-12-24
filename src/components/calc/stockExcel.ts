@@ -37,6 +37,7 @@ export function buildStockWorkbook(date: string, lines: StockExcelLine[]): Excel
     [14, 14, 10].forEach((w, k) => (day.getColumn(k + 1).width = w));
     const n = first + i;
     const mean = r.avg.sum / r.avg.n;
+    const unit = Number(r.avg.unit);
     const row = ws.addRow([
       i + 1,
       item.name,
@@ -47,12 +48,12 @@ export function buildStockWorkbook(date: string, lines: StockExcelLine[]): Excel
       { formula: `COUNT('${name}'!B2:B${end})`, result: r.avg.n },
       { formula: `AVERAGE('${name}'!B2:B${end})`, result: mean },
       r.premium / 100,
-      { formula: `H${n}*(1+I${n})`, result: (mean * (100 + r.premium)) / 100 },
+      // 홈택스와 같이 1주당 평균의 원 미만을 먼저 버린다. 할증 뒤에는 소수 6자리로 맞춰 딱 떨어지는 금액이 1원 적게 버려지지 않게 한다
+      { formula: `ROUNDDOWN(ROUND(ROUNDDOWN(H${n},0)*(1+I${n}),6),0)`, result: unit },
       Number(item.qty),
-      // 먼저 소수 6자리로 맞춰 딱 떨어지는 금액이 1원 적게 버려지지 않게 한다
-      { formula: `ROUNDDOWN(ROUND(SUM('${name}'!B2:B${end})*(1+I${n})*K${n}/G${n},6),0)`, result: Number(r.avg.value ?? 0) },
+      { formula: `J${n}*K${n}`, result: Number(r.avg.value ?? 0) },
       [
-        r.day.moved ? `${r.day.base} 기준(매매가 없는 날)` : "",
+        r.day.moved ? `${r.day.base} 기준(증시가 쉰 날)` : "",
         r.period.before || r.period.after ? "증자·합병 등으로 기간 줄임" : "",
         r.until ? `잠정(${r.until}까지)` : "",
         item.halt === "yes" ? "참고 값(거래정지·관리종목)" : "",
@@ -61,7 +62,8 @@ export function buildStockWorkbook(date: string, lines: StockExcelLine[]): Excel
         .filter(Boolean)
         .join(", "),
     ]);
-    row.getCell(8).numFmt = row.getCell(10).numFmt = "#,##0.00";
+    row.getCell(8).numFmt = "#,##0.00";
+    row.getCell(10).numFmt = "#,##0";
     row.getCell(9).numFmt = "0%";
     row.getCell(11).numFmt = row.getCell(12).numFmt = "#,##0";
   });
@@ -73,7 +75,7 @@ export function buildStockWorkbook(date: string, lines: StockExcelLine[]): Excel
   ws.addRow([]);
   ws.addRow(["근거"]).font = { bold: true };
   for (const b of STOCK_BASIS) ws.addRow([b.text]);
-  ws.addRow(["평균은 소수점까지 계산에 쓰고, 평가액의 원 미만은 버렸습니다."]);
+  ws.addRow(["1주당 가액은 종가 평균의 원 미만을 버린 금액입니다(홈택스 평가 화면과 같은 방식). 할증이 있으면 그 금액에 20%를 더하고 다시 원 미만을 버렸습니다."]);
   [6, 20, 10, 10, 13, 13, 8, 14, 8, 14, 13, 18, 40].forEach((w, k) => (ws.getColumn(k + 1).width = w));
   return wb;
 }

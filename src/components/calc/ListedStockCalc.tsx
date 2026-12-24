@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { blankItem, evaluateStock, dayText, perShare, type StockItem } from "@/lib/calc/listedStock";
+import { blankItem, evaluateStock, dayText, type StockItem } from "@/lib/calc/listedStock";
 import { Basis, CalcPage, Card, DateInput, Field, Notice, ResultTools, useSavedState } from "./CalcKit";
 import ListedStockBatch, { useStockLines } from "./ListedStockBatch";
 import { DailyPrices, PriceChart, QtyInput, STOCK_BASIS, STOCK_NOTES, StockConditions, StockNotices, StockPicker, StockSteps, okOf, stockCopy, wonText } from "./stockParts";
@@ -66,11 +66,11 @@ export default function ListedStockCalc() {
         {r ? (
           <>
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <span className="min-w-0 break-all text-[34px] font-bold leading-none tracking-tight tabular-nums text-gray-900 sm:text-[40px]">{r.avg.value === null ? perShare(r.avg, r.premium) : wonText(r.avg.value)}</span>
+              <span className="min-w-0 break-all text-[34px] font-bold leading-none tracking-tight tabular-nums text-gray-900 sm:text-[40px]">{wonText(r.avg.value ?? r.avg.unit)}</span>
               <span className="text-sm text-gray-500">{r.avg.value === null ? "원 (1주당)" : "원"}</span>
             </div>
             <p className="mt-2.5 text-sm text-gray-600">
-              1주당 평균 <b className="tabular-nums text-gray-900">{perShare(r.avg)}원</b>
+              1주당 가액 <b className="tabular-nums text-gray-900">{wonText(r.avg.unit)}원</b>
               <span className="mt-0.5 block text-xs tabular-nums text-gray-500">
                 {dayText(r.avg.from)} ~ {dayText(r.avg.to)}, {r.avg.n}거래일
               </span>
@@ -143,7 +143,7 @@ export default function ListedStockCalc() {
         <p className="truncate leading-tight text-gray-600">
           <b className="text-lg leading-tight tabular-nums text-gray-900">{bar === null ? "—" : `${bar}원`}</b>
           {batch && lines.done.length > 0 && <span className="block text-xs text-gray-500">{lines.done.length}종목 합계</span>}
-          {!batch && r && <span className="block text-xs tabular-nums text-gray-500">1주당 {perShare(r.avg, r.premium)}원</span>}
+          {!batch && r && <span className="block text-xs tabular-nums text-gray-500">1주당 {wonText(r.avg.unit)}원</span>}
         </p>
       }
     />

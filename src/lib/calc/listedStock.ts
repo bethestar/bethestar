@@ -9,8 +9,10 @@
  *   이후면 권리락일 전날까지(대법원 2013두23058). 합병은 합병을 할 날의 다음 날부터(서면-2019-법령해석재산-0516).
  *   액면분할·병합은 변경상장일부터(서일46014-10382).
  *   제3자 배정은 공시일 다음 날부터(수원지방법원 2012구합3324, 하급심).
- * 매매가 없는 날: 관공서 공휴일·대체공휴일·토요일만(시행령 §52의2④). 일요일은 「관공서의 공휴일에 관한 규정」 §2 1호의 공휴일이고,
- *   노동절은 2026.5.1.부터 공휴일이다(대통령령 제36290호 부칙). 그 전 노동절과 연말 휴장일은 공휴일이 아니라 기준일을 옮기지 않는다.
+ * 매매가 없는 날: 증시가 쉰 날이면 직전 거래일로 옮긴다. 시행령 §52의2④는 관공서 공휴일·대체공휴일·토요일만 적고 있고, 2025년까지의 노동절
+ *   (2026.5.1.부터 공휴일, 대통령령 제36290호 부칙)과 연말 휴장일은 거기에 없지만, 홈택스 "상속·증여재산 평가하기"가 전일 기준으로 계산하고
+ *   (2026-12-24 노동절·연말 휴장일 6건 대조) 납회기간을 전일로 본 회신(서일46014-10598)도 있어 그에 맞췄다. 옮기지 않은 금액도 함께 낸다.
+ * 단수: 홈택스와 같이 1주당 평균의 원 미만을 버린 뒤 주식 수를 곱한다. 할증은 버린 평균에 20%를 더하고 다시 원 미만을 버린다(할증은 홈택스에 없어 대조하지 못함).
  * 2028.1.1. 이후 최대주주등은 §63④(법률 제22150호)를 따로 확인해야 한다. 시행령이 없어 계산하지 않는다.
  */
 import { addDays, isIsoDate, isWeekend, weekday } from "./fx.ts";
@@ -124,19 +126,19 @@ export interface BaseDay {
   /** 계산에 쓰는 기준일 */
   base: string;
   moved: boolean;
-  /** 공휴일이 아닌 휴장일(2025년까지의 노동절·연말 휴장일) */
-  closing: boolean;
+  /** 공휴일이 아닌 휴장일(2025년까지의 노동절·연말 휴장일)을 지나 옮겼으면 그 휴장일. 시행령 글자대로면 이날이 기준일이다 */
+  closing?: string;
 }
-/** 공휴일·대체공휴일·토요일이면 전일로 옮긴다. 평일인데 증시가 쉰 날은 노동절(2025년까지)·연말 휴장일이 아니면 공휴일이다. */
+/** 증시가 쉰 날이면 직전 거래일로 옮긴다. 평일인데 쉰 날은 노동절(2025년까지)·연말 휴장일이 아니면 공휴일이다. */
 export function baseDay(date: string, days: ReadonlySet<string>): BaseDay {
   let d = date;
+  let closing: string | undefined;
   for (let i = 0; i < 20; i++, d = addDays(d, -1)) {
     if (isWeekend(d)) continue;
-    if (days.has(d)) return { base: d, moved: d !== date, closing: false };
-    const closing = d === yearEndClosing(d) || (d.endsWith("-05-01") && d < LABOR_DAY_FROM);
-    if (closing) return { base: d, moved: d !== date, closing: true };
+    if (days.has(d)) return { base: d, moved: d !== date, ...(closing ? { closing } : {}) };
+    if (!closing && (d === yearEndClosing(d) || (d.endsWith("-05-01") && d < LABOR_DAY_FROM))) closing = d;
   }
-  return { base: date, moved: false, closing: false };
+  return { base: date, moved: false };
 }
 
 /** 이전 사유: 평가기간 첫날 */
@@ -174,7 +176,9 @@ export interface Average {
   to: string;
   n: number;
   sum: number;
-  /** 평가액(원, 원 미만 버림). 주식 수가 없으면 null */
+  /** 1주당 가액(평균의 원 미만 버림, 할증 포함) */
+  unit: bigint;
+  /** 평가액 = 1주당 가액 × 주식 수. 주식 수가 없으면 null */
   value: bigint | null;
 }
 export const rateOfPremium = (it: Pick<StockItem, "major" | "exempt">) => (it.major && !EXEMPT_IDS.has(it.exempt) ? 20 : 0);
@@ -187,13 +191,12 @@ function averageOf(rows: PriceRow[], from: string, to: string, premium: number, 
   const used = rows.filter((r) => r[0] >= from && r[0] <= to);
   const sum = used.reduce((t, r) => t + r[1], 0);
   const n = used.length;
-  // 평균을 먼저 반올림하지 않는다: 합계 × (100+할증) × 주식 수 ÷ (100 × 날수)
-  const value = n && qty ? (BigInt(sum) * BigInt(100 + premium) * qty) / BigInt(100 * n) : null;
-  return { from, to, n, sum, value };
+  const unit = n ? ((BigInt(sum) / BigInt(n)) * BigInt(100 + premium)) / BigInt(100) : BigInt(0);
+  return { from, to, n, sum, unit, value: n && qty ? unit * qty : null };
 }
-/** 1주당 금액: 소수 둘째 자리 반올림 표시 */
-export const perShare = (a: Pick<Average, "sum" | "n">, premium = 0) => {
-  const cents = (BigInt(a.sum) * BigInt(100 + premium) * BigInt(2) + BigInt(a.n)) / BigInt(2 * a.n);
+/** 종가 평균: 소수 둘째 자리까지(셋째 자리부터 버림) */
+export const perShare = (a: Pick<Average, "sum" | "n">) => {
+  const cents = (BigInt(a.sum) * BigInt(100)) / BigInt(a.n);
   const s = cents.toString().padStart(3, "0");
   return `${s.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${s.slice(-2)}`;
 };
@@ -235,7 +238,7 @@ export function evaluateStock(date: string, item: StockItem, s: StockSeries): St
   const last = s.days.at(-1);
   if (!last) return { ok: false, message: "이 기간의 종가 자료가 없어요." };
   const days = new Set(s.days);
-  const day = date > last ? { base: date, moved: false, closing: false } : baseDay(date, days);
+  const day: BaseDay = date > last ? { base: date, moved: false } : baseDay(date, days);
   // 기준일이 마지막 자료보다 뒤면 쉬는 날인지 알 수 없다. 주말만 거슬러 보고, 그래도 뒤면 기다리게 한다
   if (date > last) {
     let d = date;
@@ -258,10 +261,7 @@ export function evaluateStock(date: string, item: StockItem, s: StockSeries): St
     if (a.n && a.n !== avg.n) alts.push({ why: "monthEnd", avg: a });
   }
   if (day.closing) {
-    let prev = day.base;
-    do prev = addDays(prev, -1);
-    while (!days.has(prev) && prev > s.days[0]);
-    const p = cutWindow(prev, item.events);
+    const p = cutWindow(day.closing, item.events);
     const a = averageOf(s.rows, p.from, p.to, premium, qty);
     if (a.n) alts.push({ why: "closing", avg: a });
   }

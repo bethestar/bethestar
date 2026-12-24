@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MAX_STOCKS, blankItem, evaluateStock, parseStockPaste, perShare, type PriceResponse, type StockItem, type StockResult } from "@/lib/calc/listedStock";
+import { MAX_STOCKS, blankItem, evaluateStock, parseStockPaste, type PriceResponse, type StockItem, type StockResult } from "@/lib/calc/listedStock";
 import { Basis, Card, DateInput, Field, Notice } from "./CalcKit";
 import { DailyPrices, PriceChart, QtyInput, STOCK_BASIS, STOCK_NOTES, StockConditions, StockNotices, StockPicker, StockSteps, wonText } from "./stockParts";
 import { priceKey, searchStock } from "./useStock";
@@ -212,12 +212,12 @@ export default function ListedStockBatch({
                   <QtyInput label={`${i + 1}번째 주식 수`} value={item.qty} onChange={(v) => edit(item.id, { qty: v })} />
                   <p className="hidden text-right text-[13px] tabular-nums text-gray-600 lg:block">
                     <span className="block text-xs text-gray-500">1주당</span>
-                    {r ? `${perShare(r.avg, r.premium)}원` : "—"}
+                    {r ? `${wonText(r.avg.unit)}원` : "—"}
                   </p>
                   <p className="break-all text-right font-semibold tabular-nums text-gray-900">
                     <span className="hidden text-xs font-normal text-gray-500 lg:block">평가액</span>
                     {r && r.avg.value !== null ? `${wonText(r.avg.value)}원` : "—"}
-                    {r && <span className="block text-xs font-normal text-gray-500 lg:hidden">1주당 {perShare(r.avg, r.premium)}원</span>}
+                    {r && <span className="block text-xs font-normal text-gray-500 lg:hidden">1주당 {wonText(r.avg.unit)}원</span>}
                   </p>
                   <div className="col-span-2 flex items-center justify-end gap-1 lg:col-span-1 print:hidden">
                     <button type="button" aria-expanded={on} onClick={() => setOpen(on ? null : item.id)} className="min-h-10 rounded-lg px-2.5 text-[13px] text-brand-700 hover:bg-brand-50">
