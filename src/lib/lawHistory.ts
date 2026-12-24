@@ -1,5 +1,6 @@
 import "server-only";
 import { lawSearch, lawService, parseLawDocument, type LawArticle } from "./lawGoKr";
+import { inLane } from "@/lib/drfQueue";
 import { later, readStored, writeStored } from "./lawStore";
 
 // 조문 연혁: 조문 하나의 개정 이력 목록과, 그 조문의 과거 판 본문.
@@ -135,7 +136,7 @@ export async function getArticleHistory(lawId: string, jo: string): Promise<Arti
   const key = `hist2/${lawId}/${jo}`; // hist2: 시행일별로 묶은 형식
   const stored = await readStored<ArticleHistory>(key);
   if (stored) {
-    if (Date.now() - stored.savedAt > DAY) later(async () => writeStored(key, await fetchHistory(lawId, jo)));
+    if (Date.now() - stored.savedAt > DAY) later(async () => writeStored(key, await inLane("refresh", () => fetchHistory(lawId, jo))));
     return stored.value;
   }
   const value = await fetchHistory(lawId, jo);

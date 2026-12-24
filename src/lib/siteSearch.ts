@@ -5,6 +5,7 @@ import { TAX_LAW_IDS, getLawDocument, searchLaws, type LawArticle, type LawHit }
 import { OTHER_LAW_DOCS } from "@/lib/otherLawIds";
 import { HIDDEN_BOARD_IDS, HIDDEN_BOARDS_FILTER, otherLawCategories } from "@/lib/menuData";
 import { timeAgo, type Post } from "@/lib/community";
+import { inLane } from "@/lib/drfQueue";
 import { later, lawStoreConfigured, readStored, writeStored } from "@/lib/lawStore";
 
 // 상단 검색창의 통합·분야별 검색.
@@ -289,7 +290,7 @@ async function loadCorpus(): Promise<Entry[]> {
   if (lawStoreConfigured()) {
     const stored = await readStored<RawEntry[]>(CORPUS_KEY);
     if (stored?.value.length) {
-      if (Date.now() - stored.savedAt > CORPUS_TTL) later(async () => writeStored(CORPUS_KEY, await buildCorpus()));
+      if (Date.now() - stored.savedAt > CORPUS_TTL) later(async () => writeStored(CORPUS_KEY, await inLane("refresh", buildCorpus)));
       return prepare(stored.value);
     }
   }
