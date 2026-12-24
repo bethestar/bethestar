@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { communityCategories } from "@/lib/menuData";
-import { QNA_TAGS, SEMUSA_BOARD } from "@/lib/community";
+import { isBoardTag, isBodyOptional, SEMUSA_BOARD } from "@/lib/community";
 import { refRows } from "@/lib/communityRefs";
 import { checkRuleRefs, getRefFinder } from "@/lib/communityLawCatalog";
 import { getMyWriteBan } from "@/lib/moderation";
@@ -69,16 +69,23 @@ function requireAgreed(user: { user_metadata?: Record<string, unknown> }, back: 
   if (!user.user_metadata?.terms_agreed_at) redirect(`/agree?next=${encodeURIComponent(back)}`);
 }
 
+/** 새 글·고친 글 검사. 문제가 없으면 null */
+function checkPost(boardId: string, tag: string, title: string, body: string): string | null {
+  if (!isBoardTag(boardId, tag)) return "말머리를 골라 주세요.";
+  if (title.length < 2 || title.length > 100) return "제목은 2~100자로 써 주세요.";
+  if (body.length > 20000) return "본문은 20,000자까지 쓸 수 있어요.";
+  if (body.length < 2 && !(isBodyOptional(boardId) && body === "")) return "본문을 2자 이상 써 주세요.";
+  return null;
+}
+
 export async function createPost(_prev: FormState, form: FormData): Promise<FormState> {
   const boardId = String(form.get("boardId") ?? "");
   const title = String(form.get("title") ?? "").trim();
   const body = String(form.get("body") ?? "").trim();
-  const tagRaw = String(form.get("tag") ?? "");
+  const tag = String(form.get("tag") ?? "");
   if (!communityCategories.some((c) => c.id === boardId)) return { error: "게시판을 찾을 수 없어요." };
-  if (title.length < 2 || title.length > 100) return { error: "제목은 2~100자로 써 주세요." };
-  if (body.length < 2 || body.length > 20000) return { error: "본문을 2자 이상 써 주세요." };
-  const tag = boardId === "qna" && (QNA_TAGS as readonly string[]).includes(tagRaw) ? tagRaw : null;
-  if (boardId === "qna" && !tag) return { error: "세목(말머리)을 골라 주세요." };
+  const invalid = checkPost(boardId, tag, title, body);
+  if (invalid) return { error: invalid };
 
   const { supabase, user } = await requireUser();
   if (!supabase) return { error: "회원 기능 준비 중이에요." };
@@ -165,18 +172,16 @@ export async function deletePost(form: FormData) {
   redirect(`/community/${boardId}`);
 }
 
-/** 글 고치기: 본인 글만(RLS도 막는다). 말머리는 세무 Q&A만 */
+/** 글 고치기: 본인 글만(RLS도 막는다). 게시판은 바꾸지 않는다 */
 export async function updatePost(_prev: FormState, form: FormData): Promise<FormState> {
   const postId = String(form.get("postId") ?? "");
   const boardId = String(form.get("boardId") ?? "");
   const title = String(form.get("title") ?? "").trim();
   const body = String(form.get("body") ?? "").trim();
-  const tagRaw = String(form.get("tag") ?? "");
+  const tag = String(form.get("tag") ?? "");
   if (!/^\d+$/.test(postId)) return { error: "글을 찾을 수 없어요." };
-  if (title.length < 2 || title.length > 100) return { error: "제목은 2~100자로 써 주세요." };
-  if (body.length < 2 || body.length > 20000) return { error: "본문을 2자 이상 써 주세요." };
-  const tag = boardId === "qna" && (QNA_TAGS as readonly string[]).includes(tagRaw) ? tagRaw : null;
-  if (boardId === "qna" && !tag) return { error: "세목(말머리)을 골라 주세요." };
+  const invalid = checkPost(boardId, tag, title, body);
+  if (invalid) return { error: invalid };
 
   const { supabase, user } = await requireUser();
   if (!supabase) return { error: "회원 기능 준비 중이에요." };
