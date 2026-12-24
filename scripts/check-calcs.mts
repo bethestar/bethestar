@@ -18,7 +18,7 @@ import { judgeMultiHome, judgeNewHome, type Holding, type MultiHomeInput, type N
 import { isGraceListed, isLocalZone } from "../src/data/tax-tables/multiHomeRules.ts";
 import { BOK_BASE_RATES, bokBaseRateOn } from "../src/data/tax-tables/bokBaseRates.ts";
 
-const base: CarInput = { biz: "corp", car: "passenger", special: false, months: 12, insured: true, nth: 1, plate: "na", logPct: null, buy: null, lease: null, rent: null };
+const base: CarInput = { biz: "corp", car: "passenger", special: false, since: "y2026", ev: false, months: 12, insured: true, nth: 1, plate: "na", logPct: null, buy: null, lease: null, rent: null };
 const by = (r: ReturnType<typeof calcCar>, m: string) => r.results.find((x) => x.method === m)!;
 
 // 1) 법인·12개월·보험 가입·운행기록 없음, 매입 6,000만원 + 유지비 600만원
@@ -84,6 +84,32 @@ const by = (r: ReturnType<typeof calcCar>, m: string) => r.results.find((x) => x
   assert.equal(by(calcCar({ ...base, biz: "simple", buy: { cost: 60_000_000, upkeep: 6_000_000 } }), "buy").allowed, 18_000_000);
   assert.equal(by(calcCar({ ...base, car: "excluded", insured: false, buy: { cost: 60_000_000, upkeep: 6_000_000 } }), "buy").allowed, 18_000_000);
 }
+// 8-2) 감가상각비 한도: 2026년까지 취득 800만, 2027년부터 전기·수소차 1,000만·그 밖 700만, 특정법인 400만
+//      (법인세법 제27조의2③⑤·부칙 제22148호 제7조, 소득세법 제33조의2②·부칙 제22151호 제19조)
+//      운행기록 100%, 유지비 0. 한도의 바로 아래·같은 값·바로 위(취득가액 = 감가상각비 × 5)
+let carCap = 0;
+for (const biz of ["corp", "double"] as const)
+  for (const [since, ev, special, cap] of [
+    ["y2026", false, false, 8_000_000],
+    ["y2026", true, false, 8_000_000],
+    ["y2027", false, false, 7_000_000],
+    ["y2027", true, false, 10_000_000],
+    ["y2026", false, true, 4_000_000],
+    ["y2027", false, true, 4_000_000],
+    ["y2027", true, true, 4_000_000],
+  ] as const) {
+    if (biz === "double" && special) continue;
+    for (const months of [12, 6, 1])
+      for (const d of [-1, 0, 1]) {
+        const capM = Math.floor((cap * months) / 12);
+        const dep = capM + d;
+        const r = by(calcCar({ ...base, biz, since, ev, special, months, logPct: 100, buy: { cost: Math.ceil((dep * 60) / months), upkeep: 0 } }), "buy");
+        assert.equal(r.depUse, dep);
+        assert.equal(r.carry, Math.max(0, d));
+        assert.equal(r.allowed, Math.min(dep, capM));
+        carCap++;
+      }
+  }
 
 // ── 퇴직정산
 // 9) 2020 입사, 2026.11.30 퇴사, 보수총액 61,601,234, 근무월수 11
@@ -1549,4 +1575,4 @@ let crtN = 0;
   assert.deepEqual(found, [], "화면 글자에 '확실하지 않음'이 있음");
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 18건(국세청 회신 예시 1건 포함), 종부세 2027년 9건·납세의무 기준 경계·신청 안내 ${crtLine}건·세율과 공제율 전 구간 ${crtSeg}건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
+console.log(`계산기 점검 통과: 업무용승용차 8건·감가상각비 한도 ${carCap}건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 18건(국세청 회신 예시 1건 포함), 종부세 2027년 9건·납세의무 기준 경계·신청 안내 ${crtLine}건·세율과 공제율 전 구간 ${crtSeg}건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
