@@ -141,7 +141,7 @@ export default function ListedStockCalc() {
       mobileBar={
         // 가운데의 "맨 위로" 단추에 가리지 않게 두 줄로 왼쪽에 둔다
         <p className="truncate leading-tight text-gray-600">
-          <b className="text-lg leading-tight tabular-nums text-gray-900">{bar === null ? "—" : `${bar}원`}</b>
+          <b className={`${(bar?.length ?? 0) > 11 ? "text-sm" : "text-lg"} leading-tight tabular-nums text-gray-900`}>{bar === null ? "—" : `${bar}원`}</b>
           {batch && lines.done.length > 0 && <span className="block text-xs text-gray-500">{lines.done.length}종목 합계</span>}
           {!batch && r && <span className="block text-xs tabular-nums text-gray-500">1주당 {wonText(r.avg.unit)}원</span>}
         </p>
