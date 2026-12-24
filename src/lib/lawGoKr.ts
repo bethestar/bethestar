@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
+import { inLane, withSlot } from "./drfQueue";
 import { later, lawStoreConfigured, readStored, writeStored } from "./lawStore";
 import type { LawFig } from "./lawBox";
 import { parseAdmRuleDocument, type AdmRuleDocument } from "./admRuleDoc";
@@ -97,26 +98,29 @@ export function lawApiConfigured(): boolean {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** law.go.kr 동시 호출 수 제한 (빌드 때 여러 페이지를 한꺼번에 만들 때 몰리지 않게). */
-const MAX_CONCURRENT = 3;
-let active = 0;
-const waiting: (() => void)[] = [];
-async function withSlot<T>(run: () => Promise<T>): Promise<T> {
-  if (active >= MAX_CONCURRENT) await new Promise<void>((r) => waiting.push(r));
-  active++;
-  try {
-    return await run();
-  } finally {
-    active--;
-    waiting.shift()?.();
-  }
+/** 한 번 기다리는 시간과, 다시 시도까지 합쳐 기다리는 시간. */
+interface DrfWait {
+  each: number;
+  total: number;
+}
+/** 법령 본문처럼 큰 응답(최대 ~5MB). */
+const WAIT_DEFAULT: DrfWait = { each: 60_000, total: Infinity };
+/** 검색 목록(평소 1초 안팎). 응답이 없으면 20초쯤에서 멈추고 "시간 초과"로 알린다. */
+const WAIT_SEARCH: DrfWait = { each: 10_000, total: 18_000 };
+
+function drf(
+  path: "lawService.do" | "lawSearch.do",
+  params: Record<string, string | number>,
+  wait: DrfWait = WAIT_DEFAULT,
+): Promise<unknown> {
+  return withSlot(() => drfOnce(path, params, wait));
 }
 
-function drf(path: "lawService.do" | "lawSearch.do", params: Record<string, string | number>): Promise<unknown> {
-  return withSlot(() => drfOnce(path, params));
-}
-
-async function drfOnce(path: "lawService.do" | "lawSearch.do", params: Record<string, string | number>): Promise<unknown> {
+async function drfOnce(
+  path: "lawService.do" | "lawSearch.do",
+  params: Record<string, string | number>,
+  wait: DrfWait,
+): Promise<unknown> {
   const oc = process.env.LAW_GO_KR_OC?.trim();
   if (!oc) throw new LawApiError("LAW_GO_KR_OC 환경변수가 설정되지 않았습니다.");
   const qs = new URLSearchParams({ OC: oc, type: "JSON" });
@@ -124,9 +128,10 @@ async function drfOnce(path: "lawService.do" | "lawSearch.do", params: Record<st
   const url = `${BASE}/DRF/${path}?${qs}`;
 
   let lastErr: unknown;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const startedAt = Date.now();
+  for (let attempt = 0; attempt < 3 && Date.now() - startedAt < wait.total; attempt++) {
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 60_000);
+    const timer = setTimeout(() => ac.abort(), wait.each);
     try {
       // 응답이 커서(최대 ~5MB) Next 데이터 캐시에 넣지 않는다. 대신 아래 메모리 캐시를 쓴다.
       const res = await fetch(url, { cache: "no-store", redirect: "manual", signal: ac.signal });
@@ -576,7 +581,7 @@ async function getLawDocumentShared(lawId: string): Promise<LawDocument> {
 async function storedOrFetch<T>(key: string, load: () => Promise<T>): Promise<T> {
   const stored = await readStored<T>(key);
   if (stored) {
-    if (Date.now() - stored.savedAt > DAY) later(async () => writeStored(key, await load()));
+    if (Date.now() - stored.savedAt > DAY) later(async () => writeStored(key, await inLane("refresh", load)));
     return stored.value;
   }
   const value = await load();
@@ -907,7 +912,7 @@ const searchInterpretationsShared = unstable_cache(
       sort: sort === "old" ? "dasc" : "ddes",
       display: perPage,
       page,
-    });
+    }, WAIT_SEARCH);
     const root = firstObject(json);
     const items = itemsWith(root, "안건명").map((d) => ({
       id: String(d["법령해석일련번호"] ?? d["id"] ?? ""),
@@ -1050,7 +1055,7 @@ const searchLawsShared = unstable_cache(
       search: scope === "body" ? 2 : 1,
       display: perPage,
       page,
-    })) as Raw;
+    }, WAIT_SEARCH)) as Raw;
     const root = (json?.["LawSearch"] ?? {}) as Raw;
     const items = asArray(root["law"] as Raw | Raw[] | undefined).map((l) => ({
       id: String(l["법령ID"] ?? ""),
@@ -1099,7 +1104,7 @@ const searchCasesByCourtShared = unstable_cache(
       sort: "ddes",
       display: perPage,
       page,
-    })) as Raw;
+    }, WAIT_SEARCH)) as Raw;
     const root = (json["PrecSearch"] ?? {}) as Raw;
     const items = asArray(root["prec"] as Raw | Raw[]).map((p) => {
       const id = String(p["판례일련번호"] ?? "");
@@ -1197,7 +1202,7 @@ export function searchTribunal(
 
 const searchTribunalShared = unstable_cache(
   async (query: string, page: number, perPage: number, search = 2, sort = "ddes"): Promise<TribunalList> => {
-    const json = await drf("lawSearch.do", { target: "ttSpecialDecc", query, search, sort, display: perPage, page });
+    const json = await drf("lawSearch.do", { target: "ttSpecialDecc", query, search, sort, display: perPage, page }, WAIT_SEARCH);
     const root = firstObject(json);
     const items = listItems(root).map((d) => ({
       id: String(d["특별행정심판재결례일련번호"] ?? d["행정심판재결례일련번호"] ?? d["id"] ?? ""),
@@ -1305,7 +1310,7 @@ const searchTribunalAllTermsShared = unstable_cache(
           continue;
         }
         try {
-          const d = await getTribunal(it.id);
+          const d = await inLane("scan", () => getTribunal(it.id));
           if (d) keep[i] = hasAll([d.name, d.claimNo, d.summary, d.order, d.claim, d.reason, d.relatedLaws, d.refDecisions].join(" "));
         } catch {
           // 본문을 못 받은 결정은 뺀다
