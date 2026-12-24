@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { ANSWER_LABEL } from "@/lib/communityShared";
 import type { LawQnaPost } from "@/app/api/law-qna/route";
 
-// 조문·통칙·집행기준·판례 제목 옆 "Q&A n" 칩 → 아래 상자에 그것을 근거로 단 세무 Q&A 글 목록 + "이 …으로 질문하기".
+// 조문·통칙·집행기준·판례 제목 옆 "Q&A n" 칩 → 아래 상자에 그것을 근거로 단 세무·회계 Q&A 글 목록 + "이 …으로 질문하기".
 // 법령·통칙 화면은 미리 만들어 두는 정적 화면이라 글 수는 브라우저에서 범위당 한 번 받는다(/api/law-qna?scope=).
 // 범위: doc:<법령ID>(항목=조문 앵커) · bsc:<메뉴>/exe:<메뉴>(항목=통칙·집행기준 앵커) · case(항목=사건번호, 한 건씩 받음).
 // 칩과 상자는 같은 키로 열림 상태를 나눠 쓴다(연혁 칩과 같은 작은 저장소).
@@ -111,7 +111,7 @@ export function QnaChip(props: QnaTarget) {
       onClick={() => toggle(key)}
       aria-expanded={open}
       aria-controls={domId}
-      title={`이 ${noun}${eul(noun)} 근거로 단 세무 Q&A`}
+      title={`이 ${noun}${eul(noun)} 근거로 단 세무·회계 Q&A`}
       className={`${props.size === "md" ? "h-8 px-3 text-sm" : "ml-1.5 px-2.5 py-0.5 text-xs"} inline-flex shrink-0 print:hidden items-center gap-1 rounded-full border align-middle font-medium transition-colors ${
         open
           ? "border-brand-500 bg-brand-50 text-brand-700"

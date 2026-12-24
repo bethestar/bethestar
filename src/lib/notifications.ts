@@ -1,17 +1,18 @@
 /**
  * 커뮤니티 알림(종 아이콘). 표 구조: supabase/migrations/0007_notifications.sql
- * 알림은 DB 트리거가 만든다(내 글에 댓글, 내 댓글에 답글). 여기서는 읽고 읽음 표시만 한다.
+ * 알림은 DB 가 만든다(내 글에 댓글, 내 댓글에 답글, 내 답변 채택 0025). 여기서는 읽고 읽음 표시만 한다.
  */
 import { createClient } from "@/lib/supabase/server";
 import { timeAgo } from "@/lib/community";
 
-export type NotificationKind = "comment" | "reply";
+export type NotificationKind = "comment" | "reply" | "accepted";
 
 export interface NotificationItem {
   id: string;
   kind: NotificationKind;
   actorName: string;
   postTitle: string;
+  boardId: string;
   commentBody: string;
   createdAt: string;
   read: boolean;
@@ -29,7 +30,7 @@ export async function getNotifications(userId: string, limit = 50): Promise<Noti
   const { data, error } = await supabase
     .from("notifications")
     .select(
-      "id, kind, read_at, created_at, actor:profiles!notifications_actor_id_fkey(nickname), post:posts!notifications_post_id_fkey(title), comment:comments!notifications_comment_id_fkey(body)",
+      "id, kind, read_at, created_at, actor:profiles!notifications_actor_id_fkey(nickname), post:posts!notifications_post_id_fkey(title, board_id), comment:comments!notifications_comment_id_fkey(body)",
     )
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
@@ -42,7 +43,7 @@ export async function getNotifications(userId: string, limit = 50): Promise<Noti
     read_at: string | null;
     created_at: string;
     actor: One<{ nickname: string }>;
-    post: One<{ title: string }>;
+    post: One<{ title: string; board_id: string }>;
     comment: One<{ body: string }>;
   };
   return (data as unknown as R[]).map((r) => ({
@@ -50,6 +51,7 @@ export async function getNotifications(userId: string, limit = 50): Promise<Noti
     kind: r.kind,
     actorName: one(r.actor)?.nickname || "회원",
     postTitle: one(r.post)?.title ?? "",
+    boardId: one(r.post)?.board_id ?? "",
     commentBody: one(r.comment)?.body ?? "",
     createdAt: timeAgo(r.created_at),
     read: Boolean(r.read_at),

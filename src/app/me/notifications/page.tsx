@@ -11,7 +11,10 @@ export const dynamic = "force-dynamic";
 const KIND_TEXT = {
   comment: "님이 내 글에 댓글을 남겼어요",
   reply: "님이 내 댓글에 답글을 남겼어요",
+  accepted: "님이 내 답변을 채택했어요",
 } as const;
+/** 세무·회계 Q&A 는 댓글을 답변, 답글을 댓글이라 부른다 */
+const QNA_KIND_TEXT = { ...KIND_TEXT, comment: "님이 내 질문에 답변을 남겼어요", reply: "님이 내 답변·댓글에 댓글을 남겼어요" } as const;
 
 /** 운영 알림 문구. 가림·삭제·이용 제한은 사유를 함께 보인다(정보통신망법 제44조의2제2항 통지, 이용약관 제11조제2항) */
 const MOD_TEXT: Record<ModNoticeKind, string> = {
@@ -98,7 +101,7 @@ export default async function NotificationsPage() {
           <p className="py-16 text-center text-sm text-gray-500">
             아직 알림이 없어요.
             <br />
-            내 글에 댓글이 달리거나 내 댓글에 답글이 달리면 여기에 보여요.
+            내 글에 댓글·답변이 달리거나 내 답변이 채택되면 여기에 보여요.
           </p>
         ) : items.length === 0 ? null : (
           <ol className="mt-4 border-t border-gray-100">
@@ -110,7 +113,7 @@ export default async function NotificationsPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] text-gray-900">
                       <b className="font-semibold">{n.actorName}</b>
-                      {KIND_TEXT[n.kind]}
+                      {(n.boardId === "qna" ? QNA_KIND_TEXT : KIND_TEXT)[n.kind]}
                       {!n.read && <span className="sr-only"> (안 읽음)</span>}
                     </span>
                     <span className="mt-0.5 block line-clamp-2 text-sm text-gray-600">{n.commentBody}</span>

@@ -37,6 +37,7 @@
     "stock:check": "node --experimental-strip-types --no-warnings scripts/check-listed-stock.mts",
     "building:check": "node scripts/check-building-outline.mjs",
     "boards:check": "node --experimental-strip-types --no-warnings scripts/check-boards.mts",
+    "similar:check": "node --experimental-strip-types --no-warnings scripts/check-similar.mts",
     "hold:check": "node --experimental-strip-types --no-warnings scripts/check-holding-period.mts"
   },
   "dependencies": {

@@ -5,7 +5,7 @@ import { CONTACT_EMAIL, type HiddenOriginal } from "@/lib/communityShared";
  * 「정보통신망 이용촉진 및 정보보호 등에 관한 법률」 제44조의2제2항(조치 사실을 게시판에 공시)에 따라 자리를 남긴다.
  * original 은 글쓴이 본인과 운영자에게만 온다: 사유와 원래 내용, 이의 제기 방법을 함께 보인다.
  */
-export function HiddenNote({ what, original, small = false }: { what: "글" | "댓글"; original?: HiddenOriginal; small?: boolean }) {
+export function HiddenNote({ what, original, small = false }: { what: "글" | "댓글" | "답변"; original?: HiddenOriginal; small?: boolean }) {
   return (
     <div className={small ? "" : "rounded-xl bg-gray-50 px-4 py-4"}>
       <p className="text-[15px] text-gray-500">운영 정책에 따라 가려진 {what}입니다.</p>

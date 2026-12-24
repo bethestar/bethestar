@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { MAX_LIST, PAGE_SIZE } from "@/lib/community";
 
-/** 목록 아래 "더 보기": 보이는 글 수(?n=)를 50개씩 늘린다. 거르기(f)는 그대로 둔다 */
-export function MoreLink({ path, f = "", size }: { path: string; f?: string; size: number }) {
+/** 목록 아래 "더 보기": 보이는 글 수(?n=)를 50개씩 늘린다. 거르기(f, t)는 그대로 둔다 */
+export function MoreLink({ path, f = "", t = "", size }: { path: string; f?: string; t?: string; size: number }) {
   if (size >= MAX_LIST) return <p className="py-4 text-center text-[13px] text-gray-500">{MAX_LIST}개까지 보여요. 더 오래된 글은 검색으로 찾아 주세요.</p>;
-  const qs = new URLSearchParams({ ...(f ? { f } : {}), n: String(size + PAGE_SIZE) });
+  const qs = new URLSearchParams({ ...(f ? { f } : {}), ...(t ? { t } : {}), n: String(size + PAGE_SIZE) });
   return (
     <Link
       href={`${path}?${qs}`}

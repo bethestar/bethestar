@@ -4,8 +4,8 @@ import { timeAgo } from "@/lib/community";
 import type { AnswerState } from "@/lib/communityShared";
 
 // 법령·통칙·집행기준·판례 화면의 "Q&A n" 칩.
-// GET /api/law-qna?scope=<범위>          → { counts: { <항목>: n, … } }  그 항목을 근거로 단 세무 Q&A 글 수(글 단위)
-// GET /api/law-qna?scope=<범위>&a=<항목> → { posts: [...] }            그 항목을 근거로 단 글 (최근 순, 20개)
+// GET /api/law-qna?scope=<범위>          → { counts: { <항목>: n, … } }  그 항목을 근거로 단 세무·회계 Q&A 글 수(글 단위)
+// GET /api/law-qna?scope=<범위>&a=<항목> → { posts: [...] }            그 항목을 근거로 단 글 (답변 채택 → 답변 있음 → 답변 대기, 같으면 최근 순, 20개)
 // 범위: doc:<법령ID>(항목=조문 앵커 a154) · bsc:<메뉴 id>(통칙 앵커 r89-154-1) · exe:<메뉴 id>(집행기준 앵커) · case(항목=사건번호, a 필수)
 // 옛 주소 ?doc=<법령ID> 도 받는다. 근거는 글·댓글을 저장할 때 적힌다(post_refs, DB 0013·0014). 읽기 규칙은 posts 를 따른다.
 
@@ -84,6 +84,8 @@ export async function GET(req: NextRequest) {
     .in("id", ids)
     .eq("board_id", "qna")
     .is("hidden_at", null)
+    // accepted < answered < waiting: 글자 순서가 곧 채택된 질문 먼저다
+    .order("answer_state", { ascending: true })
     .order("created_at", { ascending: false })
     .limit(20);
   const out: LawQnaPost[] = (posts ?? []).map((p) => ({

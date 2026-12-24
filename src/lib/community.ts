@@ -12,7 +12,7 @@ export * from "@/lib/communityShared";
 // posts→profiles 경로가 author_id 말고 post_likes(다대다)로도 이어져 PostgREST가 모호하다고 거절한다(PGRST201).
 // 그래서 외래키 이름으로 관계를 지정한다.
 const POST_COLUMNS =
-  "id, board_id, tag, title, answer_state, comment_count, like_count, created_at, author:profiles!posts_author_id_fkey(nickname)";
+  "id, board_id, tag, title, answer_state, comment_count, like_count, ai_written, created_at, author:profiles!posts_author_id_fkey(nickname)";
 
 /** "3분 전", "2시간 전", "12.3" 처럼 짧게. 한국 시간 기준 */
 export function timeAgo(iso: string, now = Date.now()): string {
@@ -34,6 +34,7 @@ type Row = {
   answer_state: AnswerState | null;
   comment_count: number;
   like_count: number;
+  ai_written: boolean;
   created_at: string;
   active_at?: string;
   body?: string;
@@ -66,6 +67,7 @@ function toPost(r: Row): Post {
     comments: r.comment_count,
     likes: r.like_count,
     answer: r.answer_state ?? undefined,
+    ai: r.ai_written,
   };
 }
 
@@ -96,15 +98,17 @@ export interface PostPage {
 
 /**
  * 글 목록 한 쪽.
- * filter: "" 전체 / "popular" 추천 1개 이상 추천순 / "week" 이번 주 인기글(최근 7×24시간, 추천·댓글순) / "waiting" 답변 대기 / 그 게시판의 말머리
+ * filter: "" 전체 / "popular" 추천 1개 이상 추천순 / "week" 이번 주 인기글(최근 7×24시간, 추천·댓글순) / "waiting" 답변 대기 / "accepted" 답변 채택 / 그 게시판의 말머리
+ * tag: filter 가 답변 상태·인기일 때 함께 거를 말머리
  * order "active": 새 글과 새 댓글이 달린 글을 함께 최근 움직임 순으로(커뮤니티 첫 화면)
  */
 export async function listPosts({
   boardId,
   limit = PAGE_SIZE,
   filter = "",
+  tag = "",
   order = "created",
-}: { boardId?: string; limit?: number; filter?: string; order?: "created" | "active" } = {}): Promise<PostPage> {
+}: { boardId?: string; limit?: number; filter?: string; tag?: string; order?: "created" | "active" } = {}): Promise<PostPage> {
   const supabase = await createClient();
   if (!supabase) return { posts: [], more: false, failed: false };
   // 내가 차단한 회원의 글은 목록에서 뺀다(로그아웃이면 조회하지 않는다)
@@ -121,8 +125,9 @@ export async function listPosts({
         .gt("like_count", 0)
         .order("like_count", { ascending: false })
         .order("comment_count", { ascending: false });
-    else if (filter === "waiting") q = q.eq("answer_state", "waiting");
+    else if (filter === "waiting" || filter === "accepted") q = q.eq("answer_state", filter);
     else if (boardId && isBoardTag(boardId, filter)) q = q.eq("tag", filter);
+    if (boardId && isBoardTag(boardId, tag)) q = q.eq("tag", tag);
     if (blocked.length) q = q.not("author_id", "in", `(${blocked.join(",")})`);
     // 한 건 더 읽어 "더 보기"가 필요한지 안다
     return q.order(byActive ? "active_at" : "created_at", { ascending: false }).limit(limit + 1);
@@ -134,6 +139,12 @@ export async function listPosts({
   if (error || !data) return { posts: [], more: false, failed: true };
   const rows = data as unknown as Row[];
   return { posts: rows.slice(0, limit).map(toPost), more: rows.length > limit, failed: false };
+}
+
+/** 같은 게시판·같은 말머리의 다른 글(최신순). 말머리가 없는 예전 글이면 게시판 최신글 */
+export async function getRelatedPosts(post: Post, limit = 5): Promise<Post[]> {
+  const { posts } = await listPosts({ boardId: post.boardId, filter: post.tag ?? "", limit: limit + 1 });
+  return posts.filter((p) => p.id !== post.id).slice(0, limit);
 }
 
 /** 최신글(홈 화면 탭) */
@@ -180,6 +191,7 @@ export async function getPost(id: string): Promise<PostDetail | null> {
   let bodyHidden = false;
   // 0020(hidden_at) 전 DB면 hidden_at 없이 다시 읽는다.
   for (const extra of [
+    ", body, author_id, edited_at, hidden_at, accepted_comment_id",
     ", body, author_id, edited_at, hidden_at",
     ", body, author_id, edited_at",
     ", body, author_id",
@@ -195,7 +207,7 @@ export async function getPost(id: string): Promise<PostDetail | null> {
   }
   if (error) console.error("[community] getPost failed:", error.code, error.message);
   if (!data) return null;
-  const r = data as unknown as Row & { edited_at?: string | null; hidden_at?: string | null };
+  const r = data as unknown as Row & { edited_at?: string | null; hidden_at?: string | null; accepted_comment_id?: number | null };
   return {
     ...toPost(r),
     body: r.body ?? "",
@@ -204,6 +216,7 @@ export async function getPost(id: string): Promise<PostDetail | null> {
     createdAtIso: r.created_at,
     edited: Boolean(r.edited_at),
     hidden: Boolean(r.hidden_at),
+    acceptedId: r.accepted_comment_id ? String(r.accepted_comment_id) : undefined,
   };
 }
 
@@ -216,7 +229,7 @@ export async function getComments(postId: string): Promise<Comment[]> {
     supabase.from("comments").select(cols).eq("post_id", Number(postId)).order("created_at", { ascending: true }).limit(500);
   // 새 칸(0006 답글, 0008 수정·삭제)이 아직 없는 DB면 있는 칸만 읽는다
   let data: unknown[] | null = null;
-  for (const extra of [", parent_id, deleted, edited_at, hidden_at", ", parent_id, deleted, edited_at", ", parent_id", ""]) {
+  for (const extra of [", parent_id, deleted, edited_at, hidden_at, like_count, ai_written", ", parent_id, deleted, edited_at, hidden_at", ", parent_id, deleted, edited_at", ", parent_id", ""]) {
     const res = await query(`${COMMENT_COLUMNS}${extra}`);
     if (!res.error) {
       data = res.data as unknown[];
@@ -235,6 +248,8 @@ export async function getComments(postId: string): Promise<Comment[]> {
       deleted?: boolean;
       edited_at?: string | null;
       hidden_at?: string | null;
+      like_count?: number;
+      ai_written?: boolean;
       author: Row["author"];
     }[]
   ).map((c) => {
@@ -250,8 +265,20 @@ export async function getComments(postId: string): Promise<Comment[]> {
       deleted: Boolean(c.deleted),
       edited: Boolean(c.edited_at),
       hidden: Boolean(c.hidden_at),
+      likes: c.like_count ?? 0,
+      ai: Boolean(c.ai_written),
     };
   });
+}
+
+/** 이 질문의 답변 가운데 내가 추천한 것(본인 추천만 읽을 수 있다, DB 0025) */
+export async function getMyAnswerLikes(commentIds: string[]): Promise<string[]> {
+  if (!commentIds.length) return [];
+  const supabase = await createClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase.from("comment_likes").select("comment_id").in("comment_id", commentIds.map(Number));
+  if (error) console.error("[community] answer likes failed:", error.code, error.message);
+  return ((data ?? []) as { comment_id: number }[]).map((r) => String(r.comment_id));
 }
 
 /** 지금 사용자가 이 글을 추천했는지 */
