@@ -9,11 +9,19 @@ const FROM = "세무인 <noreply@semuin.co.kr>";
 const ADMIN_URL = "https://www.semuin.co.kr/admin";
 
 export async function sendReportMail(boardLabel: string, isComment: boolean, reason: string): Promise<void> {
-  const key = (process.env.RESEND_API_KEY ?? "").trim();
-  if (!key) return;
-  const to = (process.env.ADMIN_REPORT_EMAIL ?? "").trim() || CONTACT_EMAIL;
   const what = `${boardLabel} ${isComment ? "댓글" : "글"}`;
   const label = REPORT_REASON_LABEL[reason] ?? reason;
+  await sendAdminMail(
+    `[세무인] 새 신고: ${what} (${label})`,
+    `${what}에 신고가 들어왔어요.\n사유: ${label}\n\n운영자 화면에서 확인: ${ADMIN_URL}`,
+  );
+}
+
+/** 운영자에게 보내는 메일. 보냈으면 true. */
+export async function sendAdminMail(subject: string, text: string): Promise<boolean> {
+  const key = (process.env.RESEND_API_KEY ?? "").trim();
+  if (!key) return false;
+  const to = (process.env.ADMIN_REPORT_EMAIL ?? "").trim() || CONTACT_EMAIL;
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -21,12 +29,14 @@ export async function sendReportMail(boardLabel: string, isComment: boolean, rea
       body: JSON.stringify({
         from: FROM,
         to: [to],
-        subject: `[세무인] 새 신고: ${what} (${label})`,
-        text: `${what}에 신고가 들어왔어요.\n사유: ${label}\n\n운영자 화면에서 확인: ${ADMIN_URL}`,
+        subject,
+        text,
       }),
     });
-    if (!res.ok) console.error("[moderation] report mail failed:", res.status, (await res.text()).slice(0, 200));
+    if (!res.ok) console.error("[admin mail] failed:", res.status, (await res.text()).slice(0, 200));
+    return res.ok;
   } catch (e) {
-    console.error("[moderation] report mail error:", e instanceof Error ? e.message : e);
+    console.error("[admin mail] error:", e instanceof Error ? e.message : e);
+    return false;
   }
 }

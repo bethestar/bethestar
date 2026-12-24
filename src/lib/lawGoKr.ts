@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { inLane, withSlot } from "./drfQueue";
 import { later, lawStoreConfigured, readStored, writeStored } from "./lawStore";
+import { knownTribunalIds, searchTribunalDb, tribunalStoreKey } from "./tribunalDb";
 import type { LawFig } from "./lawBox";
 import { parseAdmRuleDocument, type AdmRuleDocument } from "./admRuleDoc";
 export type { LawFig };
@@ -1184,6 +1185,8 @@ export interface TribunalList {
   page: number;
   perPage: number;
   items: TribunalSummary[];
+  /** 법제처에 연결하지 못해, 보관해 둔 이 날짜 이후 결정에서만 찾은 결과 */
+  onlySince?: string;
 }
 
 /** 조세심판원 재결례 본문 검색. 의결일자 최신순. */
@@ -1200,22 +1203,24 @@ export function searchTribunal(
   );
 }
 
-const searchTribunalShared = unstable_cache(
-  async (query: string, page: number, perPage: number, search = 2, sort = "ddes"): Promise<TribunalList> => {
-    const json = await drf("lawSearch.do", { target: "ttSpecialDecc", query, search, sort, display: perPage, page }, WAIT_SEARCH);
-    const root = firstObject(json);
-    const items = listItems(root).map((d) => ({
-      id: String(d["특별행정심판재결례일련번호"] ?? d["행정심판재결례일련번호"] ?? d["id"] ?? ""),
-      name: lawText(d["사건명"]),
-      claimNo: String(d["청구번호"] ?? ""),
-      decidedAt: String(d["의결일자"] ?? "").replace(/\./g, "-"),
-      kind: String(d["재결구분명"] ?? ""),
-    }));
-    return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
-  },
-  ["law-go-kr", "tt-search", "v2"],
-  { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
-);
+/** 캐시를 거치지 않는 목록 호출 (새벽 수집용). */
+export async function fetchTribunalList(query: string, page: number, perPage: number, search = 2, sort = "ddes"): Promise<TribunalList> {
+  const json = await drf("lawSearch.do", { target: "ttSpecialDecc", query, search, sort, display: perPage, page }, WAIT_SEARCH);
+  const root = firstObject(json);
+  const items = listItems(root).map((d) => ({
+    id: String(d["특별행정심판재결례일련번호"] ?? d["행정심판재결례일련번호"] ?? d["id"] ?? ""),
+    name: lawText(d["사건명"]),
+    claimNo: String(d["청구번호"] ?? ""),
+    decidedAt: String(d["의결일자"] ?? "").replace(/\./g, "-"),
+    kind: String(d["재결구분명"] ?? ""),
+  }));
+  return { total: Number(root["totalCnt"] ?? items.length) || 0, page, perPage, items };
+}
+
+const searchTribunalShared = unstable_cache(fetchTribunalList, ["law-go-kr", "tt-search", "v2"], {
+  revalidate: 6 * 60 * 60,
+  tags: ["law-go-kr"],
+});
 
 // 법제처 ttSpecialDecc 검색은 낱말을 여러 개 넣으면 띄어쓰기까지 포함한 한 문구로 찾는다
 // (2026-12-15 실호출: "분양 상생임대주택" 0건, "상생임대주택" 5건(조심 2026서2935 포함), "분양" 2,242건,
@@ -1230,20 +1235,41 @@ export interface TribunalMultiList extends TribunalList {
   candidates: number;
   /** 실제로 확인한 후보 수 (candidates 보다 작으면 최신 결정 일부만 확인) */
   checked: number;
+  /** 이 날짜 이후 결정은 보관소(src/lib/tribunalDb.ts)에서 빠짐없이 찾았다 */
+  since?: string;
 }
 
 /** 여러 낱말이 모두 (제목·청구번호·본문 어디든) 들어간 조세심판원 결정. 의결일자 최신순. */
 export function searchTribunalAllTerms(terms: string[], page = 1, perPage = 20): Promise<TribunalMultiList> {
   const key = terms.join("\u0001");
-  return cached(`ttmulti:${key}`, 6 * 60 * 60 * 1000, () => searchTribunalAllTermsShared(key)).then((all) => pageOf(all, page, perPage));
+  return cached(`ttmulti:${key}`, 6 * 60 * 60 * 1000, () => searchTribunalAllTermsShared(key)).then(
+    (all) => pageOf(all, page, perPage),
+    async (err) => {
+      // 법제처가 멈췄을 때만 여기로 온다. 이 결과는 캐시에 넣지 않는다.
+      const kept = await searchTribunalKept(terms, page, perPage);
+      if (!kept) throw err;
+      return { ...kept, pivot: "", candidates: 0, checked: 0 };
+    },
+  );
+}
+
+/** 보관해 둔 최근 결정에서만 찾는다 (법제처에 연결하지 못했을 때). 보관소도 못 쓰면 null. */
+export async function searchTribunalKept(terms: string[], page: number, perPage: number): Promise<TribunalList | null> {
+  const db = await searchTribunalDb(terms);
+  if (!db) return null;
+  return { total: db.total, page, perPage, items: db.items.slice((page - 1) * perPage, page * perPage), onlySince: db.since };
 }
 
 /**
  * searchTribunalAllTerms 의 빠른 앞 단계: 본문은 열지 않고 사건명·청구번호에 모든 낱말이 든 결정만.
  * 목록 호출 몇 번(보통 2~4번)이라 수 초 안에 끝난다. 본문 확인(최대 200건)이 끝나기 전에 먼저 보여 주는 용도.
+ * 최근 결정 보관소에서 찾은 것이 있으면 그것(본문까지 확인한 결과)을 먼저 보인다.
  * 여기서 찾은 결정은 전체 결과에도 반드시 들어 있다(전체 결과는 같은 후보에서 제목 일치 + 본문 일치).
  */
-export function searchTribunalTitleTerms(terms: string[], page = 1, perPage = 20): Promise<TribunalMultiList> {
+export async function searchTribunalTitleTerms(terms: string[], page = 1, perPage = 20): Promise<TribunalMultiList> {
+  // 보관해 둔 최근 결정은 본문까지 바로 찾는다. 하나도 없을 때만 제목 일치로 넘어간다.
+  const db = await searchTribunalDb(terms);
+  if (db?.items.length) return pageOf({ ...db, page: 1, perPage: 0, pivot: "", candidates: 0, checked: 0 }, page, perPage);
   const key = terms.join("\u0001");
   return tribunalMultiPool(key).then((p) => {
     const items = p.pool.filter((it) => p.hasAll(`${it.name} ${it.claimNo}`));
@@ -1297,14 +1323,20 @@ function tribunalMultiPool(key: string): Promise<TribunalMultiPool> {
 const searchTribunalAllTermsShared = unstable_cache(
   async (key: string): Promise<TribunalMultiList> => {
     const { pivot, candidates, pool, hasAll } = await tribunalMultiPool(key);
+    const ids = pool.map((it) => it.id);
+    // 보관소에 있는 결정은 거기서 본문까지 확인했으므로 다시 열지 않는다. 둘 중 하나라도 못 읽으면 모두 법제처에서 연다.
+    const [found, known] = await Promise.all([searchTribunalDb(key.split("\u0001")), knownTribunalIds(ids)]);
+    const db = found && known ? found : null;
     if (!candidates) return { total: 0, page: 1, perPage: 0, items: [], pivot, candidates, checked: 0 };
 
     const keep: boolean[] = new Array(pool.length).fill(false);
+    const inDb = db ? known! : new Set<string>();
     let next = 0;
     const worker = async () => {
       while (next < pool.length) {
         const i = next++;
         const it = pool[i];
+        if (inDb.has(it.id)) continue;
         if (hasAll(`${it.name} ${it.claimNo}`)) {
           keep[i] = true;
           continue;
@@ -1318,10 +1350,12 @@ const searchTribunalAllTermsShared = unstable_cache(
       }
     };
     await Promise.all(Array.from({ length: 10 }, worker));
-    const items = pool.filter((_, i) => keep[i]);
-    return { total: items.length, page: 1, perPage: items.length, items, pivot, candidates, checked: pool.length };
+    const older = pool.filter((_, i) => keep[i]);
+    if (!db) return { total: older.length, page: 1, perPage: older.length, items: older, pivot, candidates, checked: pool.length };
+    const items = [...db.items, ...older].sort((a, b) => b.decidedAt.localeCompare(a.decidedAt) || Number(b.id) - Number(a.id));
+    return { total: items.length, page: 1, perPage: items.length, items, pivot, candidates, checked: pool.length, since: db.since };
   },
-  ["law-go-kr", "tt-multi", "v1"],
+  ["law-go-kr", "tt-multi", "v2"],
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
 
@@ -1341,34 +1375,42 @@ export interface TribunalDetail {
   refDecisions: string; // 참조결정
 }
 
-/** 조세심판원 재결례 본문. 없으면 null. */
-export function getTribunal(id: string): Promise<TribunalDetail | null> {
-  return cached(`tt-detail:${id}`, DAY, () => getTribunalShared(id));
+/** 조세심판원 재결례 본문. 없으면 null. 법제처에서 못 받으면 보관해 둔 최근 결정 원문을 쓴다. */
+export async function getTribunal(id: string): Promise<TribunalDetail | null> {
+  try {
+    return await cached(`tt-detail:${id}`, DAY, () => getTribunalShared(id));
+  } catch (err) {
+    const kept = await readStored<TribunalDetail>(tribunalStoreKey(id));
+    if (kept) return kept.value;
+    throw err;
+  }
 }
 
-const getTribunalShared = unstable_cache(
-  async (id: string): Promise<TribunalDetail | null> => {
-    const d = firstObject(await drf("lawService.do", { target: "ttSpecialDecc", ID: id }));
-    if (!d["사건명"]) return null;
-    return {
-      id,
-      name: lawText(d["사건명"]),
-      claimNo: String(d["청구번호"] ?? d["사건번호"] ?? ""),
-      decidedAt: ymd(d["의결일자"]),
-      agency: lawText(d["처분청"]),
-      taxItem: lawText(d["세목"]),
-      kind: lawText(d["재결례유형명"]),
-      summary: lawText(d["재결요지"]),
-      order: lawText(d["주문"]),
-      claim: lawText(d["청구취지"]),
-      reason: lawText(d["이유"]),
-      relatedLaws: lawText(d["관련법령"]),
-      refDecisions: lawText(d["참조결정"]),
-    };
-  },
-  ["law-go-kr", "tt-detail", "v2"],
-  { revalidate: CACHE_SECONDS, tags: ["law-go-kr"] },
-);
+/** 캐시를 거치지 않는 본문 호출 (새벽 수집용). */
+export async function fetchTribunalDetail(id: string): Promise<TribunalDetail | null> {
+  const d = firstObject(await drf("lawService.do", { target: "ttSpecialDecc", ID: id }));
+  if (!d["사건명"]) return null;
+  return {
+    id,
+    name: lawText(d["사건명"]),
+    claimNo: String(d["청구번호"] ?? d["사건번호"] ?? ""),
+    decidedAt: ymd(d["의결일자"]),
+    agency: lawText(d["처분청"]),
+    taxItem: lawText(d["세목"]),
+    kind: lawText(d["재결례유형명"]),
+    summary: lawText(d["재결요지"]),
+    order: lawText(d["주문"]),
+    claim: lawText(d["청구취지"]),
+    reason: lawText(d["이유"]),
+    relatedLaws: lawText(d["관련법령"]),
+    refDecisions: lawText(d["참조결정"]),
+  };
+}
+
+const getTribunalShared = unstable_cache(fetchTribunalDetail, ["law-go-kr", "tt-detail", "v2"], {
+  revalidate: CACHE_SECONDS,
+  tags: ["law-go-kr"],
+});
 
 // ───────────────────────── 위임 행정규칙 (훈령·고시·예규) ─────────────────────────
 //

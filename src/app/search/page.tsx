@@ -10,6 +10,7 @@ import {
   searchLaws,
   searchTribunal,
   searchTribunalAllTerms,
+  searchTribunalKept,
   searchTribunalTitleTerms,
   type CaseList,
   type InterpList,
@@ -601,7 +602,13 @@ async function CaseResults({ q, terms, court, page, perPage, paged = false }: {
     } else if (court !== "tribunal") {
       data = await searchCasesByCourt(apiQ, court, page, perPage);
     } else {
-      data = claimQ ? await searchTribunal(claimQ, page, perPage, { titleOnly: true }) : await searchTribunal(apiQ, page, perPage);
+      const asked = claimQ ? searchTribunal(claimQ, page, perPage, { titleOnly: true }) : searchTribunal(apiQ, page, perPage);
+      data = await asked.catch(async (err) => {
+        // 법제처에 연결하지 못하면 보관해 둔 최근 결정에서 찾는다.
+        const kept = await searchTribunalKept(claimQ ? [claimQ] : groups, page, perPage);
+        if (!kept) throw err;
+        return kept;
+      });
     }
   } catch (err) {
     return <Notice>{errorText(err)}</Notice>;
@@ -639,10 +646,14 @@ interface CaseBodyProps {
 function CaseListBody({ court, q, terms, page, perPage, paged = false, data, pending = false, titleHits }: CaseBodyProps) {
   const label = SOURCE_LABEL[court];
   const multi = "pivot" in data ? (data as TribunalMultiList) : null;
+  const since = multi?.since;
+  const onlySince = "onlySince" in data ? data.onlySince : undefined;
   const searching = (
     <p className="pt-1 text-xs text-gray-400" role="status">
       <span className="mr-1 inline-block h-2 w-2 animate-pulse rounded-full bg-brand-400 align-middle" aria-hidden />
-      본문까지 찾는 중이에요{data.items.length ? ". 제목에서 찾은 결정을 먼저 보여 드려요." : "."}
+      {since
+        ? `${since} 이후 결정을 먼저 보여 드려요. 그 전 결정도 찾는 중이에요.`
+        : `본문까지 찾는 중이에요${data.items.length ? ". 제목에서 찾은 결정을 먼저 보여 드려요." : "."}`}
     </p>
   );
   const top = titleHits?.items ?? [];
@@ -651,11 +662,14 @@ function CaseListBody({ court, q, terms, page, perPage, paged = false, data, pen
   let bodyCases = court === "tribunal" ? [] : (data as CaseList).items.filter((c) => !topIds.has(c.id));
   if (!paged && top.length) bodyCases = bodyCases.slice(0, Math.max(perPage - top.length, 2));
   const caseRows = [...top, ...bodyCases];
-  if (!data.items.length && !top.length) return pending ? searching : <Notice>{label} 결과가 없어요.</Notice>;
+  if (!data.items.length && !top.length) {
+    if (pending) return searching;
+    return <Notice>{onlySince ? `국가법령정보센터에 연결되지 않아 ${onlySince} 이후 결정에서만 찾았고, 결과가 없어요.` : `${label} 결과가 없어요.`}</Notice>;
+  }
   return (
     <>
       <p className="pt-2 text-sm text-gray-500">
-        {label} {pending ? "제목 일치 " : ""}
+        {label} {pending && !since ? "제목 일치 " : ""}
         {top.length ? (
           <>
             제목 일치 {titleHits!.total ? `${titleHits!.total.toLocaleString("ko-KR")}건` : `최신 ${top.length}건`}
@@ -669,8 +683,11 @@ function CaseListBody({ court, q, terms, page, perPage, paged = false, data, pen
       {pending && searching}
       {!pending && multi && multi.checked < multi.candidates && (
         <p className="pt-1 text-xs text-gray-400">
-          ‘{multi.pivot}’이 들어간 결정 {multi.candidates.toLocaleString("ko-KR")}건 중 최신 {multi.checked.toLocaleString("ko-KR")}건에서 찾았어요.
+          {since ? `${since} 이후 결정은 모두 찾았고, 그 전은 ` : ""}‘{multi.pivot}’이 들어간 결정 {multi.candidates.toLocaleString("ko-KR")}건 중 최신 {multi.checked.toLocaleString("ko-KR")}건에서 찾았어요.
         </p>
+      )}
+      {onlySince && (
+        <p className="pt-1 text-xs text-gray-400">국가법령정보센터에 연결되지 않아 {onlySince} 이후 결정에서만 찾았어요.</p>
       )}
       <ul>
         {court === "tribunal"

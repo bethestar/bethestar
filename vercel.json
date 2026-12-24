@@ -4,6 +4,7 @@
   "crons": [
     { "path": "/api/cron/close-alerts", "schedule": "0 23 * * *" },
     { "path": "/api/cron/law-change-alerts", "schedule": "0 23 * * 0" },
-    { "path": "/api/cron/biz-watch", "schedule": "0 22 * * *" }
+    { "path": "/api/cron/biz-watch", "schedule": "0 22 * * *" },
+    { "path": "/api/cron/tribunal-db", "schedule": "30 18 * * *" }
   ]
 }
