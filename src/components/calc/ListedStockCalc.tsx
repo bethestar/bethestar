@@ -139,10 +139,11 @@ export default function ListedStockCalc() {
       inputs={inputs}
       result={result}
       mobileBar={
-        <p className="truncate text-sm text-gray-600">
-          <b className="text-lg tabular-nums text-gray-900">{bar === null ? "—" : `${bar}원`}</b>
-          {batch && lines.done.length > 0 && <span className="ml-1.5 text-xs text-gray-500">{lines.done.length}종목 합계</span>}
-          {!batch && r && <span className="ml-1.5 text-xs text-gray-500">1주당 {perShare(r.avg, r.premium)}원</span>}
+        // 가운데의 "맨 위로" 단추에 가리지 않게 두 줄로 왼쪽에 둔다
+        <p className="truncate leading-tight text-gray-600">
+          <b className="text-lg leading-tight tabular-nums text-gray-900">{bar === null ? "—" : `${bar}원`}</b>
+          {batch && lines.done.length > 0 && <span className="block text-xs text-gray-500">{lines.done.length}종목 합계</span>}
+          {!batch && r && <span className="block text-xs tabular-nums text-gray-500">1주당 {perShare(r.avg, r.premium)}원</span>}
         </p>
       }
     />

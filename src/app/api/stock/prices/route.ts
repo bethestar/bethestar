@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { addDays } from "@/lib/calc/fx";
-import { fullWindow } from "@/lib/calc/listedStock";
+import { SETTLE_DAYS, fullWindow } from "@/lib/calc/listedStock";
 import { todayKst } from "@/lib/realty/regions";
 import { lookupPrices } from "@/lib/stockPrices";
 
@@ -10,6 +10,6 @@ export async function GET(req: NextRequest) {
   const date = req.nextUrl.searchParams.get("date") ?? "";
   const r = await lookupPrices(req.nextUrl.searchParams.get("code") ?? "", date);
   if (!r.ok) return NextResponse.json(r, { status: r.code === "input" ? 400 : r.code === "quota" || r.code === "unavailable" ? 503 : 200, headers: { "Cache-Control": "no-store" } });
-  const settled = fullWindow(date).to < addDays(todayKst(), -7);
+  const settled = fullWindow(date).to < addDays(todayKst(), -SETTLE_DAYS);
   return NextResponse.json(r, { headers: { "Cache-Control": settled ? "public, max-age=86400, s-maxage=2592000" : "public, max-age=600, s-maxage=1800" } });
 }
