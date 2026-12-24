@@ -113,7 +113,6 @@ export default function FxCalc() {
               {fmtDate(s.date)}은 고시된 환율이 없어 직전 고시일 <b>{fmtDate(applied)}</b> 환율을 썼어요.
             </Notice>
           )}
-          {!manual && day?.ok && day.gap && <Notice tone="warn">기준일이 공휴일 자료에는 없는 날인데 고시된 환율이 없어요. 직전 고시일인 {fmtDate(applied)} 환율로 계산했어요.</Notice>}
           {use.note && <Notice>{use.note}</Notice>}
         </div>
         <div className="mt-4 border-t border-gray-100 pt-4">
