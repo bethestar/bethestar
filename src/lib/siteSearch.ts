@@ -131,7 +131,7 @@ export function siteLawHref(lawId: string): string | null {
 // ───────────── 커뮤니티 글 ─────────────
 
 const POST_COLUMNS =
-  "id, board_id, tag, title, answer_state, comment_count, like_count, ai_written, created_at, author:profiles!posts_author_id_fkey(nickname)";
+  "id, board_id, tag, title, answer_state, comment_count, like_count, ai_written, view_count, image_count, created_at, author:profiles!posts_author_id_fkey(nickname, semusa_badge)";
 
 type Row = {
   id: number;
@@ -142,8 +142,10 @@ type Row = {
   comment_count: number;
   like_count: number;
   ai_written: boolean;
+  view_count: number;
+  image_count: number;
   created_at: string;
-  author: { nickname: string } | { nickname: string }[] | null;
+  author: { nickname: string; semusa_badge?: boolean } | { nickname: string; semusa_badge?: boolean }[] | null;
 };
 
 export interface PostHitList {
@@ -198,6 +200,9 @@ export async function searchPosts(q: string, page = 1, perPage = 20): Promise<Po
       likes: r.like_count,
       answer: r.answer_state ?? undefined,
       ai: r.ai_written,
+      views: r.view_count,
+      images: r.image_count,
+      authorSemusa: Boolean(a?.semusa_badge) && r.board_id !== "semusa",
     };
   });
   return { total: count ?? items.length, page, perPage, items, titleOnly };

@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useActionState, useCallback, useEffect, useRef, useState, startTransition, type FormEvent } from "react";
 import { createPost, updatePost, type FormState } from "@/app/community/actions";
-import { BOARD_TAGS, isBoardTag, isBodyOptional, SEMUSA_BOARD, tagLabel } from "@/lib/communityShared";
+import { BOARD_TAGS, isBoardTag, isBodyOptional, MAX_IMAGES, SEMUSA_BOARD, tagLabel, type PostImage } from "@/lib/communityShared";
 import { communityCategories } from "@/lib/menuData";
 import type { CatalogDoc } from "@/lib/communityRefs";
 import RefPicker from "@/components/community/RefPicker";
 import { AiCheck } from "@/components/community/AiMark";
+import ImagePicker, { type DraftImage } from "@/components/community/ImagePicker";
+import { shrinkImage, uploadImage } from "@/lib/postImagesClient";
 import SimilarQuestions from "@/components/community/SimilarQuestions";
 import { QNA_DRAFT_KEY } from "@/lib/qnaDraft";
 import { bodyHint } from "@/lib/writeHints";
@@ -35,8 +37,8 @@ export default function WriteForm({
   boardId: string;
   /** 미리 골라 둘 말머리(목록에서 거르던 말머리) */
   initialTag?: string;
-  initial?: { postId: string; title: string; body: string; tag?: string; ai?: boolean };
-  /** 임시 저장 주인. 새 글에서만 쓴다 */
+  initial?: { postId: string; title: string; body: string; tag?: string; ai?: boolean; images?: PostImage[] };
+  /** 글쓴이 id. 그림을 올릴 폴더와 임시 저장 주인(임시 저장은 새 글에서만) */
   userId?: string;
   /** 세무사 전용 게시판에 쓸 수 있는가 */
   semusaOk?: boolean;
@@ -54,6 +56,10 @@ export default function WriteForm({
   // 세무·회계 Q&A 새 질문에서 비슷한 질문을 찾을 제목
   const [titleText, setTitleText] = useState("");
   const [offer, setOffer] = useState<WriteDraft | null>(null);
+  const [images, setImages] = useState<DraftImage[]>(() => (initial?.images ?? []).map((i) => ({ key: i.path, ...i })));
+  const [imageNote, setImageNote] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const busy = pending || uploading;
   const formRef = useRef<HTMLFormElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const autosave = !initial && Boolean(userId);
@@ -135,12 +141,44 @@ export default function WriteForm({
     b?.focus();
   };
 
+  const addImages = async (files: File[]) => {
+    const room = MAX_IMAGES - images.length;
+    const added: DraftImage[] = [];
+    let failed = 0;
+    for (const f of files.slice(0, room)) {
+      const ready = await shrinkImage(f);
+      if (ready) added.push({ key: crypto.randomUUID(), url: URL.createObjectURL(ready.blob), width: ready.width, height: ready.height, ready });
+      else failed++;
+    }
+    setImages((v) => [...v, ...added].slice(0, MAX_IMAGES));
+    setImageNote(failed ? `그림 ${failed}장을 열지 못했어요. JPG·PNG 파일로 올려 주세요.` : files.length > room ? `그림은 ${MAX_IMAGES}장까지 넣을 수 있어요.` : "");
+  };
+
+  /** 아직 올리지 않은 그림을 올린다. 하나라도 실패하면 null(올린 것은 기억해 다시 올리지 않는다) */
+  const uploadAll = async (): Promise<string | null> => {
+    const done = await Promise.all(images.map(async (i) => (i.path || !i.ready || !userId ? i : { ...i, path: (await uploadImage(userId, i.ready)) ?? undefined })));
+    setImages(done);
+    return done.every((i) => i.path) ? JSON.stringify(done.map((i) => ({ path: i.path, width: i.width, height: i.height }))) : null;
+  };
+
   // form 의 action 속성을 쓰면 오류로 돌아올 때 React 가 칸을 비운다. 직접 보내서 쓰던 글을 남긴다
-  const submit = (e: FormEvent<HTMLFormElement>) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (pending) return;
+    if (busy) return;
     store({ sent: true });
     const data = new FormData(e.currentTarget);
+    if (images.length) {
+      setUploading(true);
+      const list = await uploadAll();
+      setUploading(false);
+      if (!list) {
+        setImageNote("그림을 올리지 못했어요. 잠시 뒤 다시 눌러 주세요.");
+        store();
+        return;
+      }
+      setImageNote("");
+      data.set("images", list);
+    }
     startTransition(() => action(data));
   };
 
@@ -153,7 +191,7 @@ export default function WriteForm({
         clearTimeout(timer.current);
         timer.current = setTimeout(() => store(), 400);
       }}
-      onBlur={() => autosave && !pending && store()}
+      onBlur={() => autosave && !busy && store()}
       className="space-y-5"
     >
       <input type="hidden" name="boardId" value={board} />
@@ -249,15 +287,35 @@ export default function WriteForm({
         </label>
         <textarea id="body" name="body" required={!isBodyOptional(board)} minLength={2} maxLength={20000} rows={12} defaultValue={initial?.body ?? defaultBody}
           placeholder={bodyHint(board, tag)}
+          onPaste={(e) => {
+            // 화면 캡처를 붙여 넣으면 그림으로 넣는다(글자가 함께 있으면 글자를 그대로 붙인다)
+            const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+            if (!files.length || e.clipboardData.getData("text/plain") || busy) return;
+            e.preventDefault();
+            void addImages(files);
+          }}
           className="w-full rounded-lg border border-gray-300 p-4 text-base leading-relaxed focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
         {isQna && lawDocs && lawDocs.length > 0 && <RefPicker docs={lawDocs} textareaId="body" />}
       </div>
+      {userId && (
+        <ImagePicker
+          images={images}
+          onAdd={addImages}
+          onRemove={(key) => {
+            setImages((v) => v.filter((i) => i.key !== key));
+            setImageNote("");
+          }}
+          note={imageNote}
+          disabled={busy}
+          unsaved={autosave}
+        />
+      )}
       <AiCheck defaultChecked={initial?.ai} note={isQna ? "근거 조문은 직접 확인해 주세요." : undefined} />
       {isQna && !initial && <p className="text-[13px] text-gray-500">실무자끼리 나누는 의견이며 세무 상담이 아닙니다.</p>}
       {state.error && <p className="text-sm text-red-600" role="alert">{state.error}</p>}
-      <button type="submit" disabled={pending}
+      <button type="submit" disabled={busy}
         className="h-12 w-full rounded-lg bg-brand-600 text-[15px] font-bold text-white hover:bg-brand-700 disabled:opacity-60">
-        {pending ? (initial ? "저장 중…" : "올리는 중…") : initial ? "고친 내용 저장" : "올리기"}
+        {uploading ? "그림 올리는 중…" : pending ? (initial ? "저장 중…" : "올리는 중…") : initial ? "고친 내용 저장" : "올리기"}
       </button>
     </form>
   );

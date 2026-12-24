@@ -2,12 +2,14 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { communityCategories } from "@/lib/menuData";
 import { isBoardTag, isBodyOptional, SEMUSA_BOARD } from "@/lib/community";
 import { refRows } from "@/lib/communityRefs";
 import { checkRuleRefs, getRefFinder } from "@/lib/communityLawCatalog";
 import { getMyWriteBan } from "@/lib/moderation";
+import { imagePathsOf, parseImages, removeFiles, setPostImages, sweepMyFiles } from "@/lib/postImages";
 
 export interface FormState {
   error?: string;
@@ -91,6 +93,8 @@ export async function createPost(_prev: FormState, form: FormData): Promise<Form
   if (!supabase) return { error: "회원 기능 준비 중이에요." };
   if (!user) redirect(`/login?next=/community/${boardId}/write`);
   requireAgreed(user, `/community/${boardId}/write`);
+  const images = parseImages(form.get("images"), user.id);
+  if (!images) return { error: "그림을 올리지 못했어요. 그림을 뺐다가 다시 넣어 주세요." };
 
   const { data, error } = await supabase
     .from("posts")
@@ -104,6 +108,14 @@ export async function createPost(_prev: FormState, form: FormData): Promise<Form
     if (boardId === SEMUSA_BOARD && error?.code === "42501") return { error: "운영자가 확인한 세무사 회원만 글을 쓸 수 있어요." };
     if (isRateLimited(error)) return { error: "글을 너무 자주 쓰고 있어요. 10분에 3개, 하루 20개까지 쓸 수 있어요. 잠시 뒤 다시 시도해 주세요." };
     return { error: "글을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
+  }
+  if (images.length) {
+    // 그림을 잇지 못하면 그림 빠진 글이 남지 않게 글을 거두고 다시 올리게 한다(쓰던 칸은 그대로 남는다)
+    if (!(await setPostImages(supabase, Number(data.id), images))) {
+      await supabase.from("posts").delete().eq("id", data.id).eq("author_id", user.id);
+      return { error: "그림을 저장하지 못했어요. 잠시 뒤 다시 올려 주세요." };
+    }
+    after(() => sweepMyFiles(supabase, user.id));
   }
   await syncRefs(supabase, boardId, Number(data.id), null, body);
 
@@ -207,7 +219,9 @@ export async function deletePost(form: FormData) {
   if (!/^\d+$/.test(postId)) return;
   const { supabase, user } = await requireUser();
   if (!supabase || !user) return;
-  await supabase.from("posts").delete().eq("id", Number(postId)).eq("author_id", user.id);
+  const files = await imagePathsOf(supabase, Number(postId));
+  const { data: gone } = await supabase.from("posts").delete().eq("id", Number(postId)).eq("author_id", user.id).select("id");
+  if (gone?.length) await removeFiles(supabase, files);
   revalidatePath("/community", "layout");
   redirect(`/community/${boardId}`);
 }
@@ -226,6 +240,8 @@ export async function updatePost(_prev: FormState, form: FormData): Promise<Form
   const { supabase, user } = await requireUser();
   if (!supabase) return { error: "회원 기능 준비 중이에요." };
   if (!user) redirect(`/login?next=/community/${boardId}/${postId}/edit`);
+  const images = parseImages(form.get("images"), user.id);
+  if (!images) return { error: "그림을 올리지 못했어요. 그림을 뺐다가 다시 넣어 주세요." };
 
   const { data, error } = await supabase
     .from("posts")
@@ -239,6 +255,7 @@ export async function updatePost(_prev: FormState, form: FormData): Promise<Form
     const ban = await getMyWriteBan(user.id);
     return { error: ban ? `글쓰기가 제한되어 있어요 (${ban.untilText}).` : "글을 고치지 못했어요." };
   }
+  if (!(await setPostImages(supabase, Number(postId), images))) return { error: "글은 고쳤지만 그림을 저장하지 못했어요. 다시 저장해 주세요." };
   await syncRefs(supabase, boardId, Number(postId), null, body);
   revalidatePath("/community", "layout");
   redirect(`/community/${boardId}/${postId}`);
@@ -312,6 +329,34 @@ export async function deleteComment(form: FormData) {
     }
   }
   revalidatePath(`/community/${boardId}/${postId}`);
+}
+
+/** 관심 말머리 켜기·끄기(DB 0026). 저장했으면 true */
+export async function setTagFollow(boardId: string, tag: string, on: boolean): Promise<boolean> {
+  if (!isBoardTag(boardId, tag)) return false;
+  const { supabase, user } = await requireUser();
+  if (!supabase || !user) return false;
+  const { error } = on
+    ? await supabase.from("tag_follows").insert({ user_id: user.id, board_id: boardId, tag })
+    : await supabase.from("tag_follows").delete().eq("user_id", user.id).eq("board_id", boardId).eq("tag", tag);
+  // 다른 창에서 이미 켠 것(23505)은 켜진 것으로 본다
+  const ok = !error || error.code === "23505";
+  if (!ok) console.error("[community] tag follow failed:", error.code, error.message);
+  revalidatePath("/me/tags");
+  revalidatePath(`/community/${boardId}`);
+  return ok;
+}
+
+/** 확인된 세무사 표시 켜기·끄기. 확인된 세무사가 아니면 DB(0026 on_profile_badge)가 꺼진 채로 둔다 */
+export async function setSemusaBadge(on: boolean): Promise<boolean> {
+  const { supabase, user } = await requireUser();
+  if (!supabase || !user) return false;
+  const { data, error } = await supabase.from("profiles").update({ semusa_badge: on }).eq("id", user.id).select("semusa_badge").maybeSingle();
+  if (error) console.error("[community] badge failed:", error.code, error.message);
+  revalidatePath("/community", "layout");
+  revalidatePath("/me");
+  revalidatePath("/");
+  return data?.semusa_badge === on;
 }
 
 /** 세무사 확인 요청(DB 0022). 하시는 일이 세무사인 회원만 보낼 수 있다 */

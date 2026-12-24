@@ -15,7 +15,7 @@ export default async function BlocksPage() {
     <div className="mx-auto w-full max-w-lg px-4 py-10">
       <Link href="/me" className="text-sm text-gray-500 hover:text-gray-800">‹ 내 정보</Link>
       <h1 className="mt-2 text-2xl font-extrabold text-gray-900">차단한 회원</h1>
-      <p className="mt-1 text-sm text-gray-500">차단한 회원의 글과 댓글은 내 화면에서 가려지고, 그 회원이 단 댓글 알림이 오지 않아요.</p>
+      <p className="mt-1 text-sm text-gray-500">차단한 회원의 글과 댓글은 내 화면에서 가려지고, 그 회원의 댓글·새 글 알림이 오지 않아요.</p>
       {members.length === 0 ? (
         <p className="py-16 text-center text-sm text-gray-500">차단한 회원이 없어요.</p>
       ) : (
