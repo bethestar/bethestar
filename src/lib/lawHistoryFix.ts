@@ -71,9 +71,11 @@ function effectDate(text: string, promulgatedAt: string): string | null {
 
 /**
  * 부칙 시행일 조항에서 이 조의 개정이 date 에 시행되는지.
- * listed 는 그 날짜로 따로 적힌 조, whole 은 공포본 전체가 그 날짜에 시행되고 이 조가 예외로 적히지 않은 경우.
+ * listed 는 그 날짜로 따로 적힌 조, whole 은 공포본 전체가 그 날짜에 시행되고 이 조가 예외로 적히지 않은 경우,
+ * part 는 이 조의 일부 항·호만 다른 날로 빠지고 나머지는 공포본 전체와 함께 그 날짜에 시행되는 경우
+ * (소득세법 제89조: 제18578호 부칙 제1조제3호가 제1항제3호만 공포한 날로 정하고 제4호 가목·나목은 2022.1.1. 시행).
  */
-export function effectOn(addendum: string[], promulgatedAt: string, anchor: string, date: string): "listed" | "whole" | null {
+export function effectOn(addendum: string[], promulgatedAt: string, anchor: string, date: string): "listed" | "whole" | "part" | null {
   const end = addendum.findIndex((l) => /^제2조/.test(l));
   const head = end > 0 ? addendum.slice(0, end) : addendum;
   if (!head.length) return null;
@@ -84,17 +86,27 @@ export function effectOn(addendum: string[], promulgatedAt: string, anchor: stri
     // "1. 제57조의2 … 개정규정: 2026년 7월 1일"
     ...head.slice(1),
   ].filter((c) => c.trim());
-  const hits = clauses.filter((c) => mentionsJo(c, anchor));
+  // "1. 다음 각 목의 개정규정: 2025년 1월 1일" 아래 "가. 제117조의2의 개정규정"은 호의 날짜를 따른다
+  let ho = "";
+  const dated = clauses.map((c) => {
+    if (/^\d+(?:의\d+)?\./.test(c)) ho = /다음 각 목/.test(c) ? c : "";
+    return ho && /^[가-힣]\./.test(c) && effectDate(c, promulgatedAt) === null ? `${c} ${ho}` : c;
+  });
+  const hits = dated.filter((c) => mentionsJo(c, anchor));
   // "법률 제9346호 …폐지법률의 시행일부터"처럼 날짜 없이 적힌 조는 이 시행일의 공포본 목록에 있으므로 그 날짜로 본다
   if (hits.some((c) => (effectDate(c, promulgatedAt) ?? (/시행일(?:부터|\s*$)/.test(c) ? date : null)) === date)) return "listed";
-  return !hits.length && effectDate(main, promulgatedAt) === date ? "whole" : null;
+  if (effectDate(main, promulgatedAt) !== date) return null;
+  if (!hits.length) return "whole";
+  const some = new RegExp(`${joName(anchor)}(?:제\\d+항|제\\d+호|\\([^)]*(?:한정|부분))`);
+  return hits.every((c) => some.test(c.replace(/\s/g, ""))) ? "part" : null;
 }
 
 /** 다른 법을 고치며 이 법을 함께 고친 부칙에서 이 법에 관한 줄들("○○법 일부를 다음과 같이 개정한다" 아래) */
 export function otherLawPart(addendum: string[], lawNames: string[]): string[] {
   const same = (a: string) => lawNames.some((n) => n.replace(/\s/g, "") === a.replace(/\s/g, ""));
   const start = addendum.findIndex((l) => {
-    const m = l.match(/^(?:<\d+>|[①-⑳㉑-㉟㊱-㊿]|\d+\.)?\s*(?:법률 제\d+호\s*)?(.+?)\s*일부를 다음과 같이 개정한다/);
+    // "제6조(다른 법률의 개정) ① 조세특례제한법 일부를 …"처럼 조 제목과 한 줄로 오기도 하고, "다음과 같이 한다"로 적힌 것도 있다
+    const m = l.match(/^(?:제\d+조(?:의\d+)?\([^)]*\)\s*)?(?:<\d+>|[①-⑳㉑-㉟㊱-㊿]|\d+\.)?\s*(?:법률 제\d+호\s*)?(.+?)\s*일부를 다음과 같이 (?:개정)?한다/);
     return m !== null && same(m[1]);
   });
   if (start < 0) return [];
@@ -128,6 +140,11 @@ export interface FixInput {
   addenda: Record<string, string[] | undefined>;
   now: Lines | null;
   before: Lines | null;
+  /**
+   * 이미 시행된 판. 개정 표시로도 부칙으로도 뒷받침되지 않으면 추리지 않고 법제처 값을 두고,
+   * 부칙을 못 구해 판단할 수 없는 공포본은 남긴다.
+   */
+  past?: boolean;
 }
 
 /** 이 판을 만든 공포본들. 고를 근거가 없으면 null(법제처가 준 값을 그대로 쓴다) */
@@ -144,10 +161,14 @@ export function pickPromulgations(i: FixInput): Promulgation[] | null {
   const older = i.proms.filter((p) => {
     if (fresh.includes(p)) return false;
     const e = effectOn(lines(p), p.promulgatedAt, i.anchor, i.date);
-    return e === "listed" || (e === "whole" && D.has(p.promulgatedAt));
+    return e === "listed" || ((e === "whole" || (i.past && e === "part")) && D.has(p.promulgatedAt));
   });
   let picked = [...fresh, ...older];
-  if (!picked.length) {
+  if (i.past) {
+    if (!picked.length) return null;
+    const unknown = (p: Promulgation) => !lines(p).length || (isOther(p) && !otherLawPart(lines(p), i.lawNames).length && effectOn(lines(p), p.promulgatedAt, i.anchor, i.date) === "whole");
+    picked.push(...i.proms.filter((p) => !picked.includes(p) && !picked.some((q) => q.promulgatedAt === p.promulgatedAt) && unknown(p)));
+  } else if (!picked.length) {
     const marked = i.proms.filter((p) => D.has(p.promulgatedAt));
     picked = new Set(marked.map((p) => p.promulgatedAt)).size === 1 ? marked : i.proms.length === 1 ? i.proms : [];
   }
@@ -200,7 +221,9 @@ function rebuild(date: string, picked: Promulgation[], given: Amendment[], now: 
 /**
  * 개정 이력의 공포본을 본문·부칙과 맞춘다.
  * - FIX_AFTER 뒤 시행분: 모두 다시 고르고, 이력에 빠진 판(다른 법을 고치며 함께 바뀐 조문)도 넣는다.
- * - CHECK_FROM 부터 FIX_AFTER 까지 시행분: 본문에 새로 붙은 개정 날짜의 공포본이 이력에 없는 것만 고친다.
+ * - CHECK_FROM 부터 FIX_AFTER 까지 시행분: 본문에 새로 붙은 개정 날짜의 공포본이 이력에 없으면 넣고,
+ *   여러 공포본이 함께 온 판은 이 조를 고치지 않은 것을 뺀다. 법제처는 그날 일부라도 시행되는 공포본을 모두 주기 때문이다
+ *   (2026-12-24 대조: 공포본이 하나이고 글이 바뀐 759판은, 다른 공포본의 개정이거나 표 모양만 다른 5판을 빼고 모두 본문에 그 공포일이 붙어 있었다).
  */
 export async function fixEntries(entries: HistoryEntry[], s: FixSource): Promise<HistoryEntry[]> {
   const has = new Set(entries.map((e) => e.joEfYd));
@@ -222,13 +245,14 @@ export async function fixEntries(entries: HistoryEntry[], s: FixSource): Promise
       const [now, before] = await Promise.all([s.bodyAt(at), i ? s.bodyAt(slots[i - 1].at) : null]);
       // 본문을 못 받았으면 견주지 않는다 (앞 판이 없는 것과 못 받은 것은 다르다)
       if (!now || (i > 0 && !before)) return entry;
-      if (!late) {
-        const old = amendDates(before);
-        if ([...amendDates(now)].every((d) => old.has(d) || given.some((a) => a.promulgatedAt === d))) return entry;
-      }
-      const proms = late ? s.later.filter((p) => p.efYd === date) : await s.promsOn(date);
+      const old = amendDates(before);
+      const missing = !late && [...amendDates(now)].some((d) => !old.has(d) && !given.some((a) => a.promulgatedAt === d));
+      if (!late && !missing && given.length < 2) return entry;
+      const own = given.map((a): Promulgation => ({ mst: a.mst, efYd: a.efYd, promulgatedAt: a.promulgatedAt, no: a.promulgationNo, type: a.amendType }));
+      const extraProms = missing ? (await s.promsOn(date)).filter((p) => !own.some((o) => o.promulgatedAt === p.promulgatedAt && o.no === p.no)) : [];
+      const proms = late ? s.later.filter((p) => p.efYd === date) : [...own, ...extraProms];
       if (!proms.length) return entry;
-      const picked = pickPromulgations({ anchor: s.anchor, lawNames: s.lawNames, date, given, proms, addenda: await s.addenda(proms), now, before });
+      const picked = pickPromulgations({ anchor: s.anchor, lawNames: s.lawNames, date, given, proms, addenda: await s.addenda(proms), now, before, past: !late });
       return picked ? rebuild(date, picked, given, now, before, entry?.whole ?? false) : entry;
     }),
   );
