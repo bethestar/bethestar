@@ -338,6 +338,8 @@ export function PriceChart({ r }: { r: StockResult }) {
           </text>
         </g>
       </svg>
+      {/* 공공데이터포털 이용허락: 출처표시(제1유형) */}
+      <p className="mt-1 text-xs text-gray-500">종가 출처: 금융위원회 주식시세정보(공공데이터포털)</p>
     </div>
   );
 }
