@@ -1,4 +1,5 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminClient } from "@/lib/closeAlerts";
 import type { TribunalDetail, TribunalSummary } from "@/lib/lawGoKr";
 
@@ -48,6 +49,17 @@ export async function searchTribunalDb(terms: string[]): Promise<TribunalDbHits 
     console.error("[tribunalDb] search failed:", err instanceof Error ? err.message : "error");
     return null;
   }
+}
+
+/** 본문 없이 들어간 결정 번호(다시 받을 것). 결정문에는 늘 "청구"가 있어(수집 목록을 받는 낱말) 없으면 본문을 못 받은 것이다. */
+export async function bodylessTribunalIds(db: SupabaseClient): Promise<Set<string>> {
+  const { data, error } = await db.from("tt_decisions").select("id").not("body", "like", "%청구%");
+  if (error) {
+    // 다시 받기만 미룬다. 새 결정 수집은 이어 간다.
+    console.error("[tribunalDb] bodyless failed:", error.message);
+    return new Set();
+  }
+  return new Set((data as { id: number }[]).map((r) => String(r.id)));
 }
 
 /** 주어진 결정 가운데 보관소에 있는 번호. 읽지 못하면 null. */

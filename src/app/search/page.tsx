@@ -5,6 +5,7 @@ import {
   type LawHitList,
   lawApiConfigured,
   lawPublicUrl,
+  NO_TRIBUNAL_NAME,
   searchCasesByCourt,
   searchInterpretations,
   searchLaws,
@@ -694,7 +695,7 @@ function CaseListBody({ court, q, terms, page, perPage, paged = false, data, pen
           ? (data as TribunalList).items.map((d) => (
               <li key={d.id} className="border-b border-gray-100 py-3 last:border-0">
                 <Link href={`/search/tribunal/${d.id}${d.claimNo ? `?no=${encodeURIComponent(d.claimNo)}` : ""}`} className="text-[15px] font-semibold text-gray-900 hover:text-brand-700">
-                  <Highlight text={d.name} terms={terms} />
+                  <Highlight text={d.name || NO_TRIBUNAL_NAME} terms={terms} />
                 </Link>
                 <p className="mt-1 text-xs text-gray-500">
                   {["조세심판원", d.claimNo, d.decidedAt && `${d.decidedAt} 의결`, d.kind].filter(Boolean).join(" · ")}

@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
 import HwpxButton from "@/components/HwpxButton";
 import { SingleBookmark } from "@/components/bookmark/Bookmarks";
-import { getTribunal, lawApiConfigured } from "@/lib/lawGoKr";
+import { getTribunal, NO_TRIBUNAL_NAME, lawApiConfigured } from "@/lib/lawGoKr";
 import { normalizeCaseNo } from "@/lib/communityRefs";
 import { QnaBox, QnaChip } from "@/components/law/ArticleQna";
 
@@ -70,7 +70,7 @@ async function TribunalView({ id, claimNo }: { id: string; claimNo: string }) {
         {d.kind && <span>{d.kind}</span>}
         {d.agency && <span>처분청 {d.agency}</span>}
       </div>
-      <h1 className="mb-3 text-2xl font-bold text-gray-900">{d.name}</h1>
+      <h1 className="mb-3 text-2xl font-bold text-gray-900">{d.name || NO_TRIBUNAL_NAME}</h1>
       <div className="mb-8 flex flex-wrap items-center gap-2 print:hidden">
         <SingleBookmark
           item={{
