@@ -1,6 +1,7 @@
 // 조정대상지역 판정 점검: node --import ./scripts/lib/next-node-hooks.mjs --experimental-strip-types --no-warnings scripts/check-regions.mts
 import assert from "node:assert/strict";
-import { adjustmentArea, adjustmentAreaForResidence } from "../src/lib/realty/regions.ts";
+import { adjustmentArea, adjustmentAreaForResidence, overcrowdedArea } from "../src/lib/realty/regions.ts";
+import { growthManagementArea, natureConservationArea } from "../src/lib/realty/capitalZones.ts";
 import { tempTwoBothAdjusted } from "../src/lib/realty/tempTwoAdjusted.ts";
 
 const v = (ld: string, d: string) => adjustmentAreaForResidence(ld, d).verdict;
@@ -52,4 +53,14 @@ assert.equal(tt(SH, GN, "2021-03-01", "2020-11-01"), "check"); // 종전 주택 
 assert.equal(tt(GN, "경기도 화성시 반송동", "2019-03-01"), "check"); // 동탄2 여부 미확정
 assert.equal(tt(GN, "서울특별시 노원구 상계동", "2024-03-01"), "no"); // 2023.1.5. 해제
 
-console.log("조정대상지역 판정 점검 통과");
+// 수도권정비계획법 시행령 [별표 1]: 별내동은 2017.7.18. 시행본부터 적혔고 그 전 판은 별내면
+for (const d of ["2009-01-16", "2011-12-31", "2012-01-02", "2017-07-17", "2017-07-18", "2026-12-24"])
+  for (const ld of ["경기도 남양주시 별내동", "경기도 남양주시 별내면 청학리"]) {
+    assert.equal(growthManagementArea(ld, d).verdict, "yes", `${ld} ${d}`);
+    assert.equal(natureConservationArea(ld, d).verdict, "no", `${ld} ${d}`);
+    assert.equal(overcrowdedArea(ld, d).verdict, "no", `${ld} ${d}`);
+  }
+assert.match(growthManagementArea("경기도 남양주시 별내동", "2017-07-17").note, /별내면으로 적혀/);
+assert.equal(growthManagementArea("경기도 남양주시 별내동", "2017-07-18").note, "남양주시 별내동");
+
+console.log("지역·권역 판정 점검 통과");
