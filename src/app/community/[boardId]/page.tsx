@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { canSeeBoard, CLOSED_BOARDS, getSemusaAccess, getSemusaTitles, isBoardTag, isMembersOnlyBoard, listPosts, listSize, tagLabel, writeHref } from "@/lib/community";
+import { canSeeBoard, CLOSED_BOARDS, getSemusaAccess, getSemusaTitles, isBoardTag, isMembersOnlyBoard, isQnaStatus, listPosts, listSize, tagLabel, writeHref } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
 import { supabaseReady } from "@/lib/supabase/config";
 import BoardTabs from "@/components/community/BoardTabs";
@@ -28,10 +28,10 @@ export default async function BoardPage({
   searchParams,
 }: {
   params: Promise<{ boardId: string }>;
-  searchParams: Promise<{ f?: string; n?: string }>;
+  searchParams: Promise<{ f?: string; t?: string; n?: string }>;
 }) {
   const { boardId } = await params;
-  const { f: rawF, n } = await searchParams;
+  const { f: rawF, t: rawT, n } = await searchParams;
   const moved = CLOSED_BOARDS[boardId];
   if (moved) redirect(`/community/${moved.boardId}${moved.tag ? `?f=${encodeURIComponent(moved.tag)}` : ""}`);
   const board = communityCategories.find((c) => c.id === boardId);
@@ -75,24 +75,31 @@ export default async function BoardPage({
   }
 
   const isQna = board.id === "qna";
-  // 거르기 값: 그 게시판의 말머리, 세무 Q&A는 인기·답변 대기도. 모르는 값이면 전체
-  const f = typeof rawF === "string" && (isBoardTag(board.id, rawF) || (isQna && (rawF === "popular" || rawF === "waiting"))) ? rawF : "";
+  // 거르기 값: f 는 그 게시판의 말머리 또는 세무 Q&A의 인기·답변 대기·채택된 답, t 는 뒤의 셋과 함께 거를 말머리. 모르는 값이면 전체
+  const f = typeof rawF === "string" ? rawF : "";
+  const status = isQnaStatus(board.id, f) ? f : "";
+  const picked = status ? rawT : f;
+  const tag = typeof picked === "string" && isBoardTag(board.id, picked) ? picked : "";
   const size = listSize(n);
-  const { posts, more, failed } = await listPosts({ boardId: board.id, limit: size, filter: f });
-  const write = writeHref(board.id, f);
-  const emptyText = isBoardTag(board.id, f)
-    ? `${tagLabel(f)} 말머리 글이 아직 없어요.`
-    : f === "waiting"
-      ? "답변을 기다리는 질문이 없어요."
-      : f === "popular"
-        ? "추천을 받은 질문이 아직 없어요."
-        : isQna
-          ? "아직 올라온 질문이 없어요."
-          : "아직 올라온 글이 없어요.";
+  const { posts, more, failed } = await listPosts({ boardId: board.id, limit: size, filter: status || tag, tag });
+  const write = writeHref(board.id, tag);
+  const inTag = tag ? `${tagLabel(tag)} 말머리에 ` : "";
+  const emptyText =
+    status === "waiting"
+      ? `${inTag}답변을 기다리는 질문이 없어요.`
+      : status === "accepted"
+        ? `${inTag}답변이 채택된 질문이 아직 없어요.`
+        : status === "popular"
+          ? `${inTag}추천을 받은 질문이 아직 없어요.`
+          : tag
+            ? `${tagLabel(tag)} 말머리 글이 아직 없어요.`
+            : isQna
+              ? "아직 올라온 질문이 없어요."
+              : "아직 올라온 글이 없어요.";
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
-      <BoardTabs current={board.id} tag={f} />
+      <BoardTabs current={board.id} tag={tag} />
 
       {/* 게시판 이름은 위 탭에 이미 있으므로 화면에선 숨기고 설명 한 줄만 둔다. 글쓰기는 PC는 칩 줄 오른쪽 끝(BoardTabs), 폰은 떠 있는 버튼(WriteFab) */}
       <h1 className="sr-only">{board.label}</h1>
@@ -101,12 +108,12 @@ export default async function BoardPage({
         {isQna && ". 실무자끼리 나누는 의견이며 세무 상담이 아닙니다."}
       </p>
 
-      <TagFilter boardId={board.id} current={f} />
+      <TagFilter boardId={board.id} status={status} tag={tag} />
 
       <div className="mt-4 border-t border-gray-200">
         {failed ? <ListFailed /> : <PostList posts={posts} emptyText={emptyText} writeHref={write} />}
       </div>
-      {more && <MoreLink path={`/community/${board.id}`} f={f} size={size} />}
+      {more && <MoreLink path={`/community/${board.id}`} f={status || tag} t={status ? tag : ""} size={size} />}
 
       <WriteFab href={write} label={isQna ? "질문하기" : "글쓰기"} />
     </div>

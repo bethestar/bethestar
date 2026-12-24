@@ -23,7 +23,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ board
       <p className="text-sm text-gray-500">{board.label}</p>
       <h1 className="mt-1 text-2xl font-extrabold text-gray-900">글 고치기</h1>
       <div className="mt-6">
-        <WriteForm boardId={board.id} initial={{ postId, title: post.title, body: post.body, tag: post.tag }} />
+        <WriteForm boardId={board.id} initial={{ postId, title: post.title, body: post.body, tag: post.tag, ai: post.ai }} />
       </div>
       <Link href={`/community/${boardId}/${postId}`} className="mt-3 block text-center text-sm text-gray-500 hover:text-gray-800">
         취소

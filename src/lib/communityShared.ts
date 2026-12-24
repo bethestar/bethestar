@@ -18,6 +18,8 @@ export interface Post {
   likes: number;
   /** 세무 Q&A 글만 쓴다 */
   answer?: AnswerState;
+  /** 쓴 사람이 "AI 작성"을 켠 글 */
+  ai?: boolean;
 }
 
 /** 운영자가 가린 글·댓글의 원래 내용과 사유(글쓴이 본인과 운영자만 받는다) */
@@ -36,6 +38,8 @@ export interface PostDetail extends Post {
   edited?: boolean;
   /** 운영 정책에 따라 가려진 글(제목·본문은 안내 문구로 바뀌어 온다) */
   hidden?: boolean;
+  /** 채택된 답변(댓글) id. 세무 Q&A만, 로그인했을 때만 온다 */
+  acceptedId?: string;
 }
 
 export interface Comment {
@@ -53,6 +57,10 @@ export interface Comment {
   edited?: boolean;
   /** 운영 정책에 따라 가려진 댓글(본문은 안내 문구로 바뀌어 온다) */
   hidden?: boolean;
+  /** 세무 Q&A 답변(글에 바로 단 댓글)이 받은 추천 수 */
+  likes: number;
+  /** 쓴 사람이 "AI 작성"을 켠 댓글 */
+  ai?: boolean;
   /** 본문 속 근거 조문·사건번호 (서버에서 찾아 넣는다) */
   refs?: CommunityRef[];
 }
@@ -92,6 +100,24 @@ export function tagLabel(tag: string): string {
 /** 글쓰기 주소. tag 가 그 게시판 말머리면 미리 골라 둔다 */
 export function writeHref(boardId: string, tag = ""): string {
   return `/community/${boardId}/write${isBoardTag(boardId, tag) ? `?tag=${encodeURIComponent(tag)}` : ""}`;
+}
+
+/** 세무 Q&A 목록을 답변 상태·인기로 거르는 값(?f=). 말머리와 함께 걸 수 있다(?f=accepted&t=양도) */
+export const QNA_STATUS = [
+  { id: "popular", label: "인기" },
+  { id: "waiting", label: "답변 대기" },
+  { id: "accepted", label: "채택된 답" },
+] as const;
+
+export function isQnaStatus(boardId: string, f: string): boolean {
+  return boardId === "qna" && QNA_STATUS.some((s) => s.id === f);
+}
+
+/** 게시판 목록 주소. 하나만 거르면 ?f=, 답변 상태와 말머리를 함께 거르면 ?f=상태&t=말머리 */
+export function boardHref(boardId: string, status = "", tag = ""): string {
+  const f = status || tag;
+  if (!f) return `/community/${boardId}`;
+  return `/community/${boardId}?f=${encodeURIComponent(f)}${status && tag ? `&t=${encodeURIComponent(tag)}` : ""}`;
 }
 
 /** 닫은 게시판(2026-12-24)의 옛 주소가 갈 새 자리. 글 주소(/community/office/12)는 글 화면이 그 글의 지금 게시판으로 넘긴다 */

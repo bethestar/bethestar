@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { updateComment, type FormState } from "@/app/community/actions";
+import { AiCheck } from "@/components/community/AiMark";
 
 /** 댓글·답글 고치기 칸(그 자리에서 열린다) */
 export default function CommentEditForm({
@@ -9,12 +10,14 @@ export default function CommentEditForm({
   postId,
   boardId,
   body,
+  ai = false,
   onDone,
 }: {
   commentId: string;
   postId: string;
   boardId: string;
   body: string;
+  ai?: boolean;
   onDone: () => void;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(updateComment, {});
@@ -47,7 +50,8 @@ export default function CommentEditForm({
         className="w-full rounded-lg border border-gray-300 bg-white p-3 text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200"
       />
       {state.error && <p className="text-sm text-red-600" role="alert">{state.error}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex items-center justify-end gap-2">
+        <AiCheck small defaultChecked={ai} />
         <button type="button" onClick={onDone} className="h-10 rounded-lg px-4 text-sm text-gray-500 hover:text-gray-800">
           취소
         </button>

@@ -7,6 +7,8 @@ import { BOARD_TAGS, isBoardTag, isBodyOptional, SEMUSA_BOARD, tagLabel } from "
 import { communityCategories } from "@/lib/menuData";
 import type { CatalogDoc } from "@/lib/communityRefs";
 import RefPicker from "@/components/community/RefPicker";
+import { AiCheck } from "@/components/community/AiMark";
+import SimilarQuestions from "@/components/community/SimilarQuestions";
 import { QNA_DRAFT_KEY } from "@/lib/qnaDraft";
 import { bodyHint } from "@/lib/writeHints";
 import { clearDraft, readDraft, saveDraft, type WriteDraft } from "@/lib/writeDraft";
@@ -33,7 +35,7 @@ export default function WriteForm({
   boardId: string;
   /** 미리 골라 둘 말머리(목록에서 거르던 말머리) */
   initialTag?: string;
-  initial?: { postId: string; title: string; body: string; tag?: string };
+  initial?: { postId: string; title: string; body: string; tag?: string; ai?: boolean };
   /** 임시 저장 주인. 새 글에서만 쓴다 */
   userId?: string;
   /** 세무사 전용 게시판에 쓸 수 있는가 */
@@ -49,12 +51,15 @@ export default function WriteForm({
   const [board, setBoard] = useState(boardId);
   const [tag, setTag] = useState(initial?.tag ?? initialTag);
   const [semusaNote, setSemusaNote] = useState(false);
+  // 세무 Q&A 새 질문에서 비슷한 질문을 찾을 제목
+  const [titleText, setTitleText] = useState("");
   const [offer, setOffer] = useState<WriteDraft | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const autosave = !initial && Boolean(userId);
   const isQna = board === "qna";
 
+  const aiBox = () => formRef.current?.elements.namedItem("ai") as HTMLInputElement | null;
   const field = (name: "title" | "body") => formRef.current?.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
 
   /** 지금 칸에 있는 글을 임시 저장한다. 제목이 비고 본문이 처음 값 그대로면 저장하지 않는다 */
@@ -65,7 +70,7 @@ export default function WriteForm({
       const title = field("title")?.value ?? "";
       const body = field("body")?.value ?? "";
       if (!title.trim() && body.trim() === (defaultBody ?? "").trim()) return;
-      saveDraft({ userId, boardId: over.board ?? board, tag: over.tag ?? tag, title, body, sent: over.sent });
+      saveDraft({ userId, boardId: over.board ?? board, tag: over.tag ?? tag, title, body, ai: aiBox()?.checked ?? false, sent: over.sent });
     },
     [autosave, userId, board, tag, defaultBody],
   );
@@ -123,6 +128,9 @@ export default function WriteForm({
     const [t, b] = [field("title"), field("body")];
     if (t) t.value = offer.title;
     if (b) b.value = offer.body;
+    const ai = aiBox();
+    if (ai) ai.checked = Boolean(offer.ai);
+    setTitleText(offer.title);
     setOffer(null);
     b?.focus();
   };
@@ -231,7 +239,9 @@ export default function WriteForm({
       <div>
         <label htmlFor="title" className="mb-1.5 block text-sm font-medium text-gray-700">제목</label>
         <input id="title" name="title" required minLength={2} maxLength={100} defaultValue={initial?.title} autoComplete="off"
+          onInput={(e) => !initial && setTitleText(e.currentTarget.value)}
           className="h-12 w-full rounded-lg border border-gray-300 px-4 text-base focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
+        {isQna && !initial && <SimilarQuestions title={titleText} />}
       </div>
       <div>
         <label htmlFor="body" className="mb-1.5 block text-sm font-medium text-gray-700">
@@ -242,6 +252,7 @@ export default function WriteForm({
           className="w-full rounded-lg border border-gray-300 p-4 text-base leading-relaxed focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200" />
         {isQna && lawDocs && lawDocs.length > 0 && <RefPicker docs={lawDocs} textareaId="body" />}
       </div>
+      <AiCheck defaultChecked={initial?.ai} note={isQna ? "근거 조문은 직접 확인해 주세요." : undefined} />
       {isQna && !initial && <p className="text-[13px] text-gray-500">실무자끼리 나누는 의견이며 세무 상담이 아닙니다.</p>}
       {state.error && <p className="text-sm text-red-600" role="alert">{state.error}</p>}
       <button type="submit" disabled={pending}

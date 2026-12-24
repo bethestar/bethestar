@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { ANSWER_LABEL, canSeeBoard, getComments, getSemusaAccess, getPost, hasLiked, isMembersOnlyBoard, tagLabel } from "@/lib/community";
+import { ANSWER_LABEL, canSeeBoard, getComments, getMyAnswerLikes, getRelatedPosts, getSemusaAccess, getPost, hasLiked, boardHref, isMembersOnlyBoard, tagLabel } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
 import BoardTabs from "@/components/community/BoardTabs";
 import MembersGate from "@/components/community/MembersGate";
@@ -13,6 +13,8 @@ import RefText, { RefChips } from "@/components/community/RefText";
 import { checkRuleRefs, getRefFinder } from "@/lib/communityLawCatalog";
 import { getBlockedIds, getHiddenOriginals, getMyWriteBan } from "@/lib/moderation";
 import ClearDraft from "./ClearDraft";
+import { AiBadge } from "@/components/community/AiMark";
+import PostList from "@/components/community/PostList";
 import MoreMenu from "@/components/community/MoreMenu";
 import { HiddenNote, WriteBanNote } from "@/components/community/ModNotes";
 
@@ -57,12 +59,17 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
 
   // 글 내용(본문·댓글)은 회원만. 로그아웃이면 제목·글쓴이까지만 보이고 본문 자리에 로그인 안내.
   const membersOnly = !me || post.bodyHidden;
-  const [rawComments, liked, blockedIds, ban] = await Promise.all([
+  const [rawComments, liked, blockedIds, ban, related] = await Promise.all([
     membersOnly ? Promise.resolve([]) : getComments(postId),
     me ? hasLiked(postId, me.id) : Promise.resolve(false),
     me ? getBlockedIds() : Promise.resolve([]),
     me ? getMyWriteBan(me.id) : Promise.resolve(null),
+    getRelatedPosts(post),
   ]);
+  const isQna = boardId === "qna";
+  // 세무 Q&A의 답변 = 글에 바로 단 댓글
+  const answers = isQna ? rawComments.filter((c) => !c.parentId && !c.deleted && !c.hidden) : [];
+  const likedAnswers = me ? await getMyAnswerLikes(answers.filter((c) => c.likes > 0).map((c) => c.id)) : [];
   // 운영 정책에 따라 가려진 글·댓글이 있을 때만: 글쓴이 본인(과 운영자)에게 사유와 원래 내용을 보인다
   const anyHidden = !membersOnly && (post.hidden || rawComments.some((c) => c.hidden));
   const originals = anyHidden ? await getHiddenOriginals(postId) : { comments: {} };
@@ -92,6 +99,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
           <p className="min-w-0 text-sm text-gray-500">
             {post.authorName}{post.authorRole && <> · {post.authorRole}</>} · {post.createdAt}
             {post.edited && <span className="ml-1 text-gray-400">(수정됨)</span>}
+            {post.ai && <AiBadge />}
           </p>
           {me && !mine && !membersOnly && !post.hidden && (
             <MoreMenu postId={postId} boardId={boardId} authorId={post.authorId} authorName={post.authorName} />
@@ -143,8 +151,13 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
       </article>
 
       {!membersOnly && (
-        <section className="mt-10 border-t border-gray-200 pt-6" aria-label="댓글">
-          <h2 className="text-lg font-extrabold text-gray-900">댓글 {comments.filter((c) => !c.deleted && !c.hidden).length}</h2>
+        <section className="mt-10 border-t border-gray-200 pt-6" aria-label={isQna ? "답변" : "댓글"}>
+          <h2 className="text-lg font-extrabold text-gray-900">
+            {isQna ? `답변 ${answers.length}` : `댓글 ${comments.filter((c) => !c.deleted && !c.hidden).length}`}
+          </h2>
+          {isQna && mine && !ban && post.answer === "answered" && (
+            <p className="mt-1 text-[13px] text-gray-500">도움이 된 답변을 채택하면 맨 위에 고정되고, 같은 문제를 겪는 분들이 바로 찾을 수 있어요.</p>
+          )}
           <CommentList
             comments={comments}
             postId={postId}
@@ -156,17 +169,31 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
             blockedIds={blockedIds}
             originals={originals.comments}
             canWrite={!ban}
+            acceptedId={post.acceptedId}
+            likedIds={likedAnswers}
           />
           <div className="mt-4">
             {ban ? (
               <WriteBanNote ban={ban} />
             ) : me ? (
-              <CommentForm postId={postId} boardId={boardId} />
+              <CommentForm postId={postId} boardId={boardId} asker={mine} />
             ) : (
               <Link href={loginHref} className="block rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 hover:border-gray-400">
-                로그인하고 댓글 쓰기
+                로그인하고 {isQna ? "답변" : "댓글"} 쓰기
               </Link>
             )}
+          </div>
+        </section>
+      )}
+
+      {related.length > 0 && (
+        <section className="mt-10 border-t border-gray-200 pt-6" aria-labelledby="related-title">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 id="related-title" className="text-lg font-extrabold text-gray-900">{post.tag ? tagLabel(post.tag) : board.label} 다른 글</h2>
+            <Link href={boardHref(boardId, "", post.tag)} className="shrink-0 text-sm text-gray-500 hover:text-brand-700">더 보기 →</Link>
+          </div>
+          <div className="mt-2">
+            <PostList posts={related} emptyText="" />
           </div>
         </section>
       )}

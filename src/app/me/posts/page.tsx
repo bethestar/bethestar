@@ -70,7 +70,7 @@ async function Received({ userId }: { userId: string }) {
           <Link href={`/community/${c.boardId}/${c.postId}#c${c.id}`} className="block py-2.5 hover:text-brand-700">
             <span className="block text-xs text-gray-500">
               <b className="font-semibold text-gray-800">{c.authorName}</b>
-              {c.kind === "reply" ? " · 내 댓글에 답글" : " · 내 글에 댓글"}
+              {c.boardId === "qna" ? (c.kind === "reply" ? " · 내 답변·댓글에 댓글" : " · 내 질문에 답변") : c.kind === "reply" ? " · 내 댓글에 답글" : " · 내 글에 댓글"}
             </span>
             <span className="mt-0.5 line-clamp-2 text-[15px] text-gray-900">{c.body}</span>
             <span className="mt-0.5 block truncate text-xs text-gray-400">

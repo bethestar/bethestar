@@ -94,7 +94,7 @@ export async function createPost(_prev: FormState, form: FormData): Promise<Form
 
   const { data, error } = await supabase
     .from("posts")
-    .insert({ board_id: boardId, tag, title, body, author_id: user.id })
+    .insert({ board_id: boardId, tag, title, body, ai_written: form.get("ai") === "on", author_id: user.id })
     .select("id")
     .single();
   if (error || !data) {
@@ -119,7 +119,9 @@ export async function addComment(_prev: FormState, form: FormData): Promise<Form
   const parentRaw = String(form.get("parentId") ?? "");
   if (!/^\d+$/.test(postId)) return { error: "글을 찾을 수 없어요." };
   if (parentRaw && !/^\d+$/.test(parentRaw)) return { error: "댓글을 찾을 수 없어요." };
-  if (body.length < 1 || body.length > 5000) return { error: parentRaw ? "답글을 써 주세요." : "댓글을 써 주세요." };
+  // 세무 Q&A: 글에 바로 단 것은 답변, 그 아래는 댓글이라 부른다
+  const what = boardId === "qna" ? (parentRaw ? "댓글" : "답변") : parentRaw ? "답글" : "댓글";
+  if (body.length < 1 || body.length > 5000) return { error: `${what} 내용을 1~5,000자로 써 주세요.` };
 
   const { supabase, user } = await requireUser();
   if (!supabase) return { error: "회원 기능 준비 중이에요." };
@@ -127,14 +129,14 @@ export async function addComment(_prev: FormState, form: FormData): Promise<Form
   requireAgreed(user, `/community/${boardId}/${postId}`);
 
   // 답글에 단 답글은 DB(0006 트리거)가 맨 위 댓글 아래로 붙인다
-  const row = { post_id: Number(postId), body, author_id: user.id, ...(parentRaw ? { parent_id: Number(parentRaw) } : {}) };
+  const row = { post_id: Number(postId), body, ai_written: form.get("ai") === "on", author_id: user.id, ...(parentRaw ? { parent_id: Number(parentRaw) } : {}) };
   const { data: added, error } = await supabase.from("comments").insert(row).select("id").single();
   if (error || !added) {
     if (error) console.error("[community] comment insert failed:", error.code, error.message);
     const banned = await banMessage(error?.code, user.id);
     if (banned) return { error: banned };
-    if (isRateLimited(error)) return { error: "댓글을 너무 자주 쓰고 있어요. 1분에 5개, 하루 100개까지 쓸 수 있어요. 잠시 뒤 다시 시도해 주세요." };
-    return { error: parentRaw ? "답글을 저장하지 못했어요." : "댓글을 저장하지 못했어요." };
+    if (isRateLimited(error)) return { error: "너무 자주 쓰고 있어요. 댓글·답변은 1분에 5개, 하루 100개까지 쓸 수 있어요. 잠시 뒤 다시 시도해 주세요." };
+    return { error: `${what}을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.` };
   }
   await syncRefs(supabase, boardId, Number(postId), Number(added.id), body);
   revalidatePath(`/community/${boardId}/${postId}`);
@@ -159,6 +161,44 @@ export async function toggleLike(form: FormData) {
   if (data) await supabase.from("post_likes").delete().eq("post_id", id).eq("user_id", user.id);
   else await supabase.from("post_likes").insert({ post_id: id, user_id: user.id });
   revalidatePath(`/community/${boardId}/${postId}`);
+}
+
+/** 세무 Q&A 답변 추천·추천 취소. 내 답변은 추천할 수 없다(DB 0025) */
+export async function toggleAnswerLike(form: FormData) {
+  const commentId = String(form.get("commentId") ?? "");
+  const postId = String(form.get("postId") ?? "");
+  if (!/^\d+$/.test(commentId) || !/^\d+$/.test(postId)) return;
+  const { supabase, user } = await requireUser();
+  if (!supabase) return;
+  if (!user) redirect(`/login?next=/community/qna/${postId}`);
+  const id = Number(commentId);
+  const { data } = await supabase.from("comment_likes").select("comment_id").eq("comment_id", id).maybeSingle();
+  const { error } = data
+    ? await supabase.from("comment_likes").delete().eq("comment_id", id).eq("user_id", user.id)
+    : await supabase.from("comment_likes").insert({ comment_id: id, user_id: user.id });
+  if (error) console.error("[community] answer like failed:", error.code, error.message);
+  revalidatePath(`/community/qna/${postId}`);
+}
+
+/** 답변 채택(commentId)·채택 취소(commentId 없음). 질문한 회원만 된다(DB 0025 함수가 확인) */
+export async function acceptAnswer(_prev: FormState, form: FormData): Promise<FormState> {
+  const postId = String(form.get("postId") ?? "");
+  const commentId = String(form.get("commentId") ?? "");
+  if (!/^\d+$/.test(postId) || (commentId && !/^\d+$/.test(commentId))) return { error: "답변을 찾을 수 없어요." };
+  const { supabase, user } = await requireUser();
+  if (!supabase) return { error: "회원 기능 준비 중이에요." };
+  if (!user) redirect(`/login?next=/community/qna/${postId}`);
+  const { error } = commentId
+    ? await supabase.rpc("accept_answer", { p_comment: Number(commentId) })
+    : await supabase.rpc("unaccept_answer", { p_post: Number(postId) });
+  if (error) {
+    console.error("[community] accept failed:", error.code, error.message);
+    const banned = await banMessage(error.code, user.id);
+    return { error: banned ?? (commentId ? "채택하지 못했어요. 새로고침한 뒤 다시 시도해 주세요." : "채택을 취소하지 못했어요. 새로고침한 뒤 다시 시도해 주세요.") };
+  }
+  revalidatePath("/community", "layout");
+  revalidatePath("/");
+  return { ok: true };
 }
 
 export async function deletePost(form: FormData) {
@@ -189,7 +229,7 @@ export async function updatePost(_prev: FormState, form: FormData): Promise<Form
 
   const { data, error } = await supabase
     .from("posts")
-    .update({ title, body, tag })
+    .update({ title, body, tag, ai_written: form.get("ai") === "on" })
     .eq("id", Number(postId))
     .eq("author_id", user.id)
     .select("id");
@@ -219,7 +259,7 @@ export async function updateComment(_prev: FormState, form: FormData): Promise<F
 
   const { data, error } = await supabase
     .from("comments")
-    .update({ body })
+    .update({ body, ai_written: form.get("ai") === "on" })
     .eq("id", Number(commentId))
     .eq("author_id", user.id)
     .eq("deleted", false)

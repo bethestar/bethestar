@@ -130,7 +130,7 @@ export function siteLawHref(lawId: string): string | null {
 // ───────────── 커뮤니티 글 ─────────────
 
 const POST_COLUMNS =
-  "id, board_id, tag, title, answer_state, comment_count, like_count, created_at, author:profiles!posts_author_id_fkey(nickname)";
+  "id, board_id, tag, title, answer_state, comment_count, like_count, ai_written, created_at, author:profiles!posts_author_id_fkey(nickname)";
 
 type Row = {
   id: number;
@@ -140,6 +140,7 @@ type Row = {
   answer_state: Post["answer"] | null;
   comment_count: number;
   like_count: number;
+  ai_written: boolean;
   created_at: string;
   author: { nickname: string } | { nickname: string }[] | null;
 };
@@ -195,6 +196,7 @@ export async function searchPosts(q: string, page = 1, perPage = 20): Promise<Po
       comments: r.comment_count,
       likes: r.like_count,
       answer: r.answer_state ?? undefined,
+      ai: r.ai_written,
     };
   });
   return { total: count ?? items.length, page, perPage, items, titleOnly };

@@ -17,12 +17,15 @@ export default function MoreMenu({
   commentId,
   authorId,
   authorName,
+  what = commentId ? "댓글" : "글",
 }: {
   postId: string;
   boardId: string;
   commentId?: string;
   authorId: string;
   authorName: string;
+  /** 신고 창에 보일 이름(세무 Q&A 답변이면 "답변") */
+  what?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState<"report" | "block" | null>(null);
@@ -52,7 +55,6 @@ export default function MoreMenu({
     if (refresh) router.refresh();
   };
   const item = "block w-full px-4 py-2.5 text-left text-sm text-gray-800 hover:bg-gray-50";
-  const what = commentId ? "댓글" : "글";
 
   return (
     <div ref={box} className="relative inline-block shrink-0">

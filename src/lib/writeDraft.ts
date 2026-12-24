@@ -12,6 +12,7 @@ export interface WriteDraft {
   tag: string;
   title: string;
   body: string;
+  ai?: boolean;
   at: number;
   sent?: boolean;
 }

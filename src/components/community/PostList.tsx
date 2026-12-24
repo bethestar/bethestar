@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ANSWER_LABEL, tagLabel, type Post } from "@/lib/communityShared";
 import { communityCategories } from "@/lib/menuData";
+import { AiBadge } from "@/components/community/AiMark";
 
 const BOARD_LABEL = Object.fromEntries(communityCategories.map((c) => [c.id, c.label]));
 
@@ -53,13 +54,14 @@ export default function PostList({
                 {p.tag && <span className="text-gray-400">[{tagLabel(p.tag)}] </span>}
                 {p.title}
                 {p.comments > 0 && <span className="ml-1 text-xs font-bold text-brand-600">[{p.comments}]</span>}
+                {p.ai && <AiBadge />}
                 {p.freshComment && (
                   <span className="ml-1.5 inline-block rounded bg-brand-50 px-1.5 py-px align-[1px] text-[11px] font-semibold text-brand-700">새 댓글</span>
                 )}
               </span>
               {!compact && (
                 <span className="mt-0.5 block text-xs text-gray-400">
-                  {p.answer && <>{ANSWER_LABEL[p.answer]} · </>}
+                  {p.answer && <><span className={p.answer === "accepted" ? "font-semibold text-brand-700" : ""}>{ANSWER_LABEL[p.answer]}</span> · </>}
                   {p.authorName && <>{p.authorName} · </>}{p.authorRole && <>{p.authorRole} · </>}{p.createdAt} · 추천 {p.likes}
                 </span>
               )}
