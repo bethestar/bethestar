@@ -233,7 +233,7 @@ function laterPromulgations(lawId: string, names: string[]): Promise<Later> {
 
 /** 조문 개정 이력 (저장소 → 법제처. 저장된 지 하루 지나면 뒤에서 새로 받는다). */
 export async function getArticleHistory(lawId: string, jo: string): Promise<ArticleHistory> {
-  const key = `hist3/${lawId}/${jo}`; // hist3: 공포본을 본문·부칙과 맞춘 형식
+  const key = `hist4/${lawId}/${jo}`; // hist4: 지난 판의 공포본도 본문·부칙과 맞춘 형식
   const save = (v: ArticleHistory) => (v.unchecked ? Promise.resolve() : writeStored(key, v));
   const stored = await readStored<ArticleHistory>(key);
   if (stored) {
