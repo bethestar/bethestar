@@ -368,6 +368,9 @@ eq([stdBeforeFirst(300_000_000, 100_000_000, 150_000_001), stdBeforeFirst(300_00
   // 조정대상지역인지 모르면 중과한 세액을 기본으로, 아닐 때 세액도 함께
   const ask = multi({ saleDate: "2026-06-30", multi: { home: { local: false, price: 900_000_000 }, others: [{ kind: "house", local: false, acquired: "2010-01-02" }] } });
   eq([ask.multi!.verdict, ask.multi!.without, ask.multi!.without! < ask.total], ["check", run({ asset: "house", acqDate: "2016-03-02", saleDate: "2026-06-30" }).total, true]);
+  // 해석이 갈리면(새 주택을 함께 가진 경우) 중과로 판정하고 중과가 아닐 때 세액도 함께
+  const split = multi({ saleDate: "2026-06-30", multi: { adjusted: true, home: { local: false, price: 900_000_000 }, others: [{ kind: "house", local: false, acquired: "2024-05-02", newHome: true }, { kind: "house", local: false, acquired: "2010-01-02", tag: { type: "rental" } }] } });
+  eq([split.multi!.verdict, split.multi!.disputes, split.multi!.without], ["apply", 1, run({ asset: "house", acqDate: "2016-03-02", saleDate: "2026-06-30" }).total]);
   // 지정지역(2018.3.31.까지) 3주택은 10%p, 지방소득세도 1%p. 2009~2012년 취득도 같다
   const old = multi({ acqDate: "2010-03-02", saleDate: "2017-06-30", multi: { designated: true, home: { local: false, price: 900_000_000 }, others: Array.from({ length: 2 }, () => ({ kind: "house" as const, local: false, acquired: "2005-01-02" })) } });
   eq([old.multi!.plus, old.tax === old.localTax * 10], [10, true]);

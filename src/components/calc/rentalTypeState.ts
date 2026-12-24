@@ -48,6 +48,9 @@ export function rentalInput(s: typeof RENTAL_TYPE_INITIAL): RentalTypeInput {
     cancelled: s.state === "active" ? "" : s.cancelled,
     firstCancelled: s.others && s.state !== "active" ? s.firstCancelled : "",
     homeSold: "",
+    acqPrice: s.stdPrice,
+    // 옛 건설임대의 호수는 옛 유형과 같은 칸을 쓴다
+    fiveUnits: s.units === "5" ? "yes" : s.units ? "no" : "",
     old: s,
   };
 }

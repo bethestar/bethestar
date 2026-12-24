@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { SOLD_FROM, SURCHARGE_SOLD_FROM, dutyOf, isAbolished, type YesNo } from "@/lib/calc/longTermRental";
+import { SOLD_FROM, SURCHARGE_SOLD_FROM, autoCancelOf, isAbolished, isOldBuild, type YesNo } from "@/lib/calc/longTermRental";
 import { LEGACY_LIMITS, LEGACY_SOLD_FROM } from "@/data/tax-tables/rentalTypeRules";
 import { legacyAsks, type LegacyInput } from "@/lib/calc/legacyRental";
 import { judgeCrt, type CrtResult } from "@/lib/calc/crtExclusion";
@@ -19,7 +19,6 @@ const REF = "shrink-0 text-xs text-gray-400 underline decoration-gray-300 underl
 const MARK = {
   ok: { mark: "✓", word: "통과", cls: "bg-teal-50 text-teal-700" },
   fail: { mark: "✕", word: "미달", cls: "bg-brand-50 text-brand-700" },
-  check: { mark: "!", word: "확인 필요", cls: "bg-amber-50 text-amber-800" },
   wait: { mark: "·", word: "입력 전", cls: "bg-gray-100 text-gray-400" },
 } as const;
 
@@ -52,7 +51,6 @@ function show(b: SaleRow, sold: string, today: string): { word: string; tone: st
   const why = stuck ? `${stuck.title}: ${stuck.detail}` : "";
   if (b.verdict === "old") return { word: "판정 안 함", tone: "text-gray-400", line: `${fmtDate(b.id === "surcharge" ? SURCHARGE_SOLD_FROM : "also" in b ? LEGACY_SOLD_FROM : SOLD_FROM)} 전 양도는 요건이 달라요` };
   if (b.verdict === "fail") return { word: "해당 안 됨", tone: "text-brand-700", line: why };
-  if (b.verdict === "check") return { word: "확인 필요", tone: "text-amber-800", line: why };
   if (b.verdict === "wait") return { word: "입력 전", tone: "text-gray-400", line: why };
   const what = b.id === "home" ? "살던 집을 " : "";
   const passed = !sold && !!b.until && !!today && b.until < today;
@@ -66,7 +64,7 @@ function show(b: SaleRow, sold: string, today: string): { word: string; tone: st
 function showCrt(b: CrtResult, year: number): ReturnType<typeof show> {
   const stuck = b.reqs.find((q) => q.status === b.verdict);
   if (b.verdict === "ok") return { word: "해당", tone: "text-teal-700", line: `${year}년 종부세 계산에서 빼요${b.until && b.until > `${year}-06-01` ? ` · ${fmtDate(b.until)}까지 임대해야 해요` : ""}` };
-  const [word, tone] = b.verdict === "fail" ? ["해당 안 됨", "text-brand-700"] : b.verdict === "check" ? ["확인 필요", "text-amber-800"] : ["입력 전", "text-gray-400"];
+  const [word, tone] = b.verdict === "fail" ? ["해당 안 됨", "text-brand-700"] : ["입력 전", "text-gray-400"];
   return { word, tone, line: stuck ? `${stuck.title}: ${stuck.detail}` : "" };
 }
 
@@ -101,7 +99,7 @@ const Arrow = () => (
 );
 
 function Row({ b, s, law }: { b: AnyRow; s: ReturnType<typeof show>; law: string }) {
-  const also = "also" in b && (b.verdict === "ok" || b.verdict === "wait" || b.verdict === "check") ? b.also : [];
+  const also = "also" in b && (b.verdict === "ok" || b.verdict === "wait") ? b.also : [];
   return (
     <li data-benefit={b.id} data-verdict={b.verdict} className="py-3 first:pt-0 last:pb-0">
       <div className="flex items-baseline justify-between gap-2">
@@ -145,6 +143,11 @@ function Row({ b, s, law }: { b: AnyRow; s: ReturnType<typeof show>; law: string
   );
 }
 
+const UNITS: { value: LegacyInput["units"]; label: string }[] = [
+  { value: "1", label: "1호" },
+  { value: "2", label: "2~4호" },
+  { value: "5", label: "5호 이상" },
+];
 const YES_NO: { value: YesNo; label: string }[] = [
   { value: "yes", label: "예" },
   { value: "no", label: "아니요" },
@@ -164,22 +167,31 @@ export default function RentalTypeFinder() {
   const [c, setC, resetC] = useSavedState(CRT_KEY, CRT_INITIAL);
   const today = useToday();
 
-  const input = useMemo(() => rentalInput(s), [s]);
+  /** 의무기간이 끝나 이미 자동 말소됐을 집을 "등록 중"으로 뒀으면 그날 말소된 것으로 보고 판정한다 */
+  const autoDay = useMemo(() => {
+    const x = toRental(rentalInput(s));
+    return x ? autoCancelOf(x) : "";
+  }, [s]);
+  const overdue = s.state === "active" && !!autoDay && (s.sold ? s.sold > autoDay : !!today && autoDay <= today);
+  const input = useMemo(() => {
+    const x = rentalInput(s);
+    return overdue ? { ...x, state: "auto" as const, cancelled: autoDay } : x;
+  }, [s, overdue, autoDay]);
   const r = useMemo(() => findRentalType(input), [input]);
   const crt = useMemo(() => judgeCrt(input, c), [input, c]);
   const crtRow = { b: crt, s: showCrt(crt, c.year), law: "종부세법 시행령 §3" };
   const rental = toRental(input);
   const gone = !!rental && isAbolished(rental);
-  const duty = rental && dutyOf(rental);
-  const autoDay = gone && duty ? (duty.end > "2020-08-18" ? duty.end : "2020-08-18") : "";
-  const overdue = s.state === "active" && !!autoDay && !!today && autoDay <= today && r.errors.length === 0;
   const registered = s.kind !== "none";
   const deal = [s.contracted, s.acquired].filter(Boolean).sort()[0] ?? "";
   const askAdj = registered && s.supply === "buy" && deal > "2018-09-13" && (input.kind !== "short4" || !!input.converted);
   const rows = r.benefits.map((b) => ({ b, s: show(b, s.sold, today), law: HOME_LAW[b.id] }));
   const oldRows = r.legacy.map((b) => ({ b, s: show(b, s.sold, today), law: b.law }));
   const asks = useMemo(() => legacyAsks(input), [input]);
-  const ask = (k: keyof LegacyInput) => r.errors.length === 0 && asks.has(k);
+  /** 요건 기준일이 옛 부칙으로 갈리는 집: 취득 때 기준시가(2011.10.14. 전 등록 단기·전환), 임대 호수(2005.5.31. 전 사용승인 건설임대) */
+  const oldBuild = isOldBuild(s) && registered;
+  const askAcq = registered && !!s.applied && s.applied < "2011-10-14" && !oldBuild;
+  const ask = (k: keyof LegacyInput) => r.errors.length === 0 && asks.has(k) && !(k === "stdPrice" && askAcq) && !(k === "units" && oldBuild);
   const has = (id: string) => r.legacy.some((x) => x.id === id);
   /** 건설사가 임대하던 미분양(제98조의6①1호)은 날짜로 알 수 없어 고르게 한다 */
   const askBuilder = s.supply === "buy" && s.acquired >= LEGACY_LIMITS.a98_6.builderFrom;
@@ -236,6 +248,12 @@ export default function RentalTypeFinder() {
               </>
             )}
           </div>
+          {oldBuild && (
+            <Ask q="함께 임대한 집은 몇 호인가요?">
+              <Segmented ariaLabel="임대한 집 수" value={s.units} onChange={(v) => set({ units: v })} options={UNITS} />
+              <p className="mt-1.5 break-keep text-xs text-gray-400">2005.5.31. 전에 사용승인을 받은 집은 국민주택규모 5호 이상을 봐요. 다가구는 가구마다 1호로 세요.</p>
+            </Ask>
+          )}
           {askAdj && (
             <>
               <Ask q="취득(계약)할 때 세대에 다른 집이 있었나요?">
@@ -304,6 +322,11 @@ export default function RentalTypeFinder() {
               <Field label="임대 시작 때 기준시가" hint="주택과 땅을 더한 값">
                 <MoneyInput ariaLabel="임대 시작 때 기준시가" value={s.price} onChange={(v) => set({ price: v })} />
               </Field>
+              {askAcq && (
+                <Field label="취득 때 기준시가" hint="2011.10.14. 전 등록은 이 가격으로 봐요">
+                  <MoneyInput ariaLabel="취득 때 기준시가" value={s.stdPrice} onChange={(v) => set({ stdPrice: v })} />
+                </Field>
+              )}
               {date("살던 집 취득일", "homeAcquired")}
             </div>
             <Segmented ariaLabel="살던 집에 산 기간" value={s.homeLived} onChange={(v) => set({ homeLived: v })} options={[{ value: "yes", label: "2년 이상 거주" }, { value: "no", label: "2년 미만" }]} />
@@ -312,7 +335,7 @@ export default function RentalTypeFinder() {
                 <Chip on={s.others} onClick={() => set({ others: !s.others })}>
                   먼저 말소된 임대주택이 또 있음
                 </Chip>
-                {s.others && date("가장 먼저 말소된 날", "firstCancelled")}
+                {s.others && date("가장 먼저 말소된 날", "firstCancelled", "이미 판 집도 넣고, 재건축 등 직권 말소와 의무기간 절반 전 자진 말소는 빼요")}
               </>
             )}
           </div>
@@ -348,7 +371,7 @@ export default function RentalTypeFinder() {
             )}
             {ask("units") && (
               <Ask q={has("ra") ? "같은 시·군에서 함께 임대한 집은 몇 호인가요?" : "함께 임대한 집은 몇 호인가요?"}>
-                <Segmented ariaLabel="임대한 집 수" value={s.units} onChange={(v) => set({ units: v })} options={[{ value: "1", label: "1호" }, { value: "2", label: "2~4호" }, { value: "5", label: "5호 이상" }]} />
+                <Segmented ariaLabel="임대한 집 수" value={s.units} onChange={(v) => set({ units: v })} options={UNITS} />
                 <p className="mt-1.5 break-keep text-xs text-gray-400">임대기간 내내 유지한 수예요. 공동소유는 지분만큼 곱하고, 다가구는 가구마다 1호로 세요.</p>
               </Ask>
             )}
@@ -366,6 +389,11 @@ export default function RentalTypeFinder() {
             {ask("empty99") && (
               <Ask q="1999.8.20.에 아무도 입주한 적 없는 공동주택이었나요?">
                 <Segmented ariaLabel="1999.8.20. 미입주 공동주택" value={s.empty99} onChange={(v) => set({ empty99: v })} options={YES_NO} />
+              </Ask>
+            )}
+            {ask("approved") && (
+              <Ask q="사업계획승인(20호·20세대 이상)을 받아 지은 임대주택인가요?">
+                <Segmented ariaLabel="사업계획승인" value={s.approved} onChange={(v) => set({ approved: v })} options={YES_NO} />
               </Ask>
             )}
             {ask("seoul") && (
@@ -428,9 +456,9 @@ export default function RentalTypeFinder() {
             <p className="mt-1 break-keep text-sm text-gray-600">{r.type?.sub ?? "취득일과 임대사업자 등록일을 넣으면 유형과 혜택이 나와요."}</p>
           </div>
         )}
-        {overdue && (
+        {overdue && r.errors.length === 0 && (
           <div className="mt-3">
-            <Notice tone="warn">이 유형은 {fmtDate(autoDay)}에 의무기간이 끝나 자동 말소되는 집이에요. 등록 상태를 &quot;자동 말소&quot;로 바꾸고 말소일을 넣어 주세요.</Notice>
+            <Notice tone="warn">의무기간이 끝나 {fmtDate(autoDay)}에 자동 말소된 것으로 보고 판정했어요. 말소일이 다르면 등록 상태에서 &quot;자동 말소&quot;를 골라 날짜를 넣어 주세요.</Notice>
           </div>
         )}
       </Card>
@@ -573,9 +601,12 @@ export default function RentalTypeFinder() {
           "종부세 합산배제는 2022년부터 2027년까지 임대주택(종합부동산세법 시행령 제3조 제1항)을 판정합니다. 2027년은 지금 시행령으로 보고, 시행령이 바뀌면 달라질 수 있습니다. 2008년 리츠·펀드 매입임대(제5호), 분양전환공공임대(제9호), 공공주택사업자의 집, 임대주택 부속토지·사원용 주택·미분양주택 등(제4조), 6년 단기에서 장기로 바꾼 집은 판정하지 않습니다.",
           "종부세 공시가격과 5% 요건은 양도세와 기준이 다릅니다. 5%를 넘게 올리면 종부세는 그해와 다음 해 두 해만 빠집니다. 9.30.까지 두 등록을 마치면 6.1.에 이미 임대하던 집은 그해부터 됩니다.",
           "개인이 산 집의 조정대상지역 공고일은 법인에 대한 국세청 회신(서면-2025-부동산-3811)과 같이 6.1. 현재 유효한 공고로 봤습니다. 개인에 대한 다른 회신이 나오면 달라질 수 있습니다.",
-          "부부 공동명의 집은 한 채로 봅니다(국세청 서면-2020-법규재산-2913). 별도 세대인 자녀에게 지분을 증여하는 등 소유자가 바뀐 집은 따로 확인하세요.",
+          "부부 공동명의 집은 한 채로 봅니다(국세청 서면-2020-법규재산-2913). 별도 세대인 자녀에게 지분을 증여하는 등 소유자가 바뀐 집은 판정하지 않습니다.",
           "옛 유형(제97조·제97조의2·제98조·제98조의6·제98조의8, 소득세법 시행령 제167조의3 제1항 제2호 나목·라목)은 2017.1.1. 이후 양도를 지금 조문으로 판정합니다. 제97조·제97조의2·제98조의 양도 기한(수도권 아파트 2029.12.31., 그 밖 2031.12.31.)은 2026.12.22. 공포돼 2027.1.1. 시행합니다.",
-          "제97조의2에서 분양권을 사서 취득한 집은 국세청(서면-2016-부동산-5643)은 감면 대상이 아니라고, 대법원(2010.1.14. 선고 2009두17483)은 대상이라고 봐서 \"확인 필요\"로 표시합니다.",
+          "제97조의2에서 분양권을 사서 취득한 집은 국세청(서면-2016-부동산-5643)은 감면 대상이 아니라고, 대법원(2010.1.14. 선고 2009두17483)은 대상이라고 봤습니다. 여기서는 국세청 회신대로 \"해당 안 됨\"으로 판정하고 대법원 판결을 함께 적습니다.",
+          "2011.10.14. 전에 임대사업자로 등록한 집은 취득할 때 기준시가로(대통령령 제23218호 부칙 제3조), 2005.5.31. 전에 사용승인을 받은 건설임대는 국민주택규모 5호 이상으로(대통령령 제18850호 부칙 제3항) 봅니다.",
+          "2018.3.31.까지였던 등록 기한은 그날이 토요일이라 2018.4.2.까지로, 신청한 날이 아니라 등록된 날로 봅니다(국세청 서면-2021-법규재산-3280).",
+          "의무기간은 등록할 때의 법으로 봅니다. 산 집의 단기 등록은 2005.9.16.까지 3년, 2015.12.28.까지 5년, 그 뒤 4년이고, 준공공은 2015.12.28.까지 10년, 그 뒤 8년입니다. 2015.12.29.부터 2017.9.18. 사이에 장기로 바꾼 집은 세는 방법을 정한 규정이 없어 그 뒤 규정(민간임대주택법 시행령 제34조 제1항)과 같이 셌습니다.",
           "살던 집도 보유기간 등 1세대 1주택 요건을 갖춰야 하고, 양도가액 12억원을 넘는 부분은 과세됩니다. 임대주택이 여러 채면 한 채씩 넣어 보세요.",
           "임대주택에 살다가 1주택으로 팔 때는 앞서 비과세받은 집을 판 날 뒤의 이익만 비과세될 수 있습니다(소득세법 시행령 제161조).",
           "조정대상지역에서 새로 취득한 6년 단기 등록 주택(제167조의3 제1항 제2호 아목)은 살던 집 비과세에서도 뺐습니다. 제155조 제20항은 장기일반(마목)의 조정대상지역 새 취득 주택은 임대주택에 넣는다고 적었지만 아목에는 그런 문구가 없기 때문입니다. 시행령이 바뀌거나 국세청 회신이 나오면 달라질 수 있습니다.",

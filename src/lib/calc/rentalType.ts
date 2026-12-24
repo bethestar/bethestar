@@ -12,11 +12,12 @@
  * - 제97조의3 공제율은 임대기간에 생긴 양도차익에만(사전-2021-법령해석재산-1392), 나머지는 일반 공제율(사전-2026-법규재산-0439).
  * - 제97조의4 기간은 유형 전환과 관계없이 처음 두 등록을 마치고 임대한 날부터(사전-2025-법규재산-0065) 말소일까지(서면-2021-법규재산-8176).
  * - 제97조의5: 자동 말소 아파트는 안 됨(기획재정부 재산세제과-389), 취득 3개월을 넘겨 등록하면 안 됨(서면-2016-부동산-5826),
+ *   2015.12.29. 전 준공공으로 등록한 아파트는 의무기간이 10년이라 10년을 채울 수 있음(법률 제13499호 부칙 제3조③).
  *   10년을 채운 뒤에는 요건을 안 지켜도 됨(재산세제과-493), 2014년 계약·2015년 취득도 됨(서면-2015-부동산-0715).
  */
 import { DEDUCTION_97_3 as D3, EXEMPT_97_5 as D5, EXTRA_97_4 as D4, LEGACY_TYPES, LONG_FROM } from "../../data/tax-tables/rentalTypeRules.ts";
-import { RENTAL_DATES as R } from "../../data/tax-tables/rentalHousingRules.ts";
-import { SOLD_FROM, cancelReq, dutyOf, isAbolished, judgeRental, surchargeAs, type BenefitResult, type RentalInput, type ReqStatus } from "./longTermRental.ts";
+import { shortDutyYears } from "../../data/tax-tables/rentalHousingRules.ts";
+import { SOLD_FROM, autoCancelOf, cancelReq, dutyOf, halfBack, isAbolished, judgeRental, settleState, surchargeAs, type BenefitResult, type RentalInput, type ReqStatus } from "./longTermRental.ts";
 import { fullMonths, judgeLegacy, legacyOf, type LegacyInput, type LegacyJudgement } from "./legacyRental.ts";
 import { addMonths, fmtDate, monthText } from "./winWinRental.ts";
 
@@ -81,41 +82,27 @@ export interface RentalTypeResult {
 
 const max = (...d: string[]) => d.filter(Boolean).sort().at(-1) ?? "";
 const min = (...d: string[]) => d.filter(Boolean).sort()[0] ?? "";
-const RANK: Record<ReqStatus, number> = { ok: 0, wait: 1, check: 2, fail: 3 };
+const RANK: Record<ReqStatus, number> = { ok: 0, wait: 1, fail: 2 };
 const worst = (reqs: TypeReq[]) => reqs.reduce<ReqStatus>((a, r) => (RANK[r.status] > RANK[a] ? r.status : a), "ok");
 const req = (key: string, title: string, ref: string, status: ReqStatus, detail: string): TypeReq => ({ key, title, ref, status, detail });
-const DAY = 86_400_000;
 
 /** 화면 입력을 중과 배제·거주주택 판정 입력으로. 계약일이 앞서면 그날을 취득일로 본다(두 규정 모두 계약금 낸 날을 인정) */
 export function toRental(i: RentalTypeInput): RentalInput | null {
   if (i.kind === "none") return null;
   const r: RentalInput = { ...i, kind: i.kind, acquired: min(i.contracted, i.acquired), converted: i.kind === "short4" ? i.converted : "" };
   if (r.state !== "active" && !isAbolished(r)) r.state = "ended";
-  return r;
+  return settleState(r);
 }
 
-/** 옛 임대주택법 매입임대의 의무기간. 2006년 이후 등록 회신은 모두 5년, 2000년 등록 회신은 3년이라 그 사이는 확인이 필요하다 */
-const OLD_DUTY_SURE_FROM = "2006-01-01";
-
-/** 제97조의3의 임대 시작일(영 제97조의3④)과 확인이 필요한 이유 */
-export function start973(i: RentalInput): { start: string; note: string; unsure: string } {
-  const none = { start: "", note: "", unsure: "" };
-  if (!i.applied || !i.bizReg) return none;
+/** 제97조의3의 임대 시작일(영 제97조의3④) */
+export function start973(i: RentalInput): { start: string; note: string } {
+  if (!i.applied || !i.bizReg) return { start: "", note: "" };
   const first = max(i.applied, i.bizReg, i.leaseStart);
-  if (!i.converted) return { ...none, start: first };
-  if (i.converted <= first) return { ...none, start: first };
-  const half = i.converted < D3.convertRuleFrom || addMonths(first, 96) < D3.convertRuleFrom;
-  if (half) {
-    const days = Math.floor((Date.parse(i.converted) - Date.parse(first)) / DAY / 2);
-    const back = new Date(Date.parse(i.converted) - days * DAY).toISOString().slice(0, 10);
-    return { ...none, start: max(back, addMonths(i.converted, -D3.convertHalfCapMonths)), note: "단기 임대 기간의 절반(5년까지)을 더했어요" };
-  }
-  const old = i.applied < "2015-12-29";
-  const duty = old ? 60 : 48;
-  const rentFrom = max(i.applied, i.leaseStart);
-  const unsure = i.applied < OLD_DUTY_SURE_FROM ? "처음 등록 때 의무기간이 3년인지 5년인지 확인해 주세요" : "";
-  if (i.converted < addMonths(rentFrom, duty)) return { start: first, note: "처음 등록한 날부터 셌어요", unsure: "" };
-  return { start: max(addMonths(i.converted, -duty), i.bizReg), note: `장기로 바꾼 날에서 의무기간 ${duty / 12}년을 거슬러 셌어요`, unsure };
+  if (!i.converted || i.converted <= first) return { start: first, note: "" };
+  if (i.converted < D3.convertRuleFrom || addMonths(first, 96) < D3.convertRuleFrom) return { start: halfBack(first, i.converted, D3.convertHalfCapMonths), note: "단기 임대 기간의 절반(5년까지)을 더했어요" };
+  const duty = shortDutyYears(i.supply, i.applied);
+  if (i.converted < addMonths(max(i.applied, i.leaseStart), duty * 12)) return { start: first, note: "처음 등록한 날부터 셌어요" };
+  return { start: max(addMonths(i.converted, -duty * 12), i.bizReg), note: `장기로 바꾼 날에서 의무기간 ${duty}년을 거슬러 셌어요` };
 }
 
 const areaReq = (i: RentalTypeInput, ref: string) => req("area", "국민주택규모 이하", ref, i.area85 ? "ok" : "fail", i.area85 ? "전용 85㎡ 이하(수도권 밖 읍·면은 100㎡)" : "전용 85㎡(수도권 밖 읍·면은 100㎡)를 넘으면 안 돼요");
@@ -141,7 +128,7 @@ function saleFrom(sold: string, from: string, ref: string): TypeReq[] {
 
 function withCalc(b: TypeBenefit, r: RentalInput, rate: number, start: string) {
   const end = r.state === "active" ? r.sold : r.cancelled;
-  if ((b.verdict === "ok" || b.verdict === "check") && rate && start && end && r.sold) b.calc = { rate, start, end };
+  if (b.verdict === "ok" && rate && start && end && r.sold) b.calc = { rate, start, end };
 }
 
 function deduction973(i: RentalTypeInput, r: RentalInput): TypeBenefit {
@@ -149,7 +136,10 @@ function deduction973(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   const longDate = r.kind === "long" ? r.applied : r.converted;
   const build = r.supply === "build";
   const isNew = build && longDate > D3.buildOldTo;
+  /** 8년에 자동 말소되는 아파트. 2015.12.29. 전 준공공으로 등록했으면 의무기간이 10년이라 다른 집과 같이 센다 */
+  const tenDuty = !!longDate && longDate < D5.oldDutyBefore;
   const aptBuy = !build && r.apt;
+  const apt8 = aptBuy && !tenDuty;
   const T = "장기일반으로 등록";
   const L = "법 §97의3 ①";
   if (r.kind !== "long" && !r.converted) b.reqs.push(req("reg", T, L, "fail", "장기(옛 준공공)로 등록하거나 바꾼 집만 돼요"));
@@ -163,7 +153,7 @@ function deduction973(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   b.reqs.push(areaReq(i, "영 §97의3 ③2호"), priceReq(i), rentReq(i, "영 §97의3 ③1호"));
 
   const need = isNew ? D3.full : D3.half;
-  const { start, note, unsure } = start973(r);
+  const { start, note } = start973(r);
   const TT = `임대기간 ${need.months / 12}년`;
   const TR = "영 §97의3 ②·④";
   if (b.reqs[0].status === "fail") {
@@ -174,27 +164,26 @@ function deduction973(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   const from10 = start ? addMonths(start, D3.full.months) : "";
   let rate: number = need.rate;
   if (!start) b.reqs.push(req("term", TT, TR, "wait", "등록일을 넣으면 채우는 날이 나와요"));
-  else if (aptBuy && r.state === "auto") {
+  else if (apt8 && r.state === "auto") {
     const c = cancelReq(r).req;
     b.reqs.push(req("term", TT, TR, c.status, c.status === "ok" ? "자동 말소되면 8년 임대한 것으로 봐요" : c.detail));
     b.from = r.cancelled || null;
   } else {
-    const duty = dutyOf(r);
-    const auto = aptBuy && r.state === "active" && duty ? max(duty.end, R.cancelFrom) : "";
+    const auto = apt8 && r.state === "active" ? autoCancelOf(r) : "";
     const first = auto && auto < from8 ? auto : from8;
     const end = r.state === "active" ? r.sold : r.cancelled;
     const months = fullMonths(start, end);
     b.from = first;
-    const tail = [note, unsure].filter(Boolean).map((x) => ` · ${x}`).join("");
+    const tail = note && ` · ${note}`;
     if (r.state !== "active" && !r.cancelled) b.reqs.push(req("term", TT, TR, "wait", "말소된 날을 넣어 주세요"));
-    else if (r.state !== "active" && months < need.months) b.reqs.push(req("term", TT, TR, unsure ? "check" : "fail", `${fmtDate(first)}에 채우는데 그 전에 말소했어요${tail}`));
-    else b.reqs.push(req("term", TT, TR, unsure ? "check" : "ok", (auto && auto < from8 ? `${fmtDate(auto)}에 자동 말소되면 8년 임대한 것으로 봐요` : `${fmtDate(start)}부터 세어 ${fmtDate(first)}에 채워요`) + tail));
-    if (!aptBuy && months >= D3.full.months) rate = D3.full.rate;
+    else if (r.state !== "active" && months < need.months) b.reqs.push(req("term", TT, TR, "fail", `${fmtDate(first)}에 채우는데 그 전에 말소했어요${tail}`));
+    else b.reqs.push(req("term", TT, TR, "ok", (auto && auto < from8 ? `${fmtDate(auto)}에 자동 말소되면 8년 임대한 것으로 봐요` : `${fmtDate(start)}부터 세어 ${fmtDate(first)}에 채워요`) + tail));
+    if (!apt8 && months >= D3.full.months) rate = D3.full.rate;
     if (r.state !== "active" && r.cancelled) b.from = r.cancelled;
     b.reqs.push(...saleFrom(r.sold, b.from, TR));
-    if (!aptBuy && !isNew && rate === D3.half.rate && r.state === "active" && !r.sold) b.notes.push(`${fmtDate(from10)}까지 10년을 채우면 70%예요.`);
+    if (!apt8 && !isNew && rate === D3.half.rate && r.state === "active" && !r.sold) b.notes.push(`${fmtDate(from10)}까지 10년을 채우면 70%예요.`);
   }
-  if (aptBuy && longDate < D5.oldDutyBefore) b.notes.push(`${fmtDate(D5.oldDutyBefore)} 전에 준공공으로 등록했으면 의무기간이 10년이라, 10년을 임대했으면 70%가 될 수 있어요. 확인이 필요해요.`);
+  if (aptBuy && tenDuty) b.notes.push(`${fmtDate(D5.oldDutyBefore)} 전에 준공공으로 등록한 아파트는 의무기간이 10년이라, 10년을 채우면 70%예요(법률 제13499호 부칙 제3조 제3항).`);
   else if (aptBuy) b.notes.push("아파트는 8년 뒤 자동 말소돼, 계속 임대해도 70%는 받을 수 없어요(국세청 서면-2020-법령해석재산-3286).");
   b.gain = `임대기간에 생긴 양도차익의 ${rate}%를 공제해요`;
   b.name = `장기보유특별공제 ${rate}%`;
@@ -222,8 +211,7 @@ function extra974(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   const T = "임대기간 6년";
   const TR = "영 §97의4 ②";
   const start = r.applied && r.bizReg ? max(r.applied, r.bizReg, r.leaseStart) : "";
-  const duty = dutyOf(r);
-  const auto = isAbolished(r) && duty ? max(duty.end, R.cancelFrom) : "";
+  const auto = autoCancelOf(r);
   const end = r.state === "active" ? r.sold : r.cancelled;
   const pick = (m: number) => D4.rates.find((x) => m >= x.months)?.add ?? 0;
   if (!start) b.reqs.push(req("term", T, TR, "wait", "등록일을 넣으면 채우는 날이 나와요"));
@@ -237,7 +225,7 @@ function extra974(i: RentalTypeInput, r: RentalInput): TypeBenefit {
     b.until = base.until;
     b.reqs.push(...saleFrom(r.sold, b.from ?? "", TR));
     if (r.sold && b.until && r.sold > b.until) b.reqs.push(req("sale", "파는 날", REF, "fail", `양도 기한 ${fmtDate(b.until)}을 지났어요`));
-    if (b.until) b.notes.push("해석: 이 공제는 소득세법 시행령 제167조의3①2호 가목 주택만 받는데, 그 요건에 아파트 양도 기한이 들어 있어 기한을 같이 적용했어요. 직접 다룬 회신은 찾지 못했어요.");
+    if (b.until) b.notes.push("해석: 이 공제는 소득세법 시행령 제167조의3①2호 가목 주택만 받는데, 그 요건에 아파트 양도 기한이 들어 있어 기한을 같이 적용했어요. 기한을 적용하지 않는다고 보면 그 뒤에 팔아도 받을 수 있어요.");
   }
   const add = end ? pick(fullMonths(start, end)) : 0;
   b.gain = add ? `보유기간별 공제율에 ${add}%p를 더해요` : "보유기간별 공제율에 임대 6년 2%p부터 10년 10%p까지 더해요";
@@ -266,7 +254,7 @@ function exempt975(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   else if (deal > D5.acquiredTo) {
     // 계약일을 안 넣었고 취득이 기한 뒤면, 계약이 기한 안이었는지 묻는다
     const ask = !i.contracted && i.acquired <= addMonths(D5.acquiredTo, 36);
-    b.reqs.push(req("acquired", T, L1, ask ? "check" : "fail", ask ? `${fmtDate(D5.acquiredTo)}까지 계약했다면 계약일을 넣어 주세요` : `${fmtDate(D5.acquiredTo)}까지 취득하거나 계약해야 해요`));
+    b.reqs.push(req("acquired", T, L1, ask ? "wait" : "fail", ask ? `계약일을 넣어 주세요. ${fmtDate(D5.acquiredTo)}까지 계약했으면 돼요` : `${fmtDate(D5.acquiredTo)}까지 취득하거나 계약해야 해요`));
   } else b.reqs.push(req("acquired", T, L1, "ok", i.contracted && i.acquired > D5.acquiredTo ? `${fmtDate(i.contracted)} 계약` : `${fmtDate(i.acquired)} 취득`));
 
   const by = i.acquired ? addMonths(i.acquired, D5.registerMonths) : "";
@@ -276,13 +264,15 @@ function exempt975(i: RentalTypeInput, r: RentalInput): TypeBenefit {
   const start = longDate && r.bizReg ? max(longDate, r.bizReg, r.leaseStart) : "";
   const from = start ? addMonths(start, D5.months) : "";
   const T2 = "장기로 10년 계속 임대";
-  if (r.apt && longDate && longDate < D5.oldDutyBefore) b.reqs.push(req("term", T2, L2, "check", `${fmtDate(D5.oldDutyBefore)} 전에 준공공으로 등록했으면 의무기간이 10년이라, 10년을 채웠는지 확인해 주세요`));
-  else if (r.apt) b.reqs.push(req("term", T2, L2, "fail", "아파트는 8년에 자동 말소돼 10년을 채울 수 없어요"));
+  // 2015.12.29. 전 준공공으로 등록한 아파트는 의무기간이 10년이라 다른 집과 같이 센다
+  const auto = r.apt && r.state === "active" ? autoCancelOf(r) : "";
+  if (r.apt && !(longDate && longDate < D5.oldDutyBefore)) b.reqs.push(req("term", T2, L2, "fail", "아파트는 8년에 자동 말소돼 10년을 채울 수 없어요"));
   else if (!start) b.reqs.push(req("term", T2, L2, "wait", "등록일을 넣으면 채우는 날이 나와요"));
   else {
     b.from = r.state === "active" ? from : r.cancelled || null;
     if (r.state !== "active" && !r.cancelled) b.reqs.push(req("term", T2, L2, "wait", "말소된 날을 넣어 주세요"));
     else if (r.state !== "active" && r.cancelled < from) b.reqs.push(req("term", T2, L2, "fail", `${fmtDate(from)}에 채우는데 그 전에 말소했어요`));
+    else if (auto && auto < from) b.reqs.push(req("term", T2, L2, "fail", `${fmtDate(auto)}에 자동 말소돼 10년(${fmtDate(from)})을 채울 수 없어요`));
     else b.reqs.push(req("term", T2, L2, "ok", `${fmtDate(start)}부터 세어 ${fmtDate(from)}에 채워요`));
     b.reqs.push(...saleFrom(r.sold, b.from ?? "", L2));
   }
@@ -320,19 +310,22 @@ function typeOf(i: RentalTypeInput): RentalTypeResult["type"] {
   const way = i.supply === "buy" ? "매입" : "건설";
   const long = i.kind === "long" || !!i.converted;
   const gone = isAbolished({ ...i, kind: i.kind, converted: i.converted });
+  const duty = dutyOf({ ...i, kind: i.kind })!.years;
   if (long) {
     const d = i.converted || i.applied;
-    const years = i.applied < R.cancelFrom ? 8 : 10;
+    const years = duty;
     return { id: "long", name: "장기일반민간임대주택", sub: [way, d < "2018-07-17" && "옛 이름 준공공임대", i.converted && "단기에서 변경", gone ? `${years}년 뒤 자동 말소` : `의무기간 ${years}년`].filter(Boolean).join(" · ") };
   }
   if (i.kind === "short6") return { id: "short6", name: "단기민간임대주택(6년)", sub: `${way} · 2025.6.4.부터 등록` };
   const old = i.applied < "2015-12-29";
-  return { id: "short4", name: old ? `옛 ${way}임대주택(단기)` : "단기민간임대주택(4년)", sub: `${way} · ${old ? "옛 임대주택법" : "2020.8.18. 폐지"} · 의무기간 뒤 자동 말소` };
+  return { id: "short4", name: old ? `옛 ${way}임대주택(단기)` : "단기민간임대주택(4년)", sub: `${way} · ${old ? "옛 임대주택법" : "2020.8.18. 폐지"} · 의무기간 ${duty}년 뒤 자동 말소` };
 }
 
 export function findRentalType(input: RentalTypeInput): RentalTypeResult {
-  const i: RentalTypeInput = input.kind === "short4" ? input : { ...input, converted: "" };
-  const r = toRental(i);
+  const raw: RentalTypeInput = input.kind === "short4" ? input : { ...input, converted: "" };
+  const r = toRental(raw);
+  // "등록 중"인데 의무기간이 끝나 이미 자동 말소됐을 집은 옛 유형도 그 상태로 본다
+  const i: RentalTypeInput = r?.settled === "active" ? { ...raw, state: r.state, cancelled: r.cancelled } : raw;
   const errors: string[] = [];
   if (i.contracted && i.acquired && i.contracted > i.acquired) errors.push("계약일이 취득일보다 늦어요.");
   if (i.acquired && i.sold && i.sold < i.acquired) errors.push("양도일이 취득일보다 빨라요.");
