@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { monthItems } from "@/lib/monthClose";
 import { HOLIDAY_YEARS } from "@/data/tax-tables/holidays";
-import CloseChecklist from "@/components/close/CloseChecklist";
+import CloseChecklist, { type CloseMonth } from "@/components/close/CloseChecklist";
 import CloseAlertForm, { type AlertSettings } from "@/components/close/CloseAlertForm";
 import { createClient, getMe } from "@/lib/supabase/server";
 
@@ -34,7 +34,7 @@ const ymStr = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}`;
 export default function ClosePage({ searchParams }: { searchParams: Search }) {
   return (
     <div className="mx-auto max-w-7xl px-4 pb-12 pt-6 sm:px-6 sm:pt-8">
-      <div className="max-w-2xl">
+      <div>
         <h1 className="text-2xl font-extrabold text-gray-900">월 마감 도우미</h1>
         <p className="mt-1 text-sm text-gray-500">이번 달 신고·납부·제출 기한을 모아 보고, 끝낸 일은 체크해 두세요.</p>
         <Suspense fallback={<div className="mt-6 min-h-[400px]" />}>
@@ -62,28 +62,20 @@ async function CloseBody({ searchParams }: { searchParams: Search }) {
   const [y, m] = parseYm(ym, today);
   const [py, pm] = m === 1 ? [y - 1, 12] : [y, m - 1];
   const [ny, nm] = m === 12 ? [y + 1, 1] : [y, m + 1];
-  const items = monthItems(y, m);
-  const weekendOnly = !HOLIDAY_YEARS.includes(y);
+  // PC는 이번 달과 다음 달을 나란히, 폰은 이번 달만 보인다(CloseChecklist)
+  const months: CloseMonth[] = [
+    [y, m],
+    [ny, nm],
+  ].map(([yy, mm]) => ({ y: yy, m: mm, items: monthItems(yy, mm), weekendOnly: !HOLIDAY_YEARS.includes(yy) }));
 
   return (
     <div className="mt-6">
-      <div className="mb-3 flex items-center justify-between">
-        <Link href={`/close?ym=${ymStr(py, pm)}`} className="rounded-lg px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100" aria-label="이전 달">
-          ← {pm}월
-        </Link>
-        <h2 className="text-lg font-bold text-gray-900">
-          {y}년 {m}월
-        </h2>
-        <Link href={`/close?ym=${ymStr(ny, nm)}`} className="rounded-lg px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100" aria-label="다음 달">
-          {nm}월 →
-        </Link>
-      </div>
-      {weekendOnly && (
-        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          {y}년 공휴일 목록이 아직 없어 토·일요일만 반영했어요.
-        </p>
-      )}
-      <CloseChecklist items={items} today={today} />
+      <CloseChecklist
+        months={months}
+        today={today}
+        prev={{ href: `/close?ym=${ymStr(py, pm)}`, label: `${pm}월` }}
+        next={{ href: `/close?ym=${ymStr(ny, nm)}`, label: `${nm}월` }}
+      />
       <AlertSection />
     </div>
   );
