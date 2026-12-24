@@ -357,9 +357,9 @@ export function RentalFields({ s, set, ctx: c }: { s: RentalState; set: (p: Part
     try {
       const raw = localStorage.getItem(RENTAL_TYPE_KEY);
       if (!raw) return setMsg("유형 찾기에 넣은 내용이 없어요. 먼저 유형을 찾아 주세요.");
-      const { findRentalType } = await import("@/lib/calc/rentalType");
+      const [{ findRentalType }, { fmtDate }] = await Promise.all([import("@/lib/calc/rentalType"), import("@/lib/calc/winWinRental")]);
       const saved = rentalInput({ ...RENTAL_TYPE_INITIAL, ...JSON.parse(raw) });
-      if (saved.acquired && c.acq && saved.acquired !== c.acq) return setMsg("유형 찾기의 취득일이 이 집과 달라요. 같은 집인지 확인해 주세요.");
+      if (saved.acquired && c.acq && saved.acquired !== c.acq) return setMsg(`유형 찾기의 취득일(${fmtDate(saved.acquired)})이 이 집(${fmtDate(c.acq)})과 달라 가져오지 않았어요. 두 취득일을 같게 넣으면 가져와요.`);
       const hits = findRentalType({ ...saved, acquired: c.acq || saved.acquired, sold: c.sale || saved.sold }).benefits.filter((b) => b.calc && b.id.startsWith("97-"));
       if (!hits.length) return setMsg("이 양도일에 받을 수 있는 공제·감면이 없거나, 유형 찾기에 빈칸이 있어요.");
       const b = hits[0];
