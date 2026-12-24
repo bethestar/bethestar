@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { ANSWER_LABEL, canSeeBoard, getComments, getSemusaAccess, getPost, hasLiked, isMembersOnlyBoard } from "@/lib/community";
+import { ANSWER_LABEL, canSeeBoard, getComments, getSemusaAccess, getPost, hasLiked, isMembersOnlyBoard, tagLabel } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
 import BoardTabs from "@/components/community/BoardTabs";
 import MembersGate from "@/components/community/MembersGate";
@@ -12,6 +12,7 @@ import DeletePostButton from "./DeletePostButton";
 import RefText, { RefChips } from "@/components/community/RefText";
 import { checkRuleRefs, getRefFinder } from "@/lib/communityLawCatalog";
 import { getBlockedIds, getHiddenOriginals, getMyWriteBan } from "@/lib/moderation";
+import ClearDraft from "./ClearDraft";
 import MoreMenu from "@/components/community/MoreMenu";
 import { HiddenNote, WriteBanNote } from "@/components/community/ModNotes";
 
@@ -25,8 +26,10 @@ export async function generateMetadata({ params }: { params: Promise<{ postId: s
 export default async function PostPage({ params }: { params: Promise<{ boardId: string; postId: string }> }) {
   const { boardId, postId } = await params;
   const board = communityCategories.find((c) => c.id === boardId);
-  if (!board) notFound();
   const [post, me] = await Promise.all([getPost(postId), getMe()]);
+  // 게시판이 바뀐 글(닫은 게시판의 옛 주소 등)은 지금 게시판 주소로
+  if (post && post.boardId !== boardId) redirect(`/community/${post.boardId}/${postId}`);
+  if (!board) notFound();
   const here = `/community/${boardId}/${postId}`;
 
   // 회원 전용 게시판(구인·구직) 글은 DB가 회원에게만 돌려준다. 로그아웃이면 제목도 없이 안내만.
@@ -50,7 +53,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
       </div>
     );
   }
-  if (!post || post.boardId !== boardId) notFound();
+  if (!post) notFound();
 
   // 글 내용(본문·댓글)은 회원만. 로그아웃이면 제목·글쓴이까지만 보이고 본문 자리에 로그인 안내.
   const membersOnly = !me || post.bodyHidden;
@@ -77,10 +80,11 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
     <div className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
       <BoardTabs current={boardId} />
 
+      {mine && <ClearDraft />}
       <article className="mt-5">
         <p className="text-sm text-gray-500">
           {board.label}
-          {post.tag && <> · {post.tag}</>}
+          {post.tag && <> · {tagLabel(post.tag)}</>}
           {post.answer && <> · <span className="font-semibold text-brand-700">{ANSWER_LABEL[post.answer]}</span></>}
         </p>
         <h1 className="mt-1 text-2xl font-extrabold leading-snug text-gray-900">{post.title}</h1>
@@ -105,7 +109,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
             <RefText text={post.body} refs={bodyRefs} className="mt-4 whitespace-pre-wrap break-words text-[16px] leading-relaxed text-gray-900" />
             <RefChips refs={bodyRefs} />
           </details>
-        ) : (
+        ) : post.body === "" ? null : (
           <>
             <RefText
               text={post.body}

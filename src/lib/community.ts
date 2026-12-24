@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { HIDDEN_BOARD_IDS, HIDDEN_BOARDS_FILTER } from "@/lib/menuData";
 import { getBlockedIds, isAdmin } from "@/lib/moderation";
 
-import { QNA_TAGS, type SemusaStatus, type AnswerState, type Comment, type Post, type PostDetail } from "@/lib/communityShared";
+import { isBoardTag, type SemusaStatus, type AnswerState, type Comment, type Post, type PostDetail } from "@/lib/communityShared";
 export * from "@/lib/communityShared";
 
 // posts→profiles 경로가 author_id 말고 post_likes(다대다)로도 이어져 PostgREST가 모호하다고 거절한다(PGRST201).
@@ -35,6 +35,7 @@ type Row = {
   comment_count: number;
   like_count: number;
   created_at: string;
+  active_at?: string;
   body?: string;
   author_id?: string;
   author: { nickname: string } | { nickname: string }[] | null;
@@ -61,32 +62,83 @@ function toPost(r: Row): Post {
     authorRole: "",
     authorName: a?.nickname ?? "",
     createdAt: timeAgo(r.created_at),
+    freshComment: isFreshComment(r),
     comments: r.comment_count,
     likes: r.like_count,
     answer: r.answer_state ?? undefined,
   };
 }
 
+/** 글을 쓴 뒤에, 최근 하루 안에 댓글이 달렸는가. active_at(DB 0024)을 읽은 목록에서만 참이 된다 */
+function isFreshComment(r: Row): boolean {
+  if (!r.active_at || r.comment_count === 0) return false;
+  const active = new Date(r.active_at).getTime();
+  return active > new Date(r.created_at).getTime() && Date.now() - active < 86400000;
+}
+
+/** 목록에서 한 번에 보이는 글 수와 "더 보기"로 늘릴 수 있는 끝 */
+export const PAGE_SIZE = 50;
+export const MAX_LIST = 500;
+
+/** 주소의 ?n= 값(보일 글 수)을 50 단위로 맞춘다. 이상한 값이면 50 */
+export function listSize(n: string | undefined): number {
+  const v = Math.ceil(Number(n) / PAGE_SIZE) * PAGE_SIZE;
+  return Number.isFinite(v) ? Math.min(Math.max(v, PAGE_SIZE), MAX_LIST) : PAGE_SIZE;
+}
+
+export interface PostPage {
+  posts: Post[];
+  /** 더 볼 글이 있음 */
+  more: boolean;
+  /** 읽지 못함. "글이 없어요"와 구분해 알린다 */
+  failed: boolean;
+}
+
 /**
- * 최신글. filter: "" 전체 / "popular" 추천 1개 이상 추천순 / "waiting" 답변 대기 / 말머리(양도 등)
+ * 글 목록 한 쪽.
+ * filter: "" 전체 / "popular" 추천 1개 이상 추천순 / "week" 이번 주 인기글(최근 7×24시간, 추천·댓글순) / "waiting" 답변 대기 / 그 게시판의 말머리
+ * order "active": 새 글과 새 댓글이 달린 글을 함께 최근 움직임 순으로(커뮤니티 첫 화면)
  */
-export async function getLatestPosts(boardId?: string, limit = 20, filter = ""): Promise<Post[]> {
+export async function listPosts({
+  boardId,
+  limit = PAGE_SIZE,
+  filter = "",
+  order = "created",
+}: { boardId?: string; limit?: number; filter?: string; order?: "created" | "active" } = {}): Promise<PostPage> {
   const supabase = await createClient();
-  if (!supabase) return [];
-  // 운영자가 가린 글(0020 hidden_at)은 목록·인기글에서 뺀다. 글 주소로 들어오면 가려진 글 안내가 보인다
-  let q = supabase.from("posts").select(POST_COLUMNS).is("hidden_at", null);
-  if (boardId) q = q.eq("board_id", boardId);
-  else if (HIDDEN_BOARD_IDS.length) q = q.not("board_id", "in", HIDDEN_BOARDS_FILTER);
-  if (filter === "popular") q = q.gt("like_count", 0).order("like_count", { ascending: false });
-  else if (filter === "waiting") q = q.eq("answer_state", "waiting");
-  else if ((QNA_TAGS as readonly string[]).includes(filter)) q = q.eq("tag", filter);
+  if (!supabase) return { posts: [], more: false, failed: false };
   // 내가 차단한 회원의 글은 목록에서 뺀다(로그아웃이면 조회하지 않는다)
   const blocked = await getBlockedIds();
-  if (blocked.length) q = q.not("author_id", "in", `(${blocked.join(",")})`);
-  const { data, error } = await q.order("created_at", { ascending: false }).limit(limit);
+  const run = (byActive: boolean) => {
+    // 운영자가 가린 글(0020 hidden_at)은 목록·인기글에서 뺀다. 글 주소로 들어오면 가려진 글 안내가 보인다
+    let q = supabase.from("posts").select(byActive ? `${POST_COLUMNS}, active_at` : POST_COLUMNS).is("hidden_at", null);
+    if (boardId) q = q.eq("board_id", boardId);
+    else if (HIDDEN_BOARD_IDS.length) q = q.not("board_id", "in", HIDDEN_BOARDS_FILTER);
+    if (filter === "popular") q = q.gt("like_count", 0).order("like_count", { ascending: false });
+    else if (filter === "week")
+      q = q
+        .gte("created_at", new Date(Date.now() - 7 * 86400000).toISOString())
+        .gt("like_count", 0)
+        .order("like_count", { ascending: false })
+        .order("comment_count", { ascending: false });
+    else if (filter === "waiting") q = q.eq("answer_state", "waiting");
+    else if (boardId && isBoardTag(boardId, filter)) q = q.eq("tag", filter);
+    if (blocked.length) q = q.not("author_id", "in", `(${blocked.join(",")})`);
+    // 한 건 더 읽어 "더 보기"가 필요한지 안다
+    return q.order(byActive ? "active_at" : "created_at", { ascending: false }).limit(limit + 1);
+  };
+  let { data, error } = await run(order === "active");
+  // 0024(active_at) 전 DB면 글 쓴 순서로 읽는다
+  if (error && order === "active") ({ data, error } = await run(false));
   if (error) console.error("[community] list failed:", error.code, error.message);
-  if (error || !data) return [];
-  return (data as unknown as Row[]).map(toPost);
+  if (error || !data) return { posts: [], more: false, failed: true };
+  const rows = data as unknown as Row[];
+  return { posts: rows.slice(0, limit).map(toPost), more: rows.length > limit, failed: false };
+}
+
+/** 최신글(홈 화면 탭) */
+export async function getLatestPosts(boardId?: string, limit = 20): Promise<Post[]> {
+  return (await listPosts({ boardId, limit })).posts;
 }
 
 /**
@@ -113,20 +165,7 @@ export async function getSemusaTitles(limit = 50): Promise<Post[]> {
 
 /** 이번 주 인기글: 최근 7일(지금부터 거꾸로 7×24시간) 글 중 추천 1개 이상, 추천·댓글 많은 순 */
 export async function getPopularPosts(limit = 5): Promise<Post[]> {
-  const supabase = await createClient();
-  if (!supabase) return [];
-  const since = new Date(Date.now() - 7 * 86400000).toISOString();
-  let q = supabase.from("posts").select(POST_COLUMNS).is("hidden_at", null).gte("created_at", since).gt("like_count", 0);
-  if (HIDDEN_BOARD_IDS.length) q = q.not("board_id", "in", HIDDEN_BOARDS_FILTER);
-  const blocked = await getBlockedIds();
-  if (blocked.length) q = q.not("author_id", "in", `(${blocked.join(",")})`);
-  const { data, error } = await q
-    .order("like_count", { ascending: false })
-    .order("comment_count", { ascending: false })
-    .limit(limit);
-  if (error) console.error("[community] list failed:", error.code, error.message);
-  if (error || !data) return [];
-  return (data as unknown as Row[]).map(toPost);
+  return (await listPosts({ limit, filter: "week" })).posts;
 }
 
 export async function getPost(id: string): Promise<PostDetail | null> {

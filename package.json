@@ -35,6 +35,7 @@
     "exemption:check": "node --experimental-strip-types --no-warnings scripts/check-residence-exemption.mts",
     "fx:check": "node --experimental-strip-types --no-warnings scripts/check-fx.mts",
     "building:check": "node scripts/check-building-outline.mjs",
+    "boards:check": "node --experimental-strip-types --no-warnings scripts/check-boards.mts",
     "hold:check": "node --experimental-strip-types --no-warnings scripts/check-holding-period.mts"
   },
   "dependencies": {

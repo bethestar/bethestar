@@ -9,7 +9,7 @@ export default async function HomeCommunity() {
   // 세무사 전용은 홈 탭에 두지 않는다(세무사가 아니면 늘 빈 목록으로 보여서)
   const boardsShown = communityCategories.filter((c) => c.id !== "jobs" && c.id !== SEMUSA_BOARD);
   const [popular, all, ...latest] = await Promise.all([
-    getPopularPosts(5), // 홈은 PC·폰 모두 5개, 전체(최대 50개)는 /community
+    getPopularPosts(5), // 홈은 PC·폰 모두 5개, 나머지는 /community/all?f=week
     getLatestPosts(undefined, 5),
     ...boardsShown.map((b) => getLatestPosts(b.id, 5)),
   ]);
@@ -23,7 +23,7 @@ export default async function HomeCommunity() {
     <section className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
       <div className="flex items-baseline justify-between">
         <h2 className="text-lg font-extrabold text-gray-900">이번 주 인기글</h2>
-        <Link href="/community" className="text-sm text-gray-500 hover:text-brand-700">
+        <Link href="/community/all?f=week" className="text-sm text-gray-500 hover:text-brand-700">
           더보기 &rarr;
         </Link>
       </div>

@@ -84,6 +84,8 @@ export default function RefPicker({ docs, textareaId }: { docs: CatalogDoc[]; te
     ta.focus();
     ta.setSelectionRange(caret, caret);
     caretRef.current = { s: caret, e: caret };
+    // 글쓰기 칸의 임시 저장이 알아차리게
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
     setQ("");
     setOpen(false);
   };

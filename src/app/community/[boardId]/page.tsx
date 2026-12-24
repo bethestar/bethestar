@@ -1,12 +1,13 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { canSeeBoard, getLatestPosts, getSemusaAccess, getSemusaTitles, isMembersOnlyBoard, QNA_TAGS } from "@/lib/community";
+import { canSeeBoard, CLOSED_BOARDS, getSemusaAccess, getSemusaTitles, isBoardTag, isMembersOnlyBoard, listPosts, listSize, tagLabel, writeHref } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
 import { supabaseReady } from "@/lib/supabase/config";
 import BoardTabs from "@/components/community/BoardTabs";
 import PostList from "@/components/community/PostList";
 import MembersGate from "@/components/community/MembersGate";
+import { ListFailed, MoreLink } from "@/components/community/PostPager";
+import TagFilter from "@/components/community/TagFilter";
 import WriteFab from "@/components/community/WriteFab";
 
 export function generateStaticParams() {
@@ -22,23 +23,17 @@ export async function generateMetadata({ params }: { params: Promise<{ boardId: 
   return closed ? { title, robots: { index: false } } : { title };
 }
 
-/** 세무 Q&A 게시판의 거르기 칩. 글 저장소가 붙으면 ?f= 값으로 목록을 거른다. */
-const QNA_FILTERS = [
-  { id: "", label: "전체" },
-  { id: "popular", label: "인기" },
-  { id: "waiting", label: "답변 대기" },
-  ...QNA_TAGS.map((t) => ({ id: t, label: t })),
-];
-
 export default async function BoardPage({
   params,
   searchParams,
 }: {
   params: Promise<{ boardId: string }>;
-  searchParams: Promise<{ f?: string }>;
+  searchParams: Promise<{ f?: string; n?: string }>;
 }) {
   const { boardId } = await params;
-  const { f = "" } = await searchParams;
+  const { f: rawF, n } = await searchParams;
+  const moved = CLOSED_BOARDS[boardId];
+  if (moved) redirect(`/community/${moved.boardId}${moved.tag ? `?f=${encodeURIComponent(moved.tag)}` : ""}`);
   const board = communityCategories.find((c) => c.id === boardId);
   if (!board) notFound();
 
@@ -79,47 +74,41 @@ export default async function BoardPage({
     );
   }
 
-  const posts = await getLatestPosts(board.id, 50, board.id === "qna" ? f : "");
   const isQna = board.id === "qna";
+  // 거르기 값: 그 게시판의 말머리, 세무 Q&A는 인기·답변 대기도. 모르는 값이면 전체
+  const f = typeof rawF === "string" && (isBoardTag(board.id, rawF) || (isQna && (rawF === "popular" || rawF === "waiting"))) ? rawF : "";
+  const size = listSize(n);
+  const { posts, more, failed } = await listPosts({ boardId: board.id, limit: size, filter: f });
+  const write = writeHref(board.id, f);
+  const emptyText = isBoardTag(board.id, f)
+    ? `${tagLabel(f)} 말머리 글이 아직 없어요.`
+    : f === "waiting"
+      ? "답변을 기다리는 질문이 없어요."
+      : f === "popular"
+        ? "추천을 받은 질문이 아직 없어요."
+        : isQna
+          ? "아직 올라온 질문이 없어요."
+          : "아직 올라온 글이 없어요.";
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
-      <BoardTabs current={board.id} />
+      <BoardTabs current={board.id} tag={f} />
 
       {/* 게시판 이름은 위 탭에 이미 있으므로 화면에선 숨기고 설명 한 줄만 둔다. 글쓰기는 PC는 칩 줄 오른쪽 끝(BoardTabs), 폰은 떠 있는 버튼(WriteFab) */}
       <h1 className="sr-only">{board.label}</h1>
-      <p className="mt-4 text-sm text-gray-500">{board.description}</p>
+      <p className="mt-4 text-sm text-gray-500">
+        {board.description}
+        {isQna && ". 실무자끼리 나누는 의견이며 세무 상담이 아닙니다."}
+      </p>
 
-      {isQna && (
-        <ul className="mt-2 flex flex-wrap gap-0.5" aria-label="거르기">
-          {QNA_FILTERS.map((c) => {
-            const active = f === c.id;
-            return (
-              <li key={c.id || "all"}>
-                <Link
-                  href={c.id ? `/community/qna?f=${encodeURIComponent(c.id)}` : "/community/qna"}
-                  aria-current={active ? "true" : undefined}
-                  className={`inline-flex h-8 items-center rounded-md px-2.5 text-[13px] ${
-                    active ? "bg-gray-100 font-semibold text-gray-900" : "text-gray-500 hover:text-gray-900"
-                  }`}
-                >
-                  {c.label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <TagFilter boardId={board.id} current={f} />
 
       <div className="mt-4 border-t border-gray-200">
-        <PostList
-          posts={posts}
-          emptyText={isQna ? "아직 올라온 질문이 없어요." : "아직 올라온 글이 없어요."}
-          writeHref={`/community/${board.id}/write`}
-        />
+        {failed ? <ListFailed /> : <PostList posts={posts} emptyText={emptyText} writeHref={write} />}
       </div>
+      {more && <MoreLink path={`/community/${board.id}`} f={f} size={size} />}
 
-      <WriteFab href={`/community/${board.id}/write`} label={isQna ? "질문하기" : "글쓰기"} />
+      <WriteFab href={write} label={isQna ? "질문하기" : "글쓰기"} />
     </div>
   );
 }

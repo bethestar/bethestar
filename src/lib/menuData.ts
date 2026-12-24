@@ -278,12 +278,13 @@ export const readyCalculators: CalculatorItem[] = calculatorCategories.filter((c
 /** 계산기 목록 끝에 "준비 중"으로만 알릴 계산기(누를 수 없음). 2026-12-22 사용자 결정: 양도세 계산기는 오픈 뒤 따로 검증해 낸다 */
 export const comingSoonCalculators: CalculatorItem[] = calculatorCategories.filter((c) => c.id === "capital-gains-calc" && !c.ready);
 
-/** 커뮤니티 게시판. 세무사·세무사무소 직원·경리 실무자가 함께 쓴다. 세무사 전용(semusa)은 세무사 회원만 본문·댓글을 읽고 쓴다. */
+/** 커뮤니티 게시판. 글 종류로만 나누고 주제는 말머리(communityShared BOARD_TAGS)로 나눈다(2026-12-24 게시판 기획).
+ *  닫은 게시판(사무소 운영 office·경리 실무 bookkeeping)의 옛 주소는 communityShared CLOSED_BOARDS 의 새 자리로 넘긴다. 세무사·세무사무소 직원·경리 실무자가 함께 쓴다. 세무사 전용(semusa)은 세무사 회원만 본문·댓글을 읽고 쓴다. */
 export const communityCategories: CommunityCategory[] = [
-  { id: "qna", label: "세무 Q&A", description: "세목별 실무 질문과 답변" },
-  { id: "free", label: "자유", description: "실무자끼리 자유롭게 나누는 이야기" },
-  { id: "office", label: "사무소 운영", description: "수임·기장료·직원·프로그램 등 사무소 운영 이야기" },
-  { id: "bookkeeping", label: "경리 실무", description: "급여·4대보험·증빙·결산 등 경리 업무" },
+  { id: "qna", label: "세무 Q&A", description: "세목·원천·급여·증빙 실무 질문과 답변" },
+  { id: "knowhow", label: "실무 노하우", description: "신고 준비·업무 팁·엑셀 서식 나눔" },
+  { id: "ai", label: "AI 활용", description: "세무·경리 업무에 AI를 쓰는 방법과 프롬프트" },
+  { id: "free", label: "자유", description: "사무소 운영·직장 생활·잡담까지 자유롭게" },
   { id: "jobs", label: "구인·구직", description: "세무사무소·경리 채용과 구직" },
   { id: "semusa", label: "세무사 전용", description: "세무사 회원만 읽고 쓰는 게시판" },
 ];

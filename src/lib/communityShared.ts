@@ -5,13 +5,15 @@ export type AnswerState = "waiting" | "answered" | "accepted";
 export interface Post {
   id: string;
   boardId: string;
-  /** 말머리(세목). 세무 Q&A만 */
+  /** 말머리. 게시판마다 정해진 값(BOARD_TAGS). 예전 글은 없을 수 있다 */
   tag?: string;
   title: string;
   /** 글쓴이 구분: 세무사 / 사무소 직원 / 경리 / 기타 */
   authorRole: string;
   authorName: string;
   createdAt: string;
+  /** 최근 하루 안에 새 댓글이 달림(커뮤니티 첫 화면의 "새 댓글" 표시) */
+  freshComment?: boolean;
   comments: number;
   likes: number;
   /** 세무 Q&A 글만 쓴다 */
@@ -55,8 +57,54 @@ export interface Comment {
   refs?: CommunityRef[];
 }
 
-/** 세무 Q&A 말머리 */
-export const QNA_TAGS = ["양도", "상증", "법인", "소득", "부가"] as const;
+export interface TagGroup {
+  /** 묶음 이름(세무 Q&A만 두 묶음) */
+  label?: string;
+  tags: readonly string[];
+}
+
+/**
+ * 게시판별 말머리(2026-12-24 게시판 기획). 새 글은 하나를 꼭 고른다.
+ * 값을 더하거나 바꾸면 DB 규칙 posts_tag_check(supabase/migrations/0024_boards_v2.sql)도 새 마이그레이션으로 함께 바꾼다.
+ * 맞는지는 `npm run boards:check` 가 본다.
+ */
+export const BOARD_TAGS: Record<string, readonly TagGroup[]> = {
+  qna: [
+    { label: "세목", tags: ["양도", "상증", "소득", "법인", "부가", "지방세", "국세기본·조사"] },
+    { label: "실무", tags: ["원천·연말정산", "급여·4대보험", "증빙·전표", "결산·회계", "기타"] },
+  ],
+  knowhow: [{ tags: ["신고 시즌", "업무 팁", "서식·엑셀", "개정세법", "프로그램"] }],
+  ai: [{ tags: ["프롬프트", "활용 사례", "도구·자동화", "AI 질문", "소식"] }],
+  free: [{ tags: ["잡담", "사무소 운영", "직장 생활·이직", "고민"] }],
+  jobs: [{ tags: ["구인", "구직"] }],
+  semusa: [{ tags: ["수임·보수", "직원·사무소", "업무 책임", "기타"] }],
+};
+
+export function isBoardTag(boardId: string, tag: string): boolean {
+  return (BOARD_TAGS[boardId] ?? []).some((g) => g.tags.includes(tag));
+}
+
+/** 화면에 보일 말머리 이름. DB 값 "상증"은 풀어 쓴다 */
+export function tagLabel(tag: string): string {
+  return tag === "상증" ? "상속·증여" : tag;
+}
+
+/** 글쓰기 주소. tag 가 그 게시판 말머리면 미리 골라 둔다 */
+export function writeHref(boardId: string, tag = ""): string {
+  return `/community/${boardId}/write${isBoardTag(boardId, tag) ? `?tag=${encodeURIComponent(tag)}` : ""}`;
+}
+
+/** 닫은 게시판(2026-12-24)의 옛 주소가 갈 새 자리. 글 주소(/community/office/12)는 글 화면이 그 글의 지금 게시판으로 넘긴다 */
+export const CLOSED_BOARDS: Record<string, { boardId: string; tag?: string }> = {
+  office: { boardId: "free", tag: "사무소 운영" },
+  bookkeeping: { boardId: "qna" },
+};
+
+/** 본문 없이 제목만으로 올릴 수 있는 게시판인가 (DB posts_body_check 와 같다) */
+export function isBodyOptional(boardId: string): boolean {
+  return boardId === "free";
+}
+
 export const ROLES = ["세무사", "사무소 직원", "경리", "기타"] as const;
 
 /**

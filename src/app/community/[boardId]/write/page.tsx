@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
 import { supabaseReady } from "@/lib/supabase/config";
 import { getMe } from "@/lib/supabase/server";
-import { canSeeBoard, getSemusaAccess } from "@/lib/community";
+import { canSeeBoard, CLOSED_BOARDS, getSemusaAccess, isBoardTag, writeHref } from "@/lib/community";
 import MembersGate from "@/components/community/MembersGate";
 import NotReady from "@/components/auth/NotReady";
 import WriteForm from "./WriteForm";
@@ -38,26 +37,30 @@ export default async function WritePage({
   searchParams,
 }: {
   params: Promise<{ boardId: string }>;
-  searchParams: Promise<{ ref?: string | string[]; ask?: string | string[]; from?: string | string[] }>;
+  searchParams: Promise<{ ref?: string | string[]; ask?: string | string[]; from?: string | string[]; tag?: string | string[] }>;
 }) {
   const { boardId } = await params;
-  const { ref, ask, from } = await searchParams;
+  const { ref, ask, from, tag } = await searchParams;
+  const moved = CLOSED_BOARDS[boardId];
+  if (moved) redirect(writeHref(moved.boardId, moved.tag));
   const board = communityCategories.find((c) => c.id === boardId);
   if (!board) notFound();
   const me = supabaseReady ? await getMe() : null;
   // 법령 화면 "이 조문으로 질문하기": ?ref=<법령ID>:<앵커> → 본문 첫머리에 그 조문을 넣어 둔다
   const refRaw = typeof ref === "string" ? ref : "";
   const refMatch = refRaw.match(/^(\d{1,12}):(a\d{1,4}(?:-\d{1,3})?)$/);
-  const lawDocs = boardId === "qna" ? getLawCatalog() : undefined;
+  // 목록에서 거르던 말머리: ?tag=
+  const initialTag = typeof tag === "string" && isBoardTag(boardId, tag) ? tag : "";
   const refDoc = refMatch ? getLawCatalog().find((d) => d.id === refMatch[1]) : undefined;
   const askRaw = typeof ask === "string" ? ask : "";
   const askBody = !refDoc && askRaw ? await askText(askRaw) : undefined;
   const defaultBody = refDoc && refMatch ? `${refInsertText(refDoc.name, refMatch[2])} ` : askBody;
   // 계산기 "이 계산으로 질문하기": 초안은 브라우저 탭(sessionStorage)에 있고 글쓰기 칸이 꺼내 넣는다. 로그인을 거쳐도 같은 탭이면 남아 있다.
   const fromCalc = boardId === "qna" && from === "calc";
-  const here = `/community/${boardId}/write${refDoc ? `?ref=${refRaw}` : askBody ? `?ask=${encodeURIComponent(askRaw)}` : fromCalc ? "?from=calc" : ""}`;
+  const here = `/community/${boardId}/write${refDoc ? `?ref=${refRaw}` : askBody ? `?ask=${encodeURIComponent(askRaw)}` : fromCalc ? "?from=calc" : initialTag ? `?tag=${encodeURIComponent(initialTag)}` : ""}`;
   if (supabaseReady && !me) redirect(`/login?next=${encodeURIComponent(here)}`);
-  const semusa = board.id === "semusa" ? await getSemusaAccess(Boolean(me)) : { ok: false, status: "not_semusa" as const };
+  // 글쓰기 화면 안에서 게시판을 바꿀 수 있어 어느 게시판으로 들어와도 세무사 확인 여부를 본다
+  const semusa = await getSemusaAccess(Boolean(me));
   if (supabaseReady && !canSeeBoard(board.id, semusa.ok)) {
     return (
       <div className="mx-auto max-w-2xl px-4 pb-16 pt-6 sm:px-6">
@@ -82,28 +85,23 @@ export default async function WritePage({
 
   return (
     <div className="mx-auto max-w-2xl px-4 pb-16 pt-6 sm:px-6">
-      {/* 어느 게시판에 쓸지 여기서 바꾼다(인기 화면·홈에서 들어와도 고를 수 있게). 바꾸면 쓰던 내용은 지워지므로 맨 위에 둔다 */}
-      <ul className="flex flex-wrap gap-1.5" aria-label="게시판 고르기">
-        {communityCategories.map((c) => {
-          const active = c.id === board.id;
-          return (
-            <li key={c.id}>
-              <Link
-                href={`/community/${c.id}/write`}
-                replace
-                aria-current={active ? "page" : undefined}
-                className={`inline-flex h-8 items-center rounded-full border px-3 text-[13px] ${
-                  active ? "border-brand-600 bg-brand-600 font-semibold text-white" : "border-gray-300 text-gray-600 hover:border-gray-400"
-                }`}
-              >
-                {c.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      <h1 className="mt-4 text-2xl font-extrabold text-gray-900">{boardId === "qna" ? "질문하기" : "글쓰기"}</h1>
-      <div className="mt-6">{supabaseReady ? <WriteForm boardId={board.id} lawDocs={lawDocs} defaultBody={defaultBody} fromCalc={fromCalc} /> : <NotReady />}</div>
+      {supabaseReady ? (
+        <WriteForm
+          key={here}
+          boardId={board.id}
+          initialTag={initialTag}
+          userId={me?.id}
+          semusaOk={semusa.ok}
+          lawDocs={getLawCatalog()}
+          defaultBody={defaultBody}
+          fromCalc={fromCalc}
+        />
+      ) : (
+        <>
+          <h1 className="text-2xl font-extrabold text-gray-900">{boardId === "qna" ? "질문하기" : "글쓰기"}</h1>
+          <div className="mt-6"><NotReady /></div>
+        </>
+      )}
     </div>
   );
 }
