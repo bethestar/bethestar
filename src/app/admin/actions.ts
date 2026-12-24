@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { imagePathsOf, removeFiles } from "@/lib/postImages";
 
 export interface AdminState {
   error?: string;
@@ -42,9 +43,13 @@ export async function adminAct(_prev: AdminState, form: FormData): Promise<Admin
     case "restore":
       res = await supabase.rpc("admin_restore", target);
       break;
-    case "delete":
+    case "delete": {
+      // 글을 지우면 붙은 그림 파일도 지운다(파일은 DB 가 지울 수 없다, 0026)
+      const files = comment ? [] : await imagePathsOf(supabase, target.p_post);
       res = await supabase.rpc("admin_delete", { ...target, p_reason: reason });
+      if (!res.error) await removeFiles(supabase, files);
       break;
+    }
     case "dismiss":
       res = await supabase.rpc("admin_dismiss_reports", target);
       break;

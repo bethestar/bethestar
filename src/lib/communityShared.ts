@@ -20,6 +20,23 @@ export interface Post {
   answer?: AnswerState;
   /** 쓴 사람이 "AI 작성"을 켠 글 */
   ai?: boolean;
+  /** 조회수. 세무사 전용 회색 목록에는 없다 */
+  views?: number;
+  /** 붙인 그림 수 */
+  images?: number;
+  /** 글쓴이가 켠 확인된 세무사 표시(DB 0026) */
+  authorSemusa?: boolean;
+}
+
+/** 한 글에 붙일 수 있는 그림 수(DB 0026 on_post_image_change 와 같다) */
+export const MAX_IMAGES = 4;
+
+export interface PostImage {
+  path: string;
+  /** 잠깐만 살아 있는 주소. 만들지 못했으면 빈 글자 */
+  url: string;
+  width: number;
+  height: number;
 }
 
 /** 운영자가 가린 글·댓글의 원래 내용과 사유(글쓴이 본인과 운영자만 받는다) */
@@ -48,6 +65,8 @@ export interface Comment {
   authorId: string;
   authorName: string;
   authorRole: string;
+  /** 확인된 세무사 표시(DB 0026) */
+  authorSemusa?: boolean;
   createdAt: string;
   /** 답글이면 부모 댓글 id. 댓글이면 없음 */
   parentId?: string;

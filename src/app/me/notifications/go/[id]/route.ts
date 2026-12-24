@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-/** 알림 하나를 읽음으로 바꾸고 그 댓글 위치로 보낸다 */
+/** 알림 하나를 읽음으로 바꾸고 그 댓글 위치로 보낸다(관심 말머리 새 글이면 글 맨 위로) */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const back = new URL("/me/notifications", request.url);
@@ -23,5 +23,5 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
   const post = Array.isArray(data.post) ? data.post[0] : data.post;
   if (!post) return NextResponse.redirect(back);
-  return NextResponse.redirect(new URL(`/community/${post.board_id}/${post.id}#c${data.comment_id}`, request.url));
+  return NextResponse.redirect(new URL(`/community/${post.board_id}/${post.id}${data.comment_id ? `#c${data.comment_id}` : ""}`, request.url));
 }

@@ -8,6 +8,7 @@ import CommentForm from "./CommentForm";
 import CommentEditForm from "./CommentEditForm";
 import { AcceptButton, AnswerLikeButton } from "./AnswerButtons";
 import { AiBadge } from "@/components/community/AiMark";
+import SemusaBadge from "@/components/community/SemusaBadge";
 import RefText from "@/components/community/RefText";
 import MoreMenu from "@/components/community/MoreMenu";
 import { HiddenNote } from "@/components/community/ModNotes";
@@ -136,7 +137,7 @@ export default function CommentList({
       <>
         <div className="flex items-start justify-between gap-2">
           <p className="min-w-0 text-xs text-gray-500">
-            <span className="font-semibold text-gray-800">{c.authorName}</span>{c.authorRole && <> · {c.authorRole}</>} · {c.createdAt}
+            <span className="font-semibold text-gray-800">{c.authorName}</span>{c.authorSemusa && boardId !== "semusa" && <SemusaBadge />}{c.authorRole && <> · {c.authorRole}</>} · {c.createdAt}
             {c.edited && <span className="ml-1 text-gray-400">(수정됨)</span>}
             {c.authorId === postAuthorId && <span className="ml-1 text-brand-700">{isQna ? "질문자" : "글쓴이"}</span>}
             {c.ai && <AiBadge />}
