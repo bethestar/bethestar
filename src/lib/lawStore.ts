@@ -65,6 +65,16 @@ export async function writeStored<T>(key: string, value: T): Promise<void> {
   }
 }
 
+/** 저장한 파일을 지운다 (없는 이름은 지나간다). */
+export async function removeStored(keys: string[]): Promise<void> {
+  const s = storage();
+  if (!s) return;
+  for (let i = 0; i < keys.length; i += 100) {
+    const { error } = await s.remove(keys.slice(i, i + 100).map(path));
+    if (error) console.error("[lawStore] remove failed:", safeMessage(error));
+  }
+}
+
 async function upload<T>(s: NonNullable<ReturnType<typeof storage>>, key: string, value: T): Promise<void> {
   const body = gzipSync(Buffer.from(JSON.stringify({ savedAt: Date.now(), value }), "utf8"));
   const { error } = await s.upload(path(key), body, { upsert: true, contentType: "application/gzip" });
