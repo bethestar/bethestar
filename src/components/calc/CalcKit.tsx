@@ -56,6 +56,7 @@ export function CalcPage({
   mobileBar,
   tabs,
   full,
+  fullOnPhone = false,
 }: {
   title: string;
   lead: string;
@@ -69,6 +70,8 @@ export function CalcPage({
   tabs?: ReactNode;
   /** 있으면 PC에서 입력·결과 두 칸 대신 폭 전체로 보인다. 좁은 화면은 그대로 입력·결과 */
   full?: ReactNode;
+  /** full 을 좁은 화면에서도 보인다 */
+  fullOnPhone?: boolean;
 }) {
   return (
     <div className="calc-print mx-auto max-w-6xl px-4 pb-32 pt-6 sm:px-6 lg:pb-16 lg:pt-10">
@@ -90,8 +93,12 @@ export function CalcPage({
       </div>
 
       {tabs}
-      {full && <div className="mt-6 hidden min-w-0 space-y-4 lg:block print:block">{full}</div>}
-      <div className={`mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start ${full ? "lg:hidden print:hidden" : ""}`}>
+      {full && (
+        <div id={fullOnPhone ? "calc-full" : undefined} className={`mt-6 min-w-0 space-y-4 ${fullOnPhone ? "scroll-mt-32" : "hidden lg:block print:block"}`}>
+          {full}
+        </div>
+      )}
+      <div className={`mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start ${full ? (fullOnPhone ? "hidden" : "lg:hidden print:hidden") : ""}`}>
         <div className="min-w-0 space-y-4">{inputs}</div>
         <section id="calc-result" aria-live="polite" className="min-w-0 scroll-mt-32 space-y-4 lg:sticky lg:top-[calc(var(--nav-bottom,121px)+16px)]">
           {result}
@@ -99,7 +106,7 @@ export function CalcPage({
       </div>
 
       <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-gray-200 bg-white/95 px-4 py-2.5 shadow-[0_-6px_12px_-10px_rgba(0,0,0,0.3)] backdrop-blur lg:hidden print:hidden">
-        <a href="#calc-result" className="flex items-center justify-between gap-3">
+        <a href={full && fullOnPhone ? "#calc-full" : "#calc-result"} className="flex items-center justify-between gap-3">
           <div className="min-w-0">{mobileBar}</div>
           <span className="shrink-0 text-sm font-medium text-brand-700">결과 보기 ↓</span>
         </a>

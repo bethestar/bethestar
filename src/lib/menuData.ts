@@ -251,6 +251,7 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "rental-type", label: "임대주택 유형 찾기", description: "임대주택 유형 10가지와 중과 배제·비과세·공제·감면·종부세 합산배제", ready: true },
   { id: "win-win-rental", label: "상생임대주택 판정", description: "거주요건 면제 여부·5% 증가율·양도 기한", ready: true },
   { id: "fx", label: "외화 환산", description: "세목별 기준일 환율로 원화 환산(매매기준율)·여러 건 엑셀 받기", ready: true },
+  { id: "listed-stock", label: "상장주식 평가", description: "상속·증여 주식의 전후 2개월 종가 평균·최대주주 할증, 여러 종목 합계", ready: true },
   { id: "income-tax-calc", label: "종합소득세 계산기", description: "종합소득세 산출세액 계산" },
   { id: "corporate-tax-calc", label: "법인세 계산기", description: "법인세 산출세액 계산" },
   { id: "vat-calc", label: "부가가치세 계산기", description: "부가가치세 납부세액 계산" },
