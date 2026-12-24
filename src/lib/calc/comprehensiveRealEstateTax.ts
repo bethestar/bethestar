@@ -337,6 +337,10 @@ const SPECIAL_LABEL: Record<Special, string> = {
   unsold: "지방 준공후미분양주택",
 };
 
+/** 신청 뒤 변동이 없으면 다음 해부터 신청을 생략할 수 있다는 안내(종부세령 제4조의2⑤ · 조특령 제68조의2④ · 제98조의8④) */
+const reapplyNote = (y: TaxYear, special: Special) =>
+  ` 한 번 신청하면 신청 내용에 변동이 없는 한 다음 해부터는 신청하지 않아도 됩니다(${y === 2027 ? "현행 " : ""}${special === "pop" ? "조세특례제한법 시행령 제68조의2④" : special === "unsold" ? "조세특례제한법 시행령 제98조의8④" : "종합부동산세법 시행령 제4조의2⑤"}).`;
+
 /* ── 주택분 한 사람 계산 ───────────────────────────────── */
 
 type Unit = {
@@ -393,7 +397,7 @@ function deductOf(r: YearRules, who: Who, kind: DeductKind, units: Unit[], resid
   // 4억 + 5억 × 거주주택가액 ÷ 주택가액합계액 (거주주택가액은 지분 공시가격으로 계산 — 개정법 제8조⑦ 시행령 공포 전)
   const sum = units.reduce((a, u) => a + u.shared, 0);
   const res = units.filter((u) => u.resident).reduce((a, u) => a + u.shared, 0);
-  const extra = sum > 0 ? Math.floor((500_000_000 * res) / sum) : 0;
+  const extra = sum > 0 ? Number((B(500_000_000) * B(res)) / B(sum)) : 0;
   return { amt: 400_000_000 + extra, label: res > 0 ? "(4억 + 5억 × 거주주택 비율)" : "(4억 · 거주주택 없음)" };
 }
 
@@ -724,8 +728,8 @@ function houseTax(i: HouseTaxIn, r: YearRules, e: Ext2027 | null): HouseTaxOut {
       prevTotal: i.prevTotal,
       warnings: [
         r.year === 2027
-          ? "개정법 제10조의2②: 관할 세무서장이 부부 각자 합산액과 1인 계산액 중 적은 금액으로 결정할 수 있습니다. 9월 16일~30일에 신청해야 합니다(개정법 제10조의2③)."
-          : "특례를 받으려면 9월 16일~30일에 관할 세무서에 공동명의 1주택자 신청을 해야 합니다(법 제10조의2②).",
+          ? "개정법 제10조의2②: 관할 세무서장이 부부 각자 합산액과 1인 계산액 중 적은 금액으로 결정할 수 있습니다. 9월 16일~30일에 신청해야 합니다(개정법 제10조의2③). 한 번 신청하면 다음 해부터는 신청 내용이 바뀐 경우에만 변경신청을 합니다(현행 시행령 제5조의2⑤)."
+          : "특례를 받으려면 9월 16일~30일에 관할 세무서에 공동명의 1주택자 신청을 해야 합니다(법 제10조의2②). 한 번 신청하면 다음 해부터는 신청 내용이 바뀐 경우에만 변경신청을 합니다(시행령 제5조의2⑤).",
       ],
       ...yr,
       kind: "one",
@@ -770,11 +774,11 @@ function houseTax(i: HouseTaxIn, r: YearRules, e: Ext2027 | null): HouseTaxOut {
       if (h.special === "pop" || h.special === "unsold")
         warnings.push(
           r.year === 2027
-            ? `${SPECIAL_LABEL[h.special]}: ${h.special === "pop" ? "2024.1.4.~2029.12.31. 취득분(2027년부터 인구감소지역·인구감소관심지역 밖의 수도권 밖 지역 주택도 포함)" : "2024.1.10.~2027.12.31. 취득분"}이 대상이며, 9월 16일~30일에 관할 세무서에 신청해야 합니다(조세특례제한법 ${h.special === "pop" ? "제71조의2②·③" : "제98조의9②·③"}, 2026.12.22. 개정 법률 제22159호).`
-            : `${SPECIAL_LABEL[h.special]}: ${h.special === "pop" ? "2024.1.4." : "2024.1.10."}~2026.12.31. 취득분이 대상이며, 9월 16일~30일에 관할 세무서에 신청해야 합니다(조세특례제한법 ${h.special === "pop" ? "제71조의2③" : "제98조의9③"}). 2027년부터 취득 기한이 늘어납니다(법률 제22159호).`,
+            ? `${SPECIAL_LABEL[h.special]}: ${h.special === "pop" ? "2024.1.4.~2029.12.31. 취득분(2027년부터 인구감소지역·인구감소관심지역 밖의 수도권 밖 지역 주택도 포함)" : "2024.1.10.~2027.12.31. 취득분"}이 대상이며, 9월 16일~30일에 관할 세무서에 신청해야 합니다(조세특례제한법 ${h.special === "pop" ? "제71조의2②·③" : "제98조의9②·③"}, 2026.12.22. 개정 법률 제22159호).${reapplyNote(2027, h.special)}`
+            : `${SPECIAL_LABEL[h.special]}: ${h.special === "pop" ? "2024.1.4." : "2024.1.10."}~2026.12.31. 취득분이 대상이며, 9월 16일~30일에 관할 세무서에 신청해야 합니다(조세특례제한법 ${h.special === "pop" ? "제71조의2③" : "제98조의9③"}). 2027년부터 취득 기한이 늘어납니다(법률 제22159호).${reapplyNote(2026, h.special)}`,
         );
       else if (r.year === 2027 && h.special === "local") warnings.push("지방 저가주택: 2027년분부터 1세대 1주택자 적용 신청 대상이 아닙니다(개정법 제8조⑥은 일시적 2주택·상속주택만 신청하도록 정함).");
-      else if (h.special !== "none" && h.special !== "land") warnings.push(`${SPECIAL_LABEL[h.special]}: 9월 16일~30일에 관할 세무서에 1세대 1주택자 적용 신청을 해야 합니다(${r.year === 2027 ? "개정법 제8조⑥" : "법 제8조⑤"}).`);
+      else if (h.special !== "none" && h.special !== "land") warnings.push(`${SPECIAL_LABEL[h.special]}: 9월 16일~30일에 관할 세무서에 1세대 1주택자 적용 신청을 해야 합니다(${r.year === 2027 ? "개정법 제8조⑥" : "법 제8조⑤"}).${reapplyNote(r.year, h.special)}`);
     }
     if (r.year !== 2027 && hs.some((h) => h.special === "pop" || h.special === "unsold"))
       warnings.push("2026년분 세액공제는 인구감소지역·지방 준공후미분양 주택분도 넣어 계산했습니다(법 제9조⑦은 부속토지·대체취득·상속·지방 저가주택분만 빼도록 정함). 2027년분부터는 개정법 제9조⑦5·6호에 따라 이 주택분을 뺍니다.");

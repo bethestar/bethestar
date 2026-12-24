@@ -552,8 +552,21 @@ let crtLine = 0;
     const [d] = run("onePlus", [crtH(15e8), crtH(3e8, { special: sp })], true);
     assert.equal(d.warnings.some((w) => w.includes("적용 신청을 해야 합니다")), need);
     assert.equal(d.warnings.some((w) => w.includes("신청 대상이 아닙니다")), !need);
+    assert.equal(d.warnings.some((w) => w.includes("제4조의2⑤")), need);
     crtLine++;
   }
+  // 한 번 신청하면 변동이 없는 한 다음 해부터 생략(종부세령 제4조의2⑤, 조특령 제68조의2④·제98조의8④), 부부 특례는 변경신청(종부세령 제5조의2⑤)
+  for (const [sp, art] of [["pop", "제68조의2④"], ["unsold", "제98조의8④"], ["temp", "제4조의2⑤"], ["inherit", "제4조의2⑤"], ["local", "제4조의2⑤"]] as const) {
+    const i = { who: "person" as const, status: "onePlus" as const, houses: [crtH(15e8), crtH(3e8, { special: sp })], birth: "", acquired: "", prevTotal: null };
+    assert.ok(crtOne(calcHouseTax(i))[0].warnings.some((w) => w.includes(art)));
+    if (sp !== "local") assert.ok(crtOne(calcHouseTax2027(i, e(2, [true, false])))[0].warnings.some((w) => w.includes(art)));
+    crtLine++;
+  }
+  assert.ok(run("couple", [crtH(20e8, { sharePct: 50 })], true)[1].warnings.some((w) => w.includes("제5조의2⑤")));
+  crtLine++;
+  // 공제 4억 + 5억 × 비율은 정수로 계산: 모두 거주하면 큰 금액에서도 정확히 9억원
+  assert.deepEqual([run("other", [crtH(7_700_000_529)], true)[0].deduct, run("other", [crtH(5_900_000_641)], true)[0].deduct], [9e8, 9e8]);
+  crtLine++;
 }
 
 /* ── 상생임대주택 판정(소득세법 시행령 제155조의3). 사용자 제공 사례 없음: 정부 공개 계산 예시 2건, 국세청 회신에 나온 기간, 조문 경계값으로 본다 ── */
@@ -1524,4 +1537,4 @@ let crtN = 0;
   assert.deepEqual(found, [], "화면 글자에 '확실하지 않음'이 있음");
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 18건(국세청 회신 예시 1건 포함), 종부세 2027년 9건·납세의무 기준 경계 ${crtLine}건·세율과 공제율 전 구간 ${crtSeg}건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 18건(국세청 회신 예시 1건 포함), 종부세 2027년 9건·납세의무 기준 경계·신청 안내 ${crtLine}건·세율과 공제율 전 구간 ${crtSeg}건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
