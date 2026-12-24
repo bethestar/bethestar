@@ -551,7 +551,7 @@ export default function ComprehensiveRealEstateTaxCalc() {
           ...(s.cmp
             ? [
                 {
-                  text: "2027년 비교: 종합부동산세법 법률 제22153호(2026.12.22. 공포, 2027.1.1. 시행) — 공제 14억·12억·9억·6억·4억+5억×거주비율, 2027년 세율표, 거주·보유 세액공제, 공제 한도 800만원. 공정시장가액비율 기본 70%는 2026.8.3. 정부 세제개편안 발표(시행령 미개정)",
+                  text: "2027년 비교: 종합부동산세법 법률 제22153호(2026.12.22. 공포, 2027.1.1. 시행) — 납세의무 기준(1세대 1주택 14억·그 밖 9억 초과, 제7조①), 공제 14억·12억·9억·6억·4억+5억×거주비율, 2027년 세율표, 거주·보유 세액공제, 공제 한도 800만원. 공정시장가액비율 기본 70%는 2026.8.3. 정부 세제개편안 발표(시행령 미개정)",
                   href: LAW_22153,
                 },
               ]
@@ -817,7 +817,7 @@ function Compare27({ d26, r27 }: { d26: Detail; r27: ReturnType<typeof calcHouse
   const diff = d.total - d26.total;
   const rows: [string, number, number][] = [
     ["공시가격 합계(지분 반영)", d26.sum, d.sum],
-    ["공제", -d26.deduct, -d.deduct],
+    ["공제", -d26.deduct, d.exempt !== null ? 0 : -d.deduct],
     ["과세표준", d26.base, d.base],
     ["산출세액", d26.gross, d.gross],
     ["재산세 공제", -d26.propCredit, -d.propCredit],
@@ -843,6 +843,13 @@ function Compare27({ d26, r27 }: { d26: Detail; r27: ReturnType<typeof calcHouse
         {diff === 0 ? "두 해 세액이 같습니다." : <>2027년이 <b className="tabular-nums">{won(Math.abs(diff))}원</b> {diff > 0 ? "많습니다" : "적습니다"}.</>}
         {r27.results.length > 1 && <span className="text-gray-500"> (2027년은 {r27.best === 1 ? "공동명의 특례" : "부부 각자 과세"} 기준)</span>}
       </p>
+      {d.exempt !== null && (
+        <div className="mt-3">
+          <Notice tone="info">
+            공시가격 합계가 {d.exempt === 1_400_000_000 ? "1세대 1주택자 기준 14억원" : r27.results.length > 1 ? "부부 각자 기준 9억원" : "납세의무 기준 9억원"}을 넘지 않아 2027년에는 종합부동산세가 없습니다(개정법 제7조①{d.exempt === 1_400_000_000 ? "1호" : "3호"}).
+          </Notice>
+        </div>
+      )}
       <div className="mt-3 -mx-1 overflow-x-auto">
         <table className="w-full text-[13px] tabular-nums">
           <thead>

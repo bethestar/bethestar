@@ -434,6 +434,128 @@ const e = (n: number, res: boolean[], resYears: number | null = null) => ({ pric
   assert.equal(r.ok, false);
 }
 
+/* 구간 전수: 과세표준·공제율이 구간별로 다른 곳은 모든 구간을 끝값·가운데 값으로 본다. 기댓값은 조문 표의 "기본세액 + 초과분 × 세율"을 그대로 옮긴 것 */
+let crtSeg = 0;
+{
+  const M = 10_000;
+  type Row = [from: number, baseTax: number, permil: number];
+  const table = (rows: Row[], base: number) => {
+    const r = rows.filter(([from]) => base > from).at(-1) ?? rows[0];
+    return Math.floor(r[1] + ((base - r[0]) * r[2]) / 1000);
+  };
+  const LO26: Row[] = [[0, 0, 5], [3e8, 150 * M, 7], [6e8, 360 * M, 10], [12e8, 960 * M, 13], [25e8, 2650 * M, 15], [50e8, 6400 * M, 20], [94e8, 15200 * M, 27]];
+  const HI26: Row[] = [[0, 0, 5], [3e8, 150 * M, 7], [6e8, 360 * M, 10], [12e8, 960 * M, 20], [25e8, 3560 * M, 30], [50e8, 11060 * M, 40], [94e8, 28660 * M, 50]];
+  const LO27: Row[] = [[0, 0, 5], [3e8, 150 * M, 7], [6e8, 360 * M, 13], [12e8, 1140 * M, 15], [25e8, 3090 * M, 20], [50e8, 8090 * M, 27], [94e8, 19970 * M, 35]];
+  const HI27: Row[] = [[0, 0, 5], [3e8, 150 * M, 7], [6e8, 360 * M, 13], [12e8, 1140 * M, 20], [25e8, 3740 * M, 30], [50e8, 11240 * M, 40], [94e8, 28840 * M, 50]];
+  const bases = [15e7, 3e8, 45e7, 6e8, 9e8, 12e8, 18e8, 25e8, 36e8, 50e8, 72e8, 94e8, 120e8];
+  for (const base of bases) {
+    for (const n of [1, 3]) {
+      const split = (sum: number) => (n === 1 ? [crtH(sum)] : [crtH(sum - 2e8), crtH(1e8), crtH(1e8)]);
+      // 2026: 9억원 공제, 60% — 과세표준이 딱 base가 되는 공시가격
+      const [a] = crtOne(calcHouseTax({ who: "person", status: "other", houses: split(9e8 + Math.ceil(base / 0.6)), birth: "", acquired: "", prevTotal: null }));
+      assert.deepEqual([a.base, a.gross], [base, table(n === 1 ? LO26 : HI26, base)], `2026 ${n}채 과세표준 ${base}`);
+      // 2027: 모두 거주(공제 9억원), 비율 100%
+      const [b] = crtOne(calcHouseTax2027({ who: "person", status: "other", houses: split(9e8 + base), birth: "", acquired: "", prevTotal: null }, { ...e(n, Array(n).fill(true)), ratio: 100 }));
+      assert.deepEqual([b.base, b.gross], [base, table(n === 1 ? LO27 : HI27, base)], `2027 ${n}채 과세표준 ${base}`);
+      crtSeg += 2;
+    }
+  }
+  // 법인: 2채·3채
+  for (const [n, r26, r27] of [[2, 27, 35], [3, 50, 50]]) {
+    const i = { who: "corp" as const, status: "other" as const, houses: Array(n).fill(crtH(5e8)) as HouseIn[], birth: "", acquired: "", prevTotal: null };
+    const [a] = crtOne(calcHouseTax(i));
+    const [b] = crtOne(calcHouseTax2027(i, e(n, Array(n).fill(false))));
+    assert.deepEqual([a.gross, b.gross, b.exempt], [(n * 5e8 * 6 * r26) / 10000, (n * 5e8 * 7 * r27) / 10000, null]);
+    crtSeg += 2;
+  }
+  // 주택 재산세: 표준세율 4구간, 1세대 1주택 특례세율 4구간(9억원 이하), 특례비율 43·44·45%
+  const P: Row[] = [[0, 0, 1], [6e7, 6 * M, 1.5], [15e7, 19.5 * M, 2.5], [3e8, 57 * M, 4]];
+  const PS: Row[] = [[0, 0, 0.5], [6e7, 3 * M, 1], [15e7, 12 * M, 2], [3e8, 42 * M, 3.5]];
+  const ten = (x: number) => Math.floor(x / 10) * 10;
+  for (const p of [5e7, 1e8, 2e8, 25e7, 4e8, 5e8, 8e8, 9e8, 10e8]) {
+    assert.equal(housePropTax(p, 10000, false), ten(table(P, p * 0.6)));
+    assert.equal(housePropTax(p, 10000, true, false), ten(table(p <= 9e8 ? PS : P, p * 0.6)));
+    crtSeg += 2;
+  }
+  for (const [p, pct] of [[299_000_000, 43], [3e8, 43], [301_000_000, 44], [6e8, 44], [601_000_000, 45], [9e8, 45], [901_000_000, 45]]) {
+    assert.equal(housePropTax(p, 10000, true), ten(table(p <= 9e8 ? PS : P, (p * pct) / 100)));
+    crtSeg++;
+  }
+  // 1세대 1주택자 공제율: 연령 4구간 × 보유(2026)·거주·보유(2027) 구간을 생일·취득일 하루 전후로
+  const ages: [string, number][] = [["06-02", 0], ["06-01", 1]];
+  for (const [y, day] of [[2026, 0], [2027, 1]] as const) {
+    for (const [md, k] of ages) {
+      for (const [n, before, after] of [[60, 0, 20], [65, 20, 30], [70, 30, 40]]) {
+        const i = { who: "person" as const, status: "one" as const, houses: [crtH(3e9)], birth: `${y - n}-${md}`, acquired: `${y}-01-01`, prevTotal: null };
+        const [d] = crtOne(day ? calcHouseTax2027(i, e(1, [true], 0)) : calcHouseTax(i));
+        assert.equal(d.creditRate, k ? after : before, `${y} 연령 ${n} ${md}`);
+        crtSeg++;
+      }
+      for (const [n, b26, a26, b27, a27] of [[5, 0, 20, 0, 10], [10, 20, 40, 10, 20], [15, 40, 50, 20, 25]]) {
+        const i = { who: "person" as const, status: "one" as const, houses: [crtH(3e9)], birth: "1990-01-01", acquired: `${y - n}-${md}`, prevTotal: null };
+        const [d] = crtOne(day ? calcHouseTax2027(i, e(1, [true], 0)) : calcHouseTax(i));
+        assert.equal(d.creditRate, day ? (k ? a27 : b27) : k ? a26 : b26, `${y} 보유 ${n} ${md}`);
+        crtSeg++;
+      }
+    }
+  }
+  for (const [res, rate] of [[0, 0], [4, 0], [5, 20], [9, 20], [10, 40], [14, 40], [15, 50], [20, 50]]) {
+    const i = { who: "person" as const, status: "one" as const, houses: [crtH(3e9)], birth: "1990-01-01", acquired: "2027-01-01", prevTotal: null };
+    const [d] = crtOne(calcHouseTax2027(i, e(1, [true], res)));
+    assert.deepEqual([d.creditRate, d.warnings.some((w) => w.includes("제9조⑫"))], [rate, rate > 0]);
+    crtSeg++;
+  }
+  // 토지: 종합합산 3구간 · 별도합산 3구간(공정시장가액비율 100%)
+  const AG: Row[] = [[0, 0, 10], [15e8, 1500 * M, 20], [45e8, 7500 * M, 30]];
+  const SE: Row[] = [[0, 0, 5], [200e8, 10000 * M, 6], [400e8, 22000 * M, 7]];
+  const none = { price: 0, propTax: null, prevPrice: null, prevTotal: null };
+  for (const [kind, ded, rows, list] of [["agg", 5e8, AG, [0, 7e8, 15e8, 30e8, 45e8, 60e8]], ["sep", 80e8, SE, [0, 100e8, 200e8, 300e8, 400e8, 500e8]]] as const)
+    for (const base of list) {
+      const part = { ...none, price: ded + base };
+      const r = kind === "agg" ? calcLandTax(part, none) : calcLandTax(none, part);
+      assert.ok(r.ok);
+      assert.deepEqual([r.parts[0].base, r.parts[0].gross], [base, table(rows, base)]);
+      crtSeg++;
+    }
+}
+
+/* 2027 납세의무 기준(개정법 제7조①): 기준 금액 바로 아래·같은 값·바로 위 */
+let crtLine = 0;
+{
+  const run = (status: "one" | "couple" | "onePlus" | "other", houses: HouseIn[], res: boolean) => crtOne(calcHouseTax2027({ who: "person", status, houses, birth: "", acquired: "", prevTotal: null }, e(houses.length, houses.map((_, k) => res && k === 0))));
+  const chk = (d: ReturnType<typeof run>[number], exempt: number | null, base: number) => {
+    assert.deepEqual([d.exempt, d.base], [exempt, base]);
+    if (exempt !== null) assert.deepEqual([d.gross, d.tax, d.crt, d.farm, d.total], [0, 0, 0, 0, 0]);
+    crtLine++;
+  };
+  for (const [gap, over] of [[-1e6, false], [0, false], [1e6, true]] as const) {
+    const at = (line: number, ded: number) => (over ? Math.floor(((line + gap - ded) * 70) / 100) : 0);
+    // 1세대 1주택 14억원(1호): 거주 14억·비거주 12억 공제
+    chk(run("one", [crtH(14e8 + gap)], true)[0], over ? null : 14e8, at(14e8, 14e8));
+    chk(run("one", [crtH(14e8 + gap)], false)[0], over ? null : 14e8, at(14e8, 12e8));
+    // 조특법 주택만 있으면 1호의 1세대 1주택자(조특법 제71조의2②·제98조의9②)
+    for (const sp of ["pop", "unsold"] as const) chk(run("onePlus", [crtH(11e8 + gap), crtH(3e8, { special: sp })], false)[0], over ? null : 14e8, at(14e8, 12e8));
+    // 그 밖의 자 9억원(3호): 거주주택이 없으면 공제 4억, 1채 거주면 4억 + 5억 × 비율
+    chk(run("other", [crtH(5e8 + gap), crtH(4e8)], false)[0], over ? null : 9e8, at(9e8, 4e8));
+    chk(run("other", [crtH(9e8 + gap)], false)[0], over ? null : 9e8, at(9e8, 4e8));
+    // 부부 각자 9억원(3호): 거주 9억·비거주 6억 공제. 특례(합계 18억원)는 9억원 기준을 넘음
+    const [each] = run("couple", [crtH(18e8 + 2 * gap, { sharePct: 50 })], false);
+    chk(each, over ? null : 9e8, 2 * at(9e8, 6e8));
+    // 공동명의 특례·제8조⑤ 특례주택: 9억원 기준(3호), 12억 초과~14억 이하 비거주는 14억원 해석을 함께 적음
+    for (const d of [run("couple", [crtH(14e8 + gap, { sharePct: 50 })], false)[1], run("onePlus", [crtH(11e8 + gap), crtH(3e8, { special: "local" })], false)[0]]) {
+      chk(d, null, Math.floor(((2e8 + gap) * 70) / 100));
+      assert.equal(d.warnings.some((w) => w.includes("제7조①1호의 14억원")), !over);
+    }
+  }
+  // 신청 안내: 지방 저가주택은 신청 대상 아님(개정법 제8조⑥), 일시적 2주택·상속주택은 신청
+  for (const [sp, need] of [["local", false], ["temp", true], ["inherit", true]] as const) {
+    const [d] = run("onePlus", [crtH(15e8), crtH(3e8, { special: sp })], true);
+    assert.equal(d.warnings.some((w) => w.includes("적용 신청을 해야 합니다")), need);
+    assert.equal(d.warnings.some((w) => w.includes("신청 대상이 아닙니다")), !need);
+    crtLine++;
+  }
+}
+
 /* ── 상생임대주택 판정(소득세법 시행령 제155조의3). 사용자 제공 사례 없음: 정부 공개 계산 예시 2건, 국세청 회신에 나온 기간, 조문 경계값으로 본다 ── */
 let ww = 0;
 const eq = (a: unknown, b: unknown) => {
@@ -1402,4 +1524,4 @@ let crtN = 0;
   assert.deepEqual(found, [], "화면 글자에 '확실하지 않음'이 있음");
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 18건(국세청 회신 예시 1건 포함), 종부세 2027년 9건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
+console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 18건(국세청 회신 예시 1건 포함), 종부세 2027년 9건·납세의무 기준 경계 ${crtLine}건·세율과 공제율 전 구간 ${crtSeg}건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
