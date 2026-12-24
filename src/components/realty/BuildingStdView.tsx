@@ -519,7 +519,7 @@ function Calculator({ tax, building, floors, lots, ctx, hist }: { tax: Tax; buil
                   <span className="block">용도표에 없는 부속시설이라 주용도 지수를 따릅니다. 주용도가 여럿이면 면적 비율로 나눠 계산하고, 딸린 용도가 분명하면 그 용도로 바꾸세요(해설 16쪽).</span>
                 )}
                 {gift && p.accessory && p.positionNo === 24 && /계단|전기실|발전기실|공조실/.test(p.source ?? "") && (
-                  <span className="block text-amber-700">위치 조정률 24번(60)의 고시 대상은 주차장·기계실·보일러실·대피소·옥탑·물탱크실입니다. 계단실·전기실 등에 쓰는지는 확실하지 않으니 확인하세요.</span>
+                  <span className="block text-amber-700">고시의 위치 조정률 24번(60) 대상은 주차장·기계실·보일러실·대피소·옥탑·물탱크실입니다. 계단실·전기실 등은 비슷한 부속시설로 보아 60을 적용했으며, 적용하지 않으려면 위치 조정률을 바꾸세요.</span>
                 )}
                 {p.hint && hinted(p) && <span className="block text-amber-700">{p.hint.text}</span>}
               </p>

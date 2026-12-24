@@ -1,6 +1,7 @@
 // 계산기 점검: node --experimental-strip-types --no-warnings scripts/check-calcs.mts
 // 손으로 푼 값(주석의 산식)과 계산 결과를 맞춰 본다.
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { judgeRental, type RentalInput } from "../src/lib/calc/longTermRental.ts";
 import { findRentalType, start973, toRental, type RentalTypeInput } from "../src/lib/calc/rentalType.ts";
 import { NO_LEGACY, legacyAsks, type LegacyInput } from "../src/lib/calc/legacyRental.ts";
@@ -1354,6 +1355,19 @@ let crtN = 0;
   eqc({ sold: "2026-08-01" }, {}, "8 check term", "의무기간 전에 팔면 추징");
   eqc({ apt: true, applied: "2018-05-01", bizReg: "2018-05-01" }, {}, "8 check reg", "자동 말소됐을 아파트");
   eqc({ kind: "none" }, {}, "- fail reg", "등록 안 함");
+}
+
+// ─────────────────────────── 화면 글자에 "확실하지 않음"이 없는지 (주석은 뺀다)
+{
+  const root = new URL("../src/", import.meta.url);
+  const found = readdirSync(root, { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.tsx?$/.test(f))
+    .flatMap((f) =>
+      readFileSync(new URL(f.replaceAll("\\", "/"), root), "utf8")
+        .split("\n")
+        .flatMap((line, n) => (/확실하지\s*않|불확실/.test(line.replace(/^\s*(\/\/|\/?\*).*|\s\/\/ .*$/g, "")) ? [`${f}:${n + 1}`] : [])),
+    );
+  assert.deepEqual(found, [], "화면 글자에 '확실하지 않음'이 있음");
 }
 
 console.log(`계산기 점검 통과: 업무용승용차 8건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 18건(국세청 회신 예시 1건 포함), 종부세 2027년 9건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
