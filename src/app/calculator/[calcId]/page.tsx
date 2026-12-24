@@ -17,6 +17,7 @@ import CapitalGainsCalc from "@/components/calc/CapitalGainsCalc";
 import LtcgCalc from "@/components/calc/LtcgCalc";
 import WithholdingCalc from "@/components/calc/WithholdingCalc";
 import FxCalc from "@/components/calc/FxCalc";
+import ListedStockCalc from "@/components/calc/ListedStockCalc";
 
 /** 실제로 계산되는 계산기. 모두 같은 틀(src/components/calc/CalcKit.tsx)을 쓴다. */
 const READY: Record<string, () => React.ReactElement> = {
@@ -33,6 +34,7 @@ const READY: Record<string, () => React.ReactElement> = {
   "capital-gains": LtcgCalc,
   "withholding-tax-calc": WithholdingCalc,
   fx: FxCalc,
+  "listed-stock": ListedStockCalc,
 };
 
 export default function CalculatorDetailPage({
