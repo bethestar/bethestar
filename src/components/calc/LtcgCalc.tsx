@@ -472,9 +472,12 @@ export default function LtcgCalc() {
           ) : finding ? (
             <StdPriceFinder key={s.asset} asset={s.asset} onFound={setPlace} />
           ) : (
-            <button type="button" onClick={() => setFinding(true)} className="min-h-11 w-full rounded-xl border border-dashed border-gray-300 px-3 text-sm text-gray-600 hover:border-gray-400 hover:text-gray-900 print:hidden">
-              주소로 {s.asset === "house" ? "공시가격·조정대상지역" : "기준시가"} 찾기
-            </button>
+            <div>
+              <button type="button" onClick={() => setFinding(true)} className="min-h-11 w-full rounded-xl border border-dashed border-gray-300 px-3 text-sm text-gray-600 hover:border-gray-400 hover:text-gray-900 print:hidden">
+                주소로 {s.asset === "house" ? "공시가격·조정대상지역" : "기준시가"} 찾기
+              </button>
+              <p className="mt-1 text-xs leading-relaxed text-gray-400 print:hidden">필요한 칸이 있으면 자동으로 채워져요.</p>
+            </div>
           )}
           {money("price", "양도가액", s.on.share ? "지분을 나누기 전 전체 금액" : undefined)}
           {askLive(s) && (
