@@ -211,14 +211,14 @@ export interface StockResult {
   /** 끝날이 아직 안 왔거나 종가가 덜 들어옴: 마지막 자료 날짜 */
   until?: string;
   /** 다른 해석으로 셈한 결과 */
-  alts: { why: "closing" | "monthEnd"; avg: Average }[];
+  alts: { why: "closing" | "monthEnd" | "jump"; avg: Average }[];
   /** 상장 뒤 기간이 짧아 있는 기간만 평균 */
   short: boolean;
   /** 기간 안에서 증시는 열렸는데 이 종목 자료가 없거나 거래량이 0인 날 */
   idle: string[];
   /** 전일 종가와 기준가가 다른 날(권리락·분할 등일 수 있음). 이미 넣은 사유 날짜는 뺀다 */
   jumps: string[];
-  /** 2028.1.1. 이후 최대주주등: 상증법 §63④ 해당 여부를 따로 확인해야 한다(법률 제22150호, 시행령 미공포) */
+  /** 2028.1.1. 이후 최대주주등: 순자산가치의 80%보다 낮으면 상증법 §63④ 대상(법률 제22150호, 시행령 공포 전) */
   low: boolean;
 }
 export type StockOutcome = StockResult | { ok: false; message: string };
@@ -234,7 +234,7 @@ function pendingAfter(last: string, to: string, asOf: string): boolean {
 
 export function evaluateStock(date: string, item: StockItem, s: StockSeries): StockOutcome {
   if (!/^(KOSPI|KOSDAQ)/.test(s.market))
-    return { ok: false, message: s.market === "KONEX" ? "코넥스 주식은 이 방법으로 평가할 수 없어요. 비상장주식 평가방법을 확인해 주세요(상증법 제63조 제1항 제1호 나목)." : "유가증권시장·코스닥시장 주식만 계산해요." };
+    return { ok: false, message: s.market === "KONEX" ? "코넥스 주식은 종가 평균이 아니라 비상장주식 평가방법(순손익가치와 순자산가치)으로 평가해요(상증법 제63조 제1항 제1호 나목)." : "유가증권시장·코스닥시장 주식만 계산해요." };
   const last = s.days.at(-1);
   if (!last) return { ok: false, message: "이 기간의 종가 자료가 없어요." };
   const days = new Set(s.days);
@@ -276,6 +276,12 @@ export function evaluateStock(date: string, item: StockItem, s: StockSeries): St
   s.rows.forEach((r, i) => {
     if (i && r[0] >= full.from && r[0] <= full.to && r[1] - r[2] !== s.rows[i - 1][1] && !typed.has(r[0])) jumps.push(r[0]);
   });
+  // 기준가가 바뀐 날이 하루뿐이면 그날을 권리락일로 본 평균도 함께 낸다
+  if (jumps.length === 1) {
+    const p = cutWindow(day.base, [...item.events, { kind: "rights", date: jumps[0] }]);
+    const a = averageOf(s.rows, p.from, p.to, premium, qty);
+    if (a.n && a.n !== avg.n) alts.push({ why: "jump", avg: a });
+  }
   return {
     ok: true,
     day,

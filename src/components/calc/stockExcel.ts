@@ -57,7 +57,10 @@ export function buildStockWorkbook(date: string, lines: StockExcelLine[]): Excel
         r.period.before || r.period.after ? "증자·합병 등으로 기간 줄임" : "",
         r.until ? `잠정(${r.until}까지)` : "",
         item.halt === "yes" ? "참고 값(거래정지·관리종목)" : "",
-        r.alts.length || r.jumps.length || r.low ? "화면의 확인할 것 참고" : "",
+        r.jumps.length ? `기준가 바뀐 날 있음(${r.jumps.join(", ")})` : "",
+        r.idle.length && item.halt === "no" ? `거래 없는 날 ${r.idle.length}일` : "",
+        r.alts.some((a) => a.why !== "jump") ? "다른 셈법 있음(사이트 화면에 금액)" : "",
+        r.low ? "2028년 이후 순자산가치 80% 규정(상증법 제63조④)" : "",
       ]
         .filter(Boolean)
         .join(", "),

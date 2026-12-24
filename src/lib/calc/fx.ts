@@ -116,7 +116,7 @@ export const FX_USES: FxUse[] = [
     id: "etc",
     label: "그 밖의 환산",
     dateLabel: "환율 기준일",
-    dateHint: "기준일은 해당 규정을 확인해 넣어 주세요",
+    dateHint: "환산할 날. 이 날의 기준환율·재정환율로 계산해요",
     basis: [],
   },
 ];

@@ -60,6 +60,10 @@ ok(() => assert.equal(vat({ supply: 50_000_000, acquired: true, acquiredSupply: 
 ok(() => assert.equal(vat({ supply: 50_000_000, acquired: true, acquiredSupply: 110_000_000 }).ok, false));
 ok(() => assert.equal(vat({ corp: true, supply: 1 }).ok, false));
 ok(() => assert.equal(vat({ doubleEntry: true, supply: 1 }).ok, false));
+// 국세청 고시 배제 종목·지역(영 제109조②9호): 해당하면 불가, 임대업에는 쓰지 않음(고시 제6조)
+ok(() => assert.equal(vat({ noticeItem: true, supply: 1 }).ok, false));
+ok(() => assert.equal(vat({ noticeArea: true, supply: 1 }).ok, false));
+ok(() => assert.equal(vat({ biz: "rent", noticeArea: true, supply: 1 }).ok, true));
 
 /* ── 근로계약(최저임금법 시행령 제5조, 근로기준법 제50·54·18조) ── */
 const std = { start: "09:00", end: "18:00", breakMin: 60 };

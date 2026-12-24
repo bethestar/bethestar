@@ -13,7 +13,7 @@
  * - 영 제109조②: 배제 업종 1 광업, 2 제조업(최종소비자 대상 규칙 제71조① 제외), 3 도매업·상품중개업, 4 부동산매매업,
  *   5 과세유흥장소(규칙 제71조② 지역), 6 부동산임대업(규칙 제71조③ 시 지역·고시 규모 이상), 7 전문직 사업서비스업,
  *   8 일반과세자로부터 양수한 사업(단서: 다른 배제 사유가 없고 양수 이후 공급대가 합계가 1억400만원 미달이면 제외),
- *   9 국세청장 기준(지역·업종 고시), 10 전전년도 기준 복식부기의무자, 12 전기·가스·증기·수도, 13 건설업(규칙 제71조④ 제외),
+ *   9 국세청장 기준(「간이과세 배제기준」 국세청고시 제2026-19호: 종목 별표 3, 지역 별표 4), 10 전전년도 기준 복식부기의무자, 12 전기·가스·증기·수도, 13 건설업(규칙 제71조④ 제외),
  *   14 전문·과학·기술서비스업, 사업시설관리·사업지원·임대서비스업(규칙 제71조⑤ 제외).
  * - 제69조①: 간이과세자의 해당 과세기간 공급대가 합계 4천800만원 미만이면 납부의무 면제.
  */
@@ -55,6 +55,9 @@ export const BIZ: { value: Biz; label: string; excluded: string | null; note?: s
   { value: "service-consumer", label: "위 서비스업 중 개인·가정용품 임대, 인물사진·행사 촬영, 복사업", excluded: null, note: "규칙 제71조⑤: 최종소비자 대상이라 배제에서 빠짐" },
 ];
 
+/** 고시 종목·지역 기준을 물을 업종: 이미 배제된 업종과, 고시에서 따로 정하는 임대·유흥은 뺀다(고시 제6조) */
+export const noticeApplies = (biz: Biz) => biz !== "rent" && biz !== "entertain" && !BIZ.find((b) => b.value === biz)?.excluded;
+
 export type Mode = "prev" | "newLast" | "starting";
 
 export interface VatInput {
@@ -69,6 +72,10 @@ export interface VatInput {
   biz: Biz;
   /** 부동산임대업·과세유흥장소가 시 지역 배제 대상(규칙 제71조②③)인지 */
   cityExcluded: boolean;
+  /** 국세청 고시 「간이과세 배제기준」 종목기준(별표 3)에 걸리는지. 임대·유흥에는 쓰지 않는다 */
+  noticeItem?: boolean;
+  /** 같은 고시 지역기준(별표 4)에 걸리는지 */
+  noticeArea?: boolean;
   /** 간이과세가 적용되지 않는 다른 사업장이 있는지 */
   otherGeneral: boolean;
   /** 다른 사업장(간이 포함) 직전 연도 공급대가 합계 */
@@ -132,6 +139,10 @@ export function judgeVat(i: VatInput): VatResult {
   if (biz.excluded) reasons.push(`배제 업종: ${biz.excluded}`);
   const rentLike = i.biz === "rent" || i.biz === "entertain";
   if (rentLike && i.cityExcluded) reasons.push(i.biz === "rent" ? "시 지역 고시 규모 이상 부동산임대업(영 제109조②6호, 규칙 제71조③)" : "시 지역 등 과세유흥장소(영 제109조②5호, 규칙 제71조②)");
+  if (noticeApplies(i.biz)) {
+    if (i.noticeItem) reasons.push("고시 배제 종목(영 제109조②9호, 간이과세 배제기준 별표 3)");
+    if (i.noticeArea) reasons.push("고시 배제 지역(영 제109조②9호, 간이과세 배제기준 별표 4)");
+  }
   if (i.otherGeneral) reasons.push("간이과세가 적용되지 않는 다른 사업장 보유(제61조①1호)");
   if (i.doubleEntry) reasons.push("전전년도 기준 복식부기의무자(영 제109조②10호)");
 

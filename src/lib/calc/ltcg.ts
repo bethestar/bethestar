@@ -136,6 +136,8 @@ export interface LtcgInput {
   nonBiz?: NonBizInput & { area?: { total: number; non: number } };
   /** 임대주택 특례. rate 는 제97조의3 공제율, 제97조의4 추가공제율 */
   rental?: { kind: "973" | "974" | "975"; rate: number; std: StdPrices };
+  /** 화면 입력이 아니다. 해석이 갈리는 곳을 다른 쪽으로 다시 계산할 때만 calcLtcg 가 넣는다 */
+  other?: "liveByDays" | "noCrisis";
 }
 
 export interface SplitInput {
@@ -227,6 +229,8 @@ export interface LtcgResult {
   total: number;
   /** 같은 호의 다른 세율을 합치지 않고 따로 계산한 양도소득세와 지방소득세 합계. 합친 것이 없거나 같으면 null */
   apart: number | null;
+  /** 해석이 갈려 반대쪽 세액도 보일 곳. calcLtcg 가 다시 계산해 cautions 에 금액을 적는다 */
+  forks: { other: NonNullable<LtcgInput["other"]>; text: string }[];
   steps: string[];
   cautions: string[];
 }
@@ -438,7 +442,7 @@ function newBuildingPenalty(i: LtcgInput): { national: boolean; local: boolean; 
   if (!national && !local) return none;
   // 5년째 같은 날에 팔면 초일을 넣는지에 따라 갈린다. 민법 제157조(초일 불산입)로 보아 5년 안으로 처리
   return i.saleDate === last
-    ? { national, local, caution: "신축·증축한 날부터 딱 5년째 되는 날의 양도예요. 가산세 대상으로 계산했어요. 첫날을 기간에 넣는지에 따라 달라지니 신고 전에 확인해 주세요." }
+    ? { national, local, caution: "신축·증축한 날부터 딱 5년째 되는 날의 양도라 가산세 대상이에요. 5년은 첫날을 빼고 세요(국세기본법 제4조, 민법 제157조). 하루 뒤에 팔면 가산세가 없어요." }
     : { national, local };
 }
 
@@ -447,6 +451,10 @@ export function calcLtcg(i: LtcgInput): LtcgResult {
   const r = calcCarry(i);
   // 중과인지 갈리거나 신고 시기에 따라 세율이 달라지면 그 세액도 함께 돌려준다
   if (r.multi && (r.multi.verdict === "check" || r.multi.disputes > 0) && r.multi.item !== null) r.multi.without = calcCarry({ ...i, multi: undefined }).total;
+  for (const f of i.other ? [] : r.forks) {
+    const total = calcCarry({ ...i, other: f.other }).total;
+    r.cautions.push(`${f.text} ${total === r.total ? "어느 쪽이든 세액은 같아요." : `그렇게 계산하면 양도소득세와 지방소득세 합계가 ${won(total)}이에요.`}`);
+  }
   if (r.multi && r.multi.plusIfFiled2027 !== null) r.multi.filed2027 = calcCarry({ ...i, multi: { ...i.multi!, filed: "2027-01-01" } }).total;
   return r;
 }
@@ -794,6 +802,7 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
   const verdict = opt.verdict === undefined ? oneHouseOf(i) : opt.verdict;
   const steps: string[] = [];
   const cautions: string[] = [];
+  const forks: LtcgResult["forks"] = [];
   const mine = (n: number) => mulDiv(n, i.share.num, i.share.den);
   const shared = i.share.num !== i.share.den;
   if (shared) steps.push(`공동소유: 전체 금액에 지분 ${i.share.num}/${i.share.den}을 곱해 각자 계산`);
@@ -903,7 +912,12 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
   if (nbVerdict) {
     if (nbVerdict.tests.length) steps.push(`비사업용으로 쓴 날: ${nbVerdict.tests.map((t) => `${t.label}(${Math.floor(t.limit).toLocaleString("ko-KR")}일) 가운데 ${t.days.toLocaleString("ko-KR")}일`).join(", ")}`);
     steps.push(`${nbVerdict.nonBiz ? "비사업용 토지" : "비사업용 토지 아님"}: ${nbVerdict.why} (${nbVerdict.ref})`);
-    if (nbVerdict.close) cautions.push("비사업용 기간이 기준과 하루 이틀 차이예요. 날짜를 다시 확인해 주세요.");
+    if (nbVerdict.close) {
+      // 기준을 모두 넘어야 비사업용이므로, 가장 적게 넘은(또는 가장 많이 모자란) 기준이 판정을 가른다
+      const t = nbVerdict.tests.reduce((a, b) => (b.days - b.limit < a.days - a.limit ? b : a));
+      const by = Math.abs(t.days - Math.floor(t.limit));
+      cautions.push(`비사업용 토지인지가 며칠 차이로 갈렸어요. '${t.label}' 기준 ${Math.floor(t.limit).toLocaleString("ko-KR")}일${by ? `보다 ${by}일 ${t.days > t.limit ? "많아" : "적어"}` : "과 같아"} ${nbVerdict.nonBiz ? "비사업용이에요" : "비사업용이 아니에요"}. 사고판 날은 잔금일(등기가 더 빠르면 등기접수일), 상속은 상속개시일, 증여는 받은 날로 세요(소득세법 시행령 제162조 제1항).`);
+    }
   }
   const nameOf = (k: PartKind) => (k === "nonBiz" && !nbVerdict?.nonBiz ? "나머지 토지" : PART_NAME[k]);
   const isNonBiz = (k: PartKind) => k === "excess" || (k === "nonBiz" && nbVerdict?.nonBiz === true);
@@ -937,10 +951,10 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
   // 거주기간은 주택 공제율·장기거주주택 기본공제에만 쓴다
   const needLive = isHouse && !i.unregistered && !exempt && (regime !== "now" || (claimed && ltdTable2ResidenceYearsOn(i.saleDate)! > 0));
   const res = needLive ? residenceOf(i.residences ?? [], i.acqDate, i.saleDate) : null;
-  const liveYears = res && res.years;
+  const liveYears = res && (i.other === "liveByDays" ? (res.altYears ?? res.years) : res.years);
   if (res && res.spans.length > 1) {
     steps.push(`거주기간 합계 = ${res.spans.map(ymdText).join(" + ")} = ${ymdText(res)}`);
-    if (res.altYears !== null) cautions.push(`나눠 산 기간을 연·월·일로 더하면 ${res.years}년, 2월 29일을 뺀 총일수를 365로 나누면 ${res.altYears}년이에요. 연·월·일로 더한 ${res.years}년으로 계산했어요. 연수에 따라 공제율이 달라지니 신고 전에 확인해 주세요.`);
+    if (res.altYears !== null) forks.push({ other: "liveByDays", text: `나눠 산 기간은 연·월·일로 더한 ${res.years}년으로 계산했어요. 2월 29일을 뺀 총일수를 365로 나누면 ${res.altYears}년이에요.` });
   }
 
   // 다주택 중과. 비과세되는 1세대 1주택에는 넣지 않는다(화면에서도 묻지 않음)
@@ -1051,11 +1065,12 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
     if (i.unregistered) flats.push({ rate: unregisteredRateOn(i.saleDate)!, label: `미등기 ${unregisteredRateOn(i.saleDate)!}%`, ho: "10" });
     let plus = 0, localPlus = 0, plusName = "", ho = "1";
     if (isNonBiz(p.kind)) {
-      const n = nonBizPlus(p.acqDate, i.saleDate);
+      const n = nonBizPlus(p.acqDate, i.saleDate, i.other === "noCrisis");
       [plus, localPlus, plusName] = [n.plus, n.localPlus, "비사업용 토지"];
       if (!n.crisis) ho = "8";
       steps.push(n.crisis ? `${at}비사업용 토지지만 2009.3.16.~2012.12.31.에 취득해 기본세율 (법률 제9270호 부칙 제14조, 기획재정부 재산세제과-854)` : `${at}비사업용 토지 세율: 기본세율 + ${plus}%p (소득세법 제104조 제1항 제8호)`);
-      if (n.crisis && regime !== "now") cautions.push("2009.3.16.~2012.12.31.에 취득한 땅의 기본세율 특례(법률 제9270호 부칙 제14조)를 2028년 이후 양도에도 적용했어요. 이 특례가 바뀐 세율표에도 적용되는지 직접 다룬 회신은 없으니 신고 전에 확인해 주세요.");
+      if (n.crisis && regime !== "now" && !forks.some((f) => f.other === "noCrisis"))
+        forks.push({ other: "noCrisis", text: "2009.3.16.~2012.12.31.에 취득한 땅의 기본세율 특례(법률 제9270호 부칙 제14조)는 끝나는 양도 시기가 없어 2028년 이후 양도에도 적용했어요. 특례를 빼고 비사업용 토지 세율로 볼 수도 있어요." });
     } else if (surcharged && housing) {
       ({ plus, localPlus } = plusOf(p));
       plusName = "다주택 중과";
@@ -1096,7 +1111,8 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
   // 신축·증축 건물 가산세
   const p = newBuildingPenalty(i);
   const penalized = p.national || p.local;
-  if (penalized && exempt) cautions.push("전부 비과세되는 주택이라 신축·증축 가산세는 붙지 않는 것으로 계산했어요. 신고 전에 가산세 대상인지 확인해 주세요.");
+  if (penalized && exempt)
+    cautions.push(`양도소득세를 매기지 않는 비과세 주택이라(소득세법 제89조 제1항 제3호) 신축·증축 가산세 없이 계산했어요. 가산세를 매긴 국세청 회신은 ${man(limit)}을 넘는 고가주택 사안이에요(서면-2022-부동산-3466, 2022.9.7.). 산출세액이 없어도 가산세를 매기는 조항(소득세법 제114조의2 제2항)을 비과세 주택에도 적용하면 ${won((p.national ? mulDiv(mine(i.newBuilding!.value), 5, 100) : 0) + (p.local ? mulDiv(mine(i.newBuilding!.value), 5, 1000) : 0))}이에요.`);
   const penaltyBase = penalized && !exempt ? mine(i.newBuilding!.value) : 0;
   const penalty = p.national ? mulDiv(penaltyBase, 5, 100) : 0;
   const localPenalty = p.local ? mulDiv(penaltyBase, 5, 1000) : 0;
@@ -1107,7 +1123,7 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
       ? `${head} × 5% = ${won(penalty)} (소득세법 제114조의2), ${p.local ? `지방소득세분 0.5% = ${won(localPenalty)} (${localLaw})` : `감정가액의 지방소득세분은 2021년부터라 없음 (${localLaw}, 법률 제17769호)`}`
       : `${head} × 0.5% = ${won(localPenalty)}, 지방소득세만 (${localLaw}, 법률 제16855호. 소득세법 제114조의2는 85㎡ 초과 증축만)`);
     if (p.caution) cautions.push(p.caution);
-    if (usedActualExpense) cautions.push("환산취득가액 대신 자본적지출액과 양도비를 필요경비로 골랐지만, 신축·증축 가산세는 붙는 것으로 계산했어요. 신고 전에 가산세 대상인지 확인해 주세요.");
+    if (usedActualExpense) cautions.push("환산취득가액보다 많은 자본적지출액과 양도비를 필요경비로 했지만 가산세는 그대로 붙어요. 취득가액을 환산취득가액으로 한 경우에만 고를 수 있는 방법이어서예요(소득세법 제97조 제2항 제2호 단서, 제114조의2 제1항).");
   }
   steps.push(`지방소득세 = ${won(localTax)} (지방세법 제103조의3 제${surcharged && multi.basePlus && i.saleDate >= "2018-04-01" ? 10 : 1}항)`);
 
@@ -1150,6 +1166,6 @@ function calcOne(i: LtcgInput, opt: OneOptions = {}): LtcgResult {
     multi: multi && { verdict: multi.verdict, plus: multi.plus, item: multi.item, ltdExcluded, checks: multi.checks.length, disputes: multi.disputes.length, reason: multi.grounds[0]?.text ?? "", without: null, filed2027: null, plusIfFiled2027: multi.plusIfFiled2027 },
     nonBiz: nbVerdict, rental: cut,
     candidates: t.candidates, rateLabel: t.rateLabel, apart: t.apart, tax, penalty, localTax, localPenalty,
-    total: tax + penalty + localTax + localPenalty - (cut ? cut.reduced + cut.localReduced - cut.ruralTax : 0), steps, cautions,
+    total: tax + penalty + localTax + localPenalty - (cut ? cut.reduced + cut.localReduced - cut.ruralTax : 0), forks, steps, cautions,
   };
 }

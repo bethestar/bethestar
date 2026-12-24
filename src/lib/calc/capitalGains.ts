@@ -350,7 +350,8 @@ export const man = (n: number) => {
 };
 const w = (n: number) => `${Math.floor(n).toLocaleString("ko-KR")}원`;
 
-export function calcCapitalGains(i: CgInput, sale: string): CgResult {
+/** byDays: 나눠 산 거주기간을 총일수로 센 연수로 다시 계산할 때만 true(비교 금액 안내용) */
+export function calcCapitalGains(i: CgInput, sale: string, byDays = false): CgResult {
   const rg = regimeOf(sale);
   const empty = (error: string): CgResult => ({
     ok: false, error, regime: rg ?? "now", sale, holdYears: 0, resYears: 0, holdShort: false, exempt: false, gainAll: 0, gain: 0, highRatio: null,
@@ -370,7 +371,7 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   const holdShort = i.asset === "house1" && h < 2 && !i.holdWaived;
   const one = i.asset === "house1" && !holdShort;
   const live = residenceOf(isHouse ? i.residences : [], i.acq, sale);
-  const r = live.years;
+  const r = byDays ? (live.altYears ?? live.years) : live.years;
   const share = i.sharePct;
   const notes: string[] = [];
   const steps: string[] = [];
@@ -413,8 +414,6 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   if (live.spans.length > 1) {
     const dots = (s: string) => s.replaceAll("-", ".");
     steps.push(`거주기간 합계 = ${live.spans.map((p) => `${dots(p.from)}~${dots(p.to)}(${ymdText(p)})`).join(" + ")} = ${ymdText(live)} (총 ${live.days.toLocaleString("ko-KR")}일) → ${r}년`);
-    if (live.altYears !== null)
-      notes.push(`나눠 산 기간을 연·월·일로 더해 ${r}년으로 계산함. 2월 29일을 뺀 총일수(${live.daysNoLeap.toLocaleString("ko-KR")}일)를 365로 나누면 ${live.altYears}년이라 공제율이 달라질 수 있으니 신고 전 확인 필요.`);
   }
 
   const dr = deductionRate(i.asset, rg, h, r);
@@ -501,6 +500,10 @@ export function calcCapitalGains(i: CgInput, sale: string): CgResult {
   if (res.capOrderMatters) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"}: 재정경제부 세제개편안 문답자료(2026.8.3.) 계산 사례에 따라, 12억원 초과분 비율을 곱한 뒤의 공제액에 한도를 적용함. 개정 시행령이 공포되면 결과가 바뀔 수 있음.`);
   if (isHouse && rg !== "now" && res.cap !== null && res.ded === res.cap) notes.push(`${rg === "y2028" ? "2028년" : "2029년 이후"} 공제 한도(${man(HOUSE_CAP[rg])})에 걸렸습니다. 이 한도는 납세자별 연간 한도이기도 해서, 같은 해 다른 주택을 팔면 더 줄어들 수 있습니다.`);
   if (i.asset === "landNb" && rg !== "now") notes.push("2028년 이후 비사업용 토지 지방소득세는 현행 지방세법 §103의3①8호(1.6~5.5%)로 계산했습니다. 지방세법이 개정되면 세액이 달라질 수 있습니다.");
+  if (live.altYears !== null && !byDays) {
+    const alt = calcCapitalGains(i, sale, true).total;
+    notes.push(`나눠 산 기간을 연·월·일로 더해 ${r}년으로 계산함. 2월 29일을 뺀 총일수(${live.daysNoLeap.toLocaleString("ko-KR")}일)를 365로 나누면 ${live.altYears}년이고, ${alt === res.total ? "그렇게 계산해도 세액은 같음." : `그렇게 계산하면 양도소득세와 지방소득세 합계가 ${w(alt)}임.`}`);
+  }
   return res;
 }
 

@@ -212,7 +212,7 @@ export function calcAcq(i: AcqInput): AcqResult {
   steps.push(farmNum > 0 ? `농어촌특별세 = ${W(P)} × ${farmNote} = ${W(farm)}원 (농어촌특별세법 제5조①6호)` : `농어촌특별세 = 0원 — ${farmNote}`);
 
   if (house && i.cause === "buy" && i.who === "person" && i.houses >= 2 && !heavy && !i.excluded && !(i.houses === 2 && i.adjusted && i.temp2))
-    warnings.push("주택 수에는 조합원입주권·분양권·주거용 오피스텔도 들어갑니다(지방세법 제13조의3). 세대 주택 수를 다시 확인하세요.");
+    warnings.push(`세대 주택 수를 ${i.houses}채로 계산했습니다. 이 수에는 조합원입주권·주택분양권과 주택으로 재산세가 나오는 오피스텔도 들어갑니다(지방세법 제13조의3).`);
   if (house && i.cause === "buy" && i.who === "person" && i.houses === 2 && i.adjusted && i.temp2)
     warnings.push("일시적 2주택은 신규 주택 취득 후 3년(둘 다 조정대상지역이면 2년) 안에 종전 주택등을 처분해야 합니다(지방세법 시행령 제28조의5①).");
   if (i.sharePct !== null) warnings.push("지분 세액만 계산했습니다. 공동 취득자는 각자 자기 지분으로 따로 계산합니다.");

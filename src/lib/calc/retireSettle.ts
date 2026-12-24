@@ -136,7 +136,7 @@ export function calcSettle(i: SettleInput): SettleResult {
   ];
   const warnings: string[] = [];
   if (i.workMonths !== chargeMonths)
-    warnings.push(`근무월수(${i.workMonths}개월)와 건강보험 부과월수(${chargeMonths}개월)가 다릅니다. 달 중간에 입사했다면 정상입니다. 근무월수는 자격상실신고서에 적은 값과 같은지 확인하세요.`);
+    warnings.push(`근무월수(${i.workMonths}개월)와 건강보험 부과월수(${chargeMonths}개월)가 다릅니다. 보수월액은 넣은 근무월수로 나누고, 보험료는 부과월수만큼 계산했습니다. 달 중간에 입사하면 두 값이 다릅니다.`);
   if (chargeMonths === 0) warnings.push("부과월수가 0개월이라 건강·장기요양 보험료가 없습니다(입사한 달에 퇴사, 1일 입사 아님).");
   return { ok: true, chargeMonths, startMonth, endMonth, monthlyPay, capped, rows, total, steps, warnings };
 }
