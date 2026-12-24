@@ -204,7 +204,8 @@ export default function ListedStockBatch({
             const { item, r, why } = l;
             const on = open === item.id;
             return (
-              <li key={item.id} className="py-3">
+              // data-benefit: 인쇄에서 종목 단위로만 안 쪼갠다(목록 카드가 통째로 밀려 첫 쪽이 비지 않게, globals.css)
+              <li key={item.id} data-benefit="" className="py-3">
                 <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-2 lg:grid-cols-[minmax(0,1fr)_8rem_8.5rem_10.5rem_7.5rem]">
                   <div className="col-span-2 lg:col-span-1">
                     <StockPicker label={`${i + 1}번째 종목`} item={item} date={date} onPick={(h) => edit(item.id, h ?? { code: "", name: "", market: "" })} />
