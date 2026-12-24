@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
 import { ANSWER_LABEL, canSeeBoard, getComments, getMyAnswerLikes, getRelatedPosts, getSemusaAccess, getPost, hasLiked, boardHref, isMembersOnlyBoard, tagLabel } from "@/lib/community";
-import { getMe } from "@/lib/supabase/server";
+import { createClient, getMe } from "@/lib/supabase/server";
+import { getPostImages } from "@/lib/postImages";
 import BoardTabs from "@/components/community/BoardTabs";
 import MembersGate from "@/components/community/MembersGate";
 import CommentForm from "./CommentForm";
@@ -13,8 +14,11 @@ import RefText, { RefChips } from "@/components/community/RefText";
 import { checkRuleRefs, getRefFinder } from "@/lib/communityLawCatalog";
 import { getBlockedIds, getHiddenOriginals, getMyWriteBan } from "@/lib/moderation";
 import ClearDraft from "./ClearDraft";
+import ViewCounter from "./ViewCounter";
 import { AiBadge } from "@/components/community/AiMark";
+import PostImages from "@/components/community/PostImages";
 import PostList from "@/components/community/PostList";
+import SemusaBadge from "@/components/community/SemusaBadge";
 import MoreMenu from "@/components/community/MoreMenu";
 import { HiddenNote, WriteBanNote } from "@/components/community/ModNotes";
 
@@ -59,12 +63,14 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
 
   // 글 내용(본문·댓글)은 회원만. 로그아웃이면 제목·글쓴이까지만 보이고 본문 자리에 로그인 안내.
   const membersOnly = !me || post.bodyHidden;
-  const [rawComments, liked, blockedIds, ban, related] = await Promise.all([
+  const supabase = post.images && !membersOnly && !post.hidden ? await createClient() : null;
+  const [rawComments, liked, blockedIds, ban, related, images] = await Promise.all([
     membersOnly ? Promise.resolve([]) : getComments(postId),
     me ? hasLiked(postId, me.id) : Promise.resolve(false),
     me ? getBlockedIds() : Promise.resolve([]),
     me ? getMyWriteBan(me.id) : Promise.resolve(null),
     getRelatedPosts(post),
+    supabase ? getPostImages(supabase, postId) : Promise.resolve([]),
   ]);
   const isQna = boardId === "qna";
   // 세무·회계 Q&A의 답변 = 글에 바로 단 댓글
@@ -88,6 +94,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
       <BoardTabs current={boardId} />
 
       {mine && <ClearDraft />}
+      {!mine && !membersOnly && !post.hidden && <ViewCounter postId={postId} />}
       <article className="mt-5">
         <p className="text-sm text-gray-500">
           {board.label}
@@ -97,7 +104,7 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
         <h1 className="mt-1 text-2xl font-extrabold leading-snug text-gray-900">{post.title}</h1>
         <div className="mt-2 flex items-center justify-between gap-3">
           <p className="min-w-0 text-sm text-gray-500">
-            {post.authorName}{post.authorRole && <> · {post.authorRole}</>} · {post.createdAt}
+            {post.authorName}{post.authorSemusa && <SemusaBadge />}{post.authorRole && <> · {post.authorRole}</>} · {post.createdAt} · 조회 {(post.views ?? 0).toLocaleString()}
             {post.edited && <span className="ml-1 text-gray-400">(수정됨)</span>}
             {post.ai && <AiBadge />}
           </p>
@@ -115,15 +122,19 @@ export default async function PostPage({ params }: { params: Promise<{ boardId: 
           <details className="mt-6 border-t border-gray-100 pt-6">
             <summary className="cursor-pointer text-[15px] text-gray-500 hover:text-gray-800">차단한 회원의 글입니다. 눌러서 보기</summary>
             <RefText text={post.body} refs={bodyRefs} className="mt-4 whitespace-pre-wrap break-words text-[16px] leading-relaxed text-gray-900" />
+            <PostImages images={images} />
             <RefChips refs={bodyRefs} />
           </details>
-        ) : post.body === "" ? null : (
+        ) : post.body === "" ? (
+          images.length > 0 && <div className="mt-6 border-t border-gray-100 pt-1"><PostImages images={images} /></div>
+        ) : (
           <>
             <RefText
               text={post.body}
               refs={bodyRefs}
               className="mt-6 whitespace-pre-wrap break-words border-t border-gray-100 pt-6 text-[16px] leading-relaxed text-gray-900"
             />
+            <PostImages images={images} />
             <RefChips refs={bodyRefs} />
           </>
         )}

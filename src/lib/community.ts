@@ -6,13 +6,13 @@ import { createClient } from "@/lib/supabase/server";
 import { HIDDEN_BOARD_IDS, HIDDEN_BOARDS_FILTER } from "@/lib/menuData";
 import { getBlockedIds, isAdmin } from "@/lib/moderation";
 
-import { isBoardTag, type SemusaStatus, type AnswerState, type Comment, type Post, type PostDetail } from "@/lib/communityShared";
+import { isBoardTag, SEMUSA_BOARD, type SemusaStatus, type AnswerState, type Comment, type Post, type PostDetail } from "@/lib/communityShared";
 export * from "@/lib/communityShared";
 
 // posts→profiles 경로가 author_id 말고 post_likes(다대다)로도 이어져 PostgREST가 모호하다고 거절한다(PGRST201).
 // 그래서 외래키 이름으로 관계를 지정한다.
 const POST_COLUMNS =
-  "id, board_id, tag, title, answer_state, comment_count, like_count, ai_written, created_at, author:profiles!posts_author_id_fkey(nickname)";
+  "id, board_id, tag, title, answer_state, comment_count, like_count, ai_written, view_count, image_count, created_at, author:profiles!posts_author_id_fkey(nickname, semusa_badge)";
 
 /** "3분 전", "2시간 전", "12.3" 처럼 짧게. 한국 시간 기준 */
 export function timeAgo(iso: string, now = Date.now()): string {
@@ -35,11 +35,13 @@ type Row = {
   comment_count: number;
   like_count: number;
   ai_written: boolean;
+  view_count: number;
+  image_count: number;
   created_at: string;
   active_at?: string;
   body?: string;
   author_id?: string;
-  author: { nickname: string } | { nickname: string }[] | null;
+  author: One<{ nickname: string; semusa_badge?: boolean }>;
 };
 
 type One<T> = T | T[] | null;
@@ -51,7 +53,7 @@ function one<T>(v: One<T>): T | null {
 /**
  * 글쓴이의 "하시는 일"은 다른 사람에게 보이지 않는다 (2026-12-21 결정, 로그인한 회원에게도).
  * 하시는 일은 세무사 전용 게시판 접근 권한을 정하는 데만 쓴다 (communityShared canSeeBoard, DB is_semusa()).
- * 그래서 글·댓글 목록을 읽을 때 role 을 아예 가져오지 않는다. authorRole 은 세무사 전용 회색 목록의 가림 표시("***")에만 쓴다.
+ * 그래서 글·댓글 목록을 읽을 때 role 을 아예 가져오지 않는다. 확인된 세무사가 스스로 켠 표시(semusa_badge, DB 0026)만 보인다. authorRole 은 세무사 전용 회색 목록의 가림 표시("***")에만 쓴다.
  */
 function toPost(r: Row): Post {
   const a = one(r.author);
@@ -68,6 +70,10 @@ function toPost(r: Row): Post {
     likes: r.like_count,
     answer: r.answer_state ?? undefined,
     ai: r.ai_written,
+    views: r.view_count,
+    images: r.image_count,
+    // 세무사 전용 게시판은 모두 세무사라 표시를 붙이지 않는다
+    authorSemusa: Boolean(a?.semusa_badge) && r.board_id !== SEMUSA_BOARD,
   };
 }
 
@@ -220,7 +226,7 @@ export async function getPost(id: string): Promise<PostDetail | null> {
   };
 }
 
-const COMMENT_COLUMNS = "id, body, author_id, created_at, author:profiles!comments_author_id_fkey(nickname)";
+const COMMENT_COLUMNS = "id, body, author_id, created_at, author:profiles!comments_author_id_fkey(nickname, semusa_badge)";
 
 export async function getComments(postId: string): Promise<Comment[]> {
   const supabase = await createClient();
@@ -260,6 +266,7 @@ export async function getComments(postId: string): Promise<Comment[]> {
       authorId: c.author_id,
       authorName: a?.nickname ?? "",
       authorRole: "",
+      authorSemusa: Boolean(a?.semusa_badge),
       createdAt: timeAgo(c.created_at),
       parentId: c.parent_id ? String(c.parent_id) : undefined,
       deleted: Boolean(c.deleted),
@@ -279,6 +286,38 @@ export async function getMyAnswerLikes(commentIds: string[]): Promise<string[]> 
   const { data, error } = await supabase.from("comment_likes").select("comment_id").in("comment_id", commentIds.map(Number));
   if (error) console.error("[community] answer likes failed:", error.code, error.message);
   return ((data ?? []) as { comment_id: number }[]).map((r) => String(r.comment_id));
+}
+
+/** 내가 고른 관심 말머리("게시판:말머리"). 읽지 못하면 null */
+export async function getMyTagFollows(): Promise<string[] | null> {
+  const supabase = await createClient();
+  if (!supabase) return null;
+  const { data, error } = await supabase.from("tag_follows").select("board_id, tag");
+  if (error) console.error("[community] tag follows failed:", error.code, error.message);
+  return data ? (data as { board_id: string; tag: string }[]).map((r) => `${r.board_id}:${r.tag}`) : null;
+}
+
+/** 내 답변 가운데 질문한 회원이 채택한 수(내 질문에 내가 단 답을 스스로 채택한 것은 뺀다) */
+export async function getMyAcceptedCount(userId: string): Promise<number> {
+  const supabase = await createClient();
+  if (!supabase) return 0;
+  const { count, error } = await supabase
+    .from("comments")
+    .select("id, post:posts!posts_accepted_comment_id_fkey!inner(id)", { count: "exact", head: true })
+    .eq("author_id", userId)
+    .eq("deleted", false)
+    .is("hidden_at", null)
+    .neq("post.author_id", userId);
+  if (error) console.error("[community] accepted count failed:", error.code, error.message);
+  return count ?? 0;
+}
+
+/** 확인된 세무사 표시를 켰는가 */
+export async function getMySemusaBadge(userId: string): Promise<boolean> {
+  const supabase = await createClient();
+  if (!supabase) return false;
+  const { data } = await supabase.from("profiles").select("semusa_badge").eq("id", userId).maybeSingle();
+  return Boolean(data?.semusa_badge);
 }
 
 /** 지금 사용자가 이 글을 추천했는지 */

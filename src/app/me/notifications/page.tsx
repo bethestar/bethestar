@@ -12,6 +12,7 @@ const KIND_TEXT = {
   comment: "님이 내 글에 댓글을 남겼어요",
   reply: "님이 내 댓글에 답글을 남겼어요",
   accepted: "님이 내 답변을 채택했어요",
+  tag: "님이 관심 말머리에 새 글을 올렸어요",
 } as const;
 /** 세무·회계 Q&A 는 댓글을 답변, 답글을 댓글이라 부른다 */
 const QNA_KIND_TEXT = { ...KIND_TEXT, comment: "님이 내 질문에 답변을 남겼어요", reply: "님이 내 답변·댓글에 댓글을 남겼어요" } as const;
@@ -60,6 +61,9 @@ export default async function NotificationsPage() {
           <h1 className="text-2xl font-extrabold text-gray-900">알림</h1>
           {unread > 0 && <MarkSeen />}
         </div>
+        <p className="mt-1 text-sm text-gray-500">
+          <a href="/me/tags" className="font-semibold text-brand-700 underline-offset-2 hover:underline">관심 말머리</a>를 고르면 새 글도 알려 드려요.
+        </p>
         {bizChanged > 0 && (
           // 지켜보는 거래처 변동: 누르면 사업자 상태 일괄조회의 목록이 펼쳐진 채로 열리고, 그때 이 줄이 사라진다
           <a href="/biz-status#watch" className="mt-4 flex items-center gap-3 rounded-xl border border-red-100 bg-red-50/60 px-3 py-3 hover:bg-red-50">
@@ -94,14 +98,14 @@ export default async function NotificationsPage() {
             <p className="mt-2 text-[13px] text-gray-500">
               조치에 이의가 있으면 <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-brand-700 underline-offset-2 hover:underline">{CONTACT_EMAIL}</a>로 알려 주세요.
             </p>
-            {items.length > 0 && <h2 className="mt-6 text-sm font-semibold text-gray-500">댓글·답글</h2>}
+            {items.length > 0 && <h2 className="mt-6 text-sm font-semibold text-gray-500">댓글·새 글</h2>}
           </section>
         )}
         {items.length === 0 && bizChanged === 0 && mods.length === 0 ? (
           <p className="py-16 text-center text-sm text-gray-500">
             아직 알림이 없어요.
             <br />
-            내 글에 댓글·답변이 달리거나 내 답변이 채택되면 여기에 보여요.
+            내 글에 댓글·답변이 달리거나 내 답변이 채택되거나 관심 말머리에 새 글이 올라오면 여기에 보여요.
           </p>
         ) : items.length === 0 ? null : (
           <ol className="mt-4 border-t border-gray-100">
@@ -116,9 +120,9 @@ export default async function NotificationsPage() {
                       {(n.boardId === "qna" ? QNA_KIND_TEXT : KIND_TEXT)[n.kind]}
                       {!n.read && <span className="sr-only"> (안 읽음)</span>}
                     </span>
-                    <span className="mt-0.5 block line-clamp-2 text-sm text-gray-600">{n.commentBody}</span>
+                    <span className="mt-0.5 block line-clamp-2 text-sm text-gray-600">{n.kind === "tag" ? n.postTitle : n.commentBody}</span>
                     <span className="mt-0.5 block truncate text-xs text-gray-400">
-                      {n.postTitle} · {n.createdAt}
+                      {n.kind === "tag" ? n.tagName : n.postTitle} · {n.createdAt}
                     </span>
                   </span>
                 </a>

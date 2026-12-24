@@ -23,7 +23,7 @@ function DeleteSheet({ onClose }: { onClose: () => void }) {
     <Sheet title="회원 탈퇴" onClose={onClose}>
       <form action={action} className="space-y-3 text-sm">
         <p className="leading-relaxed text-gray-600">
-          탈퇴하면 회원 정보와 내가 쓴 글·댓글·추천이 바로 지워지고 되돌릴 수 없어요. 계속하려면 아래에 <b>탈퇴</b>라고 적어 주세요.
+          탈퇴하면 회원 정보와 내가 쓴 글·댓글·그림·추천이 바로 지워지고 되돌릴 수 없어요. 계속하려면 아래에 <b>탈퇴</b>라고 적어 주세요.
         </p>
         <label htmlFor="confirm" className="sr-only">확인 글자</label>
         <input id="confirm" name="confirm" autoComplete="off" className="h-11 w-full rounded-lg border border-gray-300 px-3 text-base" placeholder="탈퇴" />

@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { communityCategories } from "@/lib/menuData";
-import { canSeeBoard, CLOSED_BOARDS, getSemusaAccess, getSemusaTitles, isBoardTag, isMembersOnlyBoard, isQnaStatus, listPosts, listSize, tagLabel, writeHref } from "@/lib/community";
+import { canSeeBoard, CLOSED_BOARDS, getMyTagFollows, getSemusaAccess, getSemusaTitles, isBoardTag, isMembersOnlyBoard, isQnaStatus, listPosts, listSize, tagLabel, writeHref } from "@/lib/community";
 import { getMe } from "@/lib/supabase/server";
 import { supabaseReady } from "@/lib/supabase/config";
 import BoardTabs from "@/components/community/BoardTabs";
@@ -8,6 +9,7 @@ import PostList from "@/components/community/PostList";
 import MembersGate from "@/components/community/MembersGate";
 import { ListFailed, MoreLink } from "@/components/community/PostPager";
 import TagFilter from "@/components/community/TagFilter";
+import { Bell, TagFollowButton } from "@/components/community/TagFollow";
 import WriteFab from "@/components/community/WriteFab";
 
 export function generateStaticParams() {
@@ -38,7 +40,7 @@ export default async function BoardPage({
   if (!board) notFound();
 
   // 회원 전용 게시판(구인·구직): 로그아웃이면 목록 없이 안내만(목록은 DB가 회원에게만 준다)
-  const me = board.id === "semusa" || isMembersOnlyBoard(board.id) ? await getMe() : null;
+  const me = await getMe();
   if (isMembersOnlyBoard(board.id) && supabaseReady && !me) {
     return (
       <div className="mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
@@ -81,7 +83,10 @@ export default async function BoardPage({
   const picked = status ? rawT : f;
   const tag = typeof picked === "string" && isBoardTag(board.id, picked) ? picked : "";
   const size = listSize(n);
-  const { posts, more, failed } = await listPosts({ boardId: board.id, limit: size, filter: status || tag, tag });
+  const [{ posts, more, failed }, follows] = await Promise.all([
+    listPosts({ boardId: board.id, limit: size, filter: status || tag, tag }),
+    me && tag ? getMyTagFollows() : Promise.resolve(null),
+  ]);
   const write = writeHref(board.id, tag);
   const inTag = tag ? `${tagLabel(tag)} 말머리에 ` : "";
   const emptyText =
@@ -110,7 +115,19 @@ export default async function BoardPage({
 
       <TagFilter boardId={board.id} status={status} tag={tag} />
 
-      <div className="mt-4 border-t border-gray-200">
+      {/* 관심 말머리: 말머리를 골랐으면 그 말머리 새 글 알림을 바로 켜고, 아니면 고르는 화면으로 */}
+      <div className="mt-1 flex items-center justify-end gap-2">
+        {me && tag && follows ? (
+          <TagFollowButton key={tag} boardId={board.id} tag={tag} on={follows.includes(`${board.id}:${tag}`)} />
+        ) : (
+          <Link href="/me/tags" className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] text-gray-500 hover:text-gray-900">
+            <Bell />
+            관심 말머리 알림
+          </Link>
+        )}
+      </div>
+
+      <div className="mt-1 border-t border-gray-200">
         {failed ? <ListFailed /> : <PostList posts={posts} emptyText={emptyText} writeHref={write} />}
       </div>
       {more && <MoreLink path={`/community/${board.id}`} f={status || tag} t={status ? tag : ""} size={size} />}

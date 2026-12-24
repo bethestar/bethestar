@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
+import { removeAllMyFiles } from "@/lib/postImages";
 import { createClient } from "@/lib/supabase/server";
 import { ROLES } from "@/lib/community";
 import { KEEP_COOKIE, SEEN_COOKIE } from "@/lib/supabase/session";
@@ -151,6 +152,8 @@ export async function deleteAccount(_prev: AuthState, form: FormData): Promise<A
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect("/login?next=/me");
   if (String(form.get("confirm") ?? "") !== "탈퇴") return { error: "확인란에 '탈퇴'라고 적어 주세요." };
+  // 글에 붙인 그림 파일은 DB 가 함께 지울 수 없어 먼저 지운다(0026). 못 지우면 탈퇴도 멈추고 다시 하게 한다
+  if (!(await removeAllMyFiles(supabase, data.user.id))) return { error: "올린 그림을 지우지 못했어요. 잠시 뒤 다시 해 주세요." };
   const { error } = await supabase.rpc("delete_my_account");
   if (error) return { error: "탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요." };
   await supabase.auth.signOut();
