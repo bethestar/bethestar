@@ -141,8 +141,9 @@ export default function WithholdingCalc() {
             )}
             <div className="mt-3 space-y-2">
               {s.kind === "biz" && s.payDate < RATE_2PCT_FROM && <Notice>{RATE_2PCT_FROM.slice(0, 4)}년 1월 1일 이후에 지급하면 2%가 적용돼요. 지급일 기준이라 12월에 일한 대가도 1월에 주면 2%예요.</Notice>}
-              {r.belowThreshold && <Notice>기타소득금액이 5만원 이하라 원천징수할 세금이 없어요(소득세법 제84조 3호). 간이지급명세서는 따로 확인하세요.</Notice>}
-              {r.minorExempt && <Notice>소득세가 1천원 미만이면 징수하지 않을 수 있어요(제86조 1호). 다만 대통령령으로 정하는 사업소득은 빠지니 해당 여부를 확인하세요.</Notice>}
+              {r.belowThreshold && <Notice>기타소득금액이 5만원 이하라 원천징수할 세금이 없어요(소득세법 제84조 3호). 간이지급명세서는 세금이 없어도 아래 기한까지 내야 해요(제164조의3①3호).</Notice>}
+              {r.minor === "waived" && <Notice>소득세가 1천원 미만이라 떼지 않아요(소득세법 제86조 1호). 지방소득세도 없어요.</Notice>}
+              {r.minor === "withheld" && <Notice>소득세가 1천원 미만이어도 떼요. 계속·반복해서 하는 인적용역은 소액이라도 원천징수해요(소득세법 제86조 1호, 시행령 제149조의3).</Notice>}
             </div>
           </>
         )}

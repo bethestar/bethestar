@@ -130,6 +130,11 @@ const ref = ok(E("2024-03-05", {})).jumps; // 만든 종가는 최저가에 걸�
 const split = base.map((r): PriceRow => (r[0] >= "2024-03-20" ? [r[0], r[1] / 5, r[0] === "2024-03-20" ? 0 : r[2] / 5, r[3]] : r));
 eq(ok(E("2024-03-05", {}, series(split))).jumps.filter((d) => !ref.includes(d)), ["2024-03-20"]);
 eq(ok(E("2024-03-05", { events: [{ kind: "split", date: "2024-03-20" }] }, series(split))).jumps.includes("2024-03-20"), false);
+// 기준가가 바뀐 날이 하루뿐이면 그날을 권리락일로 넣은 결과를 함께 낸다
+const once = base.map((r, i): PriceRow => (i ? [r[0], r[1], r[0] === "2024-03-20" ? r[1] : r[1] - base[i - 1][1], r[3]] : r));
+const jumpAlt = ok(E("2024-03-05", {}, series(once)));
+eq([jumpAlt.jumps, jumpAlt.alts.map((a) => a.why)], [["2024-03-20"], ["jump"]]);
+eq(jumpAlt.alts[0].avg, ok(E("2024-03-05", { events: [R("2024-03-20")] }, series(once))).avg);
 // 계산하지 않는 경우
 eq([E("2024-03-05", {}, series(base, undefined, "KONEX")).ok, E("2024-03-05", {}, series([], open)).ok, E("2024-03-05", {}, series([], [])).ok, E("2024-03-05", { events: [R("2024-03-05"), { kind: "third", date: "2024-03-05" }] }).ok], [false, false, false, true]);
 eq(E("2020-02-20", {}, series([["2020-02-20", 100, 0, 1]])).ok, false);

@@ -141,7 +141,7 @@ export function calcNetPay(i: NetPayInput): NetPayResult {
   const net = i.gross - deductions;
   steps.push(`실수령액: 세전 ${won(i.gross)}원 − 공제 합계 ${won(deductions)}원 = ${won(net)}원`);
 
-  if (i.nonTax > 200_000) warnings.push("식사대 비과세는 월 20만원까지입니다(소득세법 제12조제3호러목). 다른 비과세 항목이 있는지 확인하세요.");
+  if (i.nonTax > 200_000) warnings.push(`비과세 ${won(i.nonTax)}원을 모두 과세에서 뺐습니다. 식사대는 월 20만원까지, 6세 이하 자녀 보육수당은 자녀 1명당 월 20만원까지만 비과세입니다(소득세법 제12조제3호러목·머목).`);
   if (i.year === 2027) warnings.push("2027년 장기요양보험료율(0.9994%)은 위원회 의결값이고 시행령 개정 전입니다. 건강보험료 상한·하한(2027년분)과 국민연금 기준소득월액 상한·하한(2027년 7월분부터)은 고시 전이라 지금 값을 썼습니다.");
   if (taxable >= 10_000_000) warnings.push("월 과세 급여 1,000만원 이상은 간이세액표 비고의 산식으로 계산했습니다.");
   return { ok: true, taxable, lines, deductions, net, steps, warnings };

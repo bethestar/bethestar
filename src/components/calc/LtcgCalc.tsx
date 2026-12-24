@@ -166,7 +166,7 @@ function regionNote(s: State): string {
   const at = placeOf(s);
   if (!at || s.asset !== "house" || !s.sale || isOne(s)) return "";
   const v = adjustmentArea(at.ldName, s.sale).verdict;
-  return v === "yes" ? "양도일 기준 조정대상지역. 다주택이면 중과 대상인지 확인하세요." : v === "check" ? "일부만 조정대상지역인 곳. 다주택이면 지정 여부를 확인하세요." : "";
+  return v === "yes" ? "양도일 기준 조정대상지역. 다른 집을 넣으면 다주택 중과까지 계산해요." : v === "check" ? "일부만 조정대상지역인 곳. 다른 집을 넣으면 지정 여부를 골라 다주택 중과까지 계산해요." : "";
 }
 
 const penaltyPossible = (s: State) => s.asset !== "land" && !known(s) && s.substitute !== "comparable";
@@ -292,7 +292,7 @@ function OneHouseCheck({ s, set, v }: { s: State; set: (p: Partial<State>) => vo
   );
   return (
     <div data-one={v.ok ? "ok" : "no"} className={`space-y-3 rounded-xl border px-3 py-3 ${v.ok ? "border-gray-200" : "border-amber-200 bg-amber-50/50"}`}>
-      <p className="text-[13px] font-semibold text-gray-800">비과세 요건 {v.ok ? (v.needLive === null && v.live < 2 ? "확인" : v.waived ? "예외로 충족" : "충족") : "부족, 과세로 계산"}</p>
+      <p className="text-[13px] font-semibold text-gray-800">비과세 요건 {v.ok ? (v.needLive === null && v.live < 2 ? "보유 충족, 거주는 지역에 따라" : v.waived ? "예외로 충족" : "충족") : "부족, 과세로 계산"}</p>
       <dl className="space-y-1 text-[13px] leading-relaxed">
         {line("보유 2년", raw.holdOk, `${v.hold}년${v.holdFrom === s.acq ? "" : ` (${day(v.holdFrom)}부터)`}${raw.holdOk ? "" : v.holdOk ? ", 예외" : ", 부족"}`)}
         {v.needLive === false
@@ -439,7 +439,7 @@ export default function LtcgCalc() {
                 ]}
               />
               {verdict?.ok === false ? (
-                <p className="mt-1 text-xs font-medium leading-relaxed text-amber-700">1세대 1주택이지만 {verdict.fails.join(", ")}이라 과세로 계산해요. 아래 비과세 요건을 확인하세요.</p>
+                <p className="mt-1 text-xs font-medium leading-relaxed text-amber-700">1세대 1주택이지만 {verdict.fails.join(", ")}이라 과세로 계산해요. 예외에 해당하면 아래 비과세 요건 칸에서 고르세요.</p>
               ) : (
                 <p className="mt-1 text-xs leading-relaxed text-gray-400">
                   {s.oneHouse ? `한 채만 있거나 일시적 2주택·상속·혼인 등 특례인 집, ${man(limitOf(s))}까지 비과세` : "비과세가 안 되는 주택"}

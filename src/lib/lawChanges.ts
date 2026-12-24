@@ -217,7 +217,7 @@ export function compareChain(base: LawDocument, snaps: Snapshot[]): Map<string, 
 }
 
 /** 시행일의 조문 전체 (같은 실행 안에서 한 번만 받는다). */
-function docAt(mst: string, date: string): Promise<LawDocument> {
+export function docAt(mst: string, date: string): Promise<LawDocument> {
   return remember(`chg-doc:${mst}:${date}`, HOUR, async () => parseLawDocument(await lawService({ target: "eflaw", MST: mst, efYd: date }), ""));
 }
 

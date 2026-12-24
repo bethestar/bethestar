@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { BIZ, RENT_LIMIT, SIMPLE_LIMIT, judgeVat, type Biz, type Mode } from "@/lib/calc/simpleVat";
+import { BIZ, RENT_LIMIT, SIMPLE_LIMIT, judgeVat, noticeApplies, type Biz, type Mode } from "@/lib/calc/simpleVat";
 import { Basis, CalcPage, Card, Chip, DateInput, Field, MoneyInput, Notice, ResultTools, Segmented, Select, Steps, lawUrl, useSavedState, won } from "./CalcKit";
 
 const THIS_YEAR = 2026;
@@ -15,6 +15,8 @@ const INITIAL = {
   startDate: "",
   biz: "general" as Biz,
   cityExcluded: false,
+  noticeItem: false,
+  noticeArea: false,
   otherGeneral: false,
   otherSupply: null as number | null,
   otherRentSupply: null as number | null,
@@ -36,6 +38,8 @@ export default function SimpleVatCalc() {
         startDate: s.startDate,
         biz: s.biz,
         cityExcluded: s.cityExcluded,
+        noticeItem: s.noticeItem,
+        noticeArea: s.noticeArea,
         otherGeneral: s.otherGeneral,
         otherSupply: s.otherSupply ?? 0,
         otherRentSupply: s.otherRentSupply ?? 0,
@@ -115,7 +119,7 @@ export default function SimpleVatCalc() {
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-gray-900" checked={s.cityExcluded} onChange={(e) => set({ cityExcluded: e.target.checked })} />
             <span>
               {s.biz === "rent" ? "시 지역(읍·면 제외)에 있고 국세청 고시 규모 이상인 임대사업장" : "특별시·광역시·시 지역(읍·면 제외) 등에 있는 과세유흥장소"}
-              <span className="block text-xs text-gray-400">{s.biz === "rent" ? "규칙 제71조③ — 고시 규모는 홈택스에서 확인" : "규칙 제71조②"}</span>
+              <span className="block text-xs text-gray-400">{s.biz === "rent" ? "규칙 제71조③, 고시 별표 2. 건물 연면적(공용면적 포함) 기준이고 ㎡당 공시지가가 높을수록 작아요. 예: 서울은 공시지가 1,000만원 이상이면 62㎡, 100만원 미만이면 770㎡부터" : "규칙 제71조②"}</span>
             </span>
           </label>
         )}
@@ -133,12 +137,29 @@ export default function SimpleVatCalc() {
             일반과세자에게서 사업 양수
           </Chip>
         </div>
+        {noticeApplies(s.biz) && (
+          <div className="mt-3 border-t border-gray-100 pt-3">
+            <p className="mb-2 text-[13px] font-medium text-gray-600">국세청 고시 배제기준에 해당하면 고르세요</p>
+            <div className="flex flex-wrap gap-2">
+              <Chip on={s.noticeItem} onClick={() => set({ noticeItem: !s.noticeItem })}>
+                고시 배제 종목
+              </Chip>
+              <Chip on={s.noticeArea} onClick={() => set({ noticeArea: !s.noticeArea })}>
+                고시 배제 지역
+              </Chip>
+            </div>
+            <ul className="mt-2 space-y-1 text-xs leading-relaxed text-gray-500">
+              <li>종목: 서울·광역시(읍·면 제외)와 수도권 17개 시에서 편의점, 주유소, 자동차 판매, 호텔, 예식장, 골프연습장, 50㎡ 이상 치킨·피자·김밥집 등(별표 3)</li>
+              <li>지역: 백화점·대형마트 안과 고시에 적힌 상권의 사업장. 외판원, 개인 용달·화물·택시, 복권·승차권 판매, 가로가판점, 열쇠수리, 자판기는 제외(별표 4)</li>
+            </ul>
+          </div>
+        )}
         <p className="mt-2 text-xs text-gray-400">
           복식부기의무자인지 모르면{" "}
           <Link href="/calculator/bookkeeping-duty" className="text-brand-700 underline underline-offset-2">
             장부 의무 판정
           </Link>
-          으로 먼저 확인하세요.
+          에서 업종과 수입금액으로 알 수 있어요.
         </p>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <Field label="다른 사업장 공급대가 합계" hint="사업장이 둘 이상일 때(제61조①4호)">
@@ -190,7 +211,7 @@ export default function SimpleVatCalc() {
         <div className="mt-4 space-y-2">
           {r.exemptHint && <Notice>그 과세기간 공급대가가 {won(RENT_LIMIT)}원 미만이면 간이과세자 납부의무가 면제돼요(제69조①).</Notice>}
           {s.mode === "starting" && r.ok && <Notice>사업자등록을 신청할 때 간이과세 적용 여부를 함께 신고해야 최초 과세기간에 간이과세자가 돼요(제61조③④).</Notice>}
-          <Notice tone="warn">국세청장이 고시한 간이과세 배제 지역·업종(영 제109조②9호)에 해당하는지는 이 계산기로 판정하지 못해요. 홈택스 고시로 확인하세요.</Notice>
+          {r.ok && noticeApplies(s.biz) && <Notice>고시 배제 종목·지역에 해당하지 않는 것으로 판정했어요. 해당하면 3번 칸에서 고르세요.</Notice>}
         </div>
         <div className="mt-4 border-t border-gray-100 pt-4">
           <ResultTools copyText={copyText} onReset={reset} />
@@ -206,6 +227,7 @@ export default function SimpleVatCalc() {
           { text: "간이과세 적용 범위·배제 사업자 — 부가가치세법 제61조", href: lawUrl("부가가치세법", "제61조") },
           { text: "기준금액 1억400만원·배제 업종 — 같은 법 시행령 제109조", href: lawUrl("부가가치세법시행령", "제109조") },
           { text: "배제에서 빠지는 최종소비자 대상 업종·지역 — 같은 법 시행규칙 제71조", href: lawUrl("부가가치세법시행규칙", "제71조") },
+          { text: "배제 종목·지역·임대 규모 — 간이과세 배제기준(국세청고시 제2026-19호, 2026.7.1. 시행)", href: "https://www.law.go.kr/admRulInfoP.do?admRulSeq=2100000281834" },
           { text: "적용 기간(다음 해 7월 1일 ~ 그다음 해 6월 30일) — 같은 법 제62조", href: lawUrl("부가가치세법", "제62조") },
           { text: "납부의무 면제 4천800만원 — 같은 법 제69조", href: lawUrl("부가가치세법", "제69조") },
         ]}

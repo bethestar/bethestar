@@ -6,6 +6,8 @@
  * - 인적용역 기타소득(제21조①19호) 필요경비: 받은 금액의 100분의 60(시행령 제87조 1호의2). 실제 경비가 더 크면 그 금액.
  * - 기타소득 과세최저한: 기타소득금액이 건별 5만원 이하이면 과세하지 않음(제84조 3호).
  * - 소액 부징수: 원천징수세액이 1천원 미만이면 징수하지 않음. 단, 이자소득과 대통령령으로 정하는 사업소득은 제외(제86조 1호).
+ *   제외되는 사업소득 = 부가가치세법 제26조①15호 인적용역을 계속·반복 공급한 소득(시행령 제149조의3, 2024.7.1. 시행).
+ *   원천징수대상 사업소득은 같은 항 5호(의료보건)와 15호뿐이라(시행령 제184조①) 2024.7.1.부터 1천원 미만에서 빠지는 것은 의료보건 용역만 남는다.
  * - 개인지방소득세 특별징수: 원천징수 소득세의 100분의 10(지방세법 제103조의13①).
  * - 끝수: 10원 미만 버림(국고금 관리법 제47조①).
  * - 원천세 납부: 징수일이 속하는 달의 다음 달 10일, 반기납부 승인자는 반기 마지막 달의 다음 달 10일(소득세법 제128조①②).
@@ -26,6 +28,8 @@
 import { shiftDeadline } from "../../data/tax-tables/holidays.ts";
 
 export const RATE_2PCT_FROM = "2027-01-01";
+/** 인적용역 사업소득은 1천원 미만도 징수하기 시작한 날(시행령 제149조의3 시행) */
+export const SMALL_BIZ_FROM = "2024-07-01";
 
 export type Kind = "biz" | "biz-yearend" | "biz-medical" | "other" | "wage";
 
@@ -78,7 +82,8 @@ export interface WhResult {
   net: number;
   /** 2% 적용분일 때 2026년까지의 3%로 계산한 세액 합계(비교용) */
   oldTotal: number | null;
-  minorExempt: boolean;
+  /** 소득세가 1천원 미만일 때. waived 는 징수하지 않음(세액 0), withheld 는 인적용역 사업소득이라 그래도 징수 */
+  minor: "waived" | "withheld" | null;
   belowThreshold: boolean;
   pay: Deadline | null;
   slip: Deadline | null;
@@ -111,7 +116,7 @@ export function calcWithholding(i: WhInput): WhResult {
   const steps: string[] = [];
   const empty: WhResult = {
     ok: false, ratePct: null, incomeAmount: 0, incomeTax: 0, localTax: 0, net: 0, oldTotal: null,
-    minorExempt: false, belowThreshold: false, pay: null, slip: null, slipBasis: "", slipHalfWage: false, penalty: null, steps,
+    minor: null, belowThreshold: false, pay: null, slip: null, slipBasis: "", slipHalfWage: false, penalty: null, steps,
   };
   if (!isDate(i.payDate)) return empty;
   const [y, m] = i.payDate.split("-").map(Number);
@@ -145,7 +150,15 @@ export function calcWithholding(i: WhInput): WhResult {
       steps.push(`소득세 ${won(incomeAmount)}원 × 20% = ${won((incomeAmount * 20) / 100)}원 → 10원 미만 버림 ${won(incomeTax)}원`);
     }
   }
-  const minorExempt = ratePct !== null && incomeTax > 0 && incomeTax < 1_000;
+  let minor: WhResult["minor"] = null;
+  if (ratePct !== null && incomeTax > 0 && incomeTax < 1_000) {
+    minor = (i.kind === "biz" || i.kind === "biz-yearend") && i.payDate >= SMALL_BIZ_FROM ? "withheld" : "waived";
+    if (minor === "waived") {
+      steps.push(`소득세 ${won(incomeTax)}원이 1천원 미만이라 징수하지 않음(소득세법 제86조 1호)`);
+      incomeTax = 0;
+      oldTotal = null;
+    } else steps.push("1천원 미만이지만 인적용역 사업소득이라 징수함(소득세법 제86조 1호, 시행령 제149조의3)");
+  }
   const localTax = ratePct === null ? 0 : floor10(incomeTax / 10);
   if (ratePct !== null && incomeTax > 0) steps.push(`지방소득세 ${won(incomeTax)}원 × 10% = ${won(incomeTax / 10)}원 → ${won(localTax)}원`);
   const net = amount - incomeTax - localTax;
@@ -200,5 +213,5 @@ export function calcWithholding(i: WhInput): WhResult {
     steps.push(`가산세: ${penalty.note}`);
   }
 
-  return { ok: true, ratePct, incomeAmount, incomeTax, localTax, net, oldTotal, minorExempt, belowThreshold, pay, slip, slipBasis, slipHalfWage, penalty, steps };
+  return { ok: true, ratePct, incomeAmount, incomeTax, localTax, net, oldTotal, minor, belowThreshold, pay, slip, slipBasis, slipHalfWage, penalty, steps };
 }

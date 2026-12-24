@@ -45,7 +45,7 @@ export const STOCK_BASIS = [
   { text: "제3자 배정 증자는 공시일 다음 날부터 — 수원지방법원 2012구합3324(2014.11.26.)" },
 ];
 export const STOCK_NOTES = [
-  "종가는 금융위원회 주식시세정보(공공데이터포털, 한국거래소 자료)입니다. 수정주가가 아니라 그날의 실제 종가이고, 다음 영업일 오후 1시 이후에 들어옵니다. 신고 전에 한국거래소 자료와 대조하세요.",
+  "종가는 금융위원회 주식시세정보(공공데이터포털, 한국거래소 자료)입니다. 수정주가가 아니라 그날의 실제 종가이고, 다음 영업일 오후 1시 이후에 들어옵니다.",
   "1주당 가액은 종가 평균의 원 미만을 버린 금액이고, 여기에 주식 수를 곱합니다(할증이 있으면 20%를 더한 뒤 다시 원 미만을 버립니다). 단수 처리를 정한 규정이 없어 홈택스 평가 화면과 같은 방식으로 맞췄습니다.",
   "끝나는 달에 해당일이 없으면 그달 말일을 끝날로 합니다(국세기본법 제4조, 민법 제160조③).",
   "감자와 회사 분할도 액면분할처럼 바뀐 가격으로 거래가 시작된 날부터(기준일 뒤면 그 전날까지) 평균합니다(기본통칙 63-0…2②와 서일46014-10382를 적용한 해석).",
@@ -260,7 +260,7 @@ export function StockConditions({ item, onChange }: { item: StockItem; onChange:
         )}
       </div>
       <a href="https://kind.krx.co.kr" target="_blank" rel="noreferrer" className="block text-[13px] text-brand-700 hover:underline print:hidden">
-        한국거래소 공시(KIND)에서 확인하기 ↗
+        한국거래소 공시(KIND) 보기 ↗
       </a>
     </div>
   );
@@ -350,10 +350,11 @@ const listDays = (d: string[]) => `${d.slice(0, 3).map(dayDow).join(", ")}${d.le
 
 /** 결과 앞에 꼭 알릴 것 */
 export function StockNotices({ r, date, item, onJump }: { r: StockResult; date: string; item: StockItem; onJump?: (day: string) => void }) {
-  const alt = (why: "closing" | "monthEnd") => r.alts.find((a) => a.why === why)?.avg;
+  const alt = (why: StockResult["alts"][number]["why"]) => r.alts.find((a) => a.why === why)?.avg;
   const money = (a: NonNullable<ReturnType<typeof alt>>) => (a.value === null ? `1주당 ${wonText(a.unit)}원` : `평가액 ${wonText(a.value)}원`);
   const closing = alt("closing");
   const monthEnd = alt("monthEnd");
+  const jump = alt("jump");
   const blankDate = item.events.some((e) => !e.date);
   return (
     <div className="mt-3 space-y-2 empty:hidden">
@@ -362,8 +363,8 @@ export function StockNotices({ r, date, item, onJump }: { r: StockResult; date: 
           거래정지·관리종목 기간이 전후 2개월 안에 있으면 상장주식 평가를 쓰지 않고 <b>비상장주식 평가방법</b>으로 평가해요(시행령 제52조의2③). 아래 금액은 참고 값이에요.
         </Notice>
       )}
-      {item.halt === "fair" && <Notice tone="warn">공시의무 위반 등에 따른 것이고 시가를 적정하게 반영해 정상 거래될 때만 이 평균액을 써요(시행규칙 제16조의3②). 거래량과 지분 분산으로 확인해 주세요.</Notice>}
-      {r.low && <Notice tone="warn">2028년 이후 최대주주등 주식이에요. 이 평균액이 순자산가치의 80%보다 낮으면 비상장주식 방식으로 평가할 수 있어요(상증법 제63조④). 해당하는지 따로 확인해 주세요.</Notice>}
+      {item.halt === "fair" && <Notice tone="warn">고른 까닭에 따라 상장주식 평균액으로 계산했어요. 공시의무 위반이나 사업보고서 제출의무 위반 등으로 관리종목이 됐지만 적정하게 시가를 반영해 정상 거래되는 주식은 이 평균액을 써요(시행규칙 제16조의3②).</Notice>}
+      {r.low && <Notice tone="warn">2028년 이후 최대주주등 주식이에요. 1주당 순자산가치가 <b>{wonText(BigInt(Math.floor(r.avg.sum / r.avg.n / 0.8)))}원</b>을 넘으면 할증 전 평균이 그 80%보다 낮아 비상장주식 방식의 평가 대상이 돼요(상증법 제63조④, 법률 제22150호). 순자산가치 계산법은 시행령에 맡겨져 있어 지금은 종가 평균으로 계산했고, 시행령이 공포되면 반영해요.</Notice>}
       {r.until && (
         <Notice tone="warn">
           평가기간이 {dayText(r.period.to)}까지라 아직 확정되지 않았어요. {dayText(r.until)}까지의 종가로 낸 <b>잠정 금액</b>이에요.
@@ -393,7 +394,8 @@ export function StockNotices({ r, date, item, onJump }: { r: StockResult; date: 
       {r.idle.length > 0 && item.halt === "no" && <Notice tone="warn">{listDays(r.idle)}에 거래가 없어요. 거래정지였다면 위의 거래정지·관리종목을 &quot;있음&quot;으로 바꿔 주세요.</Notice>}
       {r.jumps.length > 0 && (
         <Notice tone="warn">
-          {listDays(r.jumps)}에 기준가격이 전일 종가와 달라요. 권리락·분할 등이 있었는지 공시를 확인해 주세요.
+          {listDays(r.jumps)}에 기준가격이 전일 종가와 달라요. 권리락·분할 등이 있었던 날로 보여요. 위 금액은 {r.jumps.length > 1 ? "이 날들을" : "이 날을"} 사유로 넣지 않은 평균이에요.
+          {jump && <> 권리락일로 넣으면 {dayText(jump.from)}~{dayText(jump.to)}, {money(jump)}이에요.</>}
           {onJump && r.jumps.length === 1 && item.events.length === 0 && (
             <button type="button" onClick={() => onJump(r.jumps[0])} className="ml-1.5 font-medium underline underline-offset-2 print:hidden">
               권리락일로 넣기
@@ -492,7 +494,7 @@ export function stockCopy(date: string, item: StockItem, r: StockResult): string
     ["주식 수", item.qty],
     ["평가액", r.avg.value === null ? "" : String(r.avg.value)],
     ...(r.until ? [["상태", `잠정(${r.until}까지)`]] : []),
-    ...(item.halt === "yes" ? [["상태", "참고 값(거래정지·관리종목 확인 필요)"]] : []),
+    ...(item.halt === "yes" ? [["상태", "참고 값(거래정지·관리종목)"]] : []),
   ]
     .map((l) => l.join("\t"))
     .join("\n");

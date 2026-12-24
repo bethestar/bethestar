@@ -62,7 +62,7 @@ export default function ListedStockCalc() {
 
   const result = (
     <>
-      <Card title={item.halt === "yes" ? "참고 평가액" : r && (r.jumps.length > 0 || (r.idle.length > 0 && item.halt === "no")) ? "평가액(확인 필요)" : r?.until ? "평가액(잠정)" : "평가액"}>
+      <Card title={item.halt === "yes" ? "참고 평가액" : r && r.jumps.length > 0 ? "평가액(권리락 반영 전)" : r && r.idle.length > 0 && item.halt === "no" ? "평가액(거래 없는 날 있음)" : r?.until ? "평가액(잠정)" : "평가액"}>
         {r ? (
           <>
             <div className="flex flex-wrap items-baseline gap-x-2">

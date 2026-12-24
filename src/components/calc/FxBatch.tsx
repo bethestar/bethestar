@@ -38,7 +38,7 @@ export default function FxBatch() {
     else if (r.date && !day) state = "불러오는 중…";
     else if (day && !day.ok) [state, bad] = [day.message, true];
     else if (day?.ok && !official) [state, bad] = [`${r.cur} 자료 없음, 직접 입력`, true];
-    else if (day?.ok && day.gap) [state, bad] = [`${fmtDate(applied)} 환율, 확인 필요`, true];
+    else if (day?.ok && day.gap) [state, bad] = [`고시 없음, 직전 고시일 ${fmtDate(applied)}`, true];
     else if (applied && applied !== r.date) state = `직전 고시일 ${fmtDate(applied)}`;
     return { r, unit, rate, bok: !manual && official?.src === "bok", manual, krw, applied, state, bad };
   });

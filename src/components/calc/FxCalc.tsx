@@ -96,7 +96,7 @@ export default function FxCalc() {
         ) : !day ? (
           <p className="text-sm text-gray-500">환율을 불러오는 중이에요…</p>
         ) : day.ok ? (
-          <Notice tone="warn">{s.cur} 환율은 이 날짜의 조회 자료에 없어요. 서울외국환중개에서 확인해 직접 넣어 주세요.</Notice>
+          <Notice tone="warn">{s.cur}는 이 날짜에 고시된 환율이 없어 자동으로 환산하지 못했어요. 적용할 환율이 있으면 환율 칸에 넣으면 바로 계산해요.</Notice>
         ) : (
           <Notice tone="warn">
             {day.message}
@@ -113,7 +113,7 @@ export default function FxCalc() {
               {fmtDate(s.date)}은 고시된 환율이 없어 직전 고시일 <b>{fmtDate(applied)}</b> 환율을 썼어요.
             </Notice>
           )}
-          {!manual && day?.ok && day.gap && <Notice tone="warn">기준일이 영업일로 보이는데 고시 자료가 없어요. 서울외국환중개에서 환율을 확인해 주세요.</Notice>}
+          {!manual && day?.ok && day.gap && <Notice tone="warn">기준일이 공휴일 자료에는 없는 날인데 고시된 환율이 없어요. 직전 고시일인 {fmtDate(applied)} 환율로 계산했어요.</Notice>}
           {use.note && <Notice>{use.note}</Notice>}
         </div>
         <div className="mt-4 border-t border-gray-100 pt-4">

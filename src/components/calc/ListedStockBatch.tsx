@@ -43,8 +43,11 @@ function marks({ item, r }: StockLine): { text: string; warn: boolean }[] {
     { on: r.premium > 0, text: "할증 20%", warn: false },
     { on: Boolean(r.period.before || r.period.after), text: "기간 줄임", warn: false },
     { on: Boolean(r.until), text: "잠정", warn: true },
-    { on: item.halt !== "no", text: item.halt === "yes" ? "참고 값" : "정상 거래 확인", warn: true },
-    { on: r.jumps.length > 0 || (r.idle.length > 0 && item.halt === "no") || r.alts.length > 0 || r.low, text: "확인할 것 있음", warn: true },
+    { on: item.halt !== "no", text: item.halt === "yes" ? "참고 값" : "정상 거래로 봄", warn: true },
+    { on: r.jumps.length > 0, text: "기준가 바뀐 날 있음", warn: true },
+    { on: r.idle.length > 0 && item.halt === "no", text: "거래 없는 날 있음", warn: true },
+    { on: r.alts.some((a) => a.why !== "jump"), text: "다른 셈법 있음", warn: true },
+    { on: r.low, text: "순자산 80% 규정", warn: true },
   ].filter((m) => m.on);
 }
 

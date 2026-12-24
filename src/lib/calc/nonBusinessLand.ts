@@ -120,8 +120,8 @@ export function judgeNonBiz(i: NonBizInput, own: { acqDate: string; saleDate: st
 }
 
 /** 기본세율에 더할 %p. 2009.3.16.~2012.12.31. 취득분은 0(법률 제9270호 부칙 제14조, 기획재정부 재산세제과-854 2018.10.10.) */
-export function nonBizPlus(acqDate: string, saleDate: string): { plus: number; localPlus: number; crisis: boolean } {
-  const crisis = CRISIS_ACQUISITION.from <= acqDate && acqDate <= CRISIS_ACQUISITION.to;
+export function nonBizPlus(acqDate: string, saleDate: string, noCrisis = false): { plus: number; localPlus: number; crisis: boolean } {
+  const crisis = !noCrisis && CRISIS_ACQUISITION.from <= acqDate && acqDate <= CRISIS_ACQUISITION.to;
   const rule = surchargeRuleOn(saleDate, "nonBusinessLand");
   const plus = crisis || rule?.rate.type !== "basicPlus" ? 0 : rule.rate.plus;
   // 지방세법 제103조의3①8호는 2028년에도 1.6~5.5%(기본세율 + 1%p) 그대로다
