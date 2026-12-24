@@ -23,7 +23,7 @@ const GROUPS: CalcToolGroup[] = [
   {
     id: "tax",
     title: "세금 계산",
-    items: [calc("capital-gains-calc"), calc("acquisition-tax-calc"), calc("comprehensive-real-estate-tax-calc"), calc("car-expense")],
+    items: [calc("capital-gains"), calc("capital-gains-calc"), calc("acquisition-tax-calc"), calc("comprehensive-real-estate-tax-calc"), calc("car-expense")],
   },
   {
     id: "judge",

@@ -255,9 +255,8 @@ export const calculatorCategories: CalculatorItem[] = [
   { id: "income-tax-calc", label: "종합소득세 계산기", description: "종합소득세 산출세액 계산" },
   { id: "corporate-tax-calc", label: "법인세 계산기", description: "법인세 산출세액 계산" },
   { id: "vat-calc", label: "부가가치세 계산기", description: "부가가치세 납부세액 계산" },
-  { id: "capital-gains-calc", label: "양도소득세 시점별 비교계산기", alias: "양도소득세 계산기", description: "양도소득세: 주택·비사업용 토지를 2027·2028·2029년에 팔 때 비교(장기보유특별공제 개편 반영)", ready: true },
-  // 메뉴에 올릴 때 위 줄의 alias 를 뺀다. 메뉴·목록·검색에는 신고 사례로 확인한 뒤 넣는다(ready 없음, 양도소득세 시점별 비교계산기의 링크와 주소로 열림). 사용자 결정 2026-12-22
-  { id: "capital-gains", label: "양도소득세 계산기", description: "주택(1세대 1주택 12억원 비과세)·상가·토지 한 건의 양도세" },
+  { id: "capital-gains", label: "양도소득세 계산기", description: "주택(1세대 1주택 12억원 비과세)·상가·토지 한 건의 양도세", ready: true },
+  { id: "capital-gains-calc", label: "양도소득세 시점별 비교계산기", description: "양도소득세: 주택·비사업용 토지를 2027·2028·2029년에 팔 때 비교(장기보유특별공제 개편 반영)", ready: true },
   { id: "inheritance-tax-calc", label: "상속세 계산기", description: "상속세 산출세액 계산" },
   { id: "gift-tax-calc", label: "증여세 계산기", description: "증여세 산출세액 계산" },
   { id: "comprehensive-real-estate-tax-calc", label: "종합부동산세 계산기", description: "주택·토지 종부세, 재산세 공제·세액공제·세부담 상한·부부 공동명의 비교", ready: true },
