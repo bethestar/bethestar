@@ -8,7 +8,8 @@ const INITIAL = {
   biz: "corp" as Biz,
   car: "passenger" as CarKind,
   special: false,
-  since: "y2026" as Since,
+  // 오픈(2027.1.1.) 기준에 맞춰 새로 사는 차를 처음 값으로 둔다. 이미 있던 차는 "2026년까지"를 고른다.
+  since: "y2027" as Since,
   ev: false,
   months: 12 as number | null,
   insured: "yes" as "yes" | "no",
