@@ -1,13 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { calcCar, METHOD_LABEL, type Biz, type CarKind, type Method, type Plate } from "@/lib/calc/carExpense";
+import { calcCar, depCapPerYear, METHOD_LABEL, type Biz, type CarKind, type Method, type Plate, type Since } from "@/lib/calc/carExpense";
 import { Basis, CalcPage, Card, Chip, Field, MoneyInput, Notice, NumberInput, ResultTools, Segmented, Select, Steps, lawUrl, useSavedState, won } from "./CalcKit";
 
 const INITIAL = {
   biz: "corp" as Biz,
   car: "passenger" as CarKind,
   special: false,
+  // 오픈(2027.1.1.) 기준에 맞춰 새로 사는 차를 처음 값으로 둔다. 이미 있던 차는 "2026년까지"를 고른다.
+  since: "y2027" as Since,
+  ev: false,
   months: 12 as number | null,
   insured: "yes" as "yes" | "no",
   nth: "1" as "1" | "2",
@@ -37,6 +40,8 @@ export default function CarExpenseCalc() {
         biz: s.biz,
         car: s.car,
         special: s.special,
+        since: s.since,
+        ev: s.ev,
         months: n(s.months) || 12,
         insured: s.insured === "yes",
         nth: s.nth === "2" ? 2 : 1,
@@ -54,6 +59,7 @@ export default function CarExpenseCalc() {
   const shownTab = r.results.find((x) => x.method === stepTab) ? stepTab : r.results[0]?.method;
   const shown = r.results.find((x) => x.method === shownTab);
   const corp = s.biz === "corp";
+  const depCapYear = depCapPerYear(s);
   const ruleOff = s.car !== "passenger" || s.biz === "simple";
 
   const copyText = () => {
@@ -65,7 +71,7 @@ export default function CarExpenseCalc() {
       ["다음 해 이월", (x) => x.carry],
       ["올해 경비 인정액", (x) => x.allowed],
     ];
-    return [`업무용승용차 비용 비교 (${months}개월)`, head.join("\t"), ...rows.map(([l, f]) => [l, ...r.results.map((x) => String(f(x)))].join("\t"))].join("\n");
+    return [`업무용승용차 비용 비교 (${months}개월${r.limited ? `, 감가상각비 한도 ${won(r.depCap)}원` : ""})`, head.join("\t"), ...rows.map(([l, f]) => [l, ...r.results.map((x) => String(f(x)))].join("\t"))].join("\n");
   };
 
   const inputs = (
@@ -95,6 +101,32 @@ export default function CarExpenseCalc() {
               ]}
             />
           </Field>
+          {!ruleOff && (
+            <Field label="취득일(리스·렌트는 임차 시작일)" hint={`감가상각비 한도 연 ${won(depCapYear / 10_000)}만원. 2026년 귀속 신고라면 "2026년까지"를 고르세요.`}>
+              <Segmented
+                ariaLabel="취득일"
+                value={s.since}
+                onChange={(v) => set({ since: v })}
+                options={[
+                  { value: "y2026", label: "2026년까지" },
+                  { value: "y2027", label: "2027년부터" },
+                ]}
+              />
+            </Field>
+          )}
+          {!ruleOff && s.since === "y2027" && !(corp && s.special) && (
+            <Field label="차종" hint="하이브리드는 '그 밖의 차'">
+              <Segmented
+                ariaLabel="차종"
+                value={s.ev ? "y" : "n"}
+                onChange={(v) => set({ ev: v === "y" })}
+                options={[
+                  { value: "n", label: "그 밖의 차" },
+                  { value: "y", label: "전기·수소차" },
+                ]}
+              />
+            </Field>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="올해 보유·이용 기간">
               <NumberInput ariaLabel="보유 개월 수" value={s.months} onChange={(v) => set({ months: v })} unit="개월" min={1} max={12} />
@@ -281,7 +313,7 @@ export default function CarExpenseCalc() {
             {r.zeroReason && <div className="mt-3"><Notice tone="warn">{r.zeroReason}</Notice></div>}
             {!r.limited && (
               <div className="mt-3">
-                <Notice>{s.biz === "simple" ? "간편장부대상자는 업무용승용차 비용 제한(소득세법 제33조의2)을 받지 않아 전액을 인정액으로 보았습니다. 업무와 관련 없는 지출은 원래대로 경비가 아닙니다." : "고른 차량은 업무용승용차가 아니어서 1,500만원·800만원 제한 없이 전액을 인정액으로 보았습니다."}</Notice>
+                <Notice>{s.biz === "simple" ? "간편장부대상자는 업무용승용차 비용 제한(소득세법 제33조의2)을 받지 않아 전액을 인정액으로 보았습니다. 업무와 관련 없는 지출은 원래대로 경비가 아닙니다." : "고른 차량은 업무용승용차가 아니어서 관련비용·감가상각비 한도 없이 전액을 인정액으로 보았습니다."}</Notice>
               </div>
             )}
             <div className="mt-4 border-t border-gray-100 pt-4">
@@ -310,7 +342,7 @@ export default function CarExpenseCalc() {
                     [r.limited ? "업무사용비율" : "", (x) => x.ratio, "pct"],
                     ["업무사용금액", (x) => x.use, ""],
                     ["감가상각비(상당액) 업무분", (x) => x.depUse, "sub"],
-                    [`${won(r.cap800)}원 초과 → 이월`, (x) => x.carry, "sub"],
+                    [`${won(r.depCap)}원 초과 → 이월`, (x) => x.carry, "sub"],
                     ["올해 경비 인정액", (x) => x.allowed, "sum"],
                   ] as [string, (x: (typeof r.results)[number]) => number, string][]
                 )
@@ -353,6 +385,8 @@ export default function CarExpenseCalc() {
       <Basis
         items={[
           { text: "대상 차량·손금불산입 — 법인세법 제27조의2, 소득세법 제33조의2", href: lawUrl("법인세법", "제27조의2") },
+          { text: "감가상각비 한도: 2026년까지 취득·임차 800만원, 2027년부터 전기·수소차 1,000만원·그 밖 700만원 — 법인세법 제27조의2③·부칙(법률 제22148호, 2026.12.22. 공포) 제7조", href: lawUrl("법인세법", "제27조의2") },
+          { text: "개인사업자의 같은 한도 — 소득세법 제33조의2②·부칙(법률 제22151호, 2026.12.22. 공포) 제19조", href: lawUrl("소득세법", "제33조의2") },
           { text: "업무사용금액·보험·번호판·운행기록 없을 때 1,500만원·특정법인 — 법인세법 시행령 제50조의2", href: lawUrl("법인세법시행령", "제50조의2") },
           { text: "개인 복식부기의무자(보험 미가입 1대·2대째) — 소득세법 시행령 제78조의3", href: lawUrl("소득세법시행령", "제78조의3") },
           { text: "리스 감가상각비 상당액(7% 수선유지비)·렌트 70% — 법인세법 시행규칙 제27조의2⑥, 소득세법 시행규칙 제42조⑥", href: lawUrl("법인세법시행규칙", "제27조의2") },
@@ -360,7 +394,8 @@ export default function CarExpenseCalc() {
           { text: "전용번호판 대상(취득가액 8,000만원 이상) — 국토교통부 「자동차 등록번호판 등의 기준에 관한 고시」 제1조의2제5호", href: "https://www.law.go.kr/admRulInfoP.do?admRulSeq=2100000268520" },
         ]}
         notes={[
-          "사업연도는 12개월로 보고, 보유·이용 기간이 12개월보다 짧으면 1,500만원·800만원을 월수 비례로 줄였습니다(1개월 미만은 1개월).",
+          "2027년 한도는 2027.1.1. 시행하는 개정 법률의 금액입니다. 이월액을 다음 해에 넣는 방법은 시행령이 개정·공포되면 달라질 수 있습니다.",
+          "사업연도는 12개월로 보고, 보유·이용 기간이 12개월보다 짧으면 관련비용 기준 1,500만원과 감가상각비 한도를 월수 비례로 줄였습니다(1개월 미만은 1개월).",
           "반영하지 않은 것: 보험 일부 기간 가입, 처분손실, 전년도 이월액, 사업연도 1년 미만 법인. 실제 신고 금액은 장부와 계약서로 확정하세요.",
         ]}
       />
@@ -372,7 +407,7 @@ export default function CarExpenseCalc() {
     <CalcPage
       title="업무용승용차 비용 비교 계산기"
       lead="같은 차를 사느냐, 리스하느냐, 렌트하느냐에 따라 올해 경비로 인정되는 금액을 나란히 비교합니다."
-      asOf="2026년 12월 14일 현행 법인세법·소득세법 기준"
+      asOf="2026년 12월 25일 기준 · 2027년 시행 개정 법인세법·소득세법 반영"
       inputs={inputs}
       result={result}
       mobileBar={

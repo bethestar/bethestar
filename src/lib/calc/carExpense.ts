@@ -1,7 +1,7 @@
 /**
  * 업무용승용차 관련비용 — 매입·리스·렌트 세 방식의 한 해 경비 인정액 비교.
  *
- * 근거(2026-12-14 국가법령정보센터 현행본 확인)
+ * 근거(2026-12-14 국가법령정보센터 현행본, 2026-12-25 시행예정본·부칙 확인)
  * - 대상 차량: 법인세법 제27조의2①, 소득세법 제33조의2①(「개별소비세법」 제1조제2항제3호 승용자동차).
  *   제외: 법인세법 시행령 제50조의2①·소득세법 시행령 제78조의3①(부가세법 시행령 제19조 업종·시설대여업에서 수익용으로 직접 쓰는 차),
  *   법인세법 시행규칙 제27조의2①·소득세법 시행규칙 제42조①(장례업 운구용).
@@ -12,10 +12,14 @@
  *     전용번호판 부착 대상인데 달지 않으면 0원(④ 단서, 법인칙 제27조의2②, 국토교통부 「자동차 등록번호판 등의 기준에 관한 고시」 제1조의2제5호).
  *   · 개인 복식부기의무자: 미가입이어도 1대는 업무사용비율금액, 1대 초과분은 0원(④2호; 50% 단서는 2024.1.1~2025.12.31 발생분 한정).
  * - 운행기록 미작성: 관련비용 1,500만원 이하 100%, 초과 시 1,500만원 ÷ 관련비용(법인령 제50조의2⑦, 소득령 제78조의3⑦).
- * - 감가상각비(상당액) 업무사용분 800만원 초과분은 이월(법인세법 제27조의2③, 소득세법 제33조의2②, 법인령 제50조의2⑩⑪, 소득령 제78조의3⑧).
+ * - 감가상각비(상당액) 업무사용분 한도 초과분은 이월(법인세법 제27조의2③, 소득세법 제33조의2②, 법인령 제50조의2⑩⑪, 소득령 제78조의3⑧).
+ *   · 2026.12.31.까지 취득·임차한 차: 800만원(종전 규정 — 법인세법 부칙(법률 제22148호) 제7조, 소득세법 부칙(법률 제22151호) 제19조).
+ *   · 2027.1.1. 이후 취득·임차한 차: 전기자동차·수소전기자동차 1,000만원, 그 밖 700만원(2026.12.22. 공포, 2027.1.1. 시행 개정규정).
+ *     하이브리드는 친환경자동차법 제2조 제3호·제6호가 아니어서 700만원.
+ *   · 법인령 제50조의2⑩⑪·소득령 제78조의3⑧의 "800만원"은 2026-12-25 현재 아직 개정 전이라 법률의 금액으로 계산한다.
  * - 감가상각비 상당액: 리스 = 임차료 − 보험료·자동차세·수선유지비(구분 어려우면 (임차료 − 보험료·자동차세) × 7%를 수선유지비로),
  *   렌트 = 임차료 × 70%(법인칙 제27조의2⑥, 소득칙 제42조⑥).
- * - 특정법인(법인령 제42조② 요건 모두 충족): 1,500만원→500만원, 800만원→400만원(법인세법 제27조의2⑤, 법인령 제50조의2⑮).
+ * - 특정법인(법인령 제42조② 요건 모두 충족): 1,500만원→500만원, 감가상각비 한도→400만원(취득 시기·차종과 무관, 법인세법 제27조의2⑤, 법인령 제50조의2⑮).
  * - 일부 기간 보유·임차: 한도를 월수 비례, 1개월 미만은 1개월(법인령 제50조의2⑯, 소득령 제78조의3⑫).
  * - 간편장부대상자: 소득세법 제33조의2는 복식부기의무자에게만 적용.
  *
@@ -25,6 +29,8 @@
 export type Biz = "corp" | "double" | "simple";
 export type CarKind = "passenger" | "excluded";
 export type Plate = "na" | "yes" | "no";
+/** 취득일(임차 시작일): y2026 = 2026.12.31.까지, y2027 = 2027.1.1. 이후 */
+export type Since = "y2026" | "y2027";
 export type Method = "buy" | "lease" | "rent";
 
 export interface CarInput {
@@ -32,6 +38,9 @@ export interface CarInput {
   car: CarKind;
   /** 부동산임대업 주업 등 특정법인(법인만) */
   special: boolean;
+  since: Since;
+  /** 전기자동차·수소전기자동차(하이브리드 제외). since가 y2027일 때만 한도에 쓰인다 */
+  ev: boolean;
   /** 올해 보유·임차한 개월 수 1~12 (1개월 미만은 1개월로) */
   months: number;
   insured: boolean;
@@ -51,7 +60,7 @@ export interface MethodResult {
   total: number;
   /** 감가상각비(매입) 또는 임차료 합계(리스·렌트) */
   base: number;
-  /** 800만원 한도 대상 감가상각비(상당액) */
+  /** 감가상각비 한도 대상 감가상각비(상당액) */
   depBase: number;
   ratio: number;
   use: number;
@@ -66,7 +75,8 @@ export interface CarResult {
   limited: boolean;
   zeroReason: string;
   cap1500: number;
-  cap800: number;
+  /** 감가상각비(상당액) 한도 — 월수 비례 뒤 금액 */
+  depCap: number;
   results: MethodResult[];
 }
 
@@ -75,11 +85,18 @@ const pct = (r: number) => `${(Math.round(r * 10000) / 100).toLocaleString("ko-K
 
 export const METHOD_LABEL: Record<Method, string> = { buy: "매입", lease: "리스", rent: "렌트" };
 
+/** 감가상각비(상당액) 연간 한도(원) */
+export function depCapPerYear(i: Pick<CarInput, "biz" | "special" | "since" | "ev">): number {
+  if (i.biz === "corp" && i.special) return 4_000_000;
+  if (i.since === "y2026") return 8_000_000;
+  return i.ev ? 10_000_000 : 7_000_000;
+}
+
 export function calcCar(i: CarInput): CarResult {
   const months = Math.min(12, Math.max(1, Math.ceil(i.months || 12)));
   const special = i.biz === "corp" && i.special;
   const cap1500 = Math.floor(((special ? 5_000_000 : 15_000_000) * months) / 12);
-  const cap800 = Math.floor(((special ? 4_000_000 : 8_000_000) * months) / 12);
+  const depCap = Math.floor((depCapPerYear(i) * months) / 12);
   const limited = i.car === "passenger" && i.biz !== "simple";
 
   let factor = 1;
@@ -123,15 +140,15 @@ export function calcCar(i: CarInput): CarResult {
     const part = (x: number) => Number((BigInt(Math.floor(x)) * BigInt(num) * BigInt(factor)) / BigInt(den));
     const use = part(total);
     const depUse = part(depBase);
-    const carry = Math.max(0, depUse - cap800);
+    const carry = Math.max(0, depUse - depCap);
     const allowed = use - carry;
     if (factor === 0) steps.push(`업무사용금액 0원 (${zeroReason})`);
     else steps.push(`업무사용금액 ${won(total)} × ${pct(ratio)} = ${won(use)}원`);
     // pct()는 표시용 반올림이다. 금액은 위에서 분수로 계산한다.
     steps.push(
       carry > 0
-        ? `감가상각비${method === "buy" ? "" : " 상당액"} 업무사용분 ${won(depUse)} − 한도 ${won(cap800)} = ${won(carry)}원 다음 해로 이월`
-        : `감가상각비${method === "buy" ? "" : " 상당액"} 업무사용분 ${won(depUse)}원은 한도 ${won(cap800)}원 이내`,
+        ? `감가상각비${method === "buy" ? "" : " 상당액"} 업무사용분 ${won(depUse)} − 한도 ${won(depCap)} = ${won(carry)}원 다음 해로 이월`
+        : `감가상각비${method === "buy" ? "" : " 상당액"} 업무사용분 ${won(depUse)}원은 한도 ${won(depCap)}원 이내`,
     );
     steps.push(`올해 인정 ${won(use)} − 이월 ${won(carry)} = ${won(allowed)}원`);
     results.push({ method, total, base, depBase, ratio, use, deny: total - use, depUse, carry, allowed, steps });
@@ -161,5 +178,5 @@ export function calcCar(i: CarInput): CarResult {
       `감가상각비 상당액 ${won(rent)} × 70% = ${won(depBase)}원`,
     ]);
   }
-  return { limited, zeroReason, cap1500, cap800, results };
+  return { limited, zeroReason, cap1500, depCap, results };
 }
