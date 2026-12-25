@@ -10,6 +10,7 @@ import { NO_CRT, judgeCrt, type CrtInput } from "../src/lib/calc/crtExclusion.ts
 import { prevHomeIncome } from "../src/lib/calc/prevResidenceHome.ts";
 import { calcCar, type CarInput } from "../src/lib/calc/carExpense.ts";
 import { calcSettle, defaultWorkMonths } from "../src/lib/calc/retireSettle.ts";
+import { calcRetireIncome, monthsOf, payDeduction, taxOf, unionMonths, yearsDeduction, type RetireInput } from "../src/lib/calc/retireIncome.ts";
 import { calcAcq, temp2Years, houseRateBp, type AcqInput } from "../src/lib/calc/acquisitionTax.ts";
 import { calcBurden, calcClaw, calcRelief, filingDue, reliefDef, type ClawInput, type ReliefInput, type ReliefKey } from "../src/lib/calc/acqRelief.ts";
 import { calcCapitalGains, fullYears, residenceOf, type CgInput } from "../src/lib/calc/capitalGains.ts";
@@ -1684,6 +1685,103 @@ let crtN = 0;
   eqc({ kind: "none" }, {}, "- fail reg", "등록 안 함");
 }
 
+// ─────────────────────────── 퇴직소득세
+let retN = 0;
+{
+  const p: RetireInput = { who: "staff", start: "2004-01-01", retire: "2023-12-31", pay: "", amount: 100_000_000, nontax: 0, excluded: 0, priors: [], irp: "none", irpAmount: null, pensionYears: 10, execStart: "", ruleAmount: null, pay1y: 0, pay2019: 0, pay3y: 0, rule2011: null };
+  const run = (o: Partial<RetireInput>) => {
+    retN++;
+    const r = calcRetireIncome({ ...p, ...o });
+    assert.ok(r.ok, r.ok ? "" : r.message);
+    return r;
+  };
+  // 국세청 누리집 "퇴직소득세 계산방법"(cntntsId=7880) 계산 사례: 근속 20년, 퇴직급여 1억원 → 산출세액 1,120천원
+  {
+    const l = run({}).line;
+    assert.deepEqual([l.years, l.yearsDed, l.converted, l.payDed, l.base, l.convertedTax, l.tax], [20, 40_000_000, 36_000_000, 24_800_000, 11_200_000, 672_000, 1_120_000]);
+  }
+  // 하루 더 다니면 21년: 공제 4,300만 → 57,000,000 × 12 ÷ 21 = 32,571,428, 공제 800만 + 24,571,428 × 60% = 22,742,856, 과표 9,828,572 × 6% = 589,714 × 21 ÷ 12 = 1,031,999
+  assert.equal(run({ retire: "2024-01-01" }).line.tax, 1_031_999);
+  // 근속연수공제 표의 경계(1·5·6·10·11·20·21년)
+  for (const [n, d] of [[1, 1], [5, 5], [6, 7], [10, 15], [11, 17.5], [20, 40], [21, 43]]) {
+    assert.equal(yearsDeduction(n), d * 1_000_000);
+    retN++;
+  }
+  // 환산급여공제 표의 경계: 바로 아래·같음·바로 위(원 미만 버림)
+  for (const [c, d] of [[7_999_999, 7_999_999], [8_000_000, 8_000_000], [8_000_002, 8_000_001], [70_000_000, 45_200_000], [70_000_002, 45_200_001], [100_000_000, 61_700_000], [100_000_003, 61_700_001], [300_000_000, 151_700_000], [300_000_003, 151_700_001]]) {
+    assert.equal(payDeduction(c), d);
+    retN++;
+  }
+  // 근속공제보다 적으면 세액 0
+  assert.equal(run({ amount: 40_000_000 }).line.tax, 0);
+  // 개월수: 첫날·끝날 포함, 1개월 미만은 1개월(손금 한도는 버림)
+  assert.deepEqual([monthsOf("2026-01-15", "2026-02-14"), monthsOf("2026-01-15", "2026-02-15"), monthsOf("2026-01-15", "2026-02-15", "down"), monthsOf("2026-01-31", "2026-02-28"), monthsOf("2026-01-31", "2026-03-01")], [1, 2, 1, 1, 2]);
+  // 연금계좌: 전액이면 떼는 세금 0, 연금 10년이면 70%. 절반이면 세액 절반(56만원), 지방소득세 5만6천원
+  {
+    const a = run({ irp: "direct" });
+    assert.deepEqual([a.tax, a.local, a.deferred, a.pension!.lump, a.pension!.tax, a.cash], [0, 0, 1_120_000, 1_232_000, 862_400, 0]);
+    const b = run({ irp: "direct", irpAmount: 50_000_000 });
+    assert.deepEqual([b.tax, b.local, b.deferred, b.cash], [560_000, 56_000, 560_000, 49_384_000]);
+    // 받은 뒤 세후 금액 98,768,000원을 모두 넣으면 뗀 세금을 모두 환급
+    const c = run({ irp: "after" });
+    assert.deepEqual([c.irpAmount, c.first!.backTax, c.first!.backLocal, c.tax, c.local], [98_768_000, 1_120_000, 112_000, 0, 0]);
+    // 연금 30년: 10년 70% + 10년 60% + 10년 50% = 평균 60%
+    assert.equal(run({ irp: "direct", pensionYears: 30 }).pension!.keepPct, 60);
+  }
+  // 임원: 2012.1.1. 선임·2027.12.31. 퇴직, 규정 10억. 2019년까지 1억 × 10% × 96/12 × 3 = 2.4억, 2020년부터 1.2억 × 10% × 96/12 × 2 = 1.92억 → 한도 4.32억
+  {
+    const e = { who: "exec", start: "2012-01-01", retire: "2027-12-31", pay2019: 300_000_000, pay3y: 360_000_000, ruleAmount: 1_000_000_000 } as const;
+    for (const d of [-1, 0, 1]) {
+      const r = run({ ...e, amount: 432_000_000 + d });
+      assert.deepEqual([r.exec!.limit, r.wage, r.income], [432_000_000, Math.max(0, d), 432_000_000 + Math.min(0, d)]);
+    }
+    // 규정이 없으면 1년 1.2억 × 10% × 16년 = 1.92억까지만 손금 → 5억을 주면 3.08억이 근로소득
+    const n = run({ ...e, amount: 500_000_000, ruleAmount: null, pay1y: 120_000_000 });
+    assert.deepEqual([n.exec!.corpLimit, n.exec!.corpExcess, n.exec!.incomeExcess, n.income], [192_000_000, 308_000_000, 0, 192_000_000]);
+    // 2002.1.1. 입사: 2011년까지 120/312개월 몫은 한도에서 뺀다. 6.24억 × 120/312 = 2.4억, 남은 3.84억 < 4.32억
+    const o = run({ ...e, start: "2002-01-01", amount: 624_000_000 });
+    assert.deepEqual([o.exec!.before2012, o.exec!.compared, o.wage], [240_000_000, 384_000_000, 0]);
+    // 직원으로 있다가 2025.1.1. 임원: 임원 기간 36개월만 센다. 1.2억 × 10% × 3 × 2 = 7,200만원
+    const s = run({ ...e, execStart: "2025-01-01", amount: 100_000_000 });
+    assert.deepEqual([s.exec!.limit, s.exec!.windows.avg2019, s.wage], [72_000_000, null, 28_000_000]);
+  }
+  // 정산: 2013~2018년 중간정산 6천만원(세액 1,944,000원) + 2019~2027년 1억원
+  {
+    const prior = { from: "2013-01-01", to: "2018-12-31", amount: 60_000_000, tax: taxOf(60_000_000, 72).tax, withheld: null };
+    const r = run({ start: "2019-01-01", retire: "2027-12-31", priors: [prior] });
+    assert.equal(r.all!.line.months, 180);
+    assert.equal(r.all!.due, taxOf(160_000_000, 180).tax - prior.tax);
+    assert.equal(r.chosen, r.all!.due < r.separate!.due ? "all" : "separate");
+    // 같은 해에 받은 것은 언제나 합산
+    const y = run({ start: "2027-03-01", retire: "2027-12-31", amount: 3_000_000, priors: [{ from: "2010-01-01", to: "2027-02-28", amount: 90_000_000, tax: 1_000_000, withheld: null }] });
+    assert.deepEqual([y.mustCombine, y.chosen, y.separate!.line.income], [true, "all", 93_000_000]);
+    // 세액이 줄면 min(차액, 실제로 뗀 세액)만 환급하고 나머지는 이연세액에서 줄인다(영 제203조②⑤)
+    const c = run({ start: "2027-03-01", retire: "2027-12-31", amount: 3_000_000, priors: [{ from: "2010-01-01", to: "2027-02-28", amount: 90_000_000, tax: 5_000_000, withheld: 300_000 }] });
+    assert.deepEqual([c.refund, c.refundLocal], [300_000, 30_000]);
+    assert.equal(c.refund + c.deferredCut, 5_000_000 - c.separate!.line.tax);
+  }
+  // 겹치거나 이어진 기간은 한 번만 센다
+  assert.equal(unionMonths([{ from: "2020-01-01", to: "2020-12-31" }, { from: "2020-07-01", to: "2021-06-30" }]), 18);
+  assert.equal(unionMonths([{ from: "2020-01-01", to: "2020-03-15" }, { from: "2020-03-16", to: "2020-06-30" }]), 6);
+  // 지급의제(법 제147조): 11월 퇴직은 12.31., 12월 퇴직은 다음 해 2월 말일
+  for (const [retire, pay, paid, deemed] of [["2027-11-30", "2027-12-31", "2027-12-31", false], ["2027-11-30", "2028-01-01", "2027-12-31", true], ["2027-12-01", "2028-02-29", "2028-02-29", false], ["2027-12-01", "2028-03-01", "2028-02-29", true]] as const) {
+    const d = run({ retire, pay }).dates;
+    assert.deepEqual([d.paid, d.deemed], [paid, deemed]);
+  }
+  // 납부 2027.7.10.은 토요일 → 7.12., 60일, 영수증 말일, 지급명세서
+  {
+    const d = run({ retire: "2027-06-30" }).dates;
+    assert.deepEqual([d.withhold, d.rollover, d.receipt, d.statement], ["2027-07-12", "2027-08-29", "2027-07-31", "2028-03-10"]);
+  }
+  // 1,000원 미만은 걷지 않는다
+  assert.equal(run({ start: "2027-01-01", retire: "2027-12-31", amount: 1_707_000 }).tax, 0);
+  // 계산하는 기간 밖
+  for (const retire of ["2022-12-31", "2028-01-01"]) {
+    assert.equal(calcRetireIncome({ ...p, retire }).ok, false);
+    retN++;
+  }
+}
+
 // ─────────────────────────── 화면 글자에 "확실하지 않음"이 없는지 (주석은 뺀다)
 {
   const root = new URL("../src/", import.meta.url);
@@ -1697,4 +1795,4 @@ let crtN = 0;
   assert.deepEqual(found, [], "화면 글자에 '확실하지 않음'이 있음");
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건·감가상각비 한도 ${carCap}건, 퇴직정산 2026년 6건(모의계산 대조 11개 금액 포함)·2027년 15건·연도 경계 6건, 취득세 ${acqCases.length}건·감면 ${relCases.length}건·부담부증여·추징 경계, 종합부동산세 18건(국세청 회신 예시 1건 포함), 종부세 2027년 9건·납세의무 기준 경계·신청 안내 ${crtLine}건·세율과 공제율 전 구간 ${crtSeg}건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
+console.log(`계산기 점검 통과: 업무용승용차 8건·감가상각비 한도 ${carCap}건, 퇴직정산 2026년 6건(모의계산 대조 11개 금액 포함)·2027년 15건·연도 경계 6건, 퇴직소득세 ${retN}건, 취득세 ${acqCases.length}건·감면 ${relCases.length}건·부담부증여·추징 경계, 종합부동산세 18건(국세청 회신 예시 1건 포함), 종부세 2027년 9건·납세의무 기준 경계·신청 안내 ${crtLine}건·세율과 공제율 전 구간 ${crtSeg}건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
