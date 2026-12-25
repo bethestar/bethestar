@@ -25,7 +25,8 @@
  * - 끝수: 지방회계법 제55조(지방세 10원 미만), 국고금 관리법 제47조①(농특세 10원 미만).
  *
  * 반영하지 않은 것: 사치성재산(제13조⑤)·대도시 법인(제13조①②) 중과, 비영리사업자 무상취득 28/1000,
- * 공유물 분할 등 그 밖 특례, 생애최초 등 감면, 조례에 따른 세율 가감(제14조), 차량 등 부동산 외 물건.
+ * 공유물 분할 등 그 밖 특례, 조례에 따른 세율 가감(제14조), 차량 등 부동산 외 물건.
+ * 감면·부담부증여·추징은 acqRelief.ts 에서 이 계산 위에 얹는다.
  */
 
 export type Who = "person" | "corp";
@@ -40,6 +41,8 @@ export interface AcqInput {
   price: number;
   /** 지분 취득이면 지분율(%), 아니면 null */
   sharePct: number | null;
+  /** 세율을 정하는 전체 주택 가액을 따로 넣을 때(부담부증여의 유상 부분). 없으면 price·sharePct로 구한다 */
+  wholePrice?: number;
   /** 주택: 전용 85㎡ 이하 */
   small: boolean;
   /** 유상 주택(개인): 취득 후 세대 주택 수 1~4(4는 4 이상) */
@@ -158,7 +161,7 @@ export function calcAcq(i: AcqInput): AcqResult {
   let eduNote = "";
 
   if (i.cause === "buy" && house) {
-    const whole = i.sharePct === null ? P : Math.floor((P * 100) / i.sharePct);
+    const whole = i.wholePrice ?? (i.sharePct === null ? P : Math.floor((P * 100) / i.sharePct));
     // 중과 판정
     let extra = 0; // 중과기준세율 배수(%)
     if (!i.excluded) {
@@ -180,7 +183,8 @@ export function calcAcq(i: AcqInput): AcqResult {
       const r = houseRateBp(whole);
       acqNum = r;
       mode = "주택 유상취득 일반세율";
-      if (i.sharePct !== null) steps.push(`세율 판단 가액(전체 주택) = 지분 가액 ${W(P)} ÷ ${i.sharePct}% = ${W(whole)}원 (지방세법 제11조①8호 후단)`);
+      if (i.wholePrice !== undefined) steps.push(`세율 판단 가액 = 전체 주택 ${W(whole)}원 (채무액만이 아니라 주택 전체 가액으로 봄, 조심 2026방2736)`);
+      else if (i.sharePct !== null) steps.push(`세율 판단 가액(전체 주택) = 지분 가액 ${W(P)} ÷ ${i.sharePct}% = ${W(whole)}원 (지방세법 제11조①8호 후단)`);
       if (whole > 600_000_000 && whole <= 900_000_000) {
         steps.push(`세율 = (${W(whole)} × 2 ÷ 3억 − 3) × 1/100 → 소수점 다섯째자리 반올림 = ${pct(r)} (제11조①8호나목)`);
       } else {
