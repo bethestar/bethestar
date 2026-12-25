@@ -163,8 +163,53 @@ for (const [pay, health, ltc, emp] of [
   const s = calcSettle({ hire: "", retire: "2026-01-31", total: 130_000_000, workMonths: 1, paidHealth: 0, paidLtc: 0, paidEmp: 0 });
   assert.ok(s.ok && s.rows[0].monthly === 4_591_740 && s.capped === "max");
 }
-// 14) 2027 퇴사·순서 오류 막기
-assert.equal(calcSettle({ hire: "", retire: "2027-01-31", total: 1, workMonths: 1, paidHealth: 0, paidLtc: 0, paidEmp: 0 }).ok, false);
+// 14) 2027년 퇴사분 — 건강 7.19%·고용 1.8%는 그대로, 장기요양만 0.9994 ÷ 7.19 = 0.13899… → 13.90%(조문 산식 손계산, 사용자 제공 사례 없음)
+//     건강 201,320 × 11 = 2,214,520 / 장기 201,320 × 13.90% = 27,983.48 → 27,980 × 11 = 307,780 / 고용 554,410
+{
+  const s = calcSettle({ hire: "", retire: "2027-11-30", total: 61_601_234, workMonths: 11, paidHealth: 2_200_060, paidLtc: 305_800, paidEmp: 559_660 });
+  assert.ok(s.ok);
+  if (s.ok) {
+    assert.equal(s.year, 2027);
+    assert.deepEqual(s.rows.map((x) => x.due), [2_214_520, 307_780, 554_410]);
+    assert.equal(s.total, 14_460 + 1_980 - 5_250);
+    assert.equal(s.warnings.length, 1);
+  }
+}
+// 하한·상한: 바로 아래(보수월액을 1원 줄이면 산식값이 10원 낮아지는 곳)·같음·바로 위. [보수월액, 건강, 장기, 적용]
+//     하한 10,080 ÷ 3.595% = 280,389.4…, 다음 10원 10,090 ÷ 3.595% = 280,667.5…
+//     상한 4,591,740 ÷ 3.595% = 127,725,730.1…, 다음 10원 4,591,750 ÷ 3.595% = 127,726,008.3…
+for (const [pay, health, ltc, capped] of [
+  [280_389, 10_080, 1_400, "min"],
+  [280_390, 10_080, 1_400, ""],
+  [280_667, 10_080, 1_400, ""],
+  [280_668, 10_090, 1_400, ""],
+  [127_725_730, 4_591_730, 638_250, ""],
+  [127_725_731, 4_591_740, 638_250, ""],
+  [127_726_008, 4_591_740, 638_250, ""],
+  [127_726_009, 4_591_740, 638_250, "max"],
+] as const) {
+  const s = calcSettle({ hire: "2027-01-01", retire: "2027-01-31", total: pay, workMonths: 1, paidHealth: 0, paidLtc: 0, paidEmp: 0 });
+  assert.ok(s.ok);
+  if (s.ok) {
+    assert.deepEqual([s.rows[0].monthly, s.rows[1].monthly, s.capped], [health, ltc, capped], `2027 월 ${pay}`);
+    assert.equal(s.warnings.length, capped ? 2 : 1);
+  }
+}
+// 입사일: 1일(그 달부터)·2일(다음 달부터)·같은 달 입퇴사·전년 12월 31일 입사
+for (const [hire, retire, months] of [
+  ["2027-03-01", "2027-05-31", 3],
+  ["2027-03-02", "2027-05-31", 2],
+  ["2027-03-01", "2027-03-01", 1],
+  ["2027-03-02", "2027-03-31", 0],
+  ["2026-12-31", "2027-01-01", 1],
+  ["2027-12-31", "2027-12-31", 0],
+] as const) {
+  const s = calcSettle({ hire, retire, total: 3_000_000, workMonths: 1, paidHealth: 0, paidLtc: 0, paidEmp: 0 });
+  assert.ok(s.ok && s.chargeMonths === months, `${hire}~${retire}`);
+}
+// 15) 연도 경계·순서 오류 막기
+for (const [retire, ok] of [["2025-12-31", false], ["2026-01-01", true], ["2026-12-31", true], ["2027-01-01", true], ["2027-12-31", true], ["2028-01-01", false]] as const)
+  assert.equal(calcSettle({ hire: "", retire, total: 1, workMonths: 1, paidHealth: 0, paidLtc: 0, paidEmp: 0 }).ok, ok, retire);
 assert.equal(calcSettle({ hire: "2026-05-01", retire: "2026-04-30", total: 1, workMonths: 1, paidHealth: 0, paidLtc: 0, paidEmp: 0 }).ok, false);
 
 // ── 취득세 ── [과세표준 × 세율] 손계산. 배열 = [취득세, 지방교육세, 농어촌특별세]
@@ -1575,4 +1620,4 @@ let crtN = 0;
   assert.deepEqual(found, [], "화면 글자에 '확실하지 않음'이 있음");
 }
 
-console.log(`계산기 점검 통과: 업무용승용차 8건·감가상각비 한도 ${carCap}건, 퇴직정산 6건(모의계산 대조 11개 금액 포함), 취득세 ${acqCases.length}건, 종합부동산세 18건(국세청 회신 예시 1건 포함), 종부세 2027년 9건·납세의무 기준 경계·신청 안내 ${crtLine}건·세율과 공제율 전 구간 ${crtSeg}건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
+console.log(`계산기 점검 통과: 업무용승용차 8건·감가상각비 한도 ${carCap}건, 퇴직정산 2026년 6건(모의계산 대조 11개 금액 포함)·2027년 15건·연도 경계 6건, 취득세 ${acqCases.length}건, 종합부동산세 18건(국세청 회신 예시 1건 포함), 종부세 2027년 9건·납세의무 기준 경계·신청 안내 ${crtLine}건·세율과 공제율 전 구간 ${crtSeg}건, 상생임대주택 ${ww}건, 장기임대주택 ${rental}건, 임대주택 유형 찾기 ${typed}건, 옛 임대 유형 ${legacyN}건, 종부세 합산배제 ${crtN}건, 다주택 중과 ${multi}건, 임대주택 공제·감면 ${relief}건, 양도세 시점 비교 14건·거주기간 합산 7건(재정경제부 계산 사례 2건 포함)`);
