@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import BizTabs from "@/components/biz/BizTabs";
+import BizStatusTool from "@/components/biz/BizStatusTool";
 import { getMe } from "@/lib/supabase/server";
 
 export const metadata = {
@@ -25,9 +25,6 @@ export default function BizStatusPage() {
           <p>
             한 번에 {(1000).toLocaleString()}개까지 조회할 수 있어요. 조회만 한 번호와 결과는 세무인에 저장하지 않아요. ☆로 지켜보기를 고른 번호만 메모·마지막 상태와 함께 저장하고, 빼면 바로 지워요.
           </p>
-          <p>
-            국민연금 사업장 찾기 자료: 국민연금공단 「국민연금 가입 사업장 내역」(공공데이터포털). 법인은 가입자 3명 이상, 개인사업장은 10명 이상만 나와요. 찾은 결과는 저장하지 않아요.
-          </p>
         </div>
       </div>
     </div>
@@ -46,5 +43,5 @@ async function Gate() {
         </Link>
       </div>
     );
-  return <BizTabs />;
+  return <BizStatusTool />;
 }
