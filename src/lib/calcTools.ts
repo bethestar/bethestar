@@ -39,7 +39,7 @@ const GROUPS: CalcToolGroup[] = [
   {
     id: "payroll",
     title: "급여·4대보험",
-    items: [calc("net-pay"), calc("retire-settle"), tool("/yearend")],
+    items: [calc("net-pay"), calc("retire-settle"), calc("retirement-income-calc"), tool("/yearend")],
   },
   {
     id: "office",
