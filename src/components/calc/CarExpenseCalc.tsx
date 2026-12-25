@@ -102,7 +102,7 @@ export default function CarExpenseCalc() {
             />
           </Field>
           {!ruleOff && (
-            <Field label="취득일(리스·렌트는 임차 시작일)" hint={`감가상각비 한도 연 ${won(depCapYear / 10_000)}만원`}>
+            <Field label="취득일(리스·렌트는 임차 시작일)" hint={`감가상각비 한도 연 ${won(depCapYear / 10_000)}만원. 2026년 귀속 신고라면 "2026년까지"를 고르세요.`}>
               <Segmented
                 ariaLabel="취득일"
                 value={s.since}
