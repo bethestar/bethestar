@@ -1360,7 +1360,7 @@ const searchTribunalAllTermsShared = unstable_cache(
     const items = [...db.items, ...older].sort((a, b) => b.decidedAt.localeCompare(a.decidedAt) || Number(b.id) - Number(a.id));
     return { total: items.length, page: 1, perPage: items.length, items, pivot, candidates, checked: pool.length, since: db.since };
   },
-  ["law-go-kr", "tt-multi", "v2"],
+  ["law-go-kr", "tt-multi", "v3"],
   { revalidate: 6 * 60 * 60, tags: ["law-go-kr"] },
 );
 
@@ -1380,6 +1380,9 @@ export interface TribunalDetail {
   refDecisions: string; // 참조결정
 }
 
+/** 법제처 자료에 사건명이 비어 있는 결정의 제목 자리에 쓰는 글자. */
+export const NO_TRIBUNAL_NAME = "제목 없는 결정";
+
 /** 조세심판원 재결례 본문. 없으면 null. 법제처에서 못 받으면 보관해 둔 최근 결정 원문을 쓴다. */
 export async function getTribunal(id: string): Promise<TribunalDetail | null> {
   try {
@@ -1394,7 +1397,8 @@ export async function getTribunal(id: string): Promise<TribunalDetail | null> {
 /** 캐시를 거치지 않는 본문 호출 (새벽 수집용). */
 export async function fetchTribunalDetail(id: string): Promise<TribunalDetail | null> {
   const d = firstObject(await drf("lawService.do", { target: "ttSpecialDecc", ID: id }));
-  if (!d["사건명"]) return null;
+  // 사건명 없이 주문·이유만 오는 결정이 있다(2026-12-25 실측: 최근 1,197건 중 11건, 예 2105107).
+  if (!["사건명", "재결요지", "주문", "이유"].some((k) => lawText(d[k]))) return null;
   return {
     id,
     name: lawText(d["사건명"]),
@@ -1412,7 +1416,7 @@ export async function fetchTribunalDetail(id: string): Promise<TribunalDetail | 
   };
 }
 
-const getTribunalShared = unstable_cache(fetchTribunalDetail, ["law-go-kr", "tt-detail", "v2"], {
+const getTribunalShared = unstable_cache(fetchTribunalDetail, ["law-go-kr", "tt-detail", "v3"], {
   revalidate: CACHE_SECONDS,
   tags: ["law-go-kr"],
 });

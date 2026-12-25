@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import {
   getCasesByTier,
   searchInterpretations,
+  NO_TRIBUNAL_NAME,
   searchTribunal,
   type CaseSummary,
   type InterpSummary,
@@ -347,7 +348,7 @@ function TribunalRow({ d }: { d: TribunalSummary }) {
           {d.decidedAt && <span>· {d.decidedAt}</span>}
           {d.kind && <span className="rounded bg-gray-100 px-1.5 py-0.5">{d.kind}</span>}
         </Meta>
-        <div className="text-sm text-gray-900 line-clamp-2">{d.name}</div>
+        <div className="text-sm text-gray-900 line-clamp-2">{d.name || NO_TRIBUNAL_NAME}</div>
       </Link>
     </li>
   );

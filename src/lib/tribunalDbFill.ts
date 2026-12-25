@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchTribunalDetail, fetchTribunalList, type TribunalDetail, type TribunalSummary } from "@/lib/lawGoKr";
 import { inLane } from "@/lib/drfQueue";
 import { removeStored, writeStored } from "@/lib/lawStore";
-import { knownTribunalIds, tribunalSearchText, tribunalStoreKey } from "@/lib/tribunalDb";
+import { bodylessTribunalIds, knownTribunalIds, tribunalSearchText, tribunalStoreKey } from "@/lib/tribunalDb";
 
 // 최근 조세심판원 결정 채우기: 최신순 목록을 앞에서부터 훑어 없는 결정만 받는다.
 // 하룻밤에 다 못 채우면 다음 날 이어 간다(이미 있는 것은 건너뛰므로 처음부터 훑어도 된다).
@@ -58,6 +58,9 @@ export async function fillTribunalDb(db: SupabaseClient, budgetMs: number, limit
   let whole = true;
   let listEnd = false;
 
+  // 본문 없이 들어간 결정은 없는 것으로 보고 다시 받는다.
+  const bodyless = await bodylessTribunalIds(db);
+
   const isFull = () => st.live_bytes >= limits.live || st.table_bytes >= limits.table;
 
   for (let page = 1; !stopped && page <= MAX_PAGES && Date.now() < until; page++) {
@@ -71,7 +74,7 @@ export async function fillTribunalDb(db: SupabaseClient, budgetMs: number, limit
     if (!known) throw new Error("tt_known failed");
     // 가득 찼으면 가진 것보다 새 결정만 받고, 아래에서 오래된 것을 그만큼 뺀다.
     const full = isFull();
-    const want = items.filter((it) => !known.has(it.id) && (!full || !st.oldest || it.decidedAt > st.oldest));
+    const want = items.filter((it) => (!known.has(it.id) || bodyless.has(it.id)) && (!full || !st.oldest || it.decidedAt > st.oldest));
 
     const got = await fetchBodies(want, until);
     failed += got.failed;

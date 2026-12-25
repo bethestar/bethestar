@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient, getMe } from "@/lib/supabase/server";
-import { getCase, getLawDocument, getTribunal, lawApiConfigured, type LawArticle, type LawDocument } from "@/lib/lawGoKr";
+import { getCase, getLawDocument, getTribunal, NO_TRIBUNAL_NAME, lawApiConfigured, type LawArticle, type LawDocument } from "@/lib/lawGoKr";
 import { displayLineText } from "@/lib/lawDelegation";
 import LawLineText from "@/components/law/LawLineText";
 import PrintButton, { PrintNote } from "@/components/PrintButton";
@@ -202,7 +202,7 @@ async function loadItems(rows: Row[]): Promise<Item[]> {
           row,
           type: "decision",
           meta: ["조세심판원", d.claimNo, d.decidedAt && `${d.decidedAt} 의결`, d.taxItem, d.kind].filter(Boolean),
-          name: d.name,
+          name: d.name || NO_TRIBUNAL_NAME,
           sections: (
             [
               ["재결요지", d.summary],
