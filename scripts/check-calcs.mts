@@ -1680,7 +1680,7 @@ let retN = 0;
     assert.deepEqual([y.mustCombine, y.chosen, y.separate!.line.income], [true, "all", 93_000_000]);
     // 세액이 줄면 min(차액, 실제로 뗀 세액)만 환급하고 나머지는 이연세액에서 줄인다(영 제203조②⑤)
     const c = run({ start: "2027-03-01", retire: "2027-12-31", amount: 3_000_000, priors: [{ from: "2010-01-01", to: "2027-02-28", amount: 90_000_000, tax: 5_000_000, withheld: 300_000 }] });
-    assert.equal(c.refund, 300_000);
+    assert.deepEqual([c.refund, c.refundLocal], [300_000, 30_000]);
     assert.equal(c.refund + c.deferredCut, 5_000_000 - c.separate!.line.tax);
   }
   // 겹치거나 이어진 기간은 한 번만 센다

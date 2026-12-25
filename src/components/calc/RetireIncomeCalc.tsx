@@ -94,7 +94,7 @@ export default function RetireIncomeCalc() {
           ...rows.map(([a, b]) => `${a}\t${b}`),
           `떼는 소득세\t${r.tax}`,
           `떼는 지방소득세\t${r.local}`,
-          ...(r.refund ? [`돌려받는 소득세\t${r.refund}`] : []),
+          ...(r.refund ? [`돌려받는 소득세\t${r.refund}`, `돌려받는 지방소득세\t${r.refundLocal}`] : []),
           `연금계좌 입금액\t${r.irpAmount}`,
           `통장으로 받는 금액\t${r.cash}`,
         ].join("\n");
@@ -176,9 +176,9 @@ export default function RetireIncomeCalc() {
             </Field>
             {s.rule === "yes"
               ? money("규정대로 계산한 퇴직금", "ruleAmount", "넘게 주면 손금이 안 되고 근로소득이 됩니다")
-              : money("퇴직 전 1년 총급여", "pay1y", w?.last1y ? `${span(w.last1y)}. 비과세와 손금 안 되는 상여 제외` : undefined)}
-            {w?.avg3y && money(`최근 ${w.avg3y.months === 36 ? "3년" : `${w.avg3y.months}개월`} 총급여 합계`, "pay3y", `${span(w.avg3y)}. 비과세 제외`)}
-            {w?.avg2019 && money(`2019년까지 ${w.avg2019.months === 36 ? "3년" : `${w.avg2019.months}개월`} 총급여 합계`, "pay2019", `${span(w.avg2019)}. 비과세 제외`)}
+              : money("퇴직 전 1년 총급여", "pay1y", w?.last1y ? `${span(w.last1y)} · 비과세와 손금 안 되는 상여 제외` : undefined)}
+            {w?.avg3y && money(`최근 ${w.avg3y.months === 36 ? "3년" : `${w.avg3y.months}개월`} 총급여 합계`, "pay3y", `${span(w.avg3y)} · 비과세 제외`)}
+            {w?.avg2019 && money(`2019년까지 ${w.avg2019.months === 36 ? "3년" : `${w.avg2019.months}개월`} 총급여 합계`, "pay2019", `${span(w.avg2019)} · 비과세 제외`)}
             {w?.before2012 && (
               <>
                 <Field label="2011년까지의 몫(한도에서 빼는 금액)">
@@ -229,7 +229,7 @@ export default function RetireIncomeCalc() {
       <Card title={`${exec ? 4 : 3}. 이미 받은 퇴직금`}>
         <p className="text-[13px] leading-relaxed text-gray-500">같은 해에 다른 곳에서 받은 퇴직금, 이 회사의 중간정산금이 있으면 넣으세요. 합산이 유리한지 견줍니다.</p>
         {s.priors.map((p, n) => (
-          <div key={n} className="mt-3 rounded-xl border border-gray-200 p-3">
+          <div key={n} className="mt-4 border-t border-gray-200 pt-3">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-[13px] font-semibold text-gray-700">{n + 1}번째</span>
               <button type="button" className="text-xs text-gray-400 underline underline-offset-2 hover:text-gray-700 print:hidden" onClick={() => set({ priors: s.priors.filter((_, k) => k !== n) })}>
@@ -273,10 +273,10 @@ export default function RetireIncomeCalc() {
     </>
   );
 
-  const big = !r.ok ? 0 : isRefund ? r.refund : total;
+  const big = !r.ok ? 0 : isRefund ? r.refund + r.refundLocal : total;
   const result = (
     <>
-      <Card title={isRefund ? "돌려받는 소득세" : "이번에 떼는 세금(소득세 + 지방소득세)"}>
+      <Card title={isRefund ? "돌려받는 세금(소득세 + 지방소득세)" : "이번에 떼는 세금(소득세 + 지방소득세)"}>
         {!r.ok || !L ? (
           <p className="py-6 text-center text-sm text-gray-400">{r.ok ? "" : r.message}</p>
         ) : (
@@ -293,8 +293,8 @@ export default function RetireIncomeCalc() {
             <dl className="mt-4 grid grid-cols-2 gap-2 text-[13px]">
               {(
                 [
-                  ["소득세", r.tax],
-                  ["지방소득세", r.local],
+                  [isRefund ? "소득세 환급" : "소득세", isRefund ? r.refund : r.tax],
+                  [isRefund ? "지방소득세 환급" : "지방소득세", isRefund ? r.refundLocal : r.local],
                   ["통장으로 받는 돈", r.cash],
                   ["연금계좌에 들어가는 돈", r.irpAmount + (r.first ? r.first.backTax + r.first.backLocal : 0)],
                 ] as [string, number][]
@@ -424,9 +424,9 @@ export default function RetireIncomeCalc() {
           <div className="grid grid-cols-3 gap-2 text-center text-[13px]">
             {(
               [
-                ["한 번에 찾을 때", r.pension.lump, "text-gray-900"],
-                ["연금으로 받을 때", r.pension.tax, "text-gray-900"],
-                ["줄어드는 세금", r.pension.saved, "text-teal-700"],
+                ["한 번에 찾으면", r.pension.lump, "text-gray-900"],
+                ["연금이면", r.pension.tax, "text-gray-900"],
+                ["줄어듦", r.pension.saved, "text-teal-700"],
               ] as [string, number, string][]
             ).map(([k, v, c]) => (
               <div key={k} className="rounded-xl bg-gray-50 px-1.5 py-2.5">

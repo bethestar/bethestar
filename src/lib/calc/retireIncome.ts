@@ -244,6 +244,8 @@ export type RetireResult =
       /** ㊲ */
       due: number;
       refund: number;
+      /** 환급 소득세의 10% */
+      refundLocal: number;
       deferredCut: number;
       irpAmount: number;
       irpMax: number;
@@ -400,7 +402,7 @@ export function calcRetireIncome(i: RetireInput): RetireResult {
     warnings.push(`합산한 세액이 이번 퇴직소득보다 커서 이번 퇴직금에서 떼고도 ${won(-cash)}원이 모자랍니다.`);
     cash = 0;
   }
-  if (irpAmount > 0) steps.push(`이연퇴직소득세: ${won(due)} × ${won(irpAmount)} ÷ ${won(irpMax)} = ${won(deferred)}원`);
+  if (irpAmount > 0 && due > 0) steps.push(`이연퇴직소득세: ${won(due)} × ${won(irpAmount)} ÷ ${won(irpMax)} = ${won(deferred)}원`);
   steps.push(`이번에 떼는 소득세 ${won(tax)}원(10원 미만 버림), 지방소득세 10% ${won(local)}원`);
   if (due > 0 && due - deferred > 0 && due - deferred < 1_000 && i.irp !== "after") warnings.push("떼는 소득세가 1,000원 미만이라 걷지 않습니다(소득세법 제86조1호).");
 
@@ -432,7 +434,7 @@ export function calcRetireIncome(i: RetireInput): RetireResult {
   if (deemed) warnings.push(`${dot(limitDay)}까지 주지 않으면 그날 준 것으로 보고 소득세를 뗍니다(소득세법 제147조).`);
 
   return {
-    ok: true, exec, wage, income, line, separate, all: whole, mustCombine, chosen, due, refund: pick.refund, deferredCut: pick.deferredCut,
+    ok: true, exec, wage, income, line, separate, all: whole, mustCombine, chosen, due, refund: pick.refund, refundLocal: localOf(pick.refund), deferredCut: pick.deferredCut,
     irpAmount, irpMax, deferred, tax, local, first, cash, pension, dates, warnings, steps,
   };
 }
