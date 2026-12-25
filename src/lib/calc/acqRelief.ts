@@ -112,6 +112,8 @@ type Reason = {
   /** within: 기간 안에 하면 추징, late: 기간이 지나도록 하지 않으면 추징, never: 추징하지 않음 */
   type: "within" | "late" | "never";
   start?: "acq" | "use";
+  /** 출발점이 useLabel 과 다르면 그 이름(귀농일) */
+  startLabel?: string;
   years?: number;
   months?: number;
   /** 기간의 끝 날도 포함(이내) */
@@ -315,7 +317,7 @@ export const RELIEFS: ReliefDef[] = [
     kinds: ["farm"],
     needs: [
       { key: "farm2", label: "2년 이상 직접 농사(또는 후계·청년창업 농업경영인)" },
-      { key: "income", label: "직전 연도 농업 외 소득이 직불금 기준 금액 미만" },
+      { key: "income", label: "직전 연도 농업 외 소득이 직불금 기준 금액(2026.11.13.부터 4,300만원 이상에서 고시) 미만" },
       { key: "near", label: "농지가 있는 시·군·구, 붙은 시·군·구 또는 30km 안에 거주" },
       { key: "zone", label: "도시지역 밖(녹지·개발제한구역은 가능), 면적 한도 안" },
     ],
@@ -344,6 +346,7 @@ export const RELIEFS: ReliefDef[] = [
     reasons: [
       { key: "notUse", label: "2년이 지나도록 직접 농사짓지 않음", type: "late", start: "acq", years: 2, law: "지특법 제6조④3호" },
       { key: "sell", label: "팔거나 증여·다른 용도로 씀", type: "within", start: "use", years: 3, law: "지특법 제6조④4호" },
+      { key: "moveOut", label: "농지에서 먼 곳으로 주소를 옮김(시·군·구, 붙은 시·군·구, 30km 밖)", type: "within", start: "use", startLabel: "귀농일", years: 3, inclusive: true, law: "지특법 제6조④1호" },
       ...NEVER,
     ],
   },
@@ -636,7 +639,7 @@ export function calcClaw(base: AcqInput, relief: Extract<ReliefResult, { ok: tru
     // 임차인이 살고 있던 집: 남은 기간이 1년 이내일 때만 만료일부터 센다
     const leaseOk = (def.key === "first" || def.key === "birth") && q.leaseEnd > q.acqDate && q.leaseEnd <= yearsAfter(q.acqDate, 1);
     const start = reason.start === "use" ? q.useDate : leaseOk ? q.leaseEnd : q.acqDate;
-    if (!start) return { ok: false, message: `${def.useLabel ?? "시작일"}을 넣어 주세요.` };
+    if (!start) return { ok: false, message: `${reason.startLabel ?? def.useLabel ?? "시작일"}을 넣어 주세요.` };
     if (start < q.acqDate && reason.start === "acq") return { ok: false, message: "날짜 순서를 확인해 주세요." };
     const end = reason.months ? monthsAfter(start, reason.months) : yearsAfter(start, reason.years!);
     if (reason.type === "late") {
@@ -647,7 +650,7 @@ export function calcClaw(base: AcqInput, relief: Extract<ReliefResult, { ok: tru
       if (past && causeDate < "2026-01-01") return { ok: false, message: "2026년 1월 1일 이후 생긴 추징 사유부터 계산합니다(지특법 부칙 제21309호 제5조②·제6조②)." };
       if (causeDate < q.acqDate) return { ok: false, message: "사유가 생긴 날이 취득일보다 빠릅니다." };
       const hit = reason.inclusive ? causeDate <= end : causeDate < end;
-      const base0 = reason.start === "use" ? def.useLabel : leaseOk ? "임대차 만료일" : "취득일";
+      const base0 = reason.start === "use" ? (reason.startLabel ?? def.useLabel) : leaseOk ? "임대차 만료일" : "취득일";
       if (!hit) return { ok: true, hit: false, why: `${base0} ${dot(start)}부터 ${reason.years}년이 지나 추징하지 않습니다(${reason.law}).` };
       why = `${base0} ${dot(start)}부터 ${reason.years}년(${dot(end)}) 안이라 추징합니다(${reason.law}).`;
     }

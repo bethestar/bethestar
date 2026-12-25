@@ -211,7 +211,7 @@ export function ClawFields({ s, set, pick, past, dueHint }: { s: Extra; set: Set
       {reason && reason.type !== "never" && (
         <>
           {reason.start === "use" && (
-            <Field label={def?.useLabel ?? "시작일"}>
+            <Field label={reason.startLabel ?? def?.useLabel ?? "시작일"}>
               <DateInput ariaLabel="사용 시작일" value={s.useDate} onChange={(v) => set({ useDate: v })} />
             </Field>
           )}
