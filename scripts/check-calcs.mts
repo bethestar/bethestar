@@ -11,6 +11,7 @@ import { prevHomeIncome } from "../src/lib/calc/prevResidenceHome.ts";
 import { calcCar, type CarInput } from "../src/lib/calc/carExpense.ts";
 import { calcSettle, defaultWorkMonths } from "../src/lib/calc/retireSettle.ts";
 import { calcAcq, temp2Years, houseRateBp, type AcqInput } from "../src/lib/calc/acquisitionTax.ts";
+import { calcBurden, calcClaw, calcRelief, filingDue, reliefDef, type ClawInput, type ReliefInput, type ReliefKey } from "../src/lib/calc/acqRelief.ts";
 import { calcCapitalGains, fullYears, residenceOf, type CgInput } from "../src/lib/calc/capitalGains.ts";
 import { calcHouseTax, calcHouseTax2027, calcLandTax, housePropTax, ageAt, yearsHeld, type HouseIn } from "../src/lib/calc/comprehensiveRealEstateTax.ts";
 import { increase, judgeWinWin, leaseMonths, saleDeadline, type WinWinInput } from "../src/lib/calc/winWinRental.ts";
@@ -273,6 +274,82 @@ assert.equal(houseRateBp(600_000_001), 100);
 assert.equal(houseRateBp(900_000_000), 300);
 assert.equal(houseRateBp(750_000_000), 200);
 assert.equal(calcAcq({ ...acq0, who: "corp", cause: "inherit", price: 1 }).ok, false);
+
+// ── 취득세 감면 ── 손계산. 배열 = 낼 [취득세, 지방교육세, 농어촌특별세]
+const rel0 = (key: ReliefKey, p: Partial<ReliefInput> = {}): ReliefInput => ({ key, acqDate: "2027-03-02", met: reliefDef(key).needs.map((n) => n.key), metro: true, firstType: "general", popArea: "out", extraPct: 0, joint: true, farmHome: false, ...p });
+const relCases: [string, Partial<AcqInput>, ReliefInput, [number, number, number] | null][] = [
+  // 7억 1.67% = 11,690,000 − 200만. 교육세 1,169,000 × 969/1169 = 969,000
+  ["생애최초 7억 85㎡ 이하", { price: 700_000_000, small: true }, rel0("first"), [9_690_000, 969_000, 0]],
+  // 85㎡ 초과: (2% 14,000,000 − 200만) × 10% + 200만 × 20% = 1,600,000
+  ["생애최초 7억 85㎡ 초과", { price: 700_000_000 }, rel0("first"), [9_690_000, 969_000, 1_600_000]],
+  ["생애최초 200만원 아래(면제)", { price: 199_999_999, small: true }, rel0("first"), [0, 0, 0]],
+  ["생애최초 12억", { price: 1_200_000_000, small: true }, rel0("first"), [34_000_000, 3_400_000, 0]],
+  ["생애최초 12억 1원", { price: 1_200_000_001, small: true }, rel0("first"), null],
+  // 비아파트 수도권 6억까지 300만원, 넘으면 200만원
+  ["생애최초 비아파트 6억", { price: 600_000_000, small: true }, rel0("first", { firstType: "small" }), [3_000_000, 300_000, 0]],
+  ["생애최초 비아파트 6억 1원", { price: 600_000_001, small: true }, rel0("first", { firstType: "small" }), [4_000_000, 400_000, 0]],
+  // 부부 공동 50%씩: 지분 3.5억, 전체 7억 1.67% = 5,845,000 − 100만
+  ["생애최초 지분 50%", { price: 350_000_000, sharePct: 50, small: true }, rel0("first"), [4_845_000, 484_500, 0]],
+  ["출산 9억", { price: 900_000_000, small: true }, rel0("birth"), [22_000_000, 2_200_000, 0]],
+  // 3억 1% = 300만: 25% = 75만(한도와 같음). 조례 25%p 더하면 150만
+  ["인구감소 3억", { price: 300_000_000, small: true }, rel0("pop"), [2_250_000, 225_000, 0]],
+  ["인구감소 3억 조례 25%p", { price: 300_000_000, small: true }, rel0("pop", { extraPct: 25 }), [1_500_000, 150_000, 0]],
+  ["지방 미분양 2026년 말일", { price: 300_000_000, small: true }, rel0("unsold", { acqDate: "2026-12-31" }), [2_250_000, 225_000, 0]],
+  ["지방 미분양 2027년", { price: 300_000_000, small: true }, rel0("unsold", { acqDate: "2027-01-01" }), null],
+  ["서민주택 1억 1원 아래", { price: 99_999_999, small: true }, rel0("small40"), [0, 0, 0]],
+  ["서민주택 1억", { price: 100_000_000, small: true }, rel0("small40"), null],
+  // 최소납부: 취득세 200만원까지 면제, 넘으면 85%
+  ["등록임대 2억", { price: 200_000_000, small: true }, rel0("rental60"), [0, 0, 0]],
+  ["등록임대 2.1억", { price: 210_000_000, small: true }, rel0("rental60"), [315_000, 31_500, 0]],
+  // 원시 2.8% 5,600,000 − 280만, 교육세 절반. 농특 (400만 − 280만) × 10%, 감면분 비과세
+  ["농어촌 주택개량 2억", { cause: "build", price: 200_000_000 }, rel0("rural"), [2_800_000, 160_000, 120_000]],
+  // 농지 3% 50%, 농특 2% × 50% × 10%, 감면분 비과세
+  ["귀농인 농지 1억", { kind: "farm", price: 100_000_000 }, rel0("returnFarm"), [1_500_000, 100_000, 100_000]],
+];
+for (const [name, patch, q, want] of relCases) {
+  const r = calcRelief({ ...acq0, ...patch }, q);
+  assert.deepEqual(r.ok ? [r.after.acq, r.after.edu, r.after.farm] : null, want, name);
+}
+assert.equal(calcRelief({ ...acq0, price: 700_000_000 }, { ...rel0("first"), met: [] }).ok, false);
+// 부담부증여: 8억 가운데 채무 3억. 유상 3억 × 2.33%(전체 8억 기준), 무상 5억 × 3.5%
+{
+  const b = calcBurden({ base: { ...acq0, cause: "gift", price: 800_000_000 }, debt: 300_000_000, family: true, proven: true });
+  assert.ok(b.ok);
+  if (b.ok) assert.deepEqual([b.total.acq, b.total.edu, b.total.farm, b.debtOnlyGap], [6_990_000 + 17_500_000, 699_000 + 1_500_000, 600_000 + 1_000_000, 4_389_000]);
+  const g = calcBurden({ base: { ...acq0, cause: "gift", price: 800_000_000 }, debt: 300_000_000, family: true, proven: false });
+  assert.ok(g.ok && g.total.acq === 28_000_000 && g.paid === null);
+}
+// 추징: 취득 2027.3.2. 생애최초, 3년 되는 날까지는 추징, 다음 날부터 아님
+{
+  const base = { ...acq0, price: 700_000_000, small: true };
+  const rl = calcRelief(base, rel0("first"));
+  assert.ok(rl.ok);
+  const q: ClawInput = { acqDate: "2027-03-02", reason: "sell", causeDate: "2028-05-10", leaseEnd: "", useDate: "", payDate: "", partPct: 100, noInterest: false };
+  if (rl.ok) {
+    // 기한 2027.5.4.(5.1. 토, 5.2. 일, 5.3. 대체공휴일) 다음 날부터 372일 × 200만 × 0.022% = 163,680
+    assert.equal(filingDue("2027-03-02", "buy"), "2027-05-04");
+    const c = calcClaw(base, rl, q);
+    assert.ok(c.ok && c.hit && c.interestDays === 372 && c.interest === 163_680 && c.total === 2_363_680 && c.due === "2028-07-10");
+    for (const [d, hit] of [["2030-03-01", true], ["2030-03-02", true], ["2030-03-03", false]] as const) {
+      const x = calcClaw(base, rl, { ...q, causeDate: d });
+      assert.ok(x.ok && x.hit === hit, `추징 3년 ${d}`);
+    }
+    // 무신고가산세 감면: 기한 뒤 1개월 50%, 3개월 30%, 6개월 20%, 그 뒤 없음
+    for (const [d, pct, no] of [["2028-07-10", 0, 0], ["2028-07-11", 50, 200_000], ["2028-08-10", 50, 200_000], ["2028-08-11", 30, 280_000], ["2028-10-10", 30, 280_000], ["2028-10-11", 20, 320_000], ["2029-01-10", 20, 320_000], ["2029-01-11", 0, 400_000]] as const) {
+      const x = calcClaw(base, rl, { ...q, payDate: d });
+      assert.ok(x.ok && x.hit && x.noFileCutPct === pct && x.noFile === no, `가산세 ${d}`);
+    }
+  }
+  // 2025년 이전 취득: 2024.5.20. 취득, 기한 7.19. → 2027.2.1. 927일
+  const past = { key: "first" as const, acq: 2_000_000, edu: 200_000, due: "" };
+  const p = calcClaw(base, null, { ...q, acqDate: "2024-05-20", causeDate: "2027-02-01" }, past);
+  assert.ok(p.ok && p.hit && p.interestDays === 927 && p.interest === 407_880 && p.total === 2_607_880);
+  assert.equal(calcClaw(base, null, { ...q, acqDate: "2024-05-20", causeDate: "2025-12-31" }, past).ok, false);
+  // 일시적 2주택: 둘 다 조정대상지역 2년. 8% − 3%, 교육세 0.4% − 0.3%
+  const t2 = { ...acq0, price: 900_000_000, small: true, houses: 2, adjusted: true, temp2: true, temp2PrevAdjusted: true };
+  const t = calcClaw(t2, null, { ...q, reason: "" });
+  assert.ok(t.ok && t.hit && t.causeDate === "2029-03-03" && t.interest === 0 && t.tax.acq === 45_000_000 && t.tax.edu === 900_000);
+}
 
 // ── 종합부동산세 ──
 const crtH = (price: number, p: Partial<HouseIn> = {}): HouseIn => ({ price, sharePct: 100, prevPrice: null, propTax: null, propOne: false, excluded: false, special: "none", ...p });
