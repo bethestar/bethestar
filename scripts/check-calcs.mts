@@ -350,6 +350,23 @@ assert.equal(calcRelief({ ...acq0, price: 700_000_000 }, { ...rel0("first"), met
   const t2 = { ...acq0, price: 900_000_000, small: true, houses: 2, adjusted: true, temp2: true, temp2PrevAdjusted: true };
   const t = calcClaw(t2, null, { ...q, reason: "" });
   assert.ok(t.ok && t.hit && t.causeDate === "2029-03-03" && t.interest === 0 && t.tax.acq === 45_000_000 && t.tax.edu === 900_000);
+  // 농특세 납부지연가산세: 법정납부기한이 2027.1.1. 이후면 납부일까지, 그 전이면 납부일 전날까지(법률 제22143호 부칙 제5조①)
+  // 농특세 360만원 × 일수 × 10만분의 22. 60일째가 2026.12.31. / 2027.1.1.(공휴일 → 1.4.)
+  const farmLate = (acqDate: string, payDate: string, due: string) => {
+    const x = calcClaw({ ...t2, small: false }, null, { ...q, reason: "", acqDate, payDate });
+    assert.ok(x.ok && x.hit && x.tax.farm === 3_600_000 && x.due === due, `농특세 기한 ${acqDate}`);
+    const local = x.ok && x.hit ? [x.tax.acq, x.tax.edu].reduce((a, n) => a + Math.floor((n * x.lateDays * 22) / 1_000_000) * 10, 0) : 0;
+    return x.ok && x.hit ? x.late - local : -1;
+  };
+  for (const [acqDate, due, payDate, want] of [
+    ["2024-10-31", "2026-12-31", "2026-12-31", 0],
+    ["2024-10-31", "2026-12-31", "2027-01-01", 0],
+    ["2024-10-31", "2026-12-31", "2027-01-08", 5_540],
+    ["2024-11-01", "2027-01-04", "2027-01-04", 0],
+    ["2024-11-01", "2027-01-04", "2027-01-05", 790],
+    ["2024-11-01", "2027-01-04", "2027-01-12", 6_330],
+    ["2024-11-01", "2027-01-04", "2027-02-04", 24_550],
+  ] as const) assert.equal(farmLate(acqDate, payDate, due), want, `농특세 가산세 ${payDate}`);
 }
 
 // ── 종합부동산세 ──

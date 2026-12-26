@@ -32,7 +32,8 @@
  * - 이자상당액: 감면세액 × (당초 납부기한 다음 날 ~ 사유 발생일) × 1일 10만분의 22 (지특법 제178조②, 시행령 제123조의2, 지방세기본법 시행령 제34조①).
  * - 60일을 넘기면 무신고가산세 20%(지방세기본법 제53조①, 1·3·6개월 안 신고는 50·30·20% 감면 제57조②2호),
  *   납부지연가산세 1일 10만분의 22(제55조①1호, 이자상당액 포함, 한도 75%). 지방교육세는 무신고가산세 없음(지방세법 제153조①).
- *   농특세는 국세기본법 제47조의2①(무신고가산세 제외)·제47조의4①(납부일 전날까지).
+ *   농특세는 국세기본법 제47조의2①(무신고가산세 제외)·제47조의4①1호. 법정납부기한이 2027.1.1. 이후면 납부일까지,
+ *   그 전이면 납부일 전날까지 센다(법률 제22143호 부칙 제5조①).
  * - 이미 낸 농특세가 더 많으면 돌려받을 금액이지 취득세와 상계하지 않는다(조심 2023지4333, 2025.9.3.).
  * - 일시적 2주택 미처분: 처분기간이 지난 날부터 60일 안에 8% 세율로 신고·납부(지방세법 제20조②, 시행령 제34조9호). 이자상당액 규정은 없다.
  */
@@ -566,6 +567,8 @@ export function calcBurden(q: BurdenInput): BurdenResult {
 /* ── 추징·추가 납부 ── */
 /** 1일 이자율(지방세기본법 시행령 제34조①, 국세기본법 시행령 제27조의4) */
 export const DAILY = { num: 22, den: 100_000 };
+/** 국세 납부지연가산세를 납부일까지 세기 시작하는 법정납부기한(국세기본법 제47조의4①, 법률 제22143호 부칙 제5조①) */
+const FARM_LATE_TO_PAYDATE_FROM = "2027-01-01";
 
 export interface ClawInput {
   acqDate: string;
@@ -707,11 +710,12 @@ export function calcClaw(base: AcqInput, relief: Extract<ReliefResult, { ok: tru
     const lateOf = (n: number, days: number) => (n > 0 ? floor10(Math.min(mulDiv(n, days * DAILY.num, DAILY.den), mulDiv(n, 75, 100))) : 0);
     const l1 = lateOf(tax.acq + interest, lateDays);
     const l2 = lateOf(tax.edu, lateDays);
-    // 농특세(국세)는 납부일 전날까지 센다. 75% 한도 규정은 지방세에만 있다
-    const l3 = tax.farm > 0 ? floor10(mulDiv(tax.farm, (lateDays - 1) * DAILY.num, DAILY.den)) : 0;
+    // 농특세(국세)는 법정납부기한이 2027.1.1. 이후면 납부일까지, 그 전이면 납부일 전날까지 센다. 75% 한도 규정은 지방세에만 있다
+    const farmDays = due >= FARM_LATE_TO_PAYDATE_FROM ? lateDays : lateDays - 1;
+    const l3 = tax.farm > 0 ? floor10(mulDiv(tax.farm, farmDays * DAILY.num, DAILY.den)) : 0;
     late = l1 + l2 + l3;
     steps.push(`무신고가산세 = 취득세 ${W(tax.acq)} × 20%${noFileCutPct ? ` × (100% − ${noFileCutPct}%)` : ""} = ${W(noFile)}원 (지방세기본법 제53조①${noFileCutPct ? ", 제57조②2호" : ""})`);
-    steps.push(`납부지연가산세 = 취득세(이자 포함) ${W(l1)} + 지방교육세 ${W(l2)}${l3 ? ` + 농특세 ${W(l3)}` : ""} = ${W(late)}원, 기한 다음 날부터 ${W(lateDays)}일 × 10만분의 22 (지방세기본법 제55조①1호)`);
+    steps.push(`납부지연가산세 = 취득세(이자 포함) ${W(l1)} + 지방교육세 ${W(l2)}${l3 ? ` + 농특세 ${W(l3)}${farmDays === lateDays ? "" : `(납부일 전날까지 ${W(farmDays)}일)`}` : ""} = ${W(late)}원, 기한 다음 날부터 ${W(lateDays)}일 × 10만분의 22 (지방세기본법 제55조①1호${l3 ? ", 농특세는 국세기본법 제47조의4①1호" : ""})`);
   }
   const farmRefund = tax.farm < 0 ? -tax.farm : 0;
   const total = tax.acq + tax.edu + Math.max(0, tax.farm) + interest + noFile + late;
