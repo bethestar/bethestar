@@ -13,7 +13,7 @@ export default async function HomeCommunity() {
     getLatestPosts(undefined, 5),
     ...boardsShown.map((b) => getLatestPosts(b.id, 5)),
   ]);
-  // 맨 앞 "전체" 탭은 게시판 구분 없는 최신글(구인·구직 포함)
+  // 맨 앞 "전체" 탭은 게시판 구분 없는 최신글(숨긴 게시판은 빠진다)
   const boards = [
     { id: "all", label: "전체", posts: all },
     ...boardsShown.map((b, i) => ({ id: b.id, label: b.label, posts: latest[i] })),

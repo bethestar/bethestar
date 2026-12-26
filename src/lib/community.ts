@@ -213,6 +213,8 @@ export async function getPost(id: string): Promise<PostDetail | null> {
   }
   if (error) console.error("[community] getPost failed:", error.code, error.message);
   if (!data) return null;
+  // 숨긴 게시판의 글은 없는 글로 본다(제목이 브라우저 탭 이름으로도 나가지 않게)
+  if (HIDDEN_BOARD_IDS.includes((data as Row).board_id)) return null;
   const r = data as unknown as Row & { edited_at?: string | null; hidden_at?: string | null; accepted_comment_id?: number | null };
   return {
     ...toPost(r),
@@ -333,16 +335,13 @@ export async function hasLiked(postId: string, userId: string): Promise<boolean>
   return Boolean(data);
 }
 
-/** 내가 쓴 글(최신순) */
+/** 내가 쓴 글(최신순). 숨긴 게시판 글은 뺀다 */
 export async function getMyPosts(userId: string, limit = 50): Promise<Post[]> {
   const supabase = await createClient();
   if (!supabase) return [];
-  const { data, error } = await supabase
-    .from("posts")
-    .select(POST_COLUMNS)
-    .eq("author_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(limit);
+  let q = supabase.from("posts").select(POST_COLUMNS).eq("author_id", userId);
+  if (HIDDEN_BOARD_IDS.length) q = q.not("board_id", "in", HIDDEN_BOARDS_FILTER);
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(limit);
   if (error) console.error("[community] my posts failed:", error.code, error.message);
   if (error || !data) return [];
   return (data as unknown as Row[]).map(toPost);
@@ -357,7 +356,7 @@ export interface MyComment {
   postTitle: string;
 }
 
-/** 내가 쓴 댓글(최신순)과 그 댓글이 달린 글 */
+/** 내가 쓴 댓글(최신순)과 그 댓글이 달린 글. 숨긴 게시판 글에 단 댓글은 뺀다 */
 export async function getMyComments(userId: string, limit = 50): Promise<MyComment[]> {
   const supabase = await createClient();
   if (!supabase) return [];
@@ -390,7 +389,7 @@ export async function getMyComments(userId: string, limit = 50): Promise<MyComme
       boardId: p?.board_id ?? "",
       postTitle: p?.title ?? "",
     };
-  });
+  }).filter((r) => !HIDDEN_BOARD_IDS.includes(r.boardId));
 }
 
 export interface ReceivedComment {
@@ -447,6 +446,7 @@ export async function getReceivedComments(userId: string, limit = 50): Promise<R
     for (const r of (rows ?? []) as R[]) {
       if (r.deleted) continue;
       const p = one(r.post);
+      if (p && HIDDEN_BOARD_IDS.includes(p.board_id)) continue;
       // 같은 댓글이 둘 다에 걸리면 "답글"로 본다
       if (seen.has(r.id) && kind === "post") continue;
       seen.set(r.id, {

@@ -285,20 +285,21 @@ export const communityCategories: CommunityCategory[] = [
   { id: "knowhow", label: "실무 노하우", description: "신고 준비·업무 팁·엑셀 서식 나눔" },
   { id: "ai", label: "AI 활용", description: "세무·경리 업무에 AI를 쓰는 방법과 프롬프트" },
   { id: "free", label: "자유", description: "사무소 운영·직장 생활·잡담까지 자유롭게" },
-  { id: "jobs", label: "구인·구직", description: "세무사무소·경리 채용과 구직" },
   { id: "semusa", label: "세무사 전용", description: "세무사 회원만 읽고 쓰는 게시판" },
 ];
 
 /**
- * 목록·인기글·검색에서 숨기는 게시판. 지금은 없다.
- * 구인·구직은 2026-12-14 숨겼다가 2026-12-15 사용자 지시로 다시 열었다.
+ * 숨기는 게시판. 메뉴·탭·글쓰기 게시판 고르기에 없고, 목록·인기글·검색·내 글·알림에서 빠지며, 주소로 들어와도 404 다. 글은 DB에 그대로 둔다.
+ * 구인·구직: 직업정보제공사업 신고 전까지 숨긴다(2026-12-26 사용자 결정. 2026-12-14 숨김 → 12-15 회원 전용으로 다시 열었던 것).
  * (쟁점: 「직업안정법」 제2조의2제8호·제23조제1항 직업정보제공사업 신고, 고용노동부 해석 노동시장기구과-157, 2004.2.18)
- * 다시 숨기려면 communityCategories 에서 이리로 옮긴다.
+ * 다시 열려면 이 줄을 communityCategories 의 세무사 전용(semusa) 앞으로 옮긴다. 회원 전용(communityShared MEMBERS_ONLY_BOARDS)은 그대로 남아 있다.
  */
-export const hiddenCommunityCategories: CommunityCategory[] = [];
+export const hiddenCommunityCategories: CommunityCategory[] = [
+  { id: "jobs", label: "구인·구직", description: "세무사무소·경리 채용과 구직" },
+];
 
-/** 목록·인기글·검색에서 빼는 게시판 id. Supabase or()/not() 필터용 "(a,b)" 문자열도 함께 둔다. */
-export const HIDDEN_BOARD_IDS = hiddenCommunityCategories.map((c) => c.id);
+/** 숨긴 게시판 id. Supabase or()/not() 필터용 "(a,b)" 문자열도 함께 둔다. */
+export const HIDDEN_BOARD_IDS: readonly string[] = hiddenCommunityCategories.map((c) => c.id);
 export const HIDDEN_BOARDS_FILTER = `(${HIDDEN_BOARD_IDS.join(",")})`;
 
 export interface MenuItem {
