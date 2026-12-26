@@ -19,6 +19,7 @@ import {
   type TribunalList,
   type TribunalMultiList,
 } from "@/lib/lawGoKr";
+import { iGa } from "@/lib/josa";
 import {
   CASE_COURTS,
   INTERP_AGENCIES,
@@ -684,7 +685,7 @@ function CaseListBody({ court, q, terms, page, perPage, paged = false, data, pen
       {pending && searching}
       {!pending && multi && multi.checked < multi.candidates && (
         <p className="pt-1 text-xs text-gray-400">
-          {since ? `${since} 이후 결정은 모두 찾았고, 그 전은 ` : ""}‘{multi.pivot}’이 들어간 결정 {multi.candidates.toLocaleString("ko-KR")}건 중 최신 {multi.checked.toLocaleString("ko-KR")}건에서 찾았어요.
+          {since ? `${since} 이후 결정은 모두 찾았고, 그 전은 ` : ""}‘{multi.pivot}’{iGa(multi.pivot)} 들어간 결정 {multi.candidates.toLocaleString("ko-KR")}건 중 최신 {multi.checked.toLocaleString("ko-KR")}건에서 찾았어요.
         </p>
       )}
       {onlySince && (
