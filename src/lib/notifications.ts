@@ -5,7 +5,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { timeAgo } from "@/lib/community";
 import { tagLabel } from "@/lib/communityShared";
-import { communityCategories } from "@/lib/menuData";
+import { communityCategories, HIDDEN_BOARD_IDS } from "@/lib/menuData";
 
 export type NotificationKind = "comment" | "reply" | "accepted" | "tag";
 
@@ -27,7 +27,7 @@ function one<T>(v: One<T>): T | null {
   return Array.isArray(v) ? (v[0] ?? null) : v;
 }
 
-/** 내 알림(최신순) */
+/** 내 알림(최신순). 숨긴 게시판 글의 알림은 뺀다(종 숫자 NotificationBell 도 같다) */
 export async function getNotifications(userId: string, limit = 50): Promise<NotificationItem[]> {
   const supabase = await createClient();
   if (!supabase) return [];
@@ -60,7 +60,7 @@ export async function getNotifications(userId: string, limit = 50): Promise<Noti
     commentBody: one(r.comment)?.body ?? "",
     createdAt: timeAgo(r.created_at),
     read: Boolean(r.read_at),
-  }));
+  })).filter((r) => !HIDDEN_BOARD_IDS.includes(r.boardId));
 }
 
 /** 새로 바뀐 지켜보는 거래처 수(0019_biz_watch.sql). 표가 없거나 실패하면 0 */

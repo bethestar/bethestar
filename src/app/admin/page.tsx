@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getMe } from "@/lib/supabase/server";
 import { isAdmin } from "@/lib/moderation";
-import { communityCategories } from "@/lib/menuData";
+import { communityCategories, HIDDEN_BOARD_IDS, hiddenCommunityCategories } from "@/lib/menuData";
 import { REPORT_REASON_LABEL } from "@/lib/communityShared";
 import { getHiddenItems, getMembers, getOpenReports, getRecentContent, getSemusaChecks, getSourceStats, type AdminTarget } from "@/lib/adminData";
 import AdminAction from "./AdminAction";
@@ -19,7 +19,10 @@ const TABS = [
 const PERIODS = [7, 30, 90] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-const boardLabel = (id: string) => communityCategories.find((c) => c.id === id)?.label ?? id;
+const boardLabel = (id: string) => {
+  const hidden = hiddenCommunityCategories.find((c) => c.id === id);
+  return hidden ? `${hidden.label}(숨긴 게시판)` : (communityCategories.find((c) => c.id === id)?.label ?? id);
+};
 
 /** 확인 창에 보일 대상 이름: 글은 제목, 댓글은 내용 앞부분 */
 const label = (t: AdminTarget) => (t.commentId ? `댓글: ${t.body.slice(0, 80)}` : t.postTitle || "(제목 없음)");
@@ -32,9 +35,14 @@ function Target({ t }: { t: AdminTarget }) {
       <p className="text-xs text-gray-500">
         {boardLabel(t.boardId)} · {t.commentId ? "댓글" : "글"} · <b className="font-semibold text-gray-800">{t.authorName}</b> · {t.createdAt}
       </p>
-      <Link href={href} className="mt-1 block break-words text-[15px] font-semibold text-gray-900 underline-offset-2 hover:underline">
-        {t.postTitle || "(제목 없음)"}
-      </Link>
+      {/* 숨긴 게시판의 글 화면은 열리지 않으므로 링크를 걸지 않는다 */}
+      {HIDDEN_BOARD_IDS.includes(t.boardId) ? (
+        <p className="mt-1 break-words text-[15px] font-semibold text-gray-900">{t.postTitle || "(제목 없음)"}</p>
+      ) : (
+        <Link href={href} className="mt-1 block break-words text-[15px] font-semibold text-gray-900 underline-offset-2 hover:underline">
+          {t.postTitle || "(제목 없음)"}
+        </Link>
+      )}
       <p className="mt-1 line-clamp-4 whitespace-pre-wrap break-words text-sm text-gray-700">{t.body}</p>
     </div>
   );

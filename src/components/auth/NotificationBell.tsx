@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { HIDDEN_BOARD_IDS, HIDDEN_BOARDS_FILTER } from "@/lib/menuData";
 
 /**
  * 상단 종 아이콘: 로그인했을 때만 보이고, 안 읽은 알림 수를 빨간 숫자로 보인다.
@@ -24,8 +25,15 @@ export default function NotificationBell({ className = "" }: { className?: strin
       if (!uid) return alive && setState({ signedIn: false, unread: 0 });
       // 안 읽은 댓글·답글 알림 + 새로 바뀐 지켜보는 거래처(0019_biz_watch, 표가 없거나 실패하면 0으로 셈)
       // 운영 알림(0020_moderation mod_notices)도 같은 방식으로 더한다
+      // 숨긴 게시판 글의 알림은 알림 화면에 없으므로 세지 않는다
+      const notes = HIDDEN_BOARD_IDS.length
+        ? supabase
+            .from("notifications")
+            .select("id, post:posts!notifications_post_id_fkey!inner(board_id)", { count: "exact", head: true })
+            .not("post.board_id", "in", HIDDEN_BOARDS_FILTER)
+        : supabase.from("notifications").select("id", { count: "exact", head: true });
       const [n, w, m] = await Promise.all([
-        supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", uid).is("read_at", null),
+        notes.eq("user_id", uid).is("read_at", null),
         supabase.from("biz_watch").select("id", { count: "exact", head: true }).eq("user_id", uid).eq("unseen", true),
         supabase.from("mod_notices").select("id", { count: "exact", head: true }).eq("user_id", uid).is("read_at", null),
       ]);

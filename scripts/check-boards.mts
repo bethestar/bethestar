@@ -10,7 +10,9 @@ const quoted = (s: string) => [...s.matchAll(/'([^']+)'/g)].map((m) => m[1]);
 const db = Object.fromEntries([...sql.matchAll(/when '([a-z]+)' then tag in \(([^)]*)\)/g)].map((m) => [m[1], quoted(m[2])]));
 const boards = quoted(sql.match(/check \(board_id in \(([^)]*)\)\)/)?.[1] ?? "");
 const menu = readFileSync(new URL("../src/lib/menuData.ts", import.meta.url), "utf8");
-const menuIds = [...(menu.match(/communityCategories: CommunityCategory\[\] = \[([\s\S]*?)\n\];/)?.[1] ?? "").matchAll(/id: "([a-z]+)"/g)].map((m) => m[1]);
+const idsOf = (name: string) => [...(menu.match(new RegExp(`const ${name}: CommunityCategory\\[\\] = \\[([\\s\\S]*?)\\];`))?.[1] ?? "").matchAll(/id: "([a-z]+)"/g)].map((m) => m[1]);
+// 숨긴 게시판(hiddenCommunityCategories)도 DB에는 그대로 있다
+const menuIds = [...idsOf("communityCategories"), ...idsOf("hiddenCommunityCategories")];
 
 let bad = 0;
 let n = 0;
@@ -20,7 +22,7 @@ const same = (name: string, a: string[], b: string[]) => {
   bad++;
   console.error(`다름 ${name}\n  화면: ${a.join(", ")}\n  DB:   ${b.join(", ")}`);
 };
-same("게시판(메뉴)", menuIds, boards);
+same("게시판(메뉴·숨김)", menuIds, boards);
 same("게시판(말머리)", Object.keys(BOARD_TAGS), boards);
 for (const [id, groups] of Object.entries(BOARD_TAGS)) same(id, groups.flatMap((g) => [...g.tags]), db[id] ?? []);
 console.log(`${file}: ${n}건 비교, 다름 ${bad}건`);
