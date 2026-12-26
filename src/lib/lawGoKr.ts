@@ -100,7 +100,7 @@ export function lawApiConfigured(): boolean {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** 한 번 기다리는 시간과, 다시 시도까지 합쳐 기다리는 시간. */
-interface DrfWait {
+export interface DrfWait {
   each: number;
   total: number;
 }
@@ -108,6 +108,8 @@ interface DrfWait {
 const WAIT_DEFAULT: DrfWait = { each: 60_000, total: Infinity };
 /** 검색 목록(평소 1초 안팎). 응답이 없으면 20초쯤에서 멈추고 "시간 초과"로 알린다. */
 const WAIT_SEARCH: DrfWait = { each: 10_000, total: 18_000 };
+/** 새벽 수집의 결정문 한 건. 늦는 한 건이 그날 수집 시간을 다 쓰지 않게 짧게 끊고 나중에 다시 받는다. */
+export const WAIT_FILL: DrfWait = { each: 12_000, total: 12_000 };
 
 function drf(
   path: "lawService.do" | "lawSearch.do",
@@ -1395,8 +1397,8 @@ export async function getTribunal(id: string): Promise<TribunalDetail | null> {
 }
 
 /** 캐시를 거치지 않는 본문 호출 (새벽 수집용). */
-export async function fetchTribunalDetail(id: string): Promise<TribunalDetail | null> {
-  const d = firstObject(await drf("lawService.do", { target: "ttSpecialDecc", ID: id }));
+export async function fetchTribunalDetail(id: string, wait?: DrfWait): Promise<TribunalDetail | null> {
+  const d = firstObject(await drf("lawService.do", { target: "ttSpecialDecc", ID: id }, wait));
   // 사건명 없이 주문·이유만 오는 결정이 있다(2026-12-25 실측: 최근 1,197건 중 11건, 예 2105107).
   if (!["사건명", "재결요지", "주문", "이유"].some((k) => lawText(d[k]))) return null;
   return {
@@ -1416,7 +1418,7 @@ export async function fetchTribunalDetail(id: string): Promise<TribunalDetail | 
   };
 }
 
-const getTribunalShared = unstable_cache(fetchTribunalDetail, ["law-go-kr", "tt-detail", "v3"], {
+const getTribunalShared = unstable_cache((id: string) => fetchTribunalDetail(id), ["law-go-kr", "tt-detail", "v3"], {
   revalidate: CACHE_SECONDS,
   tags: ["law-go-kr"],
 });
